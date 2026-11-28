@@ -2983,6 +2983,16 @@ public final class MetadataHelper {
         }
 
         @Override
+        public TypeReference visitParameterizedType(final TypeReference t, final Boolean recurse) {
+            // Erasure removes the owner's arguments even when the member has no parameters of its own.
+            if (t instanceof ParameterizedType && ((ParameterizedType) t).getParameterizedOwner() != null) {
+                return new RawType(t.getUnderlyingType());
+            }
+
+            return visitClassType(t, recurse);
+        }
+
+        @Override
         public <C extends TypeReference & ICompoundType> TypeReference visitCompoundType(final C t, final Boolean recurse) {
             final TypeReference baseType = t.getBaseType();
             return erase(baseType != null ? baseType : first(t.getInterfaces()), recurse);
