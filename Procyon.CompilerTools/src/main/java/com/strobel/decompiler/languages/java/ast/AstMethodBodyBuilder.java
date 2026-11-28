@@ -1242,7 +1242,7 @@ public class AstMethodBodyBuilder {
                     new IndexerExpression( byteCode.getOffset(), target, arg2),
                     storedArray != null && storedArray.isArray()
                     // Only a raw value still fits an element typed as before the widening.
-                    ? eraseParameterizedResult(storedArray.getElementType(), value)
+                    ? eraseParameterizedResult(storedArray.getElementType(), keepElementSpecialization(target, value))
                     : value
                 );
             }
@@ -1988,19 +1988,57 @@ public class AstMethodBodyBuilder {
         return cast;
     }
 
+    /** Recovers the functional target of an array element before erasing its type. */
+    private Expression keepElementSpecialization(final Expression target, final Expression value) {
+        if (!isInlineFunction(value)) {
+            return value;
+        }
+
+        Expression source = target;
+        int depth = 1;
+
+        while (source instanceof IndexerExpression) {
+            source = ((IndexerExpression) source).getTarget();
+            depth++;
+        }
+
+        final MemberReference member = source.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member instanceof FieldReference && source instanceof MemberReferenceExpression) {
+            return keepFieldSpecialization(
+                (FieldReference) member,
+                ((MemberReferenceExpression) source).getTarget(),
+                value,
+                depth
+            );
+        }
+
+        return keepSpecialization(value);
+    }
+
     /** Recovers the field's functional target before erasing its widened receiver. */
     private Expression keepFieldSpecialization(
         final FieldReference field,
         final Expression receiver,
         final Expression value) {
 
+        return keepFieldSpecialization(field, receiver, value, 0);
+    }
+
+    private Expression keepFieldSpecialization(
+        final FieldReference field,
+        final Expression receiver,
+        final Expression value,
+        final int depth) {
+
         if (!isInlineFunction(value)) {
             return value;
         }
 
         final FieldDefinition definition = field.resolve();
+        final TypeReference declared = definition != null ? elementTypeAt(definition.getFieldType(), depth) : null;
 
-        if (definition == null || !(definition.getFieldType() instanceof IGenericInstance)) {
+        if (!(declared instanceof IGenericInstance)) {
             return keepSpecialization(value);
         }
 
@@ -2008,7 +2046,7 @@ public class AstMethodBodyBuilder {
             final TypeReference viewed = MetadataHelper.asSuper(definition.getDeclaringType(), origin);
 
             if (viewed instanceof IGenericInstance) {
-                final TypeReference type = MetadataHelper.asMemberOf(definition, viewed).getFieldType();
+                final TypeReference type = elementTypeAt(MetadataHelper.asMemberOf(definition, viewed).getFieldType(), depth);
 
                 if (type instanceof IGenericInstance && !type.containsGenericParameters()) {
                     return keepSpecialization(value, type);
@@ -2016,7 +2054,6 @@ public class AstMethodBodyBuilder {
             }
         }
 
-        final TypeReference declared = definition.getFieldType();
         final Map<String, TypeReference> inferred = new HashMap<>();
         final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
 
@@ -2034,6 +2071,20 @@ public class AstMethodBodyBuilder {
 
         return !specialized.containsGenericParameters() ? keepSpecialization(value, specialized)
                                                         : keepSpecialization(value);
+    }
+
+    private static TypeReference elementTypeAt(final TypeReference type, final int depth) {
+        TypeReference element = type;
+
+        for (int i = 0; i < depth; i++) {
+            if (!element.isArray()) {
+                return null;
+            }
+
+            element = element.getElementType();
+        }
+
+        return element;
     }
 
     /**
@@ -4554,7 +4605,23 @@ public class AstMethodBodyBuilder {
         final Map<String, TypeReference> bindings,
         final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
 
-        if (!bindOwners(parameter, argument, bindings, wildcards)) {
+        return bind(parameter, argument, bindings, wildcards, BindingDirection.FORWARD);
+    }
+
+    private enum BindingDirection {
+        FORWARD,
+        REVERSE,
+        INVARIANT
+    }
+
+    private static boolean bind(
+        final IGenericInstance parameter,
+        final IGenericInstance argument,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
+        final BindingDirection direction) {
+
+        if (!bindOwners(parameter, argument, bindings, wildcards, direction)) {
             return false;
         }
 
@@ -4562,69 +4629,7 @@ public class AstMethodBodyBuilder {
         final List<TypeReference> sources = argument.getTypeArguments();
 
         for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            final TypeReference target = targets.get(i);
-            final TypeReference source = sources.get(i);
-
-            if (target.isWildcardType()) {
-                if (!bindWildcard(target, source, bindings, wildcards)) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (source.isWildcardType()) {
-                // A capture can bind a variable, but cannot equal any concrete invariant type.
-                if (!target.isGenericParameter() || bindings.putIfAbsent(target.getSimpleName(), source) != null) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            TypeReference element = target;
-            TypeReference argumentElement = source;
-
-            // The elements of an array given as a type argument are bound as exactly as the array.
-            while (element.isArray() && argumentElement.isArray()) {
-                element = element.getElementType();
-                argumentElement = argumentElement.getElementType();
-            }
-
-            // A type argument built from type variables admits only its own class.
-            if (element instanceof IGenericInstance &&
-                element.containsGenericParameters() &&
-                (!(argumentElement instanceof IGenericInstance) ||
-                 !MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)))) {
-
-                return false;
-            }
-
-            // An array type accepts nothing with fewer dimensions.
-            if (element.isArray()) {
-                return false;
-            }
-
-            // A type variable never stands for a primitive type, even as the element of an array.
-            if (element.isGenericParameter() && argumentElement.isPrimitive()) {
-                return false;
-            }
-
-            if (element.isGenericParameter()) {
-                final TypeReference bound = bindings.putIfAbsent(element.getSimpleName(), argumentElement);
-
-                if (bound != null && !MetadataHelper.isSameType(bound, argumentElement)) {
-                    return false;
-                }
-            }
-            else if (element instanceof IGenericInstance && argumentElement instanceof IGenericInstance) {
-                if (!MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)) ||
-                    !bind((IGenericInstance) element, (IGenericInstance) argumentElement, bindings, wildcards)) {
-
-                    return false;
-                }
-            }
-            else if (!element.containsGenericParameters() && !MetadataHelper.isSameType(element, argumentElement)) {
+            if (!bindArgument(targets.get(i), sources.get(i), bindings, wildcards, direction)) {
                 return false;
             }
         }
@@ -4632,12 +4637,120 @@ public class AstMethodBodyBuilder {
         return true;
     }
 
+    private static boolean bindArgument(
+        final TypeReference target,
+        final TypeReference source,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
+        final BindingDirection direction) {
+
+        if (target.isWildcardType() || source.isWildcardType()) {
+            return bindWildcardArgument(target, source, bindings, wildcards, direction);
+        }
+
+        TypeReference element = target;
+        TypeReference argumentElement = source;
+
+        // The elements of an array given as a type argument are bound as exactly as the array.
+        while (element.isArray() && argumentElement.isArray()) {
+            element = element.getElementType();
+            argumentElement = argumentElement.getElementType();
+        }
+
+        if (element.isArray()) {
+            return false;
+        }
+
+        if (element.isGenericParameter()) {
+            if (argumentElement.isPrimitive()) {
+                return false;
+            }
+
+            final TypeReference bound = bindings.putIfAbsent(element.getSimpleName(), argumentElement);
+            return bound == null || MetadataHelper.isSameType(bound, argumentElement);
+        }
+
+        if (element instanceof IGenericInstance && argumentElement instanceof IGenericInstance) {
+            // A parameterized argument is invariant even inside a lower bound.
+            final BindingDirection nested = direction == BindingDirection.FORWARD
+                                            ? direction : BindingDirection.INVARIANT;
+
+            return MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)) &&
+                   bind((IGenericInstance) element, (IGenericInstance) argumentElement, bindings, wildcards, nested);
+        }
+
+        if (element instanceof IGenericInstance && element.containsGenericParameters()) {
+            return false;
+        }
+
+        return element.containsGenericParameters() || MetadataHelper.isSameType(element, argumentElement);
+    }
+
+    private static boolean bindWildcardArgument(
+        final TypeReference target,
+        final TypeReference source,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
+        final BindingDirection direction) {
+
+        if (direction == BindingDirection.REVERSE) {
+            return bindReverseWildcard(target, source, bindings, wildcards);
+        }
+
+        if (direction == BindingDirection.INVARIANT) {
+            if (!target.isWildcardType() || !source.isWildcardType() ||
+                target.hasSuperBound() != source.hasSuperBound()) {
+
+                return false;
+            }
+
+            final TypeReference targetBound = wildcardBound(target);
+            final TypeReference sourceBound = wildcardBound(source);
+
+            return targetBound == null ? sourceBound == null
+                                       : sourceBound != null &&
+                                         bindArgument(targetBound, sourceBound, bindings, wildcards, direction);
+        }
+
+        if (target.isWildcardType()) {
+            return bindWildcard(target, source, bindings, wildcards);
+        }
+
+        // A capture can bind a variable, but cannot equal any concrete invariant type.
+        return target.isGenericParameter() && bindings.putIfAbsent(target.getSimpleName(), source) == null;
+    }
+
+    /** In a lower bound, the projected type must be contained by the actual argument. */
+    private static boolean bindReverseWildcard(
+        final TypeReference projected,
+        final TypeReference actual,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
+
+        if (!actual.isWildcardType()) {
+            return false;
+        }
+
+        final TypeReference bound = wildcardBound(actual);
+
+        if (bound == null) {
+            return true;
+        }
+
+        final boolean lowerBound = actual.hasSuperBound();
+        final TypeReference projectedBound = boundInDirection(projected, lowerBound);
+
+        return projectedBound != null &&
+               bindBound(projectedBound, bound, !lowerBound, bindings, wildcards);
+    }
+
     /** Binds type arguments of parameterized owners before the member's own arguments. */
     private static boolean bindOwners(
         final IGenericInstance parameter,
         final IGenericInstance argument,
         final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
+        final BindingDirection direction) {
 
         if (!(parameter instanceof TypeReference) || !(argument instanceof TypeReference)) {
             return true;
@@ -4647,7 +4760,7 @@ public class AstMethodBodyBuilder {
         final TypeReference sourceOwner = ((TypeReference) argument).getDeclaringType();
 
         return !(targetOwner instanceof IGenericInstance && sourceOwner instanceof IGenericInstance) ||
-               bind((IGenericInstance) targetOwner, (IGenericInstance) sourceOwner, bindings, wildcards);
+               bind((IGenericInstance) targetOwner, (IGenericInstance) sourceOwner, bindings, wildcards, direction);
     }
 
     /** Checks containment in the direction of the target wildcard before recording its constraints. */
@@ -4666,9 +4779,15 @@ public class AstMethodBodyBuilder {
         final boolean lowerBound = target.hasSuperBound();
         final TypeReference passed = boundInDirection(source, lowerBound);
 
-        if (passed == null) {
-            return false;
-        }
+        return passed != null && bindBound(bound, passed, lowerBound, bindings, wildcards);
+    }
+
+    private static boolean bindBound(
+        final TypeReference bound,
+        final TypeReference passed,
+        final boolean lowerBound,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
 
         if (bound.isArray()) {
             return bindArrayBound(bound, passed, lowerBound, bindings, wildcards);
@@ -4766,7 +4885,8 @@ public class AstMethodBodyBuilder {
             final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
 
             return !(projected instanceof IGenericInstance && passed instanceof IGenericInstance) ||
-                   bind((IGenericInstance) projected, (IGenericInstance) passed, bindings, wildcards);
+                   bind((IGenericInstance) projected, (IGenericInstance) passed, bindings, wildcards,
+                        BindingDirection.REVERSE);
         }
 
         final TypeDefinition definition = bound.resolve();
