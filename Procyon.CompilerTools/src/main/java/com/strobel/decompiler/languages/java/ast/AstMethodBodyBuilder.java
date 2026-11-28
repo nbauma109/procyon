@@ -295,7 +295,7 @@ public class AstMethodBodyBuilder {
 
         if (takesClassTypeVariables((MethodReference) member) &&
             (throwsOwnVariable((MethodReference) member) ||
-             takesGenericFunction((MethodReference) member) ||
+             takesGenericFunction((MethodReference) member, new ArrayList<>(invocation.getArguments())) ||
              takesClassGenericFunction((MethodReference) member, new ArrayList<>(invocation.getArguments()))) &&
             specializeFromArguments(invocation, (MethodReference) member)) {
 
@@ -311,7 +311,7 @@ public class AstMethodBodyBuilder {
             invocation.getArguments().addAll(arguments);
         }
         else if (invocation.getTarget() instanceof MemberReferenceExpression &&
-                 (throwsOwnVariable((MethodReference) member) || takesGenericFunction((MethodReference) member))) {
+                 (throwsOwnVariable((MethodReference) member) || takesGenericFunction((MethodReference) member, new ArrayList<>(invocation.getArguments())))) {
 
             final MemberReferenceExpression access = (MemberReferenceExpression) invocation.getTarget();
             final Expression receiver = access.getTarget();
@@ -1454,7 +1454,7 @@ public class AstMethodBodyBuilder {
 
             if (takesVariables && thrown.isEmpty() &&
                 (throwsOwnVariable(methodReference) ||
-                 takesGenericFunction(methodReference) ||
+                 takesGenericFunction(methodReference, arguments) ||
                  takesClassGenericFunction(methodReference, arguments))) {
 
                 // A raw receiver would erase what the method throws and the types of its lambdas, so the
@@ -1494,7 +1494,7 @@ public class AstMethodBodyBuilder {
             }
 
             if (widenedReceiver && thrown.isEmpty() && !takesVariables &&
-                (throwsOwnVariable(methodReference) || takesGenericFunction(methodReference))) {
+                (throwsOwnVariable(methodReference) || takesGenericFunction(methodReference, arguments))) {
 
                 // A raw receiver would erase the type variables of the method, along with what it throws and
                 // the types of its lambdas.
@@ -3233,13 +3233,32 @@ public class AstMethodBodyBuilder {
         return names;
     }
 
-    /** Tells whether erasing a receiver would erase a parameterized functional parameter. */
-    private static boolean takesGenericFunction(final MethodReference method) {
+    /** Tells whether erasing a receiver would erase the type of a functional argument. */
+    private static boolean takesGenericFunction(
+        final MethodReference method,
+        final List<Expression> arguments) {
+
         final MethodDefinition definition = method.resolve();
 
-        return definition != null &&
-               !receiverVariables(definition.getDeclaringType()).isEmpty() &&
-               any(definition.getParameters(), p -> isGenericFunction(p.getParameterType(), definition));
+        if (definition == null || receiverVariables(definition.getDeclaringType()).isEmpty()) {
+            return false;
+        }
+
+        final List<ParameterDefinition> parameters = definition.getParameters();
+
+        for (int i = 0, n = Math.min(parameters.size(), arguments.size()); i < n; i++) {
+            final TypeReference parameter = parameters.get(i).getParameterType();
+
+            if (isGenericFunction(parameter, definition) ||
+                isInlineFunction(arguments.get(i)) &&
+                parameter instanceof IGenericInstance &&
+                isFunctionalInterface(parameter.resolve())) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean isGenericFunction(final TypeReference type, final MethodDefinition method) {
@@ -3255,7 +3274,8 @@ public class AstMethodBodyBuilder {
 
         final TypeDefinition definition = type instanceof IGenericInstance ? type.resolve() : null;
 
-        return isFunctionalInterface(definition);
+        return isFunctionalInterface(definition) &&
+               any(method.getGenericParameters(), variable -> mentions(type, variable.getSimpleName()));
     }
 
     /** Tells whether an inline functional argument needs the class variables of its receiver. */
