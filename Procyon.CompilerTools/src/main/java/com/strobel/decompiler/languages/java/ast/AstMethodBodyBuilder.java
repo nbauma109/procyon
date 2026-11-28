@@ -441,7 +441,18 @@ public class AstMethodBodyBuilder {
                 markWidened((Expression) parent, access);
 
                 if (parent instanceof InvocationExpression) {
-                    keepEarlierMemberSelection((InvocationExpression) parent);
+                    final InvocationExpression invocation = (InvocationExpression) parent;
+                    keepEarlierMemberSelection(invocation);
+
+                    final MemberReference member = invocation.getUserData(Keys.MEMBER_REFERENCE);
+
+                    if (member instanceof MethodReference &&
+                        invocation.getTarget() instanceof MemberReferenceExpression) {
+
+                        markRawReceiverResult(invocation,
+                                              ((MemberReferenceExpression) invocation.getTarget()).getTarget(),
+                                              (MethodReference) member);
+                    }
                 }
 
                 access = (Expression) parent;
@@ -899,7 +910,7 @@ public class AstMethodBodyBuilder {
                     fieldReference,
                     widened && isTypedByClassVariables(fieldOperand)
                     // Only a raw value still fits a field typed as before the widening.
-                    ? eraseParameterizedResult(declaredType(fieldOperand), value)
+                    ? eraseParameterizedResult(declaredType(fieldOperand), keepSpecialization(value))
                     : value
                 );
             }
@@ -1648,9 +1659,47 @@ public class AstMethodBodyBuilder {
 
         if (widenedReceiver) {
             markWidened(invocation, target);
+            markRawReceiverResult(invocation, target, methodReference);
         }
 
         return invocation;
+    }
+
+    /** Records the erased return type when a widened receiver has lost its type arguments. */
+    private void markRawReceiverResult(
+        final InvocationExpression invocation,
+        final Expression receiver,
+        final MethodReference method) {
+
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null || receiverVariables(definition.getDeclaringType()).isEmpty()) {
+            return;
+        }
+
+        final TypeReference declared = definition.getReturnType();
+        final TypeReference erased = MetadataHelper.erase(declared);
+
+        if (MetadataHelper.isSameType(declared, erased)) {
+            return;
+        }
+
+        if (isRawCast(receiver)) {
+            invocation.putUserData(Keys.WIDENED_TYPE, erased);
+            return;
+        }
+
+        if (receiver instanceof CastExpression && hasReceiverTypeArguments(((CastExpression) receiver).getType())) {
+            return;
+        }
+
+        final TypeReference widened = widenedTypeOf(receiver);
+        final ResolveResult resolved = new JavaResolver(_context).apply(receiver);
+        final TypeReference type = widened != null ? widened : resolved != null ? resolved.getType() : null;
+
+        if (type != null && (MetadataHelper.isRawType(type) || type.isGenericDefinition())) {
+            invocation.putUserData(Keys.WIDENED_TYPE, erased);
+        }
     }
 
     /**
@@ -2378,33 +2427,46 @@ public class AstMethodBodyBuilder {
         final Map<String, TypeReference> reconciled = new HashMap<>(arguments);
         final List<GenericParameter> variables = receiverVariables(definition);
 
-        // A parameterized bound fixes the arguments of the variables which it names.
-        for (final GenericParameter variable : variables) {
-            if (variable.hasExtendsBound()) {
-                for (final TypeReference component : typesOf(variable.getExtendsBound())) {
-                    fixBoundArguments(reconciled, component, reconciled.get(variable.getSimpleName()));
-                }
-            }
-        }
-
-        // Widening a bound may in turn require its own bound to be widened, along a chain of any order.
+        // A bound may change a variable whose own bound was already processed.
         for (int pass = 0; pass < variables.size(); pass++) {
+            final Map<String, TypeReference> previous = new HashMap<>(reconciled);
+
             for (final GenericParameter variable : variables) {
-                if (!variable.hasExtendsBound() || !variable.getExtendsBound().isGenericParameter()) {
-                    continue;
-                }
+                reconcileClassBound(reconciled, variable);
+            }
 
-                final String bound = variable.getExtendsBound().getSimpleName();
-                final TypeReference lower = reconciled.get(variable.getSimpleName());
-                final TypeReference upper = reconciled.get(bound);
-
-                if (lower != null && upper != null) {
-                    reconciled.put(bound, commonType(upper, lower));
-                }
+            if (previous.equals(reconciled)) {
+                break;
             }
         }
 
         return reconciled;
+    }
+
+    private static void reconcileClassBound(
+        final Map<String, TypeReference> arguments,
+        final GenericParameter variable) {
+
+        if (!variable.hasExtendsBound()) {
+            return;
+        }
+
+        final TypeReference bound = variable.getExtendsBound();
+        final TypeReference lower = arguments.get(variable.getSimpleName());
+
+        if (bound.isGenericParameter()) {
+            final TypeReference upper = arguments.get(bound.getSimpleName());
+
+            if (lower != null && upper != null) {
+                arguments.put(bound.getSimpleName(), commonType(upper, lower));
+            }
+
+            return;
+        }
+
+        for (final TypeReference component : typesOf(bound)) {
+            fixBoundArguments(arguments, component, lower);
+        }
     }
 
     private static void fixBoundArguments(
