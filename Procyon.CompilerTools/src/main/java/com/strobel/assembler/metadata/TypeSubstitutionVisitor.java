@@ -221,6 +221,22 @@ public final class TypeSubstitutionVisitor extends DefaultTypeVisitor<Map<TypeRe
             }
         }
 
+        if (t instanceof ParameterizedType) {
+            final TypeReference owner = ((ParameterizedType) t).getParameterizedOwner();
+
+            if (owner != null) {
+                final TypeReference substitutedOwner = visit(owner, map);
+
+                if (changed || substitutedOwner != owner) {
+                    return new ParameterizedType(
+                        (TypeReference) ((IGenericInstance) t).getGenericDefinition(),
+                        changed ? ArrayUtilities.asUnmodifiableList(newTypeArguments) : oldTypeArguments,
+                        substitutedOwner
+                    );
+                }
+            }
+        }
+
         if (changed) {
             return t.makeGenericType(newTypeArguments);
         }
