@@ -69,6 +69,22 @@ public class SimpleType extends AstType {
         setChildByRole(Roles.IDENTIFIER, value);
     }
 
+    public final AstType getOwnerType() {
+        return getChildByRole(Roles.BASE_TYPE);
+    }
+
+    public final void setOwnerType(final AstType owner) {
+        final AstType previous = getOwnerType();
+
+        if (!previous.isNull()) {
+            previous.remove();
+        }
+
+        if (owner != null && !owner.isNull()) {
+            insertChildBefore(getIdentifierToken(), owner, Roles.BASE_TYPE);
+        }
+    }
+
     public final AstNodeCollection<AstType> getTypeArguments() {
         return getChildrenByRole(Roles.TYPE_ARGUMENT);
     }
@@ -82,11 +98,14 @@ public class SimpleType extends AstType {
     public String toString() {
         final AstNodeCollection<AstType> typeArguments = getTypeArguments();
 
+        final AstType owner = getOwnerType();
+        final String name = owner.isNull() ? getIdentifier() : owner.toString() + "." + getIdentifier();
+
         if (typeArguments.isEmpty()) {
-            return getIdentifier();
+            return name;
         }
 
-        final StringBuilder sb = new StringBuilder(getIdentifier()).append('<');
+        final StringBuilder sb = new StringBuilder(name).append('<');
 
         boolean first = true;
 
@@ -109,6 +128,7 @@ public class SimpleType extends AstType {
 
             return !other.isNull() &&
                    matchString(getIdentifier(), otherType.getIdentifier()) &&
+                   getOwnerType().matches(otherType.getOwnerType(), match) &&
                    getTypeArguments().matches(otherType.getTypeArguments(), match);
         }
 
