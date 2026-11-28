@@ -2376,9 +2376,10 @@ public class AstMethodBodyBuilder {
         final Map<String, TypeReference> arguments) {
 
         final Map<String, TypeReference> reconciled = new HashMap<>(arguments);
+        final List<GenericParameter> variables = receiverVariables(definition);
 
         // A parameterized bound fixes the arguments of the variables which it names.
-        for (final GenericParameter variable : definition.getGenericParameters()) {
+        for (final GenericParameter variable : variables) {
             if (variable.hasExtendsBound()) {
                 for (final TypeReference component : typesOf(variable.getExtendsBound())) {
                     fixBoundArguments(reconciled, component, reconciled.get(variable.getSimpleName()));
@@ -2387,8 +2388,8 @@ public class AstMethodBodyBuilder {
         }
 
         // Widening a bound may in turn require its own bound to be widened, along a chain of any order.
-        for (int pass = 0; pass < definition.getGenericParameters().size(); pass++) {
-            for (final GenericParameter variable : definition.getGenericParameters()) {
+        for (int pass = 0; pass < variables.size(); pass++) {
+            for (final GenericParameter variable : variables) {
                 if (!variable.hasExtendsBound() || !variable.getExtendsBound().isGenericParameter()) {
                     continue;
                 }
@@ -2481,8 +2482,36 @@ public class AstMethodBodyBuilder {
                 widenTo(arguments, bound.getSimpleName(), actual);
             }
         }
-        else if (!wildcard.hasSuperBound()) {
+        else if (wildcard.hasSuperBound()) {
+            fixLowerBoundArguments(arguments, bound, actual);
+        }
+        else {
             fixBoundArguments(arguments, bound, actual);
+        }
+    }
+
+    /** Projects a parameterized lower bound onto the supertype that the actual argument names. */
+    private static void fixLowerBoundArguments(
+        final Map<String, TypeReference> arguments,
+        final TypeReference bound,
+        final TypeReference actual) {
+
+        if (!(bound instanceof IGenericInstance) || !(actual instanceof IGenericInstance)) {
+            return;
+        }
+
+        final TypeDefinition definition = actual.resolve();
+        final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
+
+        if (!(projected instanceof IGenericInstance)) {
+            return;
+        }
+
+        final List<TypeReference> targets = ((IGenericInstance) projected).getTypeArguments();
+        final List<TypeReference> sources = ((IGenericInstance) actual).getTypeArguments();
+
+        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
+            fixBoundArgument(arguments, targets.get(i), sources.get(i));
         }
     }
 
@@ -2594,28 +2623,25 @@ public class AstMethodBodyBuilder {
         }
 
         final Map<String, TypeReference> reconciled = withinClassBounds(definition, arguments);
-        final List<TypeReference> typeArguments = new ArrayList<>();
+        final Map<GenericParameter, TypeReference> typeArguments = new HashMap<>();
         final List<TypeReference> origins = originalTypes(receiver, new HashSet<Variable>());
         boolean specialized = false;
 
-        for (final GenericParameter variable : definition.getGenericParameters()) {
+        for (final GenericParameter variable : receiverVariables(definition)) {
             TypeReference typeArgument = reconciled.get(variable.getSimpleName());
 
             if (typeArgument != null && typeArgument.isWildcardType()) {
                 // Only a limit is known: the type seen before the widening may satisfy it, or else the
                 // limit itself will do.
-                typeArgument = originalTypeArgument(definition,
+                typeArgument = originalTypeArgument(variable.getDeclaringType().resolve(),
                                                     variable,
                                                     origins,
                                                     typeArgument.getExtendsBound());
             }
 
             if (typeArgument != null && !typeArgument.isPrimitive() && accepts(variable, typeArgument)) {
-                typeArguments.add(typeArgument);
+                typeArguments.put(variable, typeArgument);
                 specialized |= variable.getSimpleName().equals(required);
-            }
-            else {
-                typeArguments.add(com.strobel.assembler.metadata.WildcardType.unbounded());
             }
         }
 
@@ -2629,7 +2655,7 @@ public class AstMethodBodyBuilder {
         );
 
         final CastExpression cast = new CastExpression(
-            _astBuilder.convertType(definition.makeGenericType(typeArguments)),
+            receiverType(definition, typeArguments),
             raw
         );
 
@@ -2637,6 +2663,30 @@ public class AstMethodBodyBuilder {
         cast.putUserData(Keys.RESULT_CAST, true);
         cast.putUserData(Keys.WIDENED_BOUNDS, receiver.getUserData(Keys.WIDENED_BOUNDS));
         return cast;
+    }
+
+    /** Builds the receiver type, including parameterized non-static enclosing classes. */
+    private AstType receiverType(
+        final TypeDefinition definition,
+        final Map<GenericParameter, TypeReference> arguments) {
+
+        final List<TypeReference> typeArguments = new ArrayList<>();
+
+        for (final GenericParameter variable : definition.getGenericParameters()) {
+            typeArguments.add(arguments.getOrDefault(variable, com.strobel.assembler.metadata.WildcardType.unbounded()));
+        }
+
+        final TypeReference type = typeArguments.isEmpty() ? definition : definition.makeGenericType(typeArguments);
+        final AstType converted = _astBuilder.convertType(type);
+        final TypeDefinition owner = enclosingClass(definition);
+
+        if (owner != null && !receiverVariables(owner).isEmpty() && converted instanceof SimpleType) {
+            final SimpleType nested = (SimpleType) converted;
+            nested.setIdentifier(definition.getSimpleName());
+            nested.setOwnerType(receiverType(owner, arguments));
+        }
+
+        return converted;
     }
 
     /** Returns the type variables of its class which a method throws. */
@@ -3240,14 +3290,8 @@ public class AstMethodBodyBuilder {
     /** Casts a receiver to its class with unknown type arguments. */
     private Expression wildcardReceiver(final Expression receiver, final TypeReference declaringType) {
         final TypeDefinition definition = declaringType.resolve();
-        final List<TypeReference> typeArguments = new ArrayList<>();
-
-        for (int i = 0; i < definition.getGenericParameters().size(); i++) {
-            typeArguments.add(com.strobel.assembler.metadata.WildcardType.unbounded());
-        }
-
         final CastExpression cast = new CastExpression(
-            _astBuilder.convertType(definition.makeGenericType(typeArguments)),
+            receiverType(definition, Collections.<GenericParameter, TypeReference>emptyMap()),
             receiver
         );
 
@@ -3288,7 +3332,7 @@ public class AstMethodBodyBuilder {
     private static List<GenericParameter> classVariables(final MethodDefinition method) {
         final List<GenericParameter> variables = new ArrayList<>();
 
-        for (final GenericParameter variable : method.getDeclaringType().getGenericParameters()) {
+        for (final GenericParameter variable : receiverVariables(method.getDeclaringType())) {
             if (!any(method.getGenericParameters(),
                      own -> own.getSimpleName().equals(variable.getSimpleName()))) {
 
@@ -3297,6 +3341,27 @@ public class AstMethodBodyBuilder {
         }
 
         return variables;
+    }
+
+    /** Collects visible class variables without crossing a static nesting boundary. */
+    private static List<GenericParameter> receiverVariables(final TypeDefinition definition) {
+        final List<GenericParameter> variables = new ArrayList<>();
+        final Set<String> names = new HashSet<>();
+
+        for (TypeDefinition current = definition; current != null; current = enclosingClass(current)) {
+            for (final GenericParameter variable : current.getGenericParameters()) {
+                if (names.add(variable.getSimpleName())) {
+                    variables.add(variable);
+                }
+            }
+        }
+
+        return variables;
+    }
+
+    private static TypeDefinition enclosingClass(final TypeDefinition definition) {
+        final TypeReference owner = definition.getDeclaringType();
+        return !definition.isStatic() && owner != null ? owner.resolve() : null;
     }
 
     /** Tells whether the type of a field depends on the type variables of its class. */
