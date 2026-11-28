@@ -910,7 +910,8 @@ public class AstMethodBodyBuilder {
                     fieldReference,
                     widened && isTypedByClassVariables(fieldOperand)
                     // Only a raw value still fits a field typed as before the widening.
-                    ? eraseParameterizedResult(declaredType(fieldOperand), keepSpecialization(value))
+                    ? eraseParameterizedResult(declaredType(fieldOperand),
+                                               keepFieldSpecialization(fieldOperand, fieldReference.getTarget(), value))
                     : value
                 );
             }
@@ -1973,6 +1974,10 @@ public class AstMethodBodyBuilder {
                                    ? argument.getUserData(Keys.TYPE_REFERENCE)
                                    : null;
 
+        return keepSpecialization(argument, type);
+    }
+
+    private Expression keepSpecialization(final Expression argument, final TypeReference type) {
         if (!(type instanceof IGenericInstance)) {
             return argument;
         }
@@ -1981,6 +1986,54 @@ public class AstMethodBodyBuilder {
 
         cast.putUserData(Keys.RESULT_CAST, true);
         return cast;
+    }
+
+    /** Recovers the field's functional target before erasing its widened receiver. */
+    private Expression keepFieldSpecialization(
+        final FieldReference field,
+        final Expression receiver,
+        final Expression value) {
+
+        if (!isInlineFunction(value)) {
+            return value;
+        }
+
+        final FieldDefinition definition = field.resolve();
+
+        if (definition == null || !(definition.getFieldType() instanceof IGenericInstance)) {
+            return keepSpecialization(value);
+        }
+
+        for (final TypeReference origin : originalTypes(receiver, new HashSet<Variable>())) {
+            final TypeReference viewed = MetadataHelper.asSuper(definition.getDeclaringType(), origin);
+
+            if (viewed instanceof IGenericInstance) {
+                final TypeReference type = MetadataHelper.asMemberOf(definition, viewed).getFieldType();
+
+                if (type instanceof IGenericInstance && !type.containsGenericParameters()) {
+                    return keepSpecialization(value, type);
+                }
+            }
+        }
+
+        final TypeReference declared = definition.getFieldType();
+        final Map<String, TypeReference> inferred = new HashMap<>();
+        final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
+
+        addFunctionTypeArguments(inferred, declared, value);
+
+        for (final GenericParameter variable : receiverVariables(definition.getDeclaringType())) {
+            final TypeReference type = inferred.get(variable.getSimpleName());
+
+            if (type != null) {
+                substitutions.put(variable, type);
+            }
+        }
+
+        final TypeReference specialized = TypeSubstitutionVisitor.instance().visit(declared, substitutions);
+
+        return !specialized.containsGenericParameters() ? keepSpecialization(value, specialized)
+                                                        : keepSpecialization(value);
     }
 
     /**
