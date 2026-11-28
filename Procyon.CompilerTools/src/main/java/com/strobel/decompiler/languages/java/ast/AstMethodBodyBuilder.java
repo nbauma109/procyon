@@ -2420,12 +2420,31 @@ public class AstMethodBodyBuilder {
 
         final TypeReference viewed = MetadataHelper.asSuper(boundType, argument);
 
-        if (!(viewed instanceof IGenericInstance)) {
+        fixProjectedBoundArguments(arguments, bound, viewed);
+    }
+
+    /** Reconciles invariant arguments of matching parameterized types, including their owners. */
+    private static void fixProjectedBoundArguments(
+        final Map<String, TypeReference> arguments,
+        final TypeReference target,
+        final TypeReference source) {
+
+        if (!(target instanceof IGenericInstance) || !(source instanceof IGenericInstance)) {
             return;
         }
 
-        final List<TypeReference> targets = ((IGenericInstance) bound).getTypeArguments();
-        final List<TypeReference> sources = ((IGenericInstance) viewed).getTypeArguments();
+        final TypeReference targetOwner = target.getDeclaringType();
+        final TypeReference sourceOwner = source.getDeclaringType();
+
+        if (targetOwner instanceof IGenericInstance &&
+            sourceOwner instanceof IGenericInstance &&
+            targetOwner.getInternalName().equals(sourceOwner.getInternalName())) {
+
+            fixProjectedBoundArguments(arguments, targetOwner, sourceOwner);
+        }
+
+        final List<TypeReference> targets = ((IGenericInstance) target).getTypeArguments();
+        final List<TypeReference> sources = ((IGenericInstance) source).getTypeArguments();
 
         for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
             fixBoundArgument(arguments, targets.get(i), sources.get(i));
@@ -2503,16 +2522,7 @@ public class AstMethodBodyBuilder {
         final TypeDefinition definition = actual.resolve();
         final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
 
-        if (!(projected instanceof IGenericInstance)) {
-            return;
-        }
-
-        final List<TypeReference> targets = ((IGenericInstance) projected).getTypeArguments();
-        final List<TypeReference> sources = ((IGenericInstance) actual).getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            fixBoundArgument(arguments, targets.get(i), sources.get(i));
-        }
+        fixProjectedBoundArguments(arguments, projected, actual);
     }
 
     /**
@@ -4329,7 +4339,7 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Tells whether the types for which type variables stand are within their parameterized bounds,
+     * Tells whether the types for which type variables stand are within their bounds,
      * which may depend on those very types.
      */
     private static boolean satisfiesBounds(
@@ -4367,7 +4377,18 @@ public class AstMethodBodyBuilder {
                     return false;
                 }
 
+                if (component.isGenericParameter()) {
+                    continue;
+                }
+
                 if (!(component instanceof IGenericInstance)) {
+                    // A capture may also have bounds supplied by the declaration of its container.
+                    if (!substitution.getValue().isWildcardType() &&
+                        !accepts(component, substitution.getValue())) {
+
+                        return false;
+                    }
+
                     continue;
                 }
 
