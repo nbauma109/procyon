@@ -151,6 +151,14 @@ public class CoreMetadataFactory implements MetadataFactory {
         final TypeReference owner,
         final TypeReference... typeArguments) {
 
+        if (owner != null) {
+            return new ParameterizedType(
+                declaration,
+                ArrayUtilities.asUnmodifiableList(typeArguments.clone()),
+                owner
+            );
+        }
+
         if (typeArguments.length == 0) {
             return declaration;
         }
