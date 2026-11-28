@@ -2351,22 +2351,20 @@ public class AstMethodBodyBuilder {
         final TypeReference one = first.getExtendsBound();
         final TypeReference other = second.getExtendsBound();
 
-        if (MetadataHelper.isAssignableFrom(other, one)) {
-            return first;
+        final List<TypeReference> limits = new ArrayList<>(typesOf(one));
+
+        for (final TypeReference bound : typesOf(other)) {
+            if (!any(limits, limit -> MetadataHelper.isAssignableFrom(bound, limit))) {
+                limits.removeIf(limit -> MetadataHelper.isAssignableFrom(limit, bound));
+                limits.add(bound);
+            }
         }
 
-        if (MetadataHelper.isAssignableFrom(one, other)) {
-            return second;
+        if (limits.size() == 1) {
+            return com.strobel.assembler.metadata.WildcardType.makeExtends(limits.get(0));
         }
 
-        // Unrelated interfaces of the JDK are commonly both implemented by strings.
-        final TypeDefinition string = CommonTypeReferences.String.resolve();
-
-        return string != null &&
-               MetadataHelper.isAssignableFrom(one, string) &&
-               MetadataHelper.isAssignableFrom(other, string)
-               ? com.strobel.assembler.metadata.WildcardType.makeExtends(string)
-               : first;
+        return com.strobel.assembler.metadata.WildcardType.makeExtends(new CompoundTypeReference(null, limits));
     }
 
     /**
@@ -2546,14 +2544,15 @@ public class AstMethodBodyBuilder {
 
                 if (!argument.isWildcardType() &&
                     !argument.isGenericParameter() &&
-                    MetadataHelper.isAssignableFrom(limit, argument)) {
+                    all(typesOf(limit), bound -> MetadataHelper.isAssignableFrom(bound, argument))) {
 
                     return argument;
                 }
             }
         }
 
-        return limit;
+        // An intersection is a constraint, not a legal type argument in Java source.
+        return limit.isCompoundType() ? null : limit;
     }
 
     private boolean specializeReceiver(
@@ -2679,21 +2678,7 @@ public class AstMethodBodyBuilder {
 
         final List<GenericParameter> variables = thrownClassVariables(method);
 
-        // A single variable must stand for a type which leaves every handler reachable.
-        if (variables.size() == 1 && checked.size() > 1) {
-            // Only a type which is itself caught or declared may be thrown; without one covering every
-            // handler, other statements make the rest reachable.
-            final TypeReference covering = firstOrDefault(
-                candidates,
-                candidate -> all(checked, caught -> MetadataHelper.isAssignableFrom(candidate, caught))
-            );
-
-            if (covering != null) {
-                candidates.add(0, covering);
-            }
-        }
-
-        return assignExceptions(variables, candidates);
+        return assignExceptions(variables, candidates, checked);
     }
 
     /**
@@ -2750,13 +2735,32 @@ public class AstMethodBodyBuilder {
         final List<GenericParameter> variables,
         final List<TypeReference> candidates) {
 
-        final Map<String, TypeReference> assigned = new LinkedHashMap<>();
+        return assignExceptions(variables, candidates, Collections.<TypeReference>emptyList());
+    }
 
-        for (final GenericParameter variable : variables) {
-            TypeReference exception = firstOrDefault(
-                candidates,
-                candidate -> accepts(variable, candidate) && !assigned.containsValue(candidate)
-            );
+    private static Map<String, TypeReference> assignExceptions(
+        final List<GenericParameter> variables,
+        final List<TypeReference> candidates,
+        final List<TypeReference> checked) {
+
+        final Map<String, TypeReference> assigned = new LinkedHashMap<>();
+        final List<TypeReference> uncovered = new ArrayList<>(checked);
+        final List<GenericParameter> ordered = new ArrayList<>(variables);
+
+        // Assign the most constrained variables first, so broader variables can cover other handlers.
+        if (!checked.isEmpty()) {
+            ordered.sort(Comparator.comparingInt(variable -> countAcceptedExceptions(variable, candidates)));
+        }
+
+        for (final GenericParameter variable : ordered) {
+            TypeReference exception = bestCoveringException(variable, candidates, uncovered);
+
+            if (exception == null) {
+                exception = firstOrDefault(
+                    candidates,
+                    candidate -> accepts(variable, candidate) && !assigned.containsValue(candidate)
+                );
+            }
 
             if (exception == null) {
                 exception = firstOrDefault(candidates, candidate -> accepts(variable, candidate));
@@ -2764,10 +2768,58 @@ public class AstMethodBodyBuilder {
 
             if (exception != null) {
                 assigned.put(variable.getSimpleName(), exception);
+
+                final TypeReference selected = exception;
+                uncovered.removeIf(caught -> MetadataHelper.isAssignableFrom(selected, caught));
             }
         }
 
         return assigned;
+    }
+
+    private static int countAcceptedExceptions(
+        final GenericParameter variable,
+        final List<TypeReference> candidates) {
+
+        int count = 0;
+
+        for (final TypeReference candidate : candidates) {
+            if (accepts(variable, candidate)) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static TypeReference bestCoveringException(
+        final GenericParameter variable,
+        final List<TypeReference> candidates,
+        final List<TypeReference> uncovered) {
+
+        TypeReference best = null;
+        int bestCoverage = 0;
+
+        for (final TypeReference candidate : candidates) {
+            if (!accepts(variable, candidate)) {
+                continue;
+            }
+
+            int coverage = 0;
+
+            for (final TypeReference caught : uncovered) {
+                if (MetadataHelper.isAssignableFrom(candidate, caught)) {
+                    coverage++;
+                }
+            }
+
+            if (coverage > bestCoverage) {
+                best = candidate;
+                bestCoverage = coverage;
+            }
+        }
+
+        return best;
     }
 
     /**
