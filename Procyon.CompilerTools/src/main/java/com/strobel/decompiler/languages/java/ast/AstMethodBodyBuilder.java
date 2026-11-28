@@ -3233,7 +3233,7 @@ public class AstMethodBodyBuilder {
         return names;
     }
 
-    /** Tells whether a method of a generic class takes a function typed by one of its own variables. */
+    /** Tells whether erasing a receiver would erase a parameterized functional parameter. */
     private static boolean takesGenericFunction(final MethodReference method) {
         final MethodDefinition definition = method.resolve();
 
@@ -3255,8 +3255,7 @@ public class AstMethodBodyBuilder {
 
         final TypeDefinition definition = type instanceof IGenericInstance ? type.resolve() : null;
 
-        return isFunctionalInterface(definition) &&
-               any(method.getGenericParameters(), variable -> mentions(type, variable.getSimpleName()));
+        return isFunctionalInterface(definition);
     }
 
     /** Tells whether an inline functional argument needs the class variables of its receiver. */
@@ -4164,6 +4163,10 @@ public class AstMethodBodyBuilder {
             final TypeReference source = wildcard.getValue();
 
             if (bound != null && bound.isWildcardType()) {
+                if (!captureSatisfiesConstraint(bound, source)) {
+                    return false;
+                }
+
                 continue;
             }
 
@@ -4208,6 +4211,18 @@ public class AstMethodBodyBuilder {
                 return bound == null || accepts(bound, argument.getValue());
             }
         );
+    }
+
+    /** Checks a constraint against the bounds of an invariant wildcard capture. */
+    private static boolean captureSatisfiesConstraint(final TypeReference capture, final TypeReference constraint) {
+        if (constraint.isWildcardType() && constraint.hasSuperBound()) {
+            return MetadataHelper.isAssignableFrom(constraint.getSuperBound(), capture.getExtendsBound());
+        }
+
+        final TypeReference lower = boundInDirection(capture, true);
+        final TypeReference required = boundInDirection(constraint, false);
+
+        return lower != null && required != null && MetadataHelper.isAssignableFrom(lower, required);
     }
 
     /**
@@ -4383,6 +4398,10 @@ public class AstMethodBodyBuilder {
         final Map<String, TypeReference> bindings,
         final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
 
+        if (!bindOwners(parameter, argument, bindings, wildcards)) {
+            return false;
+        }
+
         final List<TypeReference> targets = parameter.getTypeArguments();
         final List<TypeReference> sources = argument.getTypeArguments();
 
@@ -4455,6 +4474,24 @@ public class AstMethodBodyBuilder {
         }
 
         return true;
+    }
+
+    /** Binds type arguments of parameterized owners before the member's own arguments. */
+    private static boolean bindOwners(
+        final IGenericInstance parameter,
+        final IGenericInstance argument,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
+
+        if (!(parameter instanceof TypeReference) || !(argument instanceof TypeReference)) {
+            return true;
+        }
+
+        final TypeReference targetOwner = ((TypeReference) parameter).getDeclaringType();
+        final TypeReference sourceOwner = ((TypeReference) argument).getDeclaringType();
+
+        return !(targetOwner instanceof IGenericInstance && sourceOwner instanceof IGenericInstance) ||
+               bind((IGenericInstance) targetOwner, (IGenericInstance) sourceOwner, bindings, wildcards);
     }
 
     /** Checks containment in the direction of the target wildcard before recording its constraints. */
