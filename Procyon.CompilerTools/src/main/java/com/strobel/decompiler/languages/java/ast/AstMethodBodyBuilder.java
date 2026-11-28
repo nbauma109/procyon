@@ -3198,7 +3198,17 @@ public class AstMethodBodyBuilder {
     private static boolean isRawCast(final Expression receiver) {
         return receiver.getUserData(Keys.RESULT_CAST) != null &&
                receiver instanceof CastExpression &&
-               ((CastExpression) receiver).getType().getChildrenByRole(Roles.TYPE_ARGUMENT).isEmpty();
+               !hasReceiverTypeArguments(((CastExpression) receiver).getType());
+    }
+
+    private static boolean hasReceiverTypeArguments(final AstType type) {
+        if (!type.getChildrenByRole(Roles.TYPE_ARGUMENT).isEmpty()) {
+            return true;
+        }
+
+        return type instanceof SimpleType &&
+               !((SimpleType) type).getOwnerType().isNull() &&
+               hasReceiverTypeArguments(((SimpleType) type).getOwnerType());
     }
 
     /** Tells whether a method of a generic class throws one of its own type variables. */
@@ -3206,7 +3216,7 @@ public class AstMethodBodyBuilder {
         final MethodDefinition definition = method.resolve();
 
         return definition != null &&
-               definition.getDeclaringType().isGenericDefinition() &&
+               !receiverVariables(definition.getDeclaringType()).isEmpty() &&
                any(definition.getThrownTypes(),
                    thrown -> thrown.isGenericParameter() &&
                              any(definition.getGenericParameters(),
@@ -3228,7 +3238,7 @@ public class AstMethodBodyBuilder {
         final MethodDefinition definition = method.resolve();
 
         return definition != null &&
-               definition.getDeclaringType().isGenericDefinition() &&
+               !receiverVariables(definition.getDeclaringType()).isEmpty() &&
                any(definition.getParameters(), p -> isGenericFunction(p.getParameterType(), definition));
     }
 
@@ -4389,13 +4399,8 @@ public class AstMethodBodyBuilder {
             }
 
             if (source.isWildcardType()) {
-                // The capture of a wildcard is a type of its own, which nothing else can equal.
-                if (target.isGenericParameter() && bindings.putIfAbsent(target.getSimpleName(), source) != null) {
-                    return false;
-                }
-
-                // Nor can it equal a type built from type variables.
-                if (!target.isGenericParameter() && target.containsGenericParameters()) {
+                // A capture can bind a variable, but cannot equal any concrete invariant type.
+                if (!target.isGenericParameter() || bindings.putIfAbsent(target.getSimpleName(), source) != null) {
                     return false;
                 }
 
