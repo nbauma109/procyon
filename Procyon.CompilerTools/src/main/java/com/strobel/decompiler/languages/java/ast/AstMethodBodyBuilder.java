@@ -4381,63 +4381,8 @@ public class AstMethodBodyBuilder {
             final TypeReference source = sources.get(i);
 
             if (target.isWildcardType()) {
-                final TypeReference bound = target.hasSuperBound() ? target.getSuperBound()
-                                                                   : target.hasExtendsBound() ? target.getExtendsBound()
-                                                                                              : null;
-
-                if (bound instanceof IGenericInstance) {
-                    // The variables within a parameterized bound stand for single types.
-                    final TypeReference passed = !source.isWildcardType() ? source : wildcardBound(source);
-                    if (passed != null &&
-                        !bindParameterizedBound(bound, passed, target.hasSuperBound(), bindings, wildcards)) {
-
-                        return false;
-                    }
-                }
-
-                if (bound != null && bound.isArray()) {
-                    TypeReference element = bound;
-                    TypeReference passed = !source.isWildcardType() ? source : wildcardBound(source);
-
-                    while (passed != null && element.isArray() && passed.isArray()) {
-                        element = element.getElementType();
-                        passed = passed.getElementType();
-                    }
-
-                    // An upper bound which is an array admits nothing with fewer dimensions.
-                    if (passed != null && element.isArray() && !target.hasSuperBound()) {
-                        return false;
-                    }
-
-                    // No array of a reference type is a subtype or a supertype of an array of primitives.
-                    if (passed != null && passed.isPrimitive() && element.isGenericParameter()) {
-                        return false;
-                    }
-
-                    if (passed != null && element instanceof IGenericInstance &&
-                        !bindParameterizedBound(element, passed, target.hasSuperBound(), bindings, wildcards)) {
-
-                        return false;
-                    }
-
-                    // The elements of the argument are related to the type for which a variable stands in the
-                    // direction of the bound.
-                    if (passed != null && element.isGenericParameter() && !passed.isPrimitive()) {
-                        wildcards.add(new AbstractMap.SimpleEntry<>(
-                            (GenericParameter) element,
-                            target.hasSuperBound() ? com.strobel.assembler.metadata.WildcardType.makeSuper(passed)
-                                                   : passed
-                        ));
-                    }
-                }
-
-                if (bound != null && bound.isGenericParameter()) {
-                    // Whether the bound is a lower one is recorded with the variable and the argument.
-                    wildcards.add(new AbstractMap.SimpleEntry<>(
-                        (GenericParameter) bound,
-                        target.hasSuperBound() ? com.strobel.assembler.metadata.WildcardType.makeSuper(source)
-                                               : source
-                    ));
+                if (!bindWildcard(target, source, bindings, wildcards)) {
+                    return false;
                 }
 
                 continue;
@@ -4505,6 +4450,105 @@ public class AstMethodBodyBuilder {
         }
 
         return true;
+    }
+
+    /** Checks containment in the direction of the target wildcard before recording its constraints. */
+    private static boolean bindWildcard(
+        final TypeReference target,
+        final TypeReference source,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
+
+        final TypeReference bound = wildcardBound(target);
+
+        if (bound == null) {
+            return true;
+        }
+
+        final boolean lowerBound = target.hasSuperBound();
+        final TypeReference passed = boundInDirection(source, lowerBound);
+
+        if (passed == null) {
+            return false;
+        }
+
+        if (bound.isArray()) {
+            return bindArrayBound(bound, passed, lowerBound, bindings, wildcards);
+        }
+
+        if (bound instanceof IGenericInstance) {
+            return bindParameterizedBound(bound, passed, lowerBound, bindings, wildcards);
+        }
+
+        if (bound.isGenericParameter()) {
+            recordWildcardConstraint((GenericParameter) bound, passed, lowerBound, wildcards);
+            return true;
+        }
+
+        return lowerBound ? MetadataHelper.isAssignableFrom(passed, bound)
+                          : MetadataHelper.isAssignableFrom(bound, passed);
+    }
+
+    private static TypeReference boundInDirection(final TypeReference source, final boolean lowerBound) {
+        if (!source.isWildcardType()) {
+            return source;
+        }
+
+        if (lowerBound) {
+            return source.hasSuperBound() ? source.getSuperBound() : null;
+        }
+
+        return source.getExtendsBound();
+    }
+
+    /** Checks array covariance without losing the dimensions of either remaining component. */
+    private static boolean bindArrayBound(
+        final TypeReference bound,
+        final TypeReference passed,
+        final boolean lowerBound,
+        final Map<String, TypeReference> bindings,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
+
+        TypeReference element = bound;
+        TypeReference argument = passed;
+
+        while (element.isArray() && argument.isArray()) {
+            element = element.getElementType();
+            argument = argument.getElementType();
+        }
+
+        if (element.isArray()) {
+            // Only a supertype of an array can contain a lower bound with remaining dimensions.
+            return lowerBound && MetadataHelper.isAssignableFrom(argument, MetadataHelper.erase(element));
+        }
+
+        if (element.isPrimitive() || argument.isPrimitive()) {
+            return MetadataHelper.isSameType(element, argument);
+        }
+
+        if (element instanceof IGenericInstance) {
+            return bindParameterizedBound(element, argument, lowerBound, bindings, wildcards);
+        }
+
+        if (element.isGenericParameter()) {
+            recordWildcardConstraint((GenericParameter) element, argument, lowerBound, wildcards);
+            return true;
+        }
+
+        return lowerBound ? MetadataHelper.isAssignableFrom(argument, element)
+                          : MetadataHelper.isAssignableFrom(element, argument);
+    }
+
+    private static void recordWildcardConstraint(
+        final GenericParameter variable,
+        final TypeReference passed,
+        final boolean lowerBound,
+        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
+
+        wildcards.add(new AbstractMap.SimpleEntry<>(
+            variable,
+            lowerBound ? com.strobel.assembler.metadata.WildcardType.makeSuper(passed) : passed
+        ));
     }
 
     private static boolean bindParameterizedBound(
@@ -4594,9 +4638,7 @@ public class AstMethodBodyBuilder {
 
             if (target.isWildcardType() && target.hasExtendsBound() && target.getExtendsBound().isGenericParameter()) {
                 final TypeReference source = sources.get(i);
-                final TypeReference upper = !source.isWildcardType() ? source
-                                                                     : source.hasExtendsBound() ? source.getExtendsBound()
-                                                                                                : null;
+                final TypeReference upper = boundInDirection(source, false);
 
                 if (upper == null || !accepts(target.getExtendsBound(), upper)) {
                     return false;
