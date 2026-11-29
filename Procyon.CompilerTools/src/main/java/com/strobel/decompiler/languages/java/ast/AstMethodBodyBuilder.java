@@ -1653,7 +1653,11 @@ public class AstMethodBodyBuilder {
                     return eraseParameterizedResult(dependentBound, invocation);
                 }
 
-                return resultDependsOnWidening(definition, adjustedArguments)
+                return resultDependsOnWidening(definition, adjustedArguments) ||
+                       invocation.getTarget() instanceof MemberReferenceExpression &&
+                       ((MemberReferenceExpression) invocation.getTarget()).getTypeArguments().isEmpty() &&
+                       any(definition.getGenericParameters(), v -> !isInferredFromArguments(v, definition) &&
+                                                                  mentions(definition.getReturnType(), v.getSimpleName()))
                        ? eraseParameterizedResult(definition.getReturnType(), invocation)
                        : invocation;
             }
