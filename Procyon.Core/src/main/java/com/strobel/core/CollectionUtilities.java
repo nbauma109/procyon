@@ -63,27 +63,27 @@ public final class CollectionUtilities {
 
     @SuppressWarnings("unchecked")
     public static <T> Supplier<Set<T>> setFactory() {
-        return (Supplier<Set<T>>) SET_SUPPLIER;
+        return SET_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <T> Supplier<List<T>> listFactory() {
-        return (Supplier<List<T>>) LIST_SUPPLIER;
+        return LIST_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> Supplier<Map<K, V>> hashMapFactory() {
-        return (Supplier<Map<K, V>>) HASH_MAP_SUPPLIER;
+        return HASH_MAP_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> Supplier<Map<K, V>> linekdHashMapFactory() {
-        return (Supplier<Map<K, V>>) LINKED_HASH_MAP_SUPPLIER;
+        return LINKED_HASH_MAP_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> Supplier<Map<K, V>> identityMapFactory() {
-        return (Supplier<Map<K, V>>) IDENTITY_MAP_SUPPLIER;
+        return IDENTITY_MAP_SUPPLIER;
     }
 
     public static <T> int indexOfByIdentity(final List<?> collection, final T item) {

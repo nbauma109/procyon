@@ -334,7 +334,7 @@ public class AstMethodBodyBuilder {
 
             receiver.remove();
             access.setTarget(new ParenthesizedExpression(
-                wildcardReceiver(receiver, ((MethodReference) member).getDeclaringType())
+                wildcardReceiver(receiver, member.getDeclaringType())
             ));
         }
     }

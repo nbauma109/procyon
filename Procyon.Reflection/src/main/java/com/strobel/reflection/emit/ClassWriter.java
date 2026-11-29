@@ -275,7 +275,7 @@ final class ClassWriter {
                     break;
 
                 case CHAR:
-                    _dataBuffer.putShort(t.getConstantToken((int) ((Character) constantValue).charValue()));
+                    _dataBuffer.putShort(t.getConstantToken(((Character) constantValue).charValue()));
                     break;
 
                 case FLOAT:

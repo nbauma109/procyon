@@ -428,7 +428,7 @@ public final class TypeUtilities {
 
         if (n instanceof Float || n instanceof Double) {
             if (targetType.getSimpleType() == JvmType.Float) {
-                return n.doubleValue() == (double)(float)n.doubleValue();
+                return n.doubleValue() == (float)n.doubleValue();
             }
             return targetType.getSimpleType() == JvmType.Double;
         }

@@ -612,10 +612,10 @@ public class Flags {
                                             SYNCHRONIZED | FINAL | STRICTFP;
     public static final long
         ExtendedInterfaceFlags            = SEALED | NON_SEALED,
-        ExtendedStandardFlags             = (long)StandardFlags | DEFAULT | SEALED | NON_SEALED,
-        ExtendedMemberClassFlags          = (long)MemberClassFlags | SEALED | NON_SEALED,
-        ExtendedMemberStaticClassFlags    = (long)MemberStaticClassFlags | SEALED | NON_SEALED,
-        ExtendedClassFlags                = (long)ClassFlags | SEALED | NON_SEALED,
+        ExtendedStandardFlags             = StandardFlags | DEFAULT | SEALED | NON_SEALED,
+        ExtendedMemberClassFlags          = MemberClassFlags | SEALED | NON_SEALED,
+        ExtendedMemberStaticClassFlags    = MemberStaticClassFlags | SEALED | NON_SEALED,
+        ExtendedClassFlags                = ClassFlags | SEALED | NON_SEALED,
         ModifierFlags                     = ((long)StandardFlags & ~INTERFACE) | DEFAULT | SEALED | NON_SEALED,
         InterfaceMethodMask               = ABSTRACT | PRIVATE | STATIC | PUBLIC | STRICTFP | DEFAULT,
         AnnotationTypeElementMask         = ABSTRACT | PUBLIC,
