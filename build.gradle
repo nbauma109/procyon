@@ -2,10 +2,9 @@ import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 
 apply plugin: 'java'
-apply plugin: 'maven'
 apply plugin: 'idea'
 
-archivesBaseName = 'procyon'
+base.archivesName = 'procyon'
 
 ext.getProcyonVersion = { ->
     final def fallbackVersion = "1.0-SNAPSHOT"
@@ -33,45 +32,44 @@ ext.getProcyonVersion = { ->
 final def procyonVersion = getProcyonVersion()
 
 allprojects {
-    apply plugin: 'java'
+    apply plugin: 'java-library'
     apply plugin: 'idea'
-    apply plugin: 'maven'
     apply plugin: 'jacoco'
 
     jacoco {
         toolVersion = '0.8.14'
     }
 
-    buildDir = rootDir.canonicalPath + "/build/" + rootProject.relativePath(projectDir.canonicalPath)
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("build/" + rootProject.relativePath(projectDir.canonicalPath)))
 
-    version procyonVersion
+    version = procyonVersion
 
-    group 'com.github.mstrobel'
-    sourceCompatibility = 1.8    // JDK version
+    group = 'com.github.mstrobel'
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
 
     repositories {
         mavenCentral()
     }
 
     dependencies {
-        testCompile 'junit:junit:4.13.2'
+        testImplementation 'junit:junit:4.13.2'
     }
 }
 
 //
 // The root project is empty and doesn't need any tasks.
 //
-rootProject.tasks.each { it.enabled = false }
-rootProject.tasks.withType(DefaultTask).each { it.enabled = true }
-rootProject.uploadArchives.enabled = false
+rootProject.tasks.withType(JavaCompile).configureEach { enabled = false }
+rootProject.tasks.withType(Jar).configureEach { enabled = false }
+rootProject.tasks.withType(Test).configureEach { enabled = false }
 
 subprojects {
-    apply plugin: 'maven'
     apply plugin: 'signing'
 
     final boolean shouldSign = "true".equalsIgnoreCase(System.properties.getProperty("procyon.signing.enabled"))
 
-    archivesBaseName = "procyon-${(it.name as String).split('\\.')[1].toLowerCase()}"
+    base.archivesName = "procyon-${(it.name as String).split('\\.')[1].toLowerCase()}"
 
     jar {
         metaInf {
@@ -81,8 +79,8 @@ subprojects {
     }
 
     task javadocJar(type: Jar, dependsOn: javadoc) {
-        classifier = 'javadoc'
-        from 'build/docs/javadoc'
+        archiveClassifier = 'javadoc'
+        from javadoc.destinationDir
     }
 
     tasks.withType(Test) {
@@ -126,19 +124,19 @@ subprojects {
     jacocoTestReport {
         dependsOn test
         reports {
-            xml.enabled true
-            html.enabled true
-            csv.enabled false
+            xml.required = true
+            html.required = true
+            csv.required = false
         }
     }
 
     if (project.name == "Procyon.Decompiler") {
 
 	    task sourcesJar(type: Jar, dependsOn: classes) {
-	        classifier = 'sources'
+	        archiveClassifier = 'sources'
 	        from sourceSets.main.allSource
-	        from project(':Procyon.Core').collect { it.sourceSets.main.allSource }
-	        from project(':Procyon.CompilerTools').collect { it.sourceSets.main.allSource }
+	        from project(':Procyon.Core').sourceSets.main.allSource
+	        from project(':Procyon.CompilerTools').sourceSets.main.allSource
 	    }
 
         artifacts {
@@ -149,7 +147,7 @@ subprojects {
     }
     else {
 	    task sourcesJar(type: Jar, dependsOn: classes) {
-	        classifier = 'sources'
+	        archiveClassifier = 'sources'
 	        from sourceSets.main.allSource
 	    }
 
@@ -163,143 +161,96 @@ subprojects {
             archives sourcesJar
         }
 
-        if (shouldSign) {
-            signing {
-                sign configurations.archives
-            }
-        }
+    }
 
-        uploadArchives {
-            repositories.mavenDeployer {
-                if (shouldSign) {
-                    beforeDeployment { MavenDeployment deployment ->
-                        signing.signPom(deployment)
-                    }
-                }
+    apply plugin: 'maven-publish'
 
-                snapshotRepository(url: "https://oss.sonatype.org/content/repositories/snapshots") {
-                    authentication(userName: project.properties.get("procyon.sonatype.username"),
-                                   password: project.properties.get("procyon.sonatype.password"))
-                }
-
-                repository(url: "https://oss.sonatype.org/service/local/staging/deploy/maven2") {
-                    authentication(userName: project.properties.get("procyon.sonatype.username"),
-                                   password: project.properties.get("procyon.sonatype.password"))
-                }
+    publishing {
+        publications {
+            mavenJava(MavenPublication) {
+                from components.java
+                artifactId = project.base.archivesName.get()
+                artifact javadocJar
+                artifact sourcesJar
 
                 pom {
-                    groupId = project.group
-                    version = project.version
-                    artifactId = project.archivesBaseName
-
-                    project {
-                        name project.archivesBaseName
-                        packaging 'jar'
-                        description 'Procyon'
-                        url 'https://github.com/mstrobel/procyon'
-
-                        scm {
-                            url 'https://github.com/mstrobel/procyon'
-                            connection 'scm:git:https://github.com/mstrobel/procyon.git'
-                            developerConnection 'scm:git:https://mstrobel@github.com/mstrobel/procyon.git'
+                    name = project.base.archivesName.get()
+                    description = 'Procyon'
+                    url = 'https://github.com/mstrobel/procyon'
+                    scm {
+                        url = 'https://github.com/mstrobel/procyon'
+                        connection = 'scm:git:https://github.com/mstrobel/procyon.git'
+                        developerConnection = 'scm:git:https://mstrobel@github.com/mstrobel/procyon.git'
+                    }
+                    issueManagement {
+                        system = 'github'
+                        url = 'https://github.com/mstrobel/procyon/issues'
+                    }
+                    licenses {
+                        license {
+                            name = 'The Apache Software License, Version 2.0'
+                            url = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
+                            distribution = 'repo'
                         }
-
-                        issueManagement {
-                            system 'github'
-                            url 'https://github.com/mstrobel/procyon/issues'
+                    }
+                    developers {
+                        developer {
+                            id = 'mstrobel'
+                            name = 'Mike Strobel'
+                            roles = ['owner', 'packager', 'developer']
                         }
-
-                        licenses {
-                            license {
-                                name 'The Apache Software License, Version 2.0'
-                                url 'http://www.apache.org/licenses/LICENSE-2.0.txt'
-                                distribution 'repo'
-                            }
-                        }
-
-                        developers {
-                            developer {
-                                id 'mstrobel'
-                                name 'Mike Strobel'
-                                roles {
-                                    role 'owner'
-                                    role 'packager'
-                                    role 'developer'
-                                }
-                            }
-                        }
-
-                        dependencies {
-                            dependency {
-                                groupId 'junit'
-                                artifactId 'junit'
-                                version '4.13.2'
-                                scope 'test'
-//                                optional = true
-                            }
-                        }
+                    }
+                    withXml {
+                        def dependenciesNode = asNode().dependencies
+                        def node = dependenciesNode ? dependenciesNode[0] : asNode().appendNode('dependencies')
+                        def dependency = node.appendNode('dependency')
+                        dependency.appendNode('groupId', 'junit')
+                        dependency.appendNode('artifactId', 'junit')
+                        dependency.appendNode('version', '4.13.2')
+                        dependency.appendNode('scope', 'test')
+                    }
+                }
+            }
+        }
+        if (project.name != 'Procyon.Decompiler') {
+            repositories {
+                maven {
+                    url = uri(project.version.toString().endsWith('-SNAPSHOT')
+                        ? 'https://oss.sonatype.org/content/repositories/snapshots'
+                        : 'https://oss.sonatype.org/service/local/staging/deploy/maven2')
+                    credentials {
+                        username = project.findProperty('procyon.sonatype.username')
+                        password = project.findProperty('procyon.sonatype.password')
                     }
                 }
             }
         }
     }
-}
-
-def getProjectList() {
-    // These projects are considered. Replace with a different list as needed.
-    subprojects + project
-}
-
-task jacocoMerge(type: JacocoMerge) {
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = 'Merge the JaCoCo data files from all subprojects into one'
-    project.afterEvaluate {  // do it at the end of the config phase to be sure all information is present
-        FileCollection execFiles = project.objects.fileCollection()   // an empty FileCollection
-        getProjectList().each { Project subproject ->
-            if (subproject.pluginManager.hasPlugin('jacoco')) {
-                def testTasks = subproject.tasks.withType(Test)
-                dependsOn(testTasks)   // ensure that .exec files are actually present
-
-                testTasks.each { Test task ->
-                    // The JacocoTaskExtension is the source of truth for the location of the .exec file.
-                    JacocoTaskExtension extension = task.getExtensions().findByType(JacocoTaskExtension.class);
-                    if (extension != null) {
-                        execFiles.from extension.getDestinationFile()
-                    }
-                }
-            }
+    if (shouldSign && project.name != 'Procyon.Decompiler') {
+        signing {
+            sign publishing.publications.mavenJava
         }
-        executionData = execFiles
-    }
-    doFirst {
-        // .exec files might be missing if a project has no tests. Filter in execution phase.
-        executionData = executionData.filter { it.canRead() }
     }
 }
 
-def getReportTasks(JacocoReport pRootTask) {
-    getProjectList().collect {
-        it.tasks.withType(JacocoReport).findAll { it != pRootTask }
-    }.flatten()
-}
-
-task jacocoRootReport(type: JacocoReport, dependsOn: tasks.jacocoMerge) {
+task jacocoRootReport(type: JacocoReport) {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = 'Generates an aggregate report from all subprojects'
 
-    logger.lifecycle 'Using aggregated file: ' + tasks.jacocoMerge.destinationFile
-    executionData.from tasks.jacocoMerge.destinationFile
+    subprojects.each { coveredProject ->
+        dependsOn coveredProject.tasks.withType(Test)
+        executionData.from(coveredProject.provider {
+            coveredProject.tasks.withType(Test).collect { testTask ->
+                testTask.extensions.getByType(JacocoTaskExtension).destinationFile
+            }.findAll { it.isFile() }
+        })
+        classDirectories.from coveredProject.sourceSets.main.output.classesDirs
+        sourceDirectories.from coveredProject.sourceSets.main.allSource.srcDirs
+        additionalSourceDirs.from coveredProject.sourceSets.main.allSource.srcDirs
+    }
 
-	project.afterEvaluate {
-	    def coveredProjects = getProjectList().findAll { it != rootProject && it.plugins.hasPlugin('java') }
-	
-	    classDirectories.setFrom(files(coveredProjects.collect { it.sourceSets.main.output.classesDirs }))
-	    sourceDirectories.setFrom(files(coveredProjects.collect { it.sourceSets.main.allSource.srcDirs }))
-	    additionalSourceDirs.setFrom(files(coveredProjects.collect { it.sourceSets.main.allSource.srcDirs }))
-	}
-
-	reports {
-        xml.enabled = true
-        html.enabled = true
+    reports {
+        xml.required = true
+        html.required = true
     }
 }
