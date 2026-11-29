@@ -1,0 +1,31 @@
+static class StaticLambdas {
+    static final List<Runnable> TASKS;
+    private static final String[] NAMES;
+    private static final String[] OTHERS;
+    static {
+        TASKS = new ArrayList<Runnable>();
+    }
+    static {
+        NAMES = new String[] { "a" };
+        OTHERS = new String[] { "b" };
+        register(StaticLambdas.NAMES, name -> System.out.println(name));
+        register(StaticLambdas.OTHERS, name -> System.out.println(name + 2));
+        register(StaticLambdas.OTHERS, new Consumer<String>() {
+            @Override
+            public void accept(final String name) {
+                System.out.println(name + 3);
+            }
+        });
+    }
+    static {
+        StaticLambdas.TASKS.add(new Thread("task") {
+            @Override
+            public void run() {
+                System.out.println(StaticLambdas.OTHERS[0]);
+            }
+        });
+    }
+    static void register(final String[] names, final Consumer<String> consumer) {
+        StaticLambdas.TASKS.add(() -> consumer.accept(names[0]));
+    }
+}

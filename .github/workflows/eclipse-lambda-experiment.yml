@@ -27,12 +27,13 @@ jobs:
                       rootProject.subprojects.each { project ->
                           project.sourceSets.main.compileClasspath.files.each { println "CLEANUP_CP=" + it.absolutePath }
                           project.sourceSets.main.output.classesDirs.files.each { println "CLEANUP_CP=" + it.absolutePath }
+                          project.sourceSets.test.compileClasspath.files.each { println "CLEANUP_CP=" + it.absolutePath }
                       }
                   }
               }
           }
           GRADLE
-          ./gradlew --no-daemon classes cleanupClasspath -I "$RUNNER_TEMP/classpath.gradle" | tee "$RUNNER_TEMP/classpath.log"
+          ./gradlew --no-daemon testClasses cleanupClasspath -I "$RUNNER_TEMP/classpath.gradle" | tee "$RUNNER_TEMP/classpath.log"
           mkdir -p .cleanup-classpath
           index=0
           entries=()
@@ -64,17 +65,12 @@ jobs:
           extra-classpath: ${{ env.CLEANUP_CLASSPATH }}
           cleanup.convert_functional_interfaces: 'true'
           cleanup.use_lambda: 'true'
-      - name: Preserve decompiler test fixtures
-        shell: bash
-        run: |
-          set -euo pipefail
-          git restore -- ':(glob)Procyon.*/src/test/**'
       - name: Export source patch
         shell: bash
         run: |
           set -euo pipefail
-          git diff --stat -- ':(glob)Procyon.*/src/main/java/**'
-          git diff --binary -- ':(glob)Procyon.*/src/main/java/**' > "$RUNNER_TEMP/lambda.patch"
+          git diff --stat -- ':(glob)Procyon.*/src/**'
+          git diff --binary -- ':(glob)Procyon.*/src/**' > "$RUNNER_TEMP/lambda.patch"
           test -s "$RUNNER_TEMP/lambda.patch"
       - name: Validate transformed sources
         run: ./gradlew --no-daemon clean test

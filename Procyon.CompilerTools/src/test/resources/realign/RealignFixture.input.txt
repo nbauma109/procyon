@@ -1,0 +1,458 @@
+package com.strobel.decompiler;
+
+
+
+public class RealignFixture {
+
+    static class ReOrderMembers {
+        
+        public void method1() {
+            System.out.println("Test.method1");
+        }
+        
+        public void method2() {
+            System.out.println("Test.method2");
+        }
+        
+        class Inner1 {
+            
+            public Inner1() {
+                System.out.println("Inner1 constructor");
+            }
+            
+            public void method1() {
+                System.out.println("Inner1.method1");
+            }
+            
+            public void method2() {
+                System.out.println("Inner1.method2");
+            }
+        }
+
+        class Inner2 {
+            
+            public Inner2() {
+                System.out.println("Inner2 constructor");
+            }
+        }
+
+
+        public void method3() {
+            System.out.println("Test.method3");
+        }
+        
+        public void method4() {
+            System.out.println("Test.method4");
+        }
+
+        class Inner3 {
+            
+            public Inner3() {
+                System.out.println("Inner3 constructor");
+            }
+            
+            public void method1() {
+                System.out.println("Inner3.method1");
+            }
+            
+            public void method2() {
+                System.out.println("Inner3.method2");
+            }
+        }
+
+        class Inner4 {
+            
+            public Inner4() {
+                System.out.println("Inner4 constructor");
+            }
+            
+            public void method1() {
+                System.out.println("Inner4.method1");
+            }
+            
+            public void method2() {
+                System.out.println("Inner4.method2");
+            }
+        }
+
+        public void method5() {
+            System.out.println("Test.method5");
+        }
+        
+        public void method6() {
+            System.out.println("Test.method6");
+        }
+    }
+    
+    static class RewriteInit {
+
+        private RewriteInit top = new RewriteInit(0);
+        private RewriteInit test;
+
+        static {
+            System.out.println("clinit1");
+        }
+
+        public RewriteInit(int i) {
+            System.out.println(i);
+        }
+
+        private RewriteInit middle = new RewriteInit(false);
+
+        public RewriteInit(boolean flag) {
+            System.out.println(flag);
+            test = new RewriteInit(0); // must not be moved to declaration
+        }
+
+        static {
+            System.out.println("clinit2");
+        }
+
+        private RewriteInit bottom = new RewriteInit(true);
+
+        static {
+            System.out.println("clinit3");
+        }
+    } 
+    
+    static class RewriteInit2 {
+        
+        private RewriteInit2 top = new RewriteInit2(0);
+        private RewriteInit2 test;
+        
+        static {
+            System.out.println("clinit1");
+        }
+        
+        public RewriteInit2(int i) {
+            this(false);
+            System.out.println(i);
+        }
+        
+        private RewriteInit2 middle = new RewriteInit2(false);
+        
+        public RewriteInit2(boolean flag) {
+            System.out.println(flag);
+            test = new RewriteInit2(0); // can be moved to declaration (because of this(...) call)
+        }
+        
+        static {
+            System.out.println("clinit2");
+        }
+        
+        private RewriteInit2 bottom = new RewriteInit2(true);
+        
+        static {
+            System.out.println("clinit3");
+        }
+        
+        class Inner {
+            Inner() {
+                System.out.println("Inner");
+            }
+        }
+    } 
+    
+    static class RewriteInit3 {
+        
+        private int _a, _b;
+        
+        public RewriteInit3(int a) {
+            _a = a;
+            double b = Math.random();
+            _b = b < 0.5 ? 1 : 0;
+        }
+    }
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    static class RewriteInitWithVariable {
+        static final Object VALUE;
+
+        static {
+            final Object value = "value";
+            System.out.println(value);
+
+
+
+            VALUE = value;
+        }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    static class StaticLambdas {
+        static final java.util.List<Runnable> TASKS = new java.util.ArrayList<>();
+
+
+
+
+
+
+
+
+        private static final String[] NAMES = { "a" };
+        private static final String[] OTHERS = { "b" };
+
+        static {
+            register(NAMES, name -> {
+                System.out.println(name);
+            });
+            register(OTHERS, name -> System.out.println(name + 2));
+            register(OTHERS, new java.util.function.Consumer<String>() {
+                @Override
+                public void accept(final String name) {
+                    System.out.println(name + 3);
+                }
+            });
+            TASKS.add(new Thread("task") {
+                @Override
+                public void run() {
+                    System.out.println(OTHERS[0]);
+                }
+            });
+        }
+
+        static void register(final String[] names, final java.util.function.Consumer<String> consumer) {
+            TASKS.add(() -> consumer.accept(names[0]));
+        }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+}

@@ -1,0 +1,73 @@
+static class ReOrderMembers {
+    public void method1() {
+        System.out.println(/*EL:10*/"Test.method1");
+    }
+    
+    public void method2() {
+        System.out.println(/*EL:14*/"Test.method2");
+    }
+    
+    class Inner1 {
+        public Inner1() {
+            System.out.println(/*EL:20*/"Inner1 constructor");
+        }
+    
+        public void method1() {
+            System.out.println(/*EL:24*/"Inner1.method1");
+        }
+    
+        public void method2() {
+            System.out.println(/*EL:28*/"Inner1.method2");
+        }
+    }
+    
+    class Inner2 {
+        public Inner2() {
+            System.out.println(/*EL:35*/"Inner2 constructor");
+        }
+    }
+    
+    public void method3() {
+        System.out.println(/*EL:41*/"Test.method3");
+    }
+    
+    public void method4() {
+        System.out.println(/*EL:45*/"Test.method4");
+    }
+    
+    class Inner3 {
+        public Inner3() {
+            System.out.println(/*EL:51*/"Inner3 constructor");
+        }
+    
+        public void method1() {
+            System.out.println(/*EL:55*/"Inner3.method1");
+        }
+    
+        public void method2() {
+            System.out.println(/*EL:59*/"Inner3.method2");
+        }
+    }
+    
+    class Inner4 {
+        public Inner4() {
+            System.out.println(/*EL:66*/"Inner4 constructor");
+        }
+    
+        public void method1() {
+            System.out.println(/*EL:70*/"Inner4.method1");
+        }
+    
+        public void method2() {
+            System.out.println(/*EL:74*/"Inner4.method2");
+        }
+    }
+    
+    public void method5() {
+        System.out.println(/*EL:79*/"Test.method5");
+    }
+    
+    public void method6() {
+        System.out.println(/*EL:83*/"Test.method6");
+    }
+}
