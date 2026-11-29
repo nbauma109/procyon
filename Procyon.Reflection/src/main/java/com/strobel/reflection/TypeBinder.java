@@ -444,12 +444,7 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
     // when visiting type variables with self-referencing bounds, e.g., `T extends Comparable<? super T>`.
     //
 
-    private static final ThreadLocal<Map<CacheEntry, CacheEntry>> CACHE = new ThreadLocal<Map<CacheEntry, CacheEntry>>() {
-        @Override
-        protected Map<CacheEntry, CacheEntry> initialValue() {
-            return new LinkedHashMap<>();
-        }
-    };
+    private static final ThreadLocal<Map<CacheEntry, CacheEntry>> CACHE = ThreadLocal.withInitial(LinkedHashMap::new);
 
     private static Map<CacheEntry, CacheEntry> cache() {
         return CACHE.get();

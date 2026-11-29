@@ -336,15 +336,11 @@ final class ThreadLocalCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
 
     @SuppressWarnings("ThreadLocalNotStaticFinal")
-    private final ThreadLocal<SatelliteCache<K, V>> _threadCaches = new ThreadLocal<SatelliteCache<K, V>>() {
-        @Override
-        protected SatelliteCache<K, V> initialValue() {
-            return new SatelliteCache<>(_parent);
-        }
-    };
+    private final ThreadLocal<SatelliteCache<K, V>> _threadCaches;
 
     public ThreadLocalCache() {
         _parent = null;
+        _threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
@@ -359,6 +355,7 @@ final class ThreadLocalCache<K, V> extends Cache<K, V> {
 
     public ThreadLocalCache(final Cache<K, V> parent) {
         _parent = parent;
+        _threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
@@ -376,15 +373,11 @@ final class ThreadLocalIdentityCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
 
     @SuppressWarnings("ThreadLocalNotStaticFinal")
-    private final ThreadLocal<SatelliteCache<K, V>> _threadCaches = new ThreadLocal<SatelliteCache<K, V>>() {
-        @Override
-        protected SatelliteCache<K, V> initialValue() {
-            return new SatelliteCache<>(_parent);
-        }
-    };
+    private final ThreadLocal<SatelliteCache<K, V>> _threadCaches;
 
     public ThreadLocalIdentityCache() {
         _parent = null;
+        _threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
@@ -399,6 +392,7 @@ final class ThreadLocalIdentityCache<K, V> extends Cache<K, V> {
 
     public ThreadLocalIdentityCache(final Cache<K, V> parent) {
         _parent = parent;
+        _threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
