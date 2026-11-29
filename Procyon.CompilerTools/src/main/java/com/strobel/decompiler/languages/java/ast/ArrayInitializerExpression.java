@@ -77,7 +77,7 @@ public class ArrayInitializerExpression extends Expression {
 
     // <editor-fold defaultstate="collapsed" desc="Null ArrayInitializerExpression">
 
-    public final static ArrayInitializerExpression NULL = new NullArrayInitializerExpression();
+    public static final ArrayInitializerExpression NULL = new NullArrayInitializerExpression();
 
     private static final class NullArrayInitializerExpression extends ArrayInitializerExpression {
         @Override

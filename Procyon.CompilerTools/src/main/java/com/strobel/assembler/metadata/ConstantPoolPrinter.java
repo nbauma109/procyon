@@ -26,7 +26,7 @@ import com.strobel.decompiler.ITextOutput;
 import static java.lang.String.format;
 
 public class ConstantPoolPrinter implements ConstantPool.Visitor {
-    private final static int MAX_TAG_LENGTH;
+    private static final int MAX_TAG_LENGTH;
 
     static {
         int maxTagLength = 0;

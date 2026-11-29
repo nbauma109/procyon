@@ -13,7 +13,7 @@ import java.util.Collections;
 import java.util.List;
 
 public class IntersectionType extends AstType {
-    public final static TokenRole INTERSECTION_TOKEN = new TokenRole("&", TokenRole.FLAG_OPERATOR);
+    public static final TokenRole INTERSECTION_TOKEN = new TokenRole("&", TokenRole.FLAG_OPERATOR);
 
     public IntersectionType(final AstType baseType, final AstType... interfaceTypes) {
         setBaseType(baseType);

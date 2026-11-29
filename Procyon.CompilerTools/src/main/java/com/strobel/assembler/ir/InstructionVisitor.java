@@ -51,7 +51,7 @@ public interface InstructionVisitor {
 
     // <editor-fold defaultstate="collapsed" desc="Empty Visitor">
 
-    public final static InstructionVisitor EMPTY = new InstructionVisitor() {
+    public static final InstructionVisitor EMPTY = new InstructionVisitor() {
         @Override
         public void visit(final Instruction instruction) {
         }

@@ -19,8 +19,8 @@ package com.strobel.core;
 public final class Pair<TFirst, TSecond> implements Comparable<Pair<TFirst, TSecond>> {
     private static final int UninitializedHashCode = Integer.MIN_VALUE;
 
-    private final static int FirstNullHash = 0x61E04917;
-    private final static int SecondNullHash = 0x198ED6A3;
+    private static final int FirstNullHash = 0x61E04917;
+    private static final int SecondNullHash = 0x198ED6A3;
 
     private final TFirst _first;
     private final TSecond _second;

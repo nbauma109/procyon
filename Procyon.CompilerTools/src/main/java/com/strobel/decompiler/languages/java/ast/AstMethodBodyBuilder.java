@@ -54,8 +54,8 @@ public class AstMethodBodyBuilder {
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
 
-    private final static INode LAMBDA_BODY_PATTERN;
-    private final static INode EMPTY_LAMBDA_BODY_PATTERN;
+    private static final INode LAMBDA_BODY_PATTERN;
+    private static final INode EMPTY_LAMBDA_BODY_PATTERN;
 
     static {
         LAMBDA_BODY_PATTERN = new Choice(
@@ -5613,7 +5613,7 @@ public class AstMethodBodyBuilder {
         return new InlinedBytecodeExpression(byteCode.getOffset(), byteCode.getCode(), byteCode.getOperand()).invoke(arguments);
     }
 
-    private final static class MethodVariables {
+    private static final class MethodVariables {
         final MethodDefinition method;
         final VariableInfo<MethodDefinition> methodVariables;
         final Map<DynamicCallSite, Lambda> lambdas;
@@ -5635,7 +5635,7 @@ public class AstMethodBodyBuilder {
         }
     }
 
-    private final static class VariableInfo<T> {
+    private static final class VariableInfo<T> {
         final T owner;
         final List<ParameterDefinition> parameters;
         final Set<Variable> methodParameters = new LinkedHashSet<>();

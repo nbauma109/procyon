@@ -22,7 +22,7 @@ import java.util.List;
  * @author Mike Strobel
  */
 public final class ParameterList extends ReadOnlyList<ParameterInfo> {
-    private final static ParameterList EMPTY = new ParameterList();
+    private static final ParameterList EMPTY = new ParameterList();
 
     public static ParameterList empty() {
         return EMPTY;

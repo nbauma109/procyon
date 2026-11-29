@@ -8,7 +8,7 @@ import com.strobel.core.VerifyArgument;
 import java.util.EnumSet;
 
 public final class ModuleDependency {
-    public final static ModuleDependency[] EMPTY = new ModuleDependency[0];
+    public static final ModuleDependency[] EMPTY = new ModuleDependency[0];
 
     private final String _name;
     private final String _version;

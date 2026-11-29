@@ -27,31 +27,31 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class Keys {
-    public final static Key<Variable> VARIABLE = Key.create("Variable");
-    public final static Key<VariableDefinition> VARIABLE_DEFINITION = Key.create("VariableDefinition");
-    public final static Key<ParameterDefinition> PARAMETER_DEFINITION = Key.create("ParameterDefinition");
-    public final static Key<MemberReference> MEMBER_REFERENCE = Key.create("MemberReference");
-    public final static Key<PackageReference> PACKAGE_REFERENCE = Key.create("PackageReference");
-    public final static Key<FieldDefinition> FIELD_DEFINITION = Key.create("FieldDefinition");
-    public final static Key<MethodDefinition> METHOD_DEFINITION = Key.create("MethodDefinition");
-    public final static Key<TypeDefinition> TYPE_DEFINITION = Key.create("TypeDefinition");
-    public final static Key<ModuleReference> MODULE_REFERENCE = Key.create("ModuleReference");
-    public final static Key<TypeReference> TYPE_REFERENCE = Key.create("TypeReference");
-    public final static Key<TypeReference> ANONYMOUS_BASE_TYPE_REFERENCE = Key.create("AnonymousBaseTypeReference");
+    public static final Key<Variable> VARIABLE = Key.create("Variable");
+    public static final Key<VariableDefinition> VARIABLE_DEFINITION = Key.create("VariableDefinition");
+    public static final Key<ParameterDefinition> PARAMETER_DEFINITION = Key.create("ParameterDefinition");
+    public static final Key<MemberReference> MEMBER_REFERENCE = Key.create("MemberReference");
+    public static final Key<PackageReference> PACKAGE_REFERENCE = Key.create("PackageReference");
+    public static final Key<FieldDefinition> FIELD_DEFINITION = Key.create("FieldDefinition");
+    public static final Key<MethodDefinition> METHOD_DEFINITION = Key.create("MethodDefinition");
+    public static final Key<TypeDefinition> TYPE_DEFINITION = Key.create("TypeDefinition");
+    public static final Key<ModuleReference> MODULE_REFERENCE = Key.create("ModuleReference");
+    public static final Key<TypeReference> TYPE_REFERENCE = Key.create("TypeReference");
+    public static final Key<TypeReference> ANONYMOUS_BASE_TYPE_REFERENCE = Key.create("AnonymousBaseTypeReference");
     /** Marks a cast without which an invocation would select another method. */
-    public final static Key<java.util.List<TypeReference>> WIDENED_BOUNDS = Key.create("WidenedBounds");
-    public final static Key<TypeReference> WIDENED_TYPE = Key.create("WidenedType");
-    public final static Key<TypeReference> SELECTS_OVERLOAD = Key.create("SelectsOverload");
+    public static final Key<java.util.List<TypeReference>> WIDENED_BOUNDS = Key.create("WidenedBounds");
+    public static final Key<TypeReference> WIDENED_TYPE = Key.create("WidenedType");
+    public static final Key<TypeReference> SELECTS_OVERLOAD = Key.create("SelectsOverload");
     /** Marks a cast added to the result of an invocation. */
-    public final static Key<Boolean> RESULT_CAST = Key.create("ResultCast");
+    public static final Key<Boolean> RESULT_CAST = Key.create("ResultCast");
     /** Marks an invocation whose receiver has other type arguments than those it was inferred with. */
-    public final static Key<Boolean> WIDENED_RECEIVER = Key.create("WidenedReceiver");
-    public final static Key<DynamicCallSite> DYNAMIC_CALL_SITE = Key.create("DynamicCallSite");
-    public final static Key<AstBuilder> AST_BUILDER = Key.create("AstBuilder");
-    public final static Key<Object> CONSTANT_VALUE = Key.create("ConstantValue");
-    public final static Key<NameVariables> NAME_VARIABLES = Key.create("NameVariables");
+    public static final Key<Boolean> WIDENED_RECEIVER = Key.create("WidenedReceiver");
+    public static final Key<DynamicCallSite> DYNAMIC_CALL_SITE = Key.create("DynamicCallSite");
+    public static final Key<AstBuilder> AST_BUILDER = Key.create("AstBuilder");
+    public static final Key<Object> CONSTANT_VALUE = Key.create("ConstantValue");
+    public static final Key<NameVariables> NAME_VARIABLES = Key.create("NameVariables");
 
-    public final static List<Key<?>> ALL_KEYS;
+    public static final List<Key<?>> ALL_KEYS;
 
     static {
         final ArrayList<Key<?>> keys = new ArrayList<>();

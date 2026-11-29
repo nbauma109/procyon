@@ -31,7 +31,7 @@ public final class RuntimeOperations {
         return new RuntimeVariableList(data, indexes);
     }
 
-    private final static class RuntimeVariableList implements IRuntimeVariables {
+    private static final class RuntimeVariableList implements IRuntimeVariables {
         //
         // The top level environment. It contains pointers to parent 
         // environments, which are always in the first element.

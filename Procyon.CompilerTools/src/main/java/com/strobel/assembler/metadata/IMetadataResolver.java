@@ -22,7 +22,7 @@ package com.strobel.assembler.metadata;
  * Time: 5:07 PM
  */
 public interface IMetadataResolver {
-    public final static IMetadataResolver EMPTY = new IMetadataResolver() {
+    public static final IMetadataResolver EMPTY = new IMetadataResolver() {
         @Override
         public void pushFrame(final IResolverFrame frame) {
         }

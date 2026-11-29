@@ -43,7 +43,7 @@ public class EnumRewriterTransform implements IAstTransform {
         }
     }
 
-    private final static class Visitor extends ContextTrackingVisitor<Void> {
+    private static final class Visitor extends ContextTrackingVisitor<Void> {
         private Map<String, FieldDeclaration> _valueFields = new LinkedHashMap<>();
         private Map<String, ObjectCreationExpression> _valueInitializers = new LinkedHashMap<>();
         private MemberReference _valuesField;
@@ -212,7 +212,7 @@ public class EnumRewriterTransform implements IAstTransform {
             return super.visitAssignmentExpression(node, data);
         }
 
-        private final static INode SUPER_PATTERN = new SubtreeMatch(
+        private static final INode SUPER_PATTERN = new SubtreeMatch(
             new BlockStatement(
                 new Repeat(new TypedNode(VariableDeclarationStatement.class)).toStatement(),
                 new NamedNode(

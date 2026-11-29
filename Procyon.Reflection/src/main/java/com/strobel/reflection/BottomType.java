@@ -25,8 +25,8 @@ final class BottomType extends Type<Object> {
         return BottomType.LazyInit.INSTANCE;
     }
 
-    private final static class LazyInit {
-        final static BottomType INSTANCE = new BottomType();
+    private static final class LazyInit {
+        static final BottomType INSTANCE = new BottomType();
     }
 
     @Override

@@ -163,7 +163,7 @@ final class BoundConstants {
     }
 
     @SuppressWarnings("PackageVisibleField")
-    private final static class TypedConstant {
+    private static final class TypedConstant {
         final Object value;
         final Type<?> type;
 

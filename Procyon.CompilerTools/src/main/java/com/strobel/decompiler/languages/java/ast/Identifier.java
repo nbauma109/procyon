@@ -95,7 +95,7 @@ public class Identifier extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null Identifier">
 
-    public final static Identifier NULL = new NullIdentifier();
+    public static final Identifier NULL = new NullIdentifier();
 
     private static final class NullIdentifier extends Identifier {
         @Override

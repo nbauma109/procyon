@@ -145,8 +145,8 @@ public class MetadataSystem extends MetadataResolver {
 
     // <editor-fold defaultstate="collapsed" desc="Primitive Lookup">
 
-    private final static TypeDefinition[] PRIMITIVE_TYPES_BY_NAME = new TypeDefinition['Z' - 'B' + 1];
-    private final static TypeDefinition[] PRIMITIVE_TYPES_BY_DESCRIPTOR = new TypeDefinition[16];
+    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_NAME = new TypeDefinition['Z' - 'B' + 1];
+    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_DESCRIPTOR = new TypeDefinition[16];
 
     static {
         RuntimeHelpers.ensureClassInitialized(BuiltinTypes.class);

@@ -337,7 +337,7 @@ public class CoreMetadataFactory implements MetadataFactory {
         return new ClassSignature(baseType, interfaceTypes, genericParameters);
     }
 
-    private final static class ClassSignature implements IClassSignature {
+    private static final class ClassSignature implements IClassSignature {
         private final TypeReference _baseType;
         private final List<TypeReference> _interfaceTypes;
         private final List<GenericParameter> _genericParameters;
@@ -378,7 +378,7 @@ public class CoreMetadataFactory implements MetadataFactory {
         }
     }
 
-    private final static class MethodSignature implements IMethodSignature {
+    private static final class MethodSignature implements IMethodSignature {
         private final List<ParameterDefinition> _parameters;
         private final TypeReference _returnType;
         private final List<GenericParameter> _genericParameters;

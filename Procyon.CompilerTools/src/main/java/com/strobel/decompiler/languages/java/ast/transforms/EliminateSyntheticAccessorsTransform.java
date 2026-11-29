@@ -269,12 +269,12 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
 
     // <editor-fold defaultstate="collapsed" desc="PhaseOneVisitor Class">
 
-    private final static MethodDeclaration SYNTHETIC_GET_ACCESSOR;
-    private final static MethodDeclaration SYNTHETIC_SET_ACCESSOR;
-    private final static MethodDeclaration SYNTHETIC_SET_ACCESSOR_ALT;
-    private final static MethodDeclaration SYNTHETIC_STATIC_GET_ACCESSOR;
-    private final static MethodDeclaration SYNTHETIC_STATIC_SET_ACCESSOR;
-    private final static MethodDeclaration SYNTHETIC_STATIC_SET_ACCESSOR_ALT;
+    private static final MethodDeclaration SYNTHETIC_GET_ACCESSOR;
+    private static final MethodDeclaration SYNTHETIC_SET_ACCESSOR;
+    private static final MethodDeclaration SYNTHETIC_SET_ACCESSOR_ALT;
+    private static final MethodDeclaration SYNTHETIC_STATIC_GET_ACCESSOR;
+    private static final MethodDeclaration SYNTHETIC_STATIC_SET_ACCESSOR;
+    private static final MethodDeclaration SYNTHETIC_STATIC_SET_ACCESSOR_ALT;
 
     static {
         final MethodDeclaration getAccessor = new MethodDeclaration();

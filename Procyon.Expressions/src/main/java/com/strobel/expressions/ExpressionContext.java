@@ -23,9 +23,9 @@ import java.lang.invoke.MethodHandles;
 import java.util.ArrayDeque;
 
 public final class ExpressionContext implements AutoCloseable {
-    private final static ExpressionContext DEFAULT = new ExpressionContext(generated.PackageAccess.defaultPackage(), true);
+    private static final ExpressionContext DEFAULT = new ExpressionContext(generated.PackageAccess.defaultPackage(), true);
 
-    private final static ThreadLocal<ArrayDeque<ExpressionContext>> THREAD_CONTEXT = new ThreadLocal<ArrayDeque<ExpressionContext>>() {
+    private static final ThreadLocal<ArrayDeque<ExpressionContext>> THREAD_CONTEXT = new ThreadLocal<ArrayDeque<ExpressionContext>>() {
         @Override
         protected ArrayDeque<ExpressionContext> initialValue() {
             final ArrayDeque<ExpressionContext> stack = new ArrayDeque<>();

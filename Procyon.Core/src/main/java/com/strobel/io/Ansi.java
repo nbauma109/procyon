@@ -86,15 +86,15 @@ public class Ansi {
         BLACK, RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE
     }
 
-    public final static class AnsiColor {
-        public final static AnsiColor BLACK = new AnsiColor(Color.BLACK);
-        public final static AnsiColor RED = new AnsiColor(Color.RED);
-        public final static AnsiColor GREEN = new AnsiColor(Color.GREEN);
-        public final static AnsiColor YELLOW = new AnsiColor(Color.YELLOW);
-        public final static AnsiColor BLUE = new AnsiColor(Color.BLUE);
-        public final static AnsiColor MAGENTA = new AnsiColor(Color.MAGENTA);
-        public final static AnsiColor CYAN = new AnsiColor(Color.CYAN);
-        public final static AnsiColor WHITE = new AnsiColor(Color.WHITE);
+    public static final class AnsiColor {
+        public static final AnsiColor BLACK = new AnsiColor(Color.BLACK);
+        public static final AnsiColor RED = new AnsiColor(Color.RED);
+        public static final AnsiColor GREEN = new AnsiColor(Color.GREEN);
+        public static final AnsiColor YELLOW = new AnsiColor(Color.YELLOW);
+        public static final AnsiColor BLUE = new AnsiColor(Color.BLUE);
+        public static final AnsiColor MAGENTA = new AnsiColor(Color.MAGENTA);
+        public static final AnsiColor CYAN = new AnsiColor(Color.CYAN);
+        public static final AnsiColor WHITE = new AnsiColor(Color.WHITE);
 
         private final int _colorIndex;
         private final Color _standardColor;

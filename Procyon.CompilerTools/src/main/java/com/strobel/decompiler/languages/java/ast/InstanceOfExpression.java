@@ -24,8 +24,8 @@ import com.strobel.decompiler.patterns.Role;
 import java.util.List;
 
 public class InstanceOfExpression extends PatternExpression {
-    public final static Role<JavaModifierToken> MODIFIER_ROLE = EntityDeclaration.MODIFIER_ROLE;
-    public final static TokenRole INSTANCE_OF_KEYWORD_ROLE = new TokenRole("instanceof", TokenRole.FLAG_KEYWORD | TokenRole.FLAG_OPERATOR);
+    public static final Role<JavaModifierToken> MODIFIER_ROLE = EntityDeclaration.MODIFIER_ROLE;
+    public static final TokenRole INSTANCE_OF_KEYWORD_ROLE = new TokenRole("instanceof", TokenRole.FLAG_KEYWORD | TokenRole.FLAG_OPERATOR);
     private boolean _anyModifiers;
 
     public InstanceOfExpression(final Expression expression, final AstType type) {

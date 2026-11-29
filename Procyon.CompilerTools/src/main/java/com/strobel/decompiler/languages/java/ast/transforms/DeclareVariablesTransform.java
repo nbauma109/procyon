@@ -170,7 +170,7 @@ public class DeclareVariablesTransform implements IAstTransform {
         return new AnalysisResult(isSingleAssignmentVisitor.isAssigned(), isSingleAssignmentVisitor.isSingleAssignment(), needsInitializer);
     }
 
-    private final static class AnalysisResult {
+    private static final class AnalysisResult {
         final boolean isAssigned;
         final boolean isSingleAssignment;
         final boolean needsInitializer;
@@ -814,7 +814,7 @@ public class DeclareVariablesTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="VariableToDeclare Class">
 
-    protected final static class VariableToDeclare {
+    protected static final class VariableToDeclare {
         private final AstType _type;
         private final String _name;
         private final Variable _variable;

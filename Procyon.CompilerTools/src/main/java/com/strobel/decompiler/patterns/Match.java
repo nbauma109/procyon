@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 
 public final class Match {
-    private final static Match FAILURE = new Match(null);
+    private static final Match FAILURE = new Match(null);
 
     private final List<Pair<String, INode>> _results;
 

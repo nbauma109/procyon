@@ -138,7 +138,7 @@ public class TypeDeclaration extends EntityDeclaration {
     
     // <editor-fold defaultstate="collapsed" desc="Null TypeDeclaration">
 
-    public final static TypeDeclaration NULL = new NullTypeDeclaration();
+    public static final TypeDeclaration NULL = new NullTypeDeclaration();
 
     private static final class NullTypeDeclaration extends TypeDeclaration {
         @Override

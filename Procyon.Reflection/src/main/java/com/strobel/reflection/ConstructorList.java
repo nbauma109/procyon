@@ -21,7 +21,7 @@ import java.util.List;
  * @author Mike Strobel
  */
 public final class ConstructorList extends MemberList<ConstructorInfo> {
-    private final static ConstructorList EMPTY = new ConstructorList();
+    private static final ConstructorList EMPTY = new ConstructorList();
 
     @SuppressWarnings("unchecked")
     public static ConstructorList empty() {

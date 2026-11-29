@@ -20,14 +20,14 @@ import com.strobel.util.ContractUtils;
  */
 @SuppressWarnings("unchecked")
 public final class Selectors {
-    private final static Selector<?, ?> IDENTITY_SELECTOR = new Selector<Object, Object>() {
+    private static final Selector<?, ?> IDENTITY_SELECTOR = new Selector<Object, Object>() {
         @Override
         public Object select(final Object source) {
             return source;
         }
     };
 
-    private final static Selector<String, String> TO_UPPERCASE = new Selector<String, String>() {
+    private static final Selector<String, String> TO_UPPERCASE = new Selector<String, String>() {
         @Override
         public String select(final String source) {
             if (source == null) {
@@ -37,7 +37,7 @@ public final class Selectors {
         }
     };
 
-    private final static Selector<String, String> TO_LOWERCASE = new Selector<String, String>() {
+    private static final Selector<String, String> TO_LOWERCASE = new Selector<String, String>() {
         @Override
         public String select(final String source) {
             if (source == null) {
@@ -47,7 +47,7 @@ public final class Selectors {
         }
     };
 
-    private final static Selector<?, String> TO_STRING = new Selector<Object, String>() {
+    private static final Selector<?, String> TO_STRING = new Selector<Object, String>() {
         @Override
         public String select(final Object source) {
             if (source == null) {

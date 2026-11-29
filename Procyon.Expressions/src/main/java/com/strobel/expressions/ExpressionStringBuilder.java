@@ -33,7 +33,7 @@ import java.util.Set;
  * @author Mike Strobel
  */
 final class ExpressionStringBuilder extends ExpressionVisitor {
-    private final static String lineSeparator = System.getProperty("line.separator");
+    private static final String lineSeparator = System.getProperty("line.separator");
 
     private final StringBuilder _out;
     private int _indentLevel = 0;

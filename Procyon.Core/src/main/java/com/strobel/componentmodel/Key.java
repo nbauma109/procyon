@@ -22,8 +22,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class Key<T> {
-    private final static AtomicInteger _keyCounter = new AtomicInteger();
-    private final static ConcurrentWeakIntObjectHashMap<Key<?>> _allKeys = new ConcurrentWeakIntObjectHashMap<>();
+    private static final AtomicInteger _keyCounter = new AtomicInteger();
+    private static final ConcurrentWeakIntObjectHashMap<Key<?>> _allKeys = new ConcurrentWeakIntObjectHashMap<>();
 
     @SuppressWarnings("unchecked")
     public static <T> Key<T> getKeyByIndex(final int index) {

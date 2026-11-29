@@ -859,17 +859,17 @@ final class Helper {
                (packageEnd1 < 0 || StringUtilities.substringEquals(name1, 0, name2, 0, packageEnd2));
     }
 
-    private final static TypeMapping ErasureFunctor = new TypeMapping("erasure") {
+    private static final TypeMapping ErasureFunctor = new TypeMapping("erasure") {
         public Type<?> apply(final Type<?> t) { return erasure(t); }
     };
 
-    private final static TypeMapping ErasureRecursiveFunctor = new TypeMapping("erasureRecursive") {
+    private static final TypeMapping ErasureRecursiveFunctor = new TypeMapping("erasureRecursive") {
         public Type<?> apply(final Type<?> t) { return erasureRecursive(t); }
     };
 
-    private final static TypeBinder SubstitutingBinder = new TypeBinder();
+    private static final TypeBinder SubstitutingBinder = new TypeBinder();
 
-    private final static TypeVisitor<Type<?>, Type<?>> AsSuperVisitor = new SimpleVisitor<Type<?>, Type<?>>() {
+    private static final TypeVisitor<Type<?>, Type<?>> AsSuperVisitor = new SimpleVisitor<Type<?>, Type<?>>() {
         @Override
         public Type<?> visitClassType(final Type<?> t, final Type<?> p) {
             if (t == p) {
@@ -983,7 +983,7 @@ final class Helper {
         }
     };
 
-    private final static TypeRelation IsSameTypeRelation = new TypeRelation() {
+    private static final TypeRelation IsSameTypeRelation = new TypeRelation() {
         @Override
         public Boolean visitCapturedType(final Type<?> t, final Type<?> p) {
             return super.visitCapturedType(t, p);
@@ -1025,7 +1025,7 @@ final class Helper {
         }
     };
 
-    private final static TypeMapper<Void> UpperBoundVisitor = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> UpperBoundVisitor = new TypeMapper<Void>() {
         @Override
         public Type<?> visitWildcardType(final Type<?> t, final Void ignored) {
             if (t.hasSuperBound()) {
@@ -1048,7 +1048,7 @@ final class Helper {
         }
     };
 
-    private final static TypeMapper<Void> LowerBoundVisitor = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> LowerBoundVisitor = new TypeMapper<Void>() {
         @Override
         public Type<?> visitWildcardType(final Type<?> t, final Void ignored) {
             return t.hasExtendsBound() ? Type.bottomType() : visit(t.getSuperBound());
@@ -1060,7 +1060,7 @@ final class Helper {
         }
     };
 
-    private final static TypeMapper<Boolean> ErasureVisitor = new TypeMapper<Boolean>() {
+    private static final TypeMapper<Boolean> ErasureVisitor = new TypeMapper<Boolean>() {
         @Override
         public Type<?> visitType(final Type<?> t, final Boolean recurse) {
             if (t.isPrimitive()) {
@@ -1092,7 +1092,7 @@ final class Helper {
         }
     };
 
-    private final static TypeRelation ContainsTypeRelation = new TypeRelation() {
+    private static final TypeRelation ContainsTypeRelation = new TypeRelation() {
 
         private Type<?> U(Type<?> t) {
             while (t.isWildcardType()) {
@@ -1134,7 +1134,7 @@ final class Helper {
         }
     };
 
-    private final static SimpleVisitor<ImmutableList<Type<?>>, ImmutableList<Type<?>>> InterfacesVisitor =
+    private static final SimpleVisitor<ImmutableList<Type<?>>, ImmutableList<Type<?>>> InterfacesVisitor =
         new SimpleVisitor<ImmutableList<Type<?>>, ImmutableList<Type<?>>>() {
             @Override
             public ImmutableList<Type<?>> visitPrimitiveType(final Type<?> type, final ImmutableList<Type<?>> parameter) {
@@ -1205,7 +1205,7 @@ final class Helper {
         return SuperTypeVisitor.visit(t);
     }
 
-    private final static UnaryTypeVisitor<Type<?>> SuperTypeVisitor = new UnaryTypeVisitor<Type<?>>() {
+    private static final UnaryTypeVisitor<Type<?>> SuperTypeVisitor = new UnaryTypeVisitor<Type<?>>() {
 
         @Override
         public Type<?> visitType(final Type<?> t, final Void ignored) {
@@ -1243,7 +1243,7 @@ final class Helper {
         }
     };
 
-    private final static TypeRelation IsSubtypeRelation = new TypeRelation() {
+    private static final TypeRelation IsSubtypeRelation = new TypeRelation() {
         @Override
         public Boolean visitPrimitiveType(final Type<?> t, final Type<?> p) {
             final TypeKind kt = t.getKind();
@@ -1409,7 +1409,7 @@ final class Helper {
     }
 
     @SuppressWarnings("PackageVisibleField")
-    private final static class Adapter extends SimpleVisitor<Type<?>, Void> {
+    private static final class Adapter extends SimpleVisitor<Type<?>, Void> {
 
         ListBuffer<Type<?>> from;
         ListBuffer<Type<?>> to;
@@ -1614,7 +1614,7 @@ final class Helper {
         return IsReifiableVisitor.visit(t);
     }
 
-    private final static UnaryTypeVisitor<Boolean> IsReifiableVisitor = new UnaryTypeVisitor<Boolean>() {
+    private static final UnaryTypeVisitor<Boolean> IsReifiableVisitor = new UnaryTypeVisitor<Boolean>() {
 
         @Override
         public Boolean visitType(final Type<?> t, final Void ignored) {
@@ -1703,9 +1703,9 @@ final class Helper {
                : asMemberOfVisitor.visit(type, member);
     }
 
-    private final static TypeBinder typeBinder = new TypeBinder();
+    private static final TypeBinder typeBinder = new TypeBinder();
 
-    private final static SimpleVisitor<MemberInfo, MemberInfo> asMemberOfVisitor = new SimpleVisitor<MemberInfo, MemberInfo>() {
+    private static final SimpleVisitor<MemberInfo, MemberInfo> asMemberOfVisitor = new SimpleVisitor<MemberInfo, MemberInfo>() {
         @Override
         public MemberInfo visitClassType(final Type<?> type, final MemberInfo member) {
             final Type<?> owner = member.getDeclaringType();
@@ -1762,7 +1762,7 @@ final class Helper {
         }
     };
 
-    private final static Map<Type<?>, ImmutableList<Type<?>>> closureCache = new HashMap<>();
+    private static final Map<Type<?>, ImmutableList<Type<?>>> closureCache = new HashMap<>();
 
     public static ImmutableList<Type<?>> insert(final ImmutableList<Type<?>> cl, final Type<?> t) {
         if (cl.isEmpty() || precedes(t, cl.head)) {
@@ -1831,7 +1831,7 @@ final class Helper {
     }
 
     @SuppressWarnings("PackageVisibleField")
-    final static class TypePair {
+    static final class TypePair {
         final Type<?> t1;
         final Type<?> t2;
 

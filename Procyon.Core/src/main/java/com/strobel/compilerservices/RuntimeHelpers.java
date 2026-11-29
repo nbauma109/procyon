@@ -49,8 +49,8 @@ public final class RuntimeHelpers {
         }
     }
 
-    private final static class LazyInit {
-        final static MethodHandle ENSURE_INITIALIZED = makeEnsureInitialized();
+    private static final class LazyInit {
+        static final MethodHandle ENSURE_INITIALIZED = makeEnsureInitialized();
 
         @SuppressWarnings("UnnecessaryLocalVariable")
         private static MethodHandle makeEnsureInitialized() {

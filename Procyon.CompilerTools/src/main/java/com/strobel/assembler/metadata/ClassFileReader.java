@@ -40,12 +40,12 @@ import java.util.List;
  */
 @SuppressWarnings({ "ConstantConditions", "PointlessBitwiseExpression", "UnnecessaryContinue" })
 public final class ClassFileReader extends MetadataReader {
-    public final static int OPTION_PROCESS_ANNOTATIONS = 1 << 0;
-    public final static int OPTION_PROCESS_CODE = 1 << 1;
+    public static final int OPTION_PROCESS_ANNOTATIONS = 1 << 0;
+    public static final int OPTION_PROCESS_CODE = 1 << 1;
 
-    public final static int OPTIONS_DEFAULT = OPTION_PROCESS_ANNOTATIONS;
+    public static final int OPTIONS_DEFAULT = OPTION_PROCESS_ANNOTATIONS;
 
-    final static long MAGIC = 0xCAFEBABEL;
+    static final long MAGIC = 0xCAFEBABEL;
 
     private final int _options;
     private final IMetadataResolver _resolver;
@@ -1473,7 +1473,7 @@ public final class ClassFileReader extends MetadataReader {
 
     // <editor-fold defaultstate="collapsed" desc="Metadata Scope">
 
-    private final static MethodHandleType[] METHOD_HANDLE_TYPES = MethodHandleType.values();
+    private static final MethodHandleType[] METHOD_HANDLE_TYPES = MethodHandleType.values();
 
     static class Scope implements IMetadataScope {
         private final MetadataParser _parser;

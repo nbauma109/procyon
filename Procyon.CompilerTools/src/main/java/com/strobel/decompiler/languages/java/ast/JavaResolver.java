@@ -38,7 +38,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         return input.acceptVisitor(new ResolveVisitor(_context), null);
     }
 
-    private final static class ResolveVisitor extends ContextTrackingVisitor<ResolveResult> {
+    private static final class ResolveVisitor extends ContextTrackingVisitor<ResolveResult> {
         protected ResolveVisitor(final DecompilerContext context) {
             super(context);
         }
@@ -736,7 +736,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         return null;
     }
 
-    private final static class PrimitiveResolveResult extends ResolveResult {
+    private static final class PrimitiveResolveResult extends ResolveResult {
         private final Object _value;
 
         private PrimitiveResolveResult(final TypeReference type, final Object value) {
@@ -755,7 +755,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         }
     }
 
-    private final static class BinaryOperations {
+    private static final class BinaryOperations {
         static Object doBinary(final BinaryOperatorType operator, final JvmType type, final Object left, final Object right) {
             switch (operator) {
                 case BITWISE_AND:
@@ -1184,7 +1184,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         }
     }
 
-    private final static class UnaryOperations {
+    private static final class UnaryOperations {
         static Object doUnary(final UnaryOperatorType operator, final Object operand) {
             switch (operator) {
                 case NOT:

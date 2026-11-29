@@ -1158,7 +1158,7 @@ final class StackSpiller {
      * A special subtype of BlockExpression that indicates to the compiler
      * that this block is a spilled expression and should not allow jumps in.
      */
-    final static class SpilledExpressionBlock extends BlockN {
+    static final class SpilledExpressionBlock extends BlockN {
         SpilledExpressionBlock(final ExpressionList<? extends Expression> expressions) {
             super(expressions);
         }

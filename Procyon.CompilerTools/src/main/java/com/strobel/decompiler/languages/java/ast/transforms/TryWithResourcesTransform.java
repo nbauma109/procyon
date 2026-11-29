@@ -32,8 +32,8 @@ import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.ast.transforms.ConvertLoopsTransform.*;
 
 public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
-    private final static INode J7_RESOURCE_INIT_PATTERN;
-    private final static INode J7_CLEAR_SAVED_EXCEPTION_PATTERN;
+    private static final INode J7_RESOURCE_INIT_PATTERN;
+    private static final INode J7_CLEAR_SAVED_EXCEPTION_PATTERN;
 
     static {
         final Expression resource = new NamedNode(

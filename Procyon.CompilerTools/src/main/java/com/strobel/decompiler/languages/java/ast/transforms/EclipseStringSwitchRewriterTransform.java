@@ -41,8 +41,8 @@ public class EclipseStringSwitchRewriterTransform extends ContextTrackingVisitor
 
     // <editor-fold defaultstate="collapsed" desc="Patterns">
 
-    private final static Pattern HASH_CODE_PATTERN;
-    private final static BlockStatement CASE_BODY_PATTERN;
+    private static final Pattern HASH_CODE_PATTERN;
+    private static final BlockStatement CASE_BODY_PATTERN;
 
     static {
         HASH_CODE_PATTERN = new NamedNode(

@@ -26,7 +26,7 @@ import static com.strobel.expressions.Expression.*;
  * @author strobelm
  */
 final class Optimizer extends ExpressionVisitor {
-    private final static Optimizer OPTIMIZER = new Optimizer();
+    private static final Optimizer OPTIMIZER = new Optimizer();
     
     static Expression optimize(final Expression node) {
         return OPTIMIZER.visit(node);

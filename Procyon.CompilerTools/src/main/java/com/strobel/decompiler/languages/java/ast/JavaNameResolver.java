@@ -103,7 +103,7 @@ public final class JavaNameResolver {
         return new ReadOnlyList<>(Object.class, results);
     }
 
-    private final static class FindDeclarationVisitor implements IAstVisitor<String, Set<Object>> {
+    private static final class FindDeclarationVisitor implements IAstVisitor<String, Set<Object>> {
         private final NameResolveMode _mode;
         private boolean _isStaticContext;
 
@@ -1022,7 +1022,7 @@ public final class JavaNameResolver {
         }
     }
 
-    private final static class Result extends NameResolveResult {
+    private static final class Result extends NameResolveResult {
         private final NameResolveMode _mode;
         private final List<Object> _candidates;
 

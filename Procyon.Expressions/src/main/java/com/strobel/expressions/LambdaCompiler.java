@@ -39,8 +39,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @SuppressWarnings({ "unchecked", "PackageVisibleField", "UnusedParameters", "UnusedDeclaration", "ConstantConditions", "SameParameterValue" })
 final class LambdaCompiler {
-    final static AtomicInteger nextId = new AtomicInteger();
-    final static Type<Closure> closureType = Type.of(Closure.class);
+    static final AtomicInteger nextId = new AtomicInteger();
+    static final Type<Closure> closureType = Type.of(Closure.class);
 
     final LambdaExpression<?> lambda;
     final TypeBuilder         typeBuilder;

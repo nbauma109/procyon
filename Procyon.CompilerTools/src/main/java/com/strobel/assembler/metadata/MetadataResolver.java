@@ -487,7 +487,7 @@ public abstract class MetadataResolver implements IMetadataResolver, IGenericCon
         return new LimitedResolver();
     }
 
-    private final static class LimitedResolver extends MetadataResolver {
+    private static final class LimitedResolver extends MetadataResolver {
         @Override
         protected TypeReference lookupTypeCore(final String descriptor) {
             return null;

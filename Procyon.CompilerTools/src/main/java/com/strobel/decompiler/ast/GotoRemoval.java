@@ -30,8 +30,8 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 
 @SuppressWarnings("ConstantConditions")
 final class GotoRemoval {
-    final static int OPTION_MERGE_ADJACENT_LABELS = 0x01;
-    final static int OPTION_REMOVE_REDUNDANT_RETURNS = 0x02;
+    static final int OPTION_MERGE_ADJACENT_LABELS = 0x01;
+    static final int OPTION_REMOVE_REDUNDANT_RETURNS = 0x02;
 
     final Map<Node, Label> labels = new IdentityHashMap<>();
     final Map<Label, Node> labelLookup = new IdentityHashMap<>();

@@ -9,7 +9,7 @@ import java.util.Collections;
 import java.util.List;
 
 public final class ServiceInfo {
-    public final static ServiceInfo[] EMPTY = new ServiceInfo[0];
+    public static final ServiceInfo[] EMPTY = new ServiceInfo[0];
 
     private final TypeReference _interface;
     private final List<TypeReference> _implementations;

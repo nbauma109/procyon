@@ -26,7 +26,7 @@ import com.strobel.decompiler.semantics.ResolveResult;
 import com.strobel.functions.Function;
 
 public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode> implements IAstTransform {
-    private final static Function<AstNode, AstNode> NEGATE_FUNCTION = new Function<AstNode, AstNode>() {
+    private static final Function<AstNode, AstNode> NEGATE_FUNCTION = new Function<AstNode, AstNode>() {
         @Override
         public AstNode apply(final AstNode n) {
             if (n instanceof UnaryOperatorExpression) {
@@ -49,8 +49,8 @@ public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode
         _resolver = new JavaResolver(context);
     }
 
-    private final static PrimitiveExpression TRUE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, true);
-    private final static PrimitiveExpression FALSE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, false);
+    private static final PrimitiveExpression TRUE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, true);
+    private static final PrimitiveExpression FALSE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, false);
 
     @Override
     public AstNode visitConditionalExpression(final ConditionalExpression node, final Void data) {

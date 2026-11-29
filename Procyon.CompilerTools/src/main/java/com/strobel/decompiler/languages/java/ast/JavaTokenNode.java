@@ -67,7 +67,7 @@ public class JavaTokenNode extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null JavaTokenNode">
 
-    public final static JavaTokenNode NULL = new NullJavaTokenNode();
+    public static final JavaTokenNode NULL = new NullJavaTokenNode();
 
     private static final class NullJavaTokenNode extends JavaTokenNode {
         public NullJavaTokenNode() {

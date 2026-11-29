@@ -51,9 +51,9 @@ public final class TypeBuilder<T> extends Type<T> {
         return generated.PackageAccess.defaultPackage();
     }
 
-    private final static String DumpGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.DumpGeneratedClasses";
-    private final static String GeneratedClassOutputPathProperty = "com.strobel.reflection.emit.TypeBuilder.GeneratedClassOutputPath";
-    private final static String VerifyGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.VerifyGeneratedClasses";
+    private static final String DumpGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.DumpGeneratedClasses";
+    private static final String GeneratedClassOutputPathProperty = "com.strobel.reflection.emit.TypeBuilder.GeneratedClassOutputPath";
+    private static final String VerifyGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.VerifyGeneratedClasses";
 
     final ConstantPool constantPool;
     final ArrayList<ConstructorBuilder> constructorBuilders;
@@ -402,8 +402,8 @@ public final class TypeBuilder<T> extends Type<T> {
         return null;
     }
 
-    private final static class LazyTypes {
-        final static Type<MethodHandles.Lookup> LOOKUP = of(MethodHandles.Lookup.class);
+    private static final class LazyTypes {
+        static final Type<MethodHandles.Lookup> LOOKUP = of(MethodHandles.Lookup.class);
     }
 
     public void setInterfaces(final TypeList interfaces) {
@@ -1650,7 +1650,7 @@ public final class TypeBuilder<T> extends Type<T> {
 
     // <editor-fold defaultstate="collapsed" desc="MethodOverride Class">
 
-    private final static class MethodOverride {
+    private static final class MethodOverride {
         final MethodBuilder override;
         final MethodInfo baseMethod;
 

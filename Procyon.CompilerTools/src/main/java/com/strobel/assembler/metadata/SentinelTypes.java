@@ -17,7 +17,7 @@
 package com.strobel.assembler.metadata;
 
 final class BottomType extends TypeDefinition {
-    final static BottomType INSTANCE = new BottomType();
+    static final BottomType INSTANCE = new BottomType();
 
     private BottomType() {
         setName("__Bottom");
@@ -45,7 +45,7 @@ final class BottomType extends TypeDefinition {
 }
 
 final class NullType extends TypeDefinition {
-    final static NullType INSTANCE = new NullType();
+    static final NullType INSTANCE = new NullType();
 
     private NullType() {
         setName("__Null");

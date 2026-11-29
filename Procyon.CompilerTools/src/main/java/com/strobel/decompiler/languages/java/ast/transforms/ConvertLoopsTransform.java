@@ -49,7 +49,7 @@ import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.analysis.Correlator.areCorrelated;
 
 public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode> {
-    private final static Statement[] EMPTY_STATEMENTS = new Statement[0];
+    private static final Statement[] EMPTY_STATEMENTS = new Statement[0];
 
     public ConvertLoopsTransform(final DecompilerContext context) {
         super(context);
@@ -516,10 +516,10 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="For Each Loop Transform (Arrays)">
 
-    private final static ExpressionStatement ARRAY_INIT_PATTERN;
-    private final static ForStatement FOR_ARRAY_PATTERN_1;
-    private final static ForStatement FOR_ARRAY_PATTERN_2;
-    private final static ForStatement FOR_ARRAY_PATTERN_3;
+    private static final ExpressionStatement ARRAY_INIT_PATTERN;
+    private static final ForStatement FOR_ARRAY_PATTERN_1;
+    private static final ForStatement FOR_ARRAY_PATTERN_2;
+    private static final ForStatement FOR_ARRAY_PATTERN_3;
 
     static {
         ARRAY_INIT_PATTERN = new ExpressionStatement(
@@ -933,9 +933,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="For Each Loop Transform (Iterables)">
 
-    private final static ExpressionStatement GET_ITERATOR_PATTERN;
-    private final static WhileStatement FOR_EACH_PATTERN;
-    private final static WhileStatement EMPTY_FOR_EACH_PATTERN;
+    private static final ExpressionStatement GET_ITERATOR_PATTERN;
+    private static final WhileStatement FOR_EACH_PATTERN;
+    private static final WhileStatement EMPTY_FOR_EACH_PATTERN;
 
     static {
         GET_ITERATOR_PATTERN = new ExpressionStatement(
@@ -1365,7 +1365,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="Do While Loop Transform">
 
-    private final static WhileStatement DO_WHILE_PATTERN;
+    private static final WhileStatement DO_WHILE_PATTERN;
 
     static {
         final WhileStatement doWhile = new WhileStatement(Expression.MYSTERY_OFFSET);
@@ -1536,7 +1536,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="Continue Outer Loop Transforms">
 
-    private final static WhileStatement CONTINUE_OUTER_PATTERN;
+    private static final WhileStatement CONTINUE_OUTER_PATTERN;
 
     static {
         final WhileStatement continueOuter = new WhileStatement(Expression.MYSTERY_OFFSET);

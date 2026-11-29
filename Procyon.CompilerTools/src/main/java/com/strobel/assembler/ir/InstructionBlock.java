@@ -91,7 +91,7 @@ public final class InstructionBlock {
         return result;
     }
 
-    public final static Predicate<InstructionBlock> containsInstructionPredicate(final Instruction instruction) {
+    public static final Predicate<InstructionBlock> containsInstructionPredicate(final Instruction instruction) {
         return new Predicate<InstructionBlock>() {
             @Override
             public boolean test(final InstructionBlock b) {
@@ -100,7 +100,7 @@ public final class InstructionBlock {
         };
     }
 
-    public final static Predicate<InstructionBlock> containsBlockPredicate(final InstructionBlock block) {
+    public static final Predicate<InstructionBlock> containsBlockPredicate(final InstructionBlock block) {
         return new Predicate<InstructionBlock>() {
             @Override
             public boolean test(final InstructionBlock b) {

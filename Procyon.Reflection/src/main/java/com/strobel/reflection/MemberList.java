@@ -26,7 +26,7 @@ import java.util.List;
  */
 public class MemberList<T extends MemberInfo> extends ReadOnlyList<T> {
     @SuppressWarnings("unchecked")
-    private final static MemberList<?> EMPTY = new MemberList(MemberInfo.class);
+    private static final MemberList<?> EMPTY = new MemberList(MemberInfo.class);
     private final Class<T> _memberType;
 
     @SuppressWarnings("unchecked")

@@ -38,10 +38,10 @@ import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
  * @author Mike Strobel
  */
 final class Resolver {
-    final static byte FLAG_RESOLVE_METHODS      = 0x01;
-    final static byte FLAG_RESOLVE_FIELDS       = 0x02;
-    final static byte FLAG_RESOLVE_CONSTRUCTORS = 0x04;
-    final static byte FLAG_RESOLVE_NESTED_TYPES = 0x08;
+    static final byte FLAG_RESOLVE_METHODS      = 0x01;
+    static final byte FLAG_RESOLVE_FIELDS       = 0x02;
+    static final byte FLAG_RESOLVE_CONSTRUCTORS = 0x04;
+    static final byte FLAG_RESOLVE_NESTED_TYPES = 0x08;
 
     void resolveMembers(final ReflectedType<?> type, final int flags) {
         final Frame frame = new Frame(type, null);
@@ -952,17 +952,17 @@ final class Resolver {
 
 @SuppressWarnings({ "unchecked", "UnusedDeclaration" })
 class ReflectedType<T> extends Type<T> {
-    private final static @SuppressWarnings("rawtypes") AtomicIntegerFieldUpdater<ReflectedType> FLAGS_UPDATER = AtomicIntegerFieldUpdater.newUpdater(
+    private static final @SuppressWarnings("rawtypes") AtomicIntegerFieldUpdater<ReflectedType> FLAGS_UPDATER = AtomicIntegerFieldUpdater.newUpdater(
         ReflectedType.class,
         "_flags"
     );
 
-    private final static byte FLAG_METHODS_RESOLVED      = 0x01;
-    private final static byte FLAG_FIELDS_RESOLVED       = 0x02;
-    private final static byte FLAG_CONSTRUCTORS_RESOLVED = 0x04;
-    private final static byte FLAG_NESTED_TYPES_RESOLVED = 0x08;
-    private final static byte FLAG_ALL_MEMBERS_RESOLVED  = 0x0F;
-    private final static byte FLAG_RESOLVING_MEMBERS     = 0x10;
+    private static final byte FLAG_METHODS_RESOLVED      = 0x01;
+    private static final byte FLAG_FIELDS_RESOLVED       = 0x02;
+    private static final byte FLAG_CONSTRUCTORS_RESOLVED = 0x04;
+    private static final byte FLAG_NESTED_TYPES_RESOLVED = 0x08;
+    private static final byte FLAG_ALL_MEMBERS_RESOLVED  = 0x0F;
+    private static final byte FLAG_RESOLVING_MEMBERS     = 0x10;
 
     private final    String          _name;
     private final    String          _simpleName;
@@ -1325,7 +1325,7 @@ class ReflectedType<T> extends Type<T> {
         return super._appendClassName(sb, true, false);
     }
 
-    private final static SimpleVisitor<java.lang.reflect.Type, GenericParameter<?>> GenericParameterFinder =
+    private static final SimpleVisitor<java.lang.reflect.Type, GenericParameter<?>> GenericParameterFinder =
         new SimpleVisitor<java.lang.reflect.Type, GenericParameter<?>>() {
             public GenericParameter<?> visit(final TypeList types, final java.lang.reflect.Type s) {
                 for (final Type<?> type : types) {

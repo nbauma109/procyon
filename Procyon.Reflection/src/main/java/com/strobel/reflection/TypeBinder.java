@@ -27,8 +27,8 @@ import java.util.Map;
  * @author Mike Strobel
  */
 public class TypeBinder extends TypeMapper<TypeBindings> {
-    final static Method GET_CLASS_METHOD;
-    final static TypeBinder DEFAULT_BINDER;
+    static final Method GET_CLASS_METHOD;
+    static final TypeBinder DEFAULT_BINDER;
 
     static {
         Method getClassMethod;

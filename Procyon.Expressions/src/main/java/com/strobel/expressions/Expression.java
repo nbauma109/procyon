@@ -4003,14 +4003,14 @@ public abstract class Expression {
         }
     }
 
-    private final static Set<BindingFlags> StaticMemberBindingFlags = BindingFlags.set(
+    private static final Set<BindingFlags> StaticMemberBindingFlags = BindingFlags.set(
         BindingFlags.Static,
         BindingFlags.Public,
         BindingFlags.NonPublic,
         BindingFlags.FlattenHierarchy
     );
 
-    private final static Set<BindingFlags> InstanceMemberBindingFlags = BindingFlags.set(
+    private static final Set<BindingFlags> InstanceMemberBindingFlags = BindingFlags.set(
         BindingFlags.Instance,
         BindingFlags.Public,
         BindingFlags.NonPublic,

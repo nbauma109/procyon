@@ -20,7 +20,7 @@ package com.strobel.assembler.metadata;
  * @author Mike Strobel
  */
 public final class WildcardType extends TypeReference {
-    private final static WildcardType UNBOUNDED = new WildcardType(BuiltinTypes.Object, BuiltinTypes.Bottom);
+    private static final WildcardType UNBOUNDED = new WildcardType(BuiltinTypes.Object, BuiltinTypes.Bottom);
 
     private final TypeReference _bound;
     private final boolean _hasSuperBound;

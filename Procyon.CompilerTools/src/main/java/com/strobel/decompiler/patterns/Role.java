@@ -21,10 +21,10 @@ import com.strobel.core.VerifyArgument;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class Role<T> {
-    public final static int ROLE_INDEX_BITS = 9;
+    public static final int ROLE_INDEX_BITS = 9;
 
-    final static Role[] ROLES = new Role[1 << ROLE_INDEX_BITS];
-    final static AtomicInteger NEXT_ROLE_INDEX = new AtomicInteger();
+    static final Role[] ROLES = new Role[1 << ROLE_INDEX_BITS];
+    static final AtomicInteger NEXT_ROLE_INDEX = new AtomicInteger();
 
     final int index;
     final String name;

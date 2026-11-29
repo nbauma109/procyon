@@ -47,8 +47,8 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
         }
     }
 
-    private final static class Visitor extends ContextTrackingVisitor<Void> {
-        private final static class SwitchMapInfo {
+    private static final class Visitor extends ContextTrackingVisitor<Void> {
+        private static final class SwitchMapInfo {
             final FieldReference switchMapField;
             final List<SwitchStatement> switches = new ArrayList<>();
             final Map<Integer, Expression> mappings = new LinkedHashMap<>();
@@ -305,8 +305,8 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
             return field.getFullName() + ":" + field.getErasedSignature();
         }
 
-        private final static INode SWITCH_INPUT;
-        private final static INode SWITCH_TABLE_METHOD_BODY;
+        private static final INode SWITCH_INPUT;
+        private static final INode SWITCH_TABLE_METHOD_BODY;
 
         static {
             final SimpleType intType = new SimpleType("int");

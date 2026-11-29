@@ -19,9 +19,9 @@ package com.strobel.core;
 public final class Triple<TFirst, TSecond, TThird> implements Comparable<Triple<TFirst, TSecond, TThird>> {
     private static final int UninitializedHashCode = Integer.MIN_VALUE;
 
-    private final static int FirstNullHash = 0x61E04917;
-    private final static int SecondNullHash = 0x198ED6A3;
-    private final static int ThirdNullHash = 0x40FC1877;
+    private static final int FirstNullHash = 0x61E04917;
+    private static final int SecondNullHash = 0x198ED6A3;
+    private static final int ThirdNullHash = 0x40FC1877;
 
     private final TFirst _first;
     private final TSecond _second;
