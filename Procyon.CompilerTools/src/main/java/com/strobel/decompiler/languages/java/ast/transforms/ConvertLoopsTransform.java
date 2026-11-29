@@ -38,6 +38,7 @@ import com.strobel.decompiler.languages.java.analysis.ControlFlowNode;
 import com.strobel.decompiler.languages.java.analysis.ControlFlowNodeType;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.*;
+import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.*;
 
