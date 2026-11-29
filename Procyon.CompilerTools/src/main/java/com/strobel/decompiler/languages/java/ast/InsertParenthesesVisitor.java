@@ -20,23 +20,23 @@ import com.strobel.functions.Function;
 import com.strobel.util.ContractUtils;
 
 public final class InsertParenthesesVisitor extends DepthFirstAstVisitor<Void, Void> {
-    private final static int PRIMARY = 16;
-    private final static int CAST = 15;
-    private final static int UNARY = 14;
+    private static final int PRIMARY = 16;
+    private static final int CAST = 15;
+    private static final int UNARY = 14;
     private static final int MULTIPLICATIVE = 13;
     private static final int ADDITIVE = 12;
     private static final int SHIFT = 11;
-    private final static int RELATIONAL_AND_TYPE_TESTING = 10;
-    private final static int EQUALITY = 9;
+    private static final int RELATIONAL_AND_TYPE_TESTING = 10;
+    private static final int EQUALITY = 9;
     private static final int BITWISE_AND = 8;
     private static final int EXCLUSIVE_OR = 7;
     private static final int BITWISE_OR = 6;
     private static final int LOGICAL_AND = 5;
     private static final int LOGICAL_OR = 4;
-    private final static int CONDITIONAL = 2;
-    private final static int ASSIGNMENT = 1;
+    private static final int CONDITIONAL = 2;
+    private static final int ASSIGNMENT = 1;
 
-    private final static Function<AstNode, AstNode> PARENTHESIZE_FUNCTION = new Function<AstNode, AstNode>() {
+    private static final Function<AstNode, AstNode> PARENTHESIZE_FUNCTION = new Function<AstNode, AstNode>() {
         @Override
         public AstNode apply(final AstNode input) {
             return new ParenthesizedExpression((Expression) input);

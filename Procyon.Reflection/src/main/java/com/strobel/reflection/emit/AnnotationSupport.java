@@ -73,7 +73,7 @@ final class AnnotationSupport {
  */
 @SuppressWarnings({ "WeakerAccess", "unused" })
 final class AnnotationType {
-    private final static ClassValue<AnnotationType> ANNOTATION_TYPES = new ClassValue<AnnotationType>() {
+    private static final ClassValue<AnnotationType> ANNOTATION_TYPES = new ClassValue<AnnotationType>() {
         @Override
         protected AnnotationType computeValue(final Class<?> clazz) {
             if (clazz.isAnnotation()) {

@@ -26,7 +26,7 @@ import java.util.Arrays;
  * @author Mike Strobel
  */
 public class Buffer {
-    private final static int DEFAULT_SIZE = 64;
+    private static final int DEFAULT_SIZE = 64;
 
     private byte[] _data;
     private int _length;

@@ -24,7 +24,7 @@ import java.lang.annotation.Annotation;
  */
 @SuppressWarnings({ "unchecked", "DoubleCheckedLocking" })
 final class ErasedType<T> extends Type<T> {
-    final static TypeEraser GenericEraser = new TypeEraser();
+    static final TypeEraser GenericEraser = new TypeEraser();
 
     private final Type<?> _originalType;
 
@@ -67,7 +67,7 @@ final class ErasedType<T> extends Type<T> {
         }
     }
 
-    private final static TypeMapper<Void> UpperBoundMapper = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> UpperBoundMapper = new TypeMapper<Void>() {
         @Override
         public Type<?> visitCapturedType(final Type<?> type, final Void parameter) {
             return super.visitCapturedType(((ICapturedType)type).getWildcard().getExtendsBound(), parameter);

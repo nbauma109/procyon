@@ -1612,7 +1612,7 @@ public final class MetadataHelper {
         return true;
     }
 
-    private final static ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> CONTAINS_TYPE_CACHE =
+    private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> CONTAINS_TYPE_CACHE =
         new ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>>() {
             @Override
             protected final HashSet<Pair<TypeReference, TypeReference>> initialValue() {
@@ -1620,7 +1620,7 @@ public final class MetadataHelper {
             }
         };
 
-    private final static ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> ADAPT_CACHE =
+    private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> ADAPT_CACHE =
         new ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>>() {
             @Override
             protected final HashSet<Pair<TypeReference, TypeReference>> initialValue() {
@@ -1866,7 +1866,7 @@ public final class MetadataHelper {
 
     // <editor-fold defaultstate="collapsed" desc="Visitors">
 
-    private final static TypeMapper<Void> UPPER_BOUND_VISITOR = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> UPPER_BOUND_VISITOR = new TypeMapper<Void>() {
         @Override
         public TypeReference visitType(final TypeReference t, final Void ignored) {
             if (t.isWildcardType() || t.isGenericParameter() || t instanceof ICapturedType) {
@@ -1907,7 +1907,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeMapper<Void> LOWER_BOUND_VISITOR = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> LOWER_BOUND_VISITOR = new TypeMapper<Void>() {
         @Override
         public TypeReference visitWildcard(final WildcardType t, final Void ignored) {
             return t.hasSuperBound() ? visit(t.getSuperBound())
@@ -1932,7 +1932,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeRelation IS_SUBTYPE_VISITOR = new TypeRelation() {
+    private static final TypeRelation IS_SUBTYPE_VISITOR = new TypeRelation() {
         @Override
         public Boolean visitArrayType(final ArrayType t, final TypeReference s) {
             if (s.isArray()) {
@@ -2086,7 +2086,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeRelation CONTAINS_TYPE_VISITOR = new TypeRelation() {
+    private static final TypeRelation CONTAINS_TYPE_VISITOR = new TypeRelation() {
         private TypeReference U(final TypeReference t) {
             TypeReference current = t;
 
@@ -2143,7 +2143,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeMapper<TypeReference> AS_SUPER_VISITOR = new TypeMapper<TypeReference>() {
+    private static final TypeMapper<TypeReference> AS_SUPER_VISITOR = new TypeMapper<TypeReference>() {
         @Override
         public TypeReference visitType(final TypeReference t, final TypeReference s) {
             return null;
@@ -2237,7 +2237,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeMapper<Void> SUPER_VISITOR = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> SUPER_VISITOR = new TypeMapper<Void>() {
         @Override
         public TypeReference visitType(final TypeReference t, final Void ignored) {
             return null;
@@ -2396,7 +2396,7 @@ public final class MetadataHelper {
         return newParameters;
     }
 
-    private final static class Adapter extends DefaultTypeVisitor<TypeReference, Void> {
+    private static final class Adapter extends DefaultTypeVisitor<TypeReference, Void> {
         final ListBuffer<TypeReference> from = ListBuffer.lb();
         final ListBuffer<TypeReference> to = ListBuffer.lb();
         final Map<TypeReference, TypeReference> mapping = new HashMap<>();
@@ -2494,12 +2494,12 @@ public final class MetadataHelper {
         static final long serialVersionUID = -7490231548272701566L;
     }
 
-    private final static SameTypeVisitor SAME_TYPE_VISITOR_LOOSE = new LooseSameTypeVisitor();
-    private final static SameTypeVisitor SAME_TYPE_VISITOR_STRICT = new StrictSameTypeVisitor();
+    private static final SameTypeVisitor SAME_TYPE_VISITOR_LOOSE = new LooseSameTypeVisitor();
+    private static final SameTypeVisitor SAME_TYPE_VISITOR_STRICT = new StrictSameTypeVisitor();
 
     abstract static class SameTypeVisitor extends TypeRelation {
         abstract boolean areSameGenericParameters(final GenericParameter gp1, final GenericParameter gp2);
-        abstract protected boolean containsTypes(final List<? extends TypeReference> t1, final List<? extends TypeReference> t2);
+        protected abstract boolean containsTypes(final List<? extends TypeReference> t1, final List<? extends TypeReference> t2);
 
         @Override
         public Boolean visit(final TypeReference t, final TypeReference s) {
@@ -2665,7 +2665,7 @@ public final class MetadataHelper {
         }
     }
 
-    final static class LooseSameTypeVisitor extends SameTypeVisitor {
+    static final class LooseSameTypeVisitor extends SameTypeVisitor {
         @Override
         boolean areSameGenericParameters(final GenericParameter gp1, final GenericParameter gp2) {
             if (gp1 == gp2) {
@@ -2717,7 +2717,7 @@ public final class MetadataHelper {
         }
     }
 
-    final static class StrictSameTypeVisitor extends SameTypeVisitor {
+    static final class StrictSameTypeVisitor extends SameTypeVisitor {
         @Override
         boolean areSameGenericParameters(final GenericParameter gp1, final GenericParameter gp2) {
             if (gp1 == gp2) {
@@ -2795,7 +2795,7 @@ public final class MetadataHelper {
         }
     }
 
-    private final static DefaultTypeVisitor<Void, List<TypeReference>> INTERFACES_VISITOR =
+    private static final DefaultTypeVisitor<Void, List<TypeReference>> INTERFACES_VISITOR =
         new DefaultTypeVisitor<Void, List<TypeReference>>() {
             @Override
             public List<TypeReference> visitClassType(final TypeReference t, final Void ignored) {
@@ -2884,7 +2884,7 @@ public final class MetadataHelper {
             }
         };
 
-    private final static TypeMapper<TypeReference> AS_SUBTYPE_VISITOR = new TypeMapper<TypeReference>() {
+    private static final TypeMapper<TypeReference> AS_SUBTYPE_VISITOR = new TypeMapper<TypeReference>() {
         @Override
         public TypeReference visitClassType(final TypeReference t, final TypeReference s) {
             if (isSameType(t, s)) {
@@ -2953,7 +2953,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static DefaultTypeVisitor<Boolean, TypeReference> ERASE_VISITOR = new DefaultTypeVisitor<Boolean, TypeReference>() {
+    private static final DefaultTypeVisitor<Boolean, TypeReference> ERASE_VISITOR = new DefaultTypeVisitor<Boolean, TypeReference>() {
         @Override
         public TypeReference visitArrayType(final ArrayType t, final Boolean recurse) {
             final TypeReference elementType = getElementType(t);

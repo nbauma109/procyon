@@ -17,13 +17,13 @@ import java.util.Map;
 import static java.lang.String.format;
 
 final class DebugViewWriter extends ExpressionVisitor {
-    private final static int FLOW_NONE = 0x0000;
-    private final static int FLOW_SPACE = 0x0001;
-    private final static int FLOW_NEW_LINE = 0x0002;
-    private final static int FLOW_BREAK = 0x8000;
+    private static final int FLOW_NONE = 0x0000;
+    private static final int FLOW_SPACE = 0x0001;
+    private static final int FLOW_NEW_LINE = 0x0002;
+    private static final int FLOW_BREAK = 0x8000;
 
-    private final static int TAB_SIZE = 4;
-    private final static int MAX_COLUMN = 160;
+    private static final int TAB_SIZE = 4;
+    private static final int MAX_COLUMN = 160;
 
     private final StringBuilder _out;
 

@@ -26,7 +26,7 @@ import java.util.Objects;
  */
 public class ParameterExpressionList extends ExpressionList<ParameterExpression> {
 
-    private final static ParameterExpressionList EMPTY = new ParameterExpressionList();
+    private static final ParameterExpressionList EMPTY = new ParameterExpressionList();
 
     public static ParameterExpressionList empty() {
         return EMPTY;

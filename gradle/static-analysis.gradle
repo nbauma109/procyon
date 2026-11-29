@@ -1,0 +1,21 @@
+initscript {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'io.github.nbauma109:static-analysis-gradle-plugin:0.1.0-SNAPSHOT'
+    }
+}
+
+gradle.beforeProject { project ->
+    if (project != project.rootProject) {
+        project.pluginManager.withPlugin('java') {
+            project.pluginManager.apply(io.github.nbauma109.staticanalysis.StaticAnalysisGradlePlugin)
+            def analysis = project.extensions.getByName('staticAnalysis')
+            analysis.setProfile('sonar-way')
+            analysis.setFailOnViolation(project.providers.gradleProperty('staticAnalysis.failOnViolation')
+                .map { it.toBoolean() }.getOrElse(false))
+        }
+    }
+}

@@ -21,14 +21,14 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class ArrayCreationExpression extends Expression {
-    public final static TokenRole NEW_KEYWORD_ROLE = new TokenRole("new", TokenRole.FLAG_KEYWORD);
+    public static final TokenRole NEW_KEYWORD_ROLE = new TokenRole("new", TokenRole.FLAG_KEYWORD);
 
-    public final static Role<ArraySpecifier> ADDITIONAL_ARRAY_SPECIFIER_ROLE = new Role<>(
+    public static final Role<ArraySpecifier> ADDITIONAL_ARRAY_SPECIFIER_ROLE = new Role<>(
         "AdditionalArraySpecifier",
         ArraySpecifier.class
     );
 
-    public final static Role<ArrayInitializerExpression> INITIALIZER_ROLE = new Role<>(
+    public static final Role<ArrayInitializerExpression> INITIALIZER_ROLE = new Role<>(
         "Initializer",
         ArrayInitializerExpression.class,
         ArrayInitializerExpression.NULL

@@ -25,7 +25,7 @@ import java.util.Collections;
 import java.util.List;
 
 public abstract class Node {
-    public final static Node NULL = new Node() {
+    public static final Node NULL = new Node() {
         @Override
         public void writeTo(final ITextOutput output) {
             output.writeKeyword("null");

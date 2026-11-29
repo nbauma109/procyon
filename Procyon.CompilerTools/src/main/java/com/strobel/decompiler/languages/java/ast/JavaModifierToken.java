@@ -26,7 +26,7 @@ import com.strobel.decompiler.patterns.Match;
 import java.util.List;
 
 public class JavaModifierToken extends JavaTokenNode {
-    private final static List<Flags.Flag> ALL_MODIFIERS = ArrayUtilities.asUnmodifiableList(Flags.Flag.values());
+    private static final List<Flags.Flag> ALL_MODIFIERS = ArrayUtilities.asUnmodifiableList(Flags.Flag.values());
 
     public static List<Flags.Flag> allModifiers() {
         return ALL_MODIFIERS;

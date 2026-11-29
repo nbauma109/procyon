@@ -34,7 +34,7 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 
 @SuppressWarnings({ "ConstantConditions", "UnusedReturnValue" })
 public final class AstOptimizer {
-    private final static Logger LOG = Logger.getLogger(AstOptimizer.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(AstOptimizer.class.getSimpleName());
 
     private int _nextLabelIndex;
 
@@ -1408,7 +1408,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="RemoveInnerClassInitSecurityChecks Step">
 
-    private final static class RemoveInnerClassAccessNullChecksOptimization extends AbstractExpressionOptimization {
+    private static final class RemoveInnerClassAccessNullChecksOptimization extends AbstractExpressionOptimization {
         protected RemoveInnerClassAccessNullChecksOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -1975,7 +1975,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="JoinBasicBlocks Step">
 
-    private final static class JoinBasicBlocksOptimization extends AbstractBasicBlockOptimization {
+    private static final class JoinBasicBlocksOptimization extends AbstractBasicBlockOptimization {
         protected JoinBasicBlocksOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2030,7 +2030,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="SimplifyTernaryOperator Step">
 
-    private final static class SimplifyTernaryOperatorOptimization extends AbstractBasicBlockOptimization {
+    private static final class SimplifyTernaryOperatorOptimization extends AbstractBasicBlockOptimization {
         protected SimplifyTernaryOperatorOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2363,7 +2363,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="SimplifyTernaryOperatorRoundTwo Step">
 
-    private final static class SimplifyTernaryOperatorRoundTwoOptimization extends AbstractExpressionOptimization {
+    private static final class SimplifyTernaryOperatorRoundTwoOptimization extends AbstractExpressionOptimization {
         protected SimplifyTernaryOperatorRoundTwoOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2494,7 +2494,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="SimplifyLogicalNot Step">
 
-    private final static class SimplifyLogicalNotOptimization extends AbstractExpressionOptimization {
+    private static final class SimplifyLogicalNotOptimization extends AbstractExpressionOptimization {
         protected SimplifyLogicalNotOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2514,7 +2514,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="TransformObjectInitializers Step">
 
-    private final static class TransformObjectInitializersOptimization extends AbstractExpressionOptimization {
+    private static final class TransformObjectInitializersOptimization extends AbstractExpressionOptimization {
         protected TransformObjectInitializersOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2678,7 +2678,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="TransformArrayInitializers Step">
 
-    private final static class TransformArrayInitializersOptimization extends AbstractExpressionOptimization {
+    private static final class TransformArrayInitializersOptimization extends AbstractExpressionOptimization {
         protected TransformArrayInitializersOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2827,7 +2827,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="MakeAssignmentExpressions Step">
 
-    private final static class MakeAssignmentExpressionsOptimization extends AbstractExpressionOptimization {
+    private static final class MakeAssignmentExpressionsOptimization extends AbstractExpressionOptimization {
         protected MakeAssignmentExpressionsOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2987,7 +2987,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="IntroducePostIncrement Step">
 
-    private final static class IntroducePostIncrementOptimization extends AbstractExpressionOptimization {
+    private static final class IntroducePostIncrementOptimization extends AbstractExpressionOptimization {
         protected IntroducePostIncrementOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -3487,7 +3487,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="InlineLambdas Step">
 
-    private final static class InlineLambdasOptimization extends AbstractExpressionOptimization {
+    private static final class InlineLambdasOptimization extends AbstractExpressionOptimization {
         private final MutableInteger _lambdaCount = new MutableInteger();
 
         protected InlineLambdasOptimization(final DecompilerContext context, final Block method) {
@@ -3825,8 +3825,8 @@ public final class AstOptimizer {
     }
 
     @SuppressWarnings("ProtectedField")
-    private static abstract class AbstractBasicBlockOptimization implements BasicBlockOptimization {
-        protected final static BasicBlock EMPTY_BLOCK = new BasicBlock();
+    private abstract static class AbstractBasicBlockOptimization implements BasicBlockOptimization {
+        protected static final BasicBlock EMPTY_BLOCK = new BasicBlock();
 
         @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
         protected final Map<Label, MutableInteger> labelGlobalRefCount = new DefaultMap<>(MutableInteger.SUPPLIER);
@@ -3860,7 +3860,7 @@ public final class AstOptimizer {
     }
 
     @SuppressWarnings("ProtectedField")
-    private static abstract class AbstractExpressionOptimization implements ExpressionOptimization {
+    private abstract static class AbstractExpressionOptimization implements ExpressionOptimization {
         protected final DecompilerContext context;
         protected final MetadataSystem metadataSystem;
         protected final Block method;
@@ -3911,7 +3911,7 @@ public final class AstOptimizer {
         return modified;
     }
 
-    private static abstract class AbstractBranchBlockOptimization extends AbstractBasicBlockOptimization {
+    private abstract static class AbstractBranchBlockOptimization extends AbstractBasicBlockOptimization {
         protected final StrongBox<Expression> expression = new StrongBox<>();
         protected final StrongBox<Label> label1 = new StrongBox<>();
         protected final StrongBox<Label> label2 = new StrongBox<>();
@@ -4024,7 +4024,7 @@ public final class AstOptimizer {
         }
     }
 
-    private final static BooleanBox SCRATCH_BOOLEAN_BOX = new BooleanBox();
+    private static final BooleanBox SCRATCH_BOOLEAN_BOX = new BooleanBox();
 
     static Expression simplifyLogicalNot(final Expression expression) {
         final Expression result = simplifyLogicalNot(expression, SCRATCH_BOOLEAN_BOX);

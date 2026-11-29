@@ -34,8 +34,8 @@ public final class EmptyArrayCache {
     public static final Object[] EMPTY_OBJECT_ARRAY = new Object[0];
     public static final Class<?>[] EMPTY_CLASS_ARRAY = new Class<?>[0];
 
-    private final static Cache<Class<?>, Object> GLOBAL_CACHE = Cache.createTopLevelCache();
-    private final static Cache<Class<?>, Object> THREAD_LOCAL_CACHE = Cache.createThreadLocalCache(GLOBAL_CACHE);
+    private static final Cache<Class<?>, Object> GLOBAL_CACHE = Cache.createTopLevelCache();
+    private static final Cache<Class<?>, Object> THREAD_LOCAL_CACHE = Cache.createThreadLocalCache(GLOBAL_CACHE);
 
     static {
         //

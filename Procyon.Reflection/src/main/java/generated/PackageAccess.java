@@ -7,7 +7,7 @@ public final class PackageAccess {
         return LazyInit.LOOKUP;
     }
 
-    private final static class LazyInit {
-        final static MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+    private static final class LazyInit {
+        static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
     }
 }

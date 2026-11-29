@@ -2,7 +2,6 @@ package com.strobel.assembler.ir.attributes;
 
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.metadata.PackageReference;
-import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.ArrayUtilities;
 import com.strobel.core.VerifyArgument;
 

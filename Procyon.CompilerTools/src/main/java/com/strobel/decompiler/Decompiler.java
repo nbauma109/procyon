@@ -22,7 +22,6 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.languages.TypeDecompilationResults;
 import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 
-import java.util.Collections;
 
 public final class Decompiler {
 

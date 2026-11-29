@@ -24,7 +24,7 @@ import java.util.Collections;
 import java.util.List;
 
 final class TypeProxy implements ITypeInfo {
-    private final static List<ITypeListener> EMPTY_LISTENERS = Collections.emptyList();
+    private static final List<ITypeListener> EMPTY_LISTENERS = Collections.emptyList();
 
     private final ITypeListener _listener;
 

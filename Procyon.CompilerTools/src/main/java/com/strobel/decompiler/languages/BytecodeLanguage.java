@@ -1433,7 +1433,7 @@ public class BytecodeLanguage extends Language {
         return BytecodeOutputOptions.createDefault();
     }
 
-    private final static class InstructionPrinter implements InstructionVisitor {
+    private static final class InstructionPrinter implements InstructionVisitor {
         private static final int MAX_OPCODE_LENGTH;
         private static final String[] OPCODE_NAMES;
         private static final String LINE_NUMBER_CODE = "linenumber";

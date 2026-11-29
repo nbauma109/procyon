@@ -33,12 +33,12 @@ public enum MemberType {
     @SuppressWarnings("PackageVisibleField")
     final int mask;
 
-    private final static Set<MemberType> constructors = of(Constructor);
-    private final static Set<MemberType> fields = of(Field);
-    private final static Set<MemberType> methods = of(Method);
-    private final static Set<MemberType> types = of(TypeInfo);
-    private final static Set<MemberType> custom = of(Custom);
-    private final static Set<MemberType> nestedTypes = of(NestedType);
+    private static final Set<MemberType> constructors = of(Constructor);
+    private static final Set<MemberType> fields = of(Field);
+    private static final Set<MemberType> methods = of(Method);
+    private static final Set<MemberType> types = of(TypeInfo);
+    private static final Set<MemberType> custom = of(Custom);
+    private static final Set<MemberType> nestedTypes = of(NestedType);
 
     public static Set<MemberType> constructorsOnly() {
         return constructors;

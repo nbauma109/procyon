@@ -31,7 +31,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         super(context);
     }
 
-    private final static class LabelInfo {
+    private static final class LabelInfo {
         final String name;
         final List<GotoStatement> gotoStatements = new ArrayList<>();
 
@@ -495,7 +495,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         return true;
     }
 
-    private final static class AssessForLoopResult {
+    private static final class AssessForLoopResult {
         final boolean needsLabel;
         final Set<GotoStatement> continueStatements;
         final Set<ContinueStatement> preexistingContinueStatements;

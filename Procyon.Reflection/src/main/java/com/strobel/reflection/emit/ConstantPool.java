@@ -34,7 +34,7 @@ import java.util.LinkedHashSet;
  */
 @SuppressWarnings({"PublicField", "ProtectedField"})
 final class ConstantPool {
-    private final static Writer WRITER = new Writer();
+    private static final Writer WRITER = new Writer();
 
     private final ArrayList<Entry> _pool = new ArrayList<>();
     private final HashMap<Key, Entry> _entryMap = new HashMap<>();
@@ -272,7 +272,7 @@ final class ConstantPool {
         return (InvokeDynamicInfo)entry;
     }
 
-    public static abstract class Entry {
+    public abstract static class Entry {
         protected final int index;
         protected final ConstantPool owner;
 
@@ -386,7 +386,7 @@ final class ConstantPool {
         R visitUtf8StringConstant(Utf8StringConstant info, P p);
     }
 
-    private final static class Writer implements Visitor<Void, CodeStream> {
+    private static final class Writer implements Visitor<Void, CodeStream> {
 
         @Override
         public Void visitTypeInfo(final TypeInfo info, final CodeStream codeStream) {
@@ -565,7 +565,7 @@ final class ConstantPool {
         }
     }
 
-    public static abstract class ReferenceEntry extends Entry {
+    public abstract static class ReferenceEntry extends Entry {
         public final Tag tag;
         public final int typeInfoIndex;
         public final int nameAndTypeDescriptorIndex;

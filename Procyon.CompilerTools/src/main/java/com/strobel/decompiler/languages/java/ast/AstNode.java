@@ -49,12 +49,12 @@ import java.util.NoSuchElementException;
 import static com.strobel.core.CollectionUtilities.ofType;
 
 public abstract class AstNode extends Freezable implements INode, UserDataStore, Cloneable {
-    final static Role<AstNode> ROOT_ROLE = new Role<>("Root", AstNode.class);
+    static final Role<AstNode> ROOT_ROLE = new Role<>("Root", AstNode.class);
 
-    final static int ROLE_INDEX_MASK = (1 << Role.ROLE_INDEX_BITS) - 1;
-    final static int FROZEN_BIT = 1 << Role.ROLE_INDEX_BITS;
+    static final int ROLE_INDEX_MASK = (1 << Role.ROLE_INDEX_BITS) - 1;
+    static final int FROZEN_BIT = 1 << Role.ROLE_INDEX_BITS;
 
-    protected final static int AST_NODE_USED_FLAGS = Role.ROLE_INDEX_BITS + 1;
+    protected static final int AST_NODE_USED_FLAGS = Role.ROLE_INDEX_BITS + 1;
 
     @SuppressWarnings("ProtectedField")
     protected int flags = ROOT_ROLE.getIndex();
@@ -688,7 +688,7 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
 
     // <editor-fold defaultstate="collapsed" desc="Null Node">
 
-    public final static AstNode NULL = new NullAstNode();
+    public static final AstNode NULL = new NullAstNode();
 
     private static final class NullAstNode extends AstNode {
         @Override
@@ -771,7 +771,7 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends AstNode {
+    private static final class PatternPlaceholder extends AstNode {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

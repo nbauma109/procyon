@@ -20,6 +20,7 @@ public final class CallerResolver extends SecurityManager {
     private static final CallerResolver CALLER_RESOLVER = new CallerResolver();
     private static final int CALL_CONTEXT_OFFSET = 3; // may need to change if this class is redesigned
 
+    @Override
     protected Class[] getClassContext() {
         return super.getClassContext();
     }

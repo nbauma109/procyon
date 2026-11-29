@@ -143,8 +143,8 @@ public class RemoveHiddenMembersTransform extends ContextTrackingVisitor<Void> {
         return null;
     }
 
-    private final static INode DEFAULT_CONSTRUCTOR_BODY;
-    private final static AstNode EMPTY_SUPER;
+    private static final INode DEFAULT_CONSTRUCTOR_BODY;
+    private static final AstNode EMPTY_SUPER;
 
     static {
         DEFAULT_CONSTRUCTOR_BODY = new BlockStatement(

@@ -5,10 +5,10 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class SwitchExpression extends Expression{
-    public final static SwitchExpression NULL = new NullSwitchExpression();
+    public static final SwitchExpression NULL = new NullSwitchExpression();
 
-    public final static Role<SwitchExpressionArm> ARM_ROLE = new Role<>("SwitchExpressionArm", SwitchExpressionArm.class, SwitchExpressionArm.NULL);
-    public final static Role<Expression> GOVERNING_EXPRESSION_ROLE = new Role<>("GoverningExpression", Expression.class, Expression.NULL);
+    public static final Role<SwitchExpressionArm> ARM_ROLE = new Role<>("SwitchExpressionArm", SwitchExpressionArm.class, SwitchExpressionArm.NULL);
+    public static final Role<Expression> GOVERNING_EXPRESSION_ROLE = new Role<>("GoverningExpression", Expression.class, Expression.NULL);
 
     public SwitchExpression() {
         super(MYSTERY_OFFSET);

@@ -27,9 +27,9 @@ import com.strobel.functions.Function;
 import static com.strobel.assembler.metadata.Flags.testAny;
 
 public class TypedExpression extends Pattern {
-    public final static int OPTION_EXACT = 0x01;
-    public final static int OPTION_STRICT = 0x02;
-    public final static int OPTION_ALLOW_UNCHECKED = 0x03;
+    public static final int OPTION_EXACT = 0x01;
+    public static final int OPTION_STRICT = 0x02;
+    public static final int OPTION_ALLOW_UNCHECKED = 0x03;
 
     private final TypeReference _expressionType;
     private final String _groupName;

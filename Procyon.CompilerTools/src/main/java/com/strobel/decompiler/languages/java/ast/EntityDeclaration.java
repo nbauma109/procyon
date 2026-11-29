@@ -33,11 +33,11 @@ import java.util.Collections;
 import java.util.List;
 
 public abstract class EntityDeclaration extends AstNode {
-    public final static Role<Annotation> ANNOTATION_ROLE = Roles.ANNOTATION;
-    public final static Role<Annotation> UNATTACHED_ANNOTATION_ROLE = new Role<>("UnattachedAnnotation", Annotation.class);
-    public final static Role<JavaModifierToken> MODIFIER_ROLE = new Role<>("Modifier", JavaModifierToken.class);
-    public final static Role<AstType> PRIVATE_IMPLEMENTATION_TYPE_ROLE = new Role<>("PrivateImplementationType", AstType.class, AstType.NULL);
-    public final static Role<ParameterDeclaration> RECORD_COMPONENT = new Role<>("ParameterDeclaration", ParameterDeclaration.class);
+    public static final Role<Annotation> ANNOTATION_ROLE = Roles.ANNOTATION;
+    public static final Role<Annotation> UNATTACHED_ANNOTATION_ROLE = new Role<>("UnattachedAnnotation", Annotation.class);
+    public static final Role<JavaModifierToken> MODIFIER_ROLE = new Role<>("Modifier", JavaModifierToken.class);
+    public static final Role<AstType> PRIVATE_IMPLEMENTATION_TYPE_ROLE = new Role<>("PrivateImplementationType", AstType.class, AstType.NULL);
+    public static final Role<ParameterDeclaration> RECORD_COMPONENT = new Role<>("ParameterDeclaration", ParameterDeclaration.class);
 
     private boolean _anyModifiers;
 

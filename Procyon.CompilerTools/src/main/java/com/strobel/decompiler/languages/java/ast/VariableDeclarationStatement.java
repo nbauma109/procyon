@@ -26,7 +26,7 @@ import com.strobel.decompiler.patterns.Role;
 import java.util.List;
 
 public class VariableDeclarationStatement extends Statement {
-    public final static Role<JavaModifierToken> MODIFIER_ROLE = EntityDeclaration.MODIFIER_ROLE;
+    public static final Role<JavaModifierToken> MODIFIER_ROLE = EntityDeclaration.MODIFIER_ROLE;
 
     private boolean _anyModifiers;
 

@@ -25,8 +25,8 @@ import java.util.Map;
 @SuppressWarnings("ConstantConditions")
 public final class MethodBinder {
     public static class BindResult {
-        public final static BindResult FAILURE = new BindResult(false, null);
-        public final static BindResult AMBIGUOUS = new BindResult(true, null);
+        public static final BindResult FAILURE = new BindResult(false, null);
+        public static final BindResult AMBIGUOUS = new BindResult(true, null);
 
         private final boolean _ambiguous;
         private final MethodReference _method;
@@ -497,13 +497,14 @@ public final class MethodBinder {
         return depth;
     }
 
-    private final static class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
+    private static final class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
         private TypeReference argumentType;
 
         AddMappingsForArgumentVisitor(final TypeReference argumentType) {
             this.argumentType = VerifyArgument.notNull(argumentType, "argumentType");
         }
 
+        @Override
         public Void visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
             final TypeReference a = argumentType;
             t.accept(this, map);

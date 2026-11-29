@@ -40,6 +40,7 @@ public class TextNode extends AstNode {
         _endLocation = endLocation;
     }
 
+    @Override
     public final String getText() {
         return _text;
     }
@@ -49,6 +50,7 @@ public class TextNode extends AstNode {
         _text = text;
     }
 
+    @Override
     public final TextLocation getStartLocation() {
         return _startLocation;
     }
@@ -58,6 +60,7 @@ public class TextNode extends AstNode {
         _startLocation = startLocation;
     }
 
+    @Override
     public final TextLocation getEndLocation() {
         return _endLocation;
     }

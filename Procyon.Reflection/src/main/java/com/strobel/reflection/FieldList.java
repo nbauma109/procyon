@@ -21,7 +21,7 @@ import java.util.List;
  * @author Mike Strobel
  */
 public final class FieldList extends MemberList<FieldInfo> {
-    private final static FieldList EMPTY = new FieldList();
+    private static final FieldList EMPTY = new FieldList();
 
     @SuppressWarnings("unchecked")
     public static FieldList empty() {

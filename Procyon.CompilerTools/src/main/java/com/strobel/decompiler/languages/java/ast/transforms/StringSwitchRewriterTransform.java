@@ -45,9 +45,9 @@ public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> 
 
     // <editor-fold defaultstate="collapsed" desc="Patterns">
 
-    private final static VariableDeclarationStatement TABLE_SWITCH_INPUT;
-    private final static Pattern HASH_CODE_PATTERN;
-    private final static BlockStatement CASE_BODY_PATTERN;
+    private static final VariableDeclarationStatement TABLE_SWITCH_INPUT;
+    private static final Pattern HASH_CODE_PATTERN;
+    private static final BlockStatement CASE_BODY_PATTERN;
 
     static {
         final SimpleType intType = new SimpleType("int");

@@ -8,8 +8,8 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class InlinedBytecodeExpression extends Expression {
-    public final static Role<Expression> OPERAND_ROLE = new Role<>("Operand", Expression.class, Expression.NULL);
-    public final static InlinedBytecodeExpression NULL = new NullInlinedBytecodeExpression();
+    public static final Role<Expression> OPERAND_ROLE = new Role<>("Operand", Expression.class, Expression.NULL);
+    public static final InlinedBytecodeExpression NULL = new NullInlinedBytecodeExpression();
 
     private final AstCode _code;
 

@@ -20,7 +20,7 @@ import java.util.Arrays;
  */
 public final class CodeStream {
 
-    private final static int DEFAULT_SIZE = 64;
+    private static final int DEFAULT_SIZE = 64;
 
     /**
      * The content of this stream.

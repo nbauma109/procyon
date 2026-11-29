@@ -22,12 +22,12 @@ import com.strobel.decompiler.languages.java.JavaLanguage;
 import java.util.List;
 
 public final class Languages {
-    private final static List<Language> ALL_LANGUAGES;
-    private final static List<Language> DEBUG_LANGUAGES;
-    private final static JavaLanguage JAVA;
-    private final static Language BYTECODE_AST_UNOPTIMIZED;
-    private final static Language BYTECODE_AST;
-    private final static Language BYTECODE;
+    private static final List<Language> ALL_LANGUAGES;
+    private static final List<Language> DEBUG_LANGUAGES;
+    private static final JavaLanguage JAVA;
+    private static final Language BYTECODE_AST_UNOPTIMIZED;
+    private static final Language BYTECODE_AST;
+    private static final Language BYTECODE;
 
     static {
         final List<BytecodeAstLanguage> bytecodeAstLanguages = BytecodeAstLanguage.getDebugLanguages();

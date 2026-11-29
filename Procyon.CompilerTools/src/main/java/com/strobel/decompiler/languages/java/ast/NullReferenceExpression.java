@@ -22,7 +22,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public final class NullReferenceExpression extends Expression {
-    private final static String NULL_TEXT = "null";
+    private static final String NULL_TEXT = "null";
 
     private TextLocation _startLocation;
     private TextLocation _endLocation;

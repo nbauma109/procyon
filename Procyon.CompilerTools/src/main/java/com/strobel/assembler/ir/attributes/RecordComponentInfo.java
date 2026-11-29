@@ -1,7 +1,6 @@
 package com.strobel.assembler.ir.attributes;
 
 import com.strobel.annotations.NotNull;
-import com.strobel.assembler.metadata.IMetadataResolver;
 import com.strobel.assembler.metadata.MetadataParser;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;

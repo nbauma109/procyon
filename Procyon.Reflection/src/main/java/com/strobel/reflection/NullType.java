@@ -23,8 +23,8 @@ final class NullType extends Type<Object> {
         return LazyInit.INSTANCE;
     }
 
-    private final static class LazyInit {
-        final static NullType INSTANCE = new NullType();
+    private static final class LazyInit {
+        static final NullType INSTANCE = new NullType();
     }
 
     @Override

@@ -21,7 +21,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public class GotoStatement extends Statement {
-    public final static TokenRole GOTO_KEYWORD_ROLE = new TokenRole("goto", TokenRole.FLAG_KEYWORD);
+    public static final TokenRole GOTO_KEYWORD_ROLE = new TokenRole("goto", TokenRole.FLAG_KEYWORD);
 
     public GotoStatement( final int offset, final String label) {
         super( offset);

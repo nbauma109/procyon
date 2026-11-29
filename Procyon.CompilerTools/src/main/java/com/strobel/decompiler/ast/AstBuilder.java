@@ -41,10 +41,10 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 import static java.lang.String.format;
 
 public final class AstBuilder {
-    private final static Logger LOG = Logger.getLogger(AstBuilder.class.getSimpleName());
-    private final static AstCode[] CODES = AstCode.values();
-    private final static StackSlot[] EMPTY_STACK = new StackSlot[0];
-    private final static ByteCode[] EMPTY_DEFINITIONS = new ByteCode[0];
+    private static final Logger LOG = Logger.getLogger(AstBuilder.class.getSimpleName());
+    private static final AstCode[] CODES = AstCode.values();
+    private static final StackSlot[] EMPTY_STACK = new StackSlot[0];
+    private static final ByteCode[] EMPTY_DEFINITIONS = new ByteCode[0];
 
     private final Map<ExceptionHandler, ByteCode> _loadExceptions = new LinkedHashMap<>();
     private final Set<Instruction> _removed = new LinkedHashSet<>();
@@ -630,7 +630,7 @@ public final class AstBuilder {
         return subroutines;
     }
 
-    private final static class SubroutineInfo {
+    private static final class SubroutineInfo {
         final Instruction start;
         final Instruction end;
         final List<Instruction> liveReferences = new ArrayList<>();
@@ -658,7 +658,7 @@ public final class AstBuilder {
         }
     }
 
-    private final static class HandlerInfo {
+    private static final class HandlerInfo {
         final ExceptionHandler handler;
         final ControlFlowNode handlerNode;
         final ControlFlowNode head;
@@ -2642,7 +2642,7 @@ public final class AstBuilder {
         }
     }
 
-    private final static class VariableInfo {
+    private static final class VariableInfo {
         final int slot;
         final Variable variable;
         final List<ByteCode> definitions;
@@ -2692,7 +2692,7 @@ public final class AstBuilder {
         }
 
         final Set<Pair<Integer, JvmType>> undefinedSlots = new HashSet<>();
-        final List<VariableReference> varReferences = new ArrayList<VariableReference>(variables);
+        final List<VariableReference> varReferences = new ArrayList<>(variables);
         final Map<String, VariableDefinition> lookup = makeVariableLookup(variables);
 
         for (final ByteCode b : body) {
@@ -2797,8 +2797,8 @@ public final class AstBuilder {
                     parameterVariable = new VariableInfo(
                         slot,
                         variable,
-                        new ArrayList<ByteCode>(),
-                        new ArrayList<ByteCode>()
+                        new ArrayList<>(),
+                        new ArrayList<>()
                     );
 
                     Collections.addAll(parameterVariable.definitions, parameterDefinitions);
@@ -2899,8 +2899,8 @@ public final class AstBuilder {
                     final VariableInfo variableInfo = new VariableInfo(
                         slot,
                         variable,
-                        new ArrayList<ByteCode>(),
-                        new ArrayList<ByteCode>()
+                        new ArrayList<>(),
+                        new ArrayList<>()
                     );
 
                     variableInfo.definitions.add(b);
@@ -3912,7 +3912,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="StackSlot Class">
 
-    private final static class StackSlot {
+    private static final class StackSlot {
         final FrameValue value;
         final ByteCode[] definitions;
         final Variable loadFrom;
@@ -3966,8 +3966,8 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="VariableSlot Class">
 
-    private final static class VariableSlot {
-        final static VariableSlot UNKNOWN_INSTANCE = new VariableSlot(FrameValue.EMPTY, EMPTY_DEFINITIONS);
+    private static final class VariableSlot {
+        static final VariableSlot UNKNOWN_INSTANCE = new VariableSlot(FrameValue.EMPTY, EMPTY_DEFINITIONS);
 
         final ByteCode[] definitions;
         final FrameValue value;
@@ -4006,7 +4006,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="ByteCode Class">
 
-    private final static class ByteCode {
+    private static final class ByteCode {
         Label label;
         Instruction instruction;
         String name;
@@ -4197,7 +4197,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="Predicates">
 
-    private final static Predicate<Node> NOT_A_LABEL_OR_NOP = new Predicate<Node>() {
+    private static final Predicate<Node> NOT_A_LABEL_OR_NOP = new Predicate<Node>() {
         @Override
         public boolean test(final Node node) {
             return !(node instanceof Label || match(node, AstCode.Nop));
@@ -4207,7 +4207,7 @@ public final class AstBuilder {
     // </editor-fold>
 
     @SuppressWarnings("SlowAbstractSetRemoveAll")
-    private final static class FinallyInlining {
+    private static final class FinallyInlining {
         private final MethodBody _body;
         private final InstructionCollection _instructions;
         private final List<ExceptionHandler> _exceptionHandlers;

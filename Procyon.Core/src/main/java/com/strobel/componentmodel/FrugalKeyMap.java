@@ -22,7 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public interface FrugalKeyMap {
-    public final static FrugalKeyMap EMPTY = new EmptyKeyMap();
+    public static final FrugalKeyMap EMPTY = new EmptyKeyMap();
 
     @NotNull
     <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value);
@@ -200,7 +200,7 @@ final class PairKeyMap implements FrugalKeyMap {
 }
 
 final class ArrayKeyMap implements FrugalKeyMap {
-    final static int ARRAY_THRESHOLD = 8;
+    static final int ARRAY_THRESHOLD = 8;
 
     private final int[] _keyIndexes;
     private final Object[] _values;

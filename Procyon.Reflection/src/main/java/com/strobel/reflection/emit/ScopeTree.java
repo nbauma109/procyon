@@ -140,5 +140,5 @@ final class ScopeTree {
     int              _openScopeCount;   // keep track how many scopes are open
     LocalSymInfo[]   _localSymInfos;    // keep track debugging local information
 
-    final static int InitialSize = 16;
+    static final int InitialSize = 16;
 }

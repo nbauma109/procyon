@@ -13,15 +13,15 @@ import java.util.Collections;
 import java.util.List;
 
 public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
-    private final static String T_DESC_THROWABLE = "java/lang/Throwable";
-    private final static String T_DESC_THROWABLE_WRAPPER = "java/lang/reflect/UndeclaredThrowableException";
-    private final static String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
-    private final static String T_DESC_METHOD_HANDLES = "java/lang/invoke/MethodHandles";
-    private final static String T_DESC_LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
-    private final static String T_DESC_CALL_SITE = "java/lang/invoke/CallSite";
-    private final static String T_SIGNATURE_LOOKUP = "()L" + T_DESC_LOOKUP + ';';
-    private final static String M_DESC_INVOKE_EXACT = "([Ljava/lang/Object;)Ljava/lang/Object;";
-    private final static String M_DESC_DYNAMIC_INVOKER = "()L" + T_DESC_METHOD_HANDLE + ";";
+    private static final String T_DESC_THROWABLE = "java/lang/Throwable";
+    private static final String T_DESC_THROWABLE_WRAPPER = "java/lang/reflect/UndeclaredThrowableException";
+    private static final String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
+    private static final String T_DESC_METHOD_HANDLES = "java/lang/invoke/MethodHandles";
+    private static final String T_DESC_LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
+    private static final String T_DESC_CALL_SITE = "java/lang/invoke/CallSite";
+    private static final String T_SIGNATURE_LOOKUP = "()L" + T_DESC_LOOKUP + ';';
+    private static final String M_DESC_INVOKE_EXACT = "([Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String M_DESC_DYNAMIC_INVOKER = "()L" + T_DESC_METHOD_HANDLE + ";";
 
     public InvokeDynamicRewriter(final DecompilerContext context) {
         super(context);
@@ -90,9 +90,9 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
 
     @SuppressWarnings("DuplicatedCode")
     protected final class IndyHelperBuilder {
-        final static String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
-        final static String F_DESC_ENSURE_HANDLE = "L" + T_DESC_METHOD_HANDLE + ";";
-        final static String M_DESC_ENSURE_HANDLE = "()" + F_DESC_ENSURE_HANDLE;
+        static final String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
+        static final String F_DESC_ENSURE_HANDLE = "L" + T_DESC_METHOD_HANDLE + ";";
+        static final String M_DESC_ENSURE_HANDLE = "()" + F_DESC_ENSURE_HANDLE;
 
         final TypeDeclaration parentDeclaration;
         final TypeReference parentType;

@@ -22,7 +22,7 @@ import com.strobel.core.VerifyArgument;
 import java.util.List;
 
 public class PackageReference {
-    public final static PackageReference GLOBAL = new PackageReference();
+    public static final PackageReference GLOBAL = new PackageReference();
 
     private final PackageReference _parent;
     private final String _name;

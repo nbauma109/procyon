@@ -67,7 +67,7 @@ public class ModuleDeclaration extends EntityDeclaration {
 
     // <editor-fold defaultstate="collapsed" desc="Null ModuleDeclaration">
 
-    public final static ModuleDeclaration NULL = new NullModuleDeclaration();
+    public static final ModuleDeclaration NULL = new NullModuleDeclaration();
 
     private static final class NullModuleDeclaration extends ModuleDeclaration {
         @Override

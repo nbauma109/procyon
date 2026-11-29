@@ -326,7 +326,7 @@ public enum AstCode {
         _name = StringUtilities.trimAndRemoveLeft(name().toLowerCase(), "__");
     }
 
-    private final static OpCode[] STANDARD_CODES = OpCode.values();
+    private static final OpCode[] STANDARD_CODES = OpCode.values();
 
     public final String getName() {
         return _name;

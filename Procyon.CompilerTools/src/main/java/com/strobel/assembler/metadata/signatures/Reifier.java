@@ -35,7 +35,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class Reifier implements TypeTreeVisitor<TypeReference> {
-    private final static Logger LOG = Logger.getLogger(Reifier.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(Reifier.class.getSimpleName());
 
     private final MetadataFactory factory;
     private TypeReference resultType;

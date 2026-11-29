@@ -18,7 +18,7 @@ import com.strobel.annotations.NotNull;
 import java.util.concurrent.locks.ReentrantLock;
 
 public final class StripedReentrantLock extends StripedLock<ReentrantLock> {
-    private final static StripedReentrantLock INSTANCE = new StripedReentrantLock();
+    private static final StripedReentrantLock INSTANCE = new StripedReentrantLock();
 
     public static StripedReentrantLock instance() {
         return INSTANCE;

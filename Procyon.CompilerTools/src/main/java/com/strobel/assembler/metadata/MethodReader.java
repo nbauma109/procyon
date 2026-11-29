@@ -685,7 +685,7 @@ public class MethodReader {
             return new MultiFixup(fixups);
         }
 
-        private final static class MultiFixup extends Fixup {
+        private static final class MultiFixup extends Fixup {
             private final Fixup[] _fixups;
 
             private MultiFixup(final Fixup... fixups) {

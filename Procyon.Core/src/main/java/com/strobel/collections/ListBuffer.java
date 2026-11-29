@@ -69,6 +69,7 @@ public class ListBuffer<A> extends AbstractQueue<A> {
         clear();
     }
 
+    @Override
     public final void clear() {
         this.elements = new ImmutableList<>(null, null);
         this.last = this.elements;
@@ -90,6 +91,7 @@ public class ListBuffer<A> extends AbstractQueue<A> {
     /**
      * Is buffer empty?
      */
+    @Override
     public boolean isEmpty() {
         return count == 0;
     }
@@ -137,7 +139,7 @@ public class ListBuffer<A> extends AbstractQueue<A> {
             copy();
         }
         last.head = x;
-        last.setTail(new ImmutableList<A>(null, null));
+        last.setTail(new ImmutableList<>(null, null));
         last = last.tail;
         count++;
         return this;
@@ -182,6 +184,7 @@ public class ListBuffer<A> extends AbstractQueue<A> {
     /**
      * Does the list contain the specified element?
      */
+    @Override
     public boolean contains(final Object x) {
         return elements.contains(x);
     }
@@ -191,11 +194,13 @@ public class ListBuffer<A> extends AbstractQueue<A> {
      */
     @NotNull
     @SuppressWarnings("SuspiciousToArrayCall")
+    @Override
     public <T> T[] toArray(final T[] vec) {
         return elements.toArray(vec);
     }
 
     @NotNull
+    @Override
     public Object[] toArray() {
         return toArray(new Object[size()]);
     }
@@ -240,21 +245,25 @@ public class ListBuffer<A> extends AbstractQueue<A> {
                 return elem;
             }
 
+            @Override
             public void remove() {
                 throw new UnsupportedOperationException();
             }
         };
     }
 
+    @Override
     public boolean add(final A a) {
         append(a);
         return true;
     }
 
+    @Override
     public boolean remove(final Object o) {
         throw new UnsupportedOperationException();
     }
 
+    @Override
     public boolean containsAll(final Collection<?> c) {
         for (final Object x : c) {
             if (!contains(x)) {
@@ -264,6 +273,7 @@ public class ListBuffer<A> extends AbstractQueue<A> {
         return true;
     }
 
+    @Override
     public boolean addAll(final Collection<? extends A> c) {
         for (final A a : c) {
             append(a);
@@ -271,10 +281,12 @@ public class ListBuffer<A> extends AbstractQueue<A> {
         return true;
     }
 
+    @Override
     public boolean removeAll(final Collection<?> c) {
         throw new UnsupportedOperationException();
     }
 
+    @Override
     public boolean retainAll(final Collection<?> c) {
         throw new UnsupportedOperationException();
     }
