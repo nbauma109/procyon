@@ -48,7 +48,7 @@ jobs:
           test "${#entries[@]}" -gt 0
           (IFS=:; echo "CLEANUP_CLASSPATH=${entries[*]}") >> "$GITHUB_ENV"
       - name: Apply only anonymous class to lambda cleanup
-        uses: nbauma109/refactoring-cleanup-action@02480443751c75e924d1036645e89d72d2e4f381
+        uses: nbauma109/refactoring-cleanup-action@v5
         env:
           INPUT_PROJECT_ROOT: .
           INPUT_SOURCE_LEVEL: '8'
@@ -64,12 +64,17 @@ jobs:
           extra-classpath: ${{ env.CLEANUP_CLASSPATH }}
           cleanup.convert_functional_interfaces: 'true'
           cleanup.use_lambda: 'true'
+      - name: Preserve decompiler test fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          git restore -- ':(glob)Procyon.*/src/test/**'
       - name: Export source patch
         shell: bash
         run: |
           set -euo pipefail
-          git diff --stat -- 'Procyon.*/src/**'
-          git diff --binary -- 'Procyon.*/src/**' > "$RUNNER_TEMP/lambda.patch"
+          git diff --stat -- ':(glob)Procyon.*/src/main/java/**'
+          git diff --binary -- ':(glob)Procyon.*/src/main/java/**' > "$RUNNER_TEMP/lambda.patch"
           test -s "$RUNNER_TEMP/lambda.patch"
       - name: Validate transformed sources
         run: ./gradlew --no-daemon clean test
