@@ -1681,8 +1681,8 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Preserves the inferred raw result of a generic call that returns its sole argument's type.
-     * The original instantiated method reference may still describe a parameterized result.
+     * Preserves the inferred raw result of a generic call that returns the type of an argument.
+     * Other parameters may be present if they do not constrain the returned type variable.
      */
     private static TypeReference inferRawArgumentResult(
         final MethodReference method,
@@ -1690,21 +1690,17 @@ public class AstMethodBodyBuilder {
 
         final MethodDefinition definition = method.resolve();
 
-        if (definition == null || arguments.size() != 1 ||
-            definition.getParameters().size() != 1 || definition.getGenericParameters().size() != 1) {
-
+        if (definition == null || definition.getParameters().size() != arguments.size()) {
             return null;
         }
 
-        final TypeReference variable = definition.getGenericParameters().get(0);
+        final int index = resultArgumentIndex(definition);
 
-        if (!MetadataHelper.isSameType(variable, definition.getReturnType()) ||
-            !MetadataHelper.isSameType(variable, definition.getParameters().get(0).getParameterType())) {
-
+        if (index < 0) {
             return null;
         }
 
-        final Expression argument = arguments.get(0);
+        final Expression argument = arguments.get(index);
         final TypeReference type = isRawCast(argument)
                                    ? ((CastExpression) argument).getType().toTypeReference()
                                    : widenedTypeOf(argument);
@@ -1714,6 +1710,49 @@ public class AstMethodBodyBuilder {
         }
 
         return MetadataHelper.erase(type);
+    }
+
+    /**
+     * Finds the only parameter that supplies the returned method type variable, or returns -1
+     * when another parameter or type-variable bound can also constrain inference.
+     */
+    private static int resultArgumentIndex(final MethodDefinition method) {
+        final TypeReference returned = method.getReturnType();
+
+        if (!returned.isGenericParameter() ||
+            !any(method.getGenericParameters(), variable -> MetadataHelper.isSameType(variable, returned, true))) {
+
+            return -1;
+        }
+
+        final String name = returned.getSimpleName();
+
+        if (any(method.getGenericParameters(), variable -> !MetadataHelper.isSameType(variable, returned, true) &&
+                                                           variable.hasExtendsBound() &&
+                                                           mentions(variable.getExtendsBound(), name))) {
+
+            return -1;
+        }
+
+        int index = -1;
+        final List<ParameterDefinition> parameters = method.getParameters();
+
+        for (int i = 0; i < parameters.size(); i++) {
+            final TypeReference parameter = parameters.get(i).getParameterType();
+
+            if (MetadataHelper.isSameType(returned, parameter, true)) {
+                if (index >= 0) {
+                    return -1;
+                }
+
+                index = i;
+            }
+            else if (mentions(parameter, name)) {
+                return -1;
+            }
+        }
+
+        return index;
     }
 
     /** Records the erased return type when a widened receiver has lost its type arguments. */
