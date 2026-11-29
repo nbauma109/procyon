@@ -24,10 +24,24 @@ import java.util.List;
 final class ParameterizedType extends TypeReference implements IGenericInstance {
     private final TypeReference _genericDefinition;
     private final List<TypeReference> _typeParameters;
+    private final TypeReference _parameterizedOwner;
 
     ParameterizedType(final TypeReference genericDefinition, final List<TypeReference> typeParameters) {
+        this(genericDefinition, typeParameters, null);
+    }
+
+    ParameterizedType(
+        final TypeReference genericDefinition,
+        final List<TypeReference> typeParameters,
+        final TypeReference parameterizedOwner) {
+
         _genericDefinition = genericDefinition;
         _typeParameters = typeParameters;
+        _parameterizedOwner = parameterizedOwner;
+    }
+
+    TypeReference getParameterizedOwner() {
+        return _parameterizedOwner;
     }
 
     @Override
@@ -52,7 +66,7 @@ final class ParameterizedType extends TypeReference implements IGenericInstance 
 
     @Override
     public TypeReference getDeclaringType() {
-        return _genericDefinition.getDeclaringType();
+        return _parameterizedOwner != null ? _parameterizedOwner : _genericDefinition.getDeclaringType();
     }
 
     @Override

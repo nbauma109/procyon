@@ -1481,6 +1481,13 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     public Void visitSimpleType(final SimpleType node, final Void ignored) {
         startNode(node);
 
+        final AstType owner = node.getOwnerType();
+
+        if (!owner.isNull()) {
+            owner.acceptVisitor(this, ignored);
+            writeToken(Roles.DOT);
+        }
+
         final TypeReference typeReference = node.getUserData(Keys.TYPE_REFERENCE);
 
         if (typeReference != null && typeReference.isPrimitive()) {

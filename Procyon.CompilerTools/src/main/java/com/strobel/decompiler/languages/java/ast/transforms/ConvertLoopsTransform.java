@@ -17,9 +17,15 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.annotations.Nullable;
+import com.strobel.assembler.metadata.MetadataHelper;
+import com.strobel.assembler.metadata.IGenericInstance;
+import com.strobel.assembler.metadata.MetadataSystem;
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.LanguageFeature;
+import com.strobel.assembler.metadata.MemberReference;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.CollectionUtilities;
 import com.strobel.core.Predicate;
@@ -35,6 +41,7 @@ import com.strobel.decompiler.languages.java.analysis.ControlFlowNode;
 import com.strobel.decompiler.languages.java.analysis.ControlFlowNodeType;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.*;
+import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.*;
 
@@ -934,7 +941,13 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         GET_ITERATOR_PATTERN = new ExpressionStatement(
             new AssignmentExpression(
                 new NamedNode("left", new AnyNode()).toExpression(),
-                new AnyNode("collection").toExpression().invoke("iterator")
+                new Choice(
+                    new AnyNode("collection").toExpression().invoke("iterator"),
+                    new CastExpression(
+                        new AnyNode().toType(),
+                        new AnyNode("collection").toExpression().invoke("iterator")
+                    )
+                ).toExpression()
             )
         );
 
@@ -1031,10 +1044,100 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         EMPTY_FOR_EACH_PATTERN = emptyPattern;
     }
 
+    private boolean acceptsWidenedItems(final AstType itemType, final Expression collection) {
+        final TypeReference type = itemType.toTypeReference();
+        final ResolveResult resolved = new JavaResolver(context).apply(collection);
+        final TypeReference iterable = MetadataSystem.instance().lookupType("java/lang/Iterable");
+
+        if (type == null || resolved == null || iterable == null) {
+            return false;
+        }
+
+        if (collection.getUserData(Keys.WIDENED_TYPE) == null &&
+            acceptsInferredItems(type, iterable, collection)) {
+            return true;
+        }
+
+        final TypeReference projected = MetadataHelper.asSuper(iterable, resolved.getType());
+
+        if (!(projected instanceof IGenericInstance) || MetadataHelper.isRawType(projected)) {
+            return MetadataHelper.isAssignableFrom(type, BuiltinTypes.Object);
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) projected).getTypeArguments();
+
+        if (arguments.size() != 1 ||
+            !MetadataHelper.isAssignableFrom(type, MetadataHelper.getUpperBound(arguments.get(0)))) {
+            return false;
+        }
+
+        // Without a widened result type, the resolver may still report the original
+        // inferred element type. Only an Object-compatible element is safe in that case.
+        return collection.getUserData(Keys.WIDENED_TYPE) != null ||
+               MetadataHelper.isAssignableFrom(type, BuiltinTypes.Object);
+    }
+
+    /**
+     * Recovers the element type of a generic call from the argument that selects its overload.
+     * The original instantiated method reference may still contain the narrower type.
+     */
+    private static boolean acceptsInferredItems(
+        final TypeReference itemType,
+        final TypeReference iterable,
+        final Expression collection) {
+
+        if (!(collection instanceof InvocationExpression)) {
+            return false;
+        }
+
+        final InvocationExpression invocation = (InvocationExpression) collection;
+        final MemberReference member = invocation.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (!(member instanceof MethodReference) || invocation.getArguments().size() != 1) {
+            return false;
+        }
+
+        final MethodDefinition definition = ((MethodReference) member).resolve();
+        final Expression argument = firstOrDefault(invocation.getArguments());
+        final TypeReference bound = argument.getUserData(Keys.SELECTS_OVERLOAD);
+
+        if (definition == null || bound == null || MetadataHelper.isRawType(bound) ||
+            bound.isGenericDefinition() || definition.getDeclaringType().containsGenericParameters() ||
+            definition.getGenericParameters().size() != 1 || definition.getParameters().size() != 1) {
+            return false;
+        }
+
+        final TypeReference variable = definition.getGenericParameters().get(0);
+
+        if (!MetadataHelper.isSameType(variable, definition.getParameters().get(0).getParameterType())) {
+            return false;
+        }
+
+        final TypeReference projected = MetadataHelper.asSuper(iterable, definition.getReturnType());
+
+        if (!(projected instanceof IGenericInstance) || MetadataHelper.isRawType(projected)) {
+            return false;
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) projected).getTypeArguments();
+
+        return arguments.size() == 1 &&
+               MetadataHelper.isSameType(variable, arguments.get(0)) &&
+               MetadataHelper.isAssignableFrom(itemType, bound);
+    }
+
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
         final Match m1 = GET_ITERATOR_PATTERN.match(node);
 
         if (!m1.success()) {
+            return null;
+        }
+
+        final Expression value = ((AssignmentExpression) node.getExpression()).getRight();
+        final boolean erasedResult = value.getUserData(Keys.RESULT_CAST) != null;
+
+        // Only the casts added to the result may be dropped along with the iterator.
+        if (value instanceof CastExpression && !erasedResult) {
             return null;
         }
 
@@ -1145,6 +1248,11 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         }
 
         if (itemType == null || itemName == null) {
+            return null;
+        }
+
+        // The collection itself only yields items of the widened type.
+        if (erasedResult && !acceptsWidenedItems(itemType, m1.<Expression>get("collection").iterator().next())) {
             return null;
         }
 

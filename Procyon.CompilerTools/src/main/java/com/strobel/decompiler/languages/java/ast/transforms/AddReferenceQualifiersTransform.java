@@ -128,6 +128,10 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
 
     @Override
     public Void visitSimpleType(final SimpleType node, final Void data) {
+        if (!node.getOwnerType().isNull()) {
+            return super.visitSimpleType(node, data);
+        }
+
         final AstNode parent = node.getParent();
 
         if (parent instanceof ObjectCreationExpression &&

@@ -239,6 +239,12 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
 
         @Override
         public ResolveResult visitInvocationExpression(final InvocationExpression node, final Void p) {
+            final TypeReference widenedType = node.getUserData(Keys.WIDENED_TYPE);
+
+            if (widenedType != null) {
+                return new ResolveResult(widenedType);
+            }
+
             final ResolveResult result = resolveTypeFromMember(node.getUserData(Keys.MEMBER_REFERENCE));
 
             if (result != null) {
