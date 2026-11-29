@@ -16,7 +16,6 @@
 
 package com.strobel.expressions;
 
-import com.strobel.core.Comparer;
 import com.strobel.core.StringUtilities;
 import com.strobel.reflection.BindingFlags;
 import com.strobel.reflection.CallingConvention;

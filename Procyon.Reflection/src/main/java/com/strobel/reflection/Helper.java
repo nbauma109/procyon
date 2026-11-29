@@ -1061,6 +1061,7 @@ final class Helper {
     };
 
     private final static TypeMapper<Boolean> ErasureVisitor = new TypeMapper<Boolean>() {
+        @Override
         public Type<?> visitType(final Type<?> t, final Boolean recurse) {
             if (t.isPrimitive()) {
                 return t;  // fast special case
@@ -1119,6 +1120,7 @@ final class Helper {
             return t;
         }
 
+        @Override
         public Boolean visitType(final Type<?> t, final Type<?> p) {
             return isSameType(t, p);
         }
@@ -1205,6 +1207,7 @@ final class Helper {
 
     private final static UnaryTypeVisitor<Type<?>> SuperTypeVisitor = new UnaryTypeVisitor<Type<?>>() {
 
+        @Override
         public Type<?> visitType(final Type<?> t, final Void ignored) {
             // A note on wildcards: there is no good way to
             // determine a super type for a super-bounded wildcard.
@@ -1276,6 +1279,7 @@ final class Helper {
             }
         }
 
+        @Override
         public Boolean visitType(final Type<?> t, final Type<?> s) {
             if (t.isGenericParameter()) {
                 return isSubtypeNoCapture(t.getExtendsBound(), s);
@@ -1551,6 +1555,7 @@ final class Helper {
             return HashUtilities.hashCode(type.getKind());
         }
 
+        @Override
         public Integer visitType(final Type<?> t, final Void ignored) {
             return t.getKind().hashCode();
         }
@@ -1611,6 +1616,7 @@ final class Helper {
 
     private final static UnaryTypeVisitor<Boolean> IsReifiableVisitor = new UnaryTypeVisitor<Boolean>() {
 
+        @Override
         public Boolean visitType(final Type<?> t, final Void ignored) {
             return true;
         }

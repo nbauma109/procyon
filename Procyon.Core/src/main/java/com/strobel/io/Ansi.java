@@ -73,6 +73,7 @@ public class Ansi {
             this.value = String.valueOf(value);
         }
 
+        @Override
         public String toString() {
             return "" + value;
         }

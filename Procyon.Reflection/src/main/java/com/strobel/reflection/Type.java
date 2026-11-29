@@ -1378,6 +1378,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return _appendClassSignature(sb);
     }
 
+    @Override
     public StringBuilder appendGenericSignature(final StringBuilder sb) {
         StringBuilder s = sb;
 

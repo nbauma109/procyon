@@ -106,14 +106,17 @@ public abstract class MemberInfo implements java.lang.reflect.AnnotatedElement {
     }
 
     @SuppressWarnings("UnusedParameters")
+    @Override
     public <T extends Annotation> T getDeclaredAnnotation(final Class<T> annotationClass) {
         return null;
     }
 
+    @Override
     public <T extends Annotation> T[] getAnnotationsByType(final Class<T> annotationClass) {
         return EmptyArrayCache.fromElementType(annotationClass);
     }
 
+    @Override
     public <T extends Annotation> T[] getDeclaredAnnotationsByType(final Class<T> annotationClass) {
         return EmptyArrayCache.fromElementType(annotationClass);
     }

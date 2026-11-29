@@ -151,14 +151,17 @@ final class ArrayType<T> extends Type<T> {
         return _elementType.appendErasedSignature(sb.append('['));
     }
 
+    @Override
     public StringBuilder appendBriefDescription(final StringBuilder sb) {
         return _elementType.appendBriefDescription(sb).append("[]");
     }
 
+    @Override
     public StringBuilder appendSimpleDescription(final StringBuilder sb) {
         return _elementType.appendSimpleDescription(sb).append("[]");
     }
 
+    @Override
     public StringBuilder appendDescription(final StringBuilder sb) {
         return appendBriefDescription(sb);
     }
