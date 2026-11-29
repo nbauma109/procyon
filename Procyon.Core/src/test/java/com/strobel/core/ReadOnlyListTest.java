@@ -26,8 +26,12 @@ public class ReadOnlyListTest {
         assertEquals(1, values.indexOf(null));
         assertEquals(1, values.lastIndexOf(null));
         assertEquals(-1, values.lastIndexOf("missing"));
-        assertTrue(values.containsAll(Arrays.asList("first", null)));
-        assertFalse(values.containsAll(Collections.singletonList("missing")));
+        final List<String> collection = values;
+        assertTrue(collection.containsAll(Arrays.asList("first", null)));
+        assertFalse(collection.containsAll(Collections.singletonList("missing")));
+        final IReadOnlyList<String> readOnly = values;
+        assertTrue(readOnly.containsAll(Arrays.asList("first", null)));
+        assertFalse(readOnly.containsAll(Collections.singletonList("missing")));
         assertArrayEquals(new String[]{"first", null, "first"}, values.toArray());
         assertEquals("[first, null, first]", values.toString());
     }
