@@ -3,13 +3,23 @@ on:
   push:
     branches: [experiment/pr-58-eclipse-lambdas]
 permissions:
-  contents: read
+  contents: write
 jobs:
   cleanup:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 6c9e3ecc3bc2d757d37156c5d98bacde1e0b288c
+      - name: Import validated realignment fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" --staged --worktree -- \
+            Procyon.CompilerTools/src/test/java/com/strobel/decompiler/RealignTest.java \
+            Procyon.CompilerTools/src/test/resources/realign
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,11 +79,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --stat -- ':(glob)Procyon.*/src/**'
-          git diff --binary -- ':(glob)Procyon.*/src/**' > "$RUNNER_TEMP/lambda.patch"
+          git diff HEAD --stat -- ':(glob)Procyon.*/src/**'
+          git diff HEAD --binary -- ':(glob)Procyon.*/src/**' > "$RUNNER_TEMP/lambda.patch"
           test -s "$RUNNER_TEMP/lambda.patch"
       - name: Validate transformed sources
         run: ./gradlew --no-daemon clean test
+      - name: Commit validated changes to pull request 58
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- ':(glob)Procyon.*/src/**'
+          git diff --cached --check -- ':(glob)Procyon.*/src/**/*.java'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Apply Eclipse lambda cleanups and externalize realignment fixtures'
+          git push origin HEAD:refs/heads/experiment/static-analysis-gradle
       - uses: actions/upload-artifact@v4
         if: always()
         with:
