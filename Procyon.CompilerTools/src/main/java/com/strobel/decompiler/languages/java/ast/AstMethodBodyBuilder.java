@@ -2189,7 +2189,7 @@ public class AstMethodBodyBuilder {
             return keepSpecialization(value);
         }
 
-        for (final TypeReference origin : originalTypes(receiver, new HashSet<Variable>())) {
+        for (final TypeReference origin : _receiverSpecialization.originalTypes(receiver)) {
             final TypeReference viewed = MetadataHelper.asSuper(definition.getDeclaringType(), origin);
 
             if (viewed instanceof IGenericInstance) {
@@ -2204,7 +2204,7 @@ public class AstMethodBodyBuilder {
         final Map<String, TypeReference> inferred = new HashMap<>();
         final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
 
-        addFunctionTypeArguments(inferred, declared, value);
+        _receiverSpecialization.addFunctionTypeArguments(inferred, declared, value);
 
         for (final GenericParameter variable : receiverVariables(definition.getDeclaringType())) {
             final TypeReference type = inferred.get(variable.getSimpleName());

@@ -374,7 +374,7 @@ final class ReceiverSpecialization {
     }
 
     /** Recovers functional parameter types from the instantiated lambda descriptor. */
-    private void addFunctionTypeArguments(
+    void addFunctionTypeArguments(
         final Map<String, TypeReference> arguments,
         final TypeReference declared,
         final Expression expression) {
@@ -409,6 +409,10 @@ final class ReceiverSpecialization {
      * Returns the types which the widened arguments of the invocation producing a value had before they
      * were widened.
      */
+    List<TypeReference> originalTypes(final Expression value) {
+        return originalTypes(value, new HashSet<Variable>());
+    }
+
     private List<TypeReference> originalTypes(final Expression value, final Set<Variable> visited) {
         if (value instanceof CastExpression) {
             return originalTypes(((CastExpression) value).getExpression(), visited);
@@ -514,7 +518,7 @@ final class ReceiverSpecialization {
 
         final Map<String, TypeReference> reconciled = withinClassBounds(definition, arguments);
         final Map<GenericParameter, TypeReference> typeArguments = new HashMap<>();
-        final List<TypeReference> origins = originalTypes(receiver, new HashSet<Variable>());
+        final List<TypeReference> origins = originalTypes(receiver);
         boolean specialized = false;
 
         for (final GenericParameter variable : receiverVariables(definition)) {
