@@ -1661,6 +1661,10 @@ public class AstMethodBodyBuilder {
                        ? eraseParameterizedResult(definition.getReturnType(), invocation)
                        : invocation;
             }
+
+            if (!widenedReceiver) {
+                propagateRawArgumentResult(invocation, methodReference, adjustedArguments);
+            }
         }
 
         invocation.putUserData(Keys.MEMBER_REFERENCE, methodReference);
@@ -1671,6 +1675,45 @@ public class AstMethodBodyBuilder {
         }
 
         return invocation;
+    }
+
+    /**
+     * Preserves the inferred raw result of a generic call that returns its sole argument's type.
+     * The original instantiated method reference may still describe a parameterized result.
+     */
+    private static void propagateRawArgumentResult(
+        final InvocationExpression invocation,
+        final MethodReference method,
+        final List<Expression> arguments) {
+
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null || arguments.size() != 1 ||
+            definition.getParameters().size() != 1 || definition.getGenericParameters().size() != 1) {
+
+            return;
+        }
+
+        final TypeReference variable = definition.getGenericParameters().get(0);
+
+        if (!MetadataHelper.isSameType(variable, definition.getReturnType()) ||
+            !MetadataHelper.isSameType(variable, definition.getParameters().get(0).getParameterType())) {
+
+            return;
+        }
+
+        final Expression argument = arguments.get(0);
+        final TypeReference type = isRawCast(argument)
+                                   ? ((CastExpression) argument).getType().toTypeReference()
+                                   : widenedTypeOf(argument);
+
+        if (type == null || !MetadataHelper.isRawType(type) && !type.isGenericDefinition()) {
+            return;
+        }
+
+        invocation.putUserData(Keys.WIDENED_TYPE, MetadataHelper.erase(type));
+        invocation.putUserData(Keys.WIDENED_RECEIVER, true);
+        invocation.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
     }
 
     /** Records the erased return type when a widened receiver has lost its type arguments. */
