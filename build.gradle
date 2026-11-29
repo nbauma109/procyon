@@ -124,9 +124,9 @@ subprojects {
     jacocoTestReport {
         dependsOn test
         reports {
-            xml.required true
-            html.required true
-            csv.required false
+            xml.required = true
+            html.required = true
+            csv.required = false
         }
     }
 
@@ -160,6 +160,8 @@ subprojects {
             archives javadocJar
             archives sourcesJar
         }
+
+    }
 
         apply plugin: 'maven-publish'
 
@@ -222,12 +224,11 @@ subprojects {
                 }
             }
         }
-        if (shouldSign) {
+        if (shouldSign && project.name != 'Procyon.Decompiler') {
             signing {
                 sign publishing.publications.mavenJava
             }
         }
-    }
 }
 
 task jacocoRootReport(type: JacocoReport) {
