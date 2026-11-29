@@ -1654,6 +1654,15 @@ public class AstMethodBodyBuilder {
                 }
 
                 final MethodDefinition definition = methodReference.resolve();
+                final TypeReference returned = definition.getReturnType();
+
+                if (returned.getDeclaringType() instanceof IGenericInstance &&
+                    resultDependsOnWidening(definition, adjustedArguments)) {
+
+                    invocation.putUserData(Keys.WIDENED_RECEIVER, true);
+                    invocation.putUserData(Keys.WIDENED_TYPE, MetadataHelper.erase(returned));
+                }
+
                 final TypeReference dependentBound = dependentResultBound(definition, adjustedArguments);
 
                 if (dependentBound != null) {
@@ -1700,7 +1709,7 @@ public class AstMethodBodyBuilder {
             return null;
         }
 
-        final int index = resultArgumentIndex(definition);
+        final int index = resultArgumentIndex(definition, arguments);
 
         if (index < 0) {
             return null;
@@ -1717,6 +1726,10 @@ public class AstMethodBodyBuilder {
 
         final TypeReference variable = definition.getParameters().get(index).getParameterType();
 
+        if (MetadataHelper.isSameType(definition.getReturnType(), variable, true)) {
+            return MetadataHelper.erase(type);
+        }
+
         return TypeSubstitutionVisitor.instance().visit(
             definition.getReturnType(),
             Collections.singletonMap(variable, MetadataHelper.erase(type))
@@ -1729,14 +1742,14 @@ public class AstMethodBodyBuilder {
             return -1;
         }
 
-        return resultArgumentIndex(method.resolve());
+        return resultArgumentIndex(method.resolve(), arguments);
     }
 
     /**
      * Finds the only parameter that supplies the returned method type variable, or returns -1
      * when another parameter or type-variable bound can also constrain inference.
      */
-    private static int resultArgumentIndex(final MethodDefinition method) {
+    private static int resultArgumentIndex(final MethodDefinition method, final List<Expression> arguments) {
         final TypeReference returned = method.getReturnType();
         int index = -1;
 
@@ -1745,7 +1758,7 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            final int candidate = resultArgumentIndex(method, variable);
+            final int candidate = resultArgumentIndex(method, variable, arguments);
 
             if (candidate < 0 || index >= 0) {
                 return -1;
@@ -1757,7 +1770,10 @@ public class AstMethodBodyBuilder {
         return index;
     }
 
-    private static int resultArgumentIndex(final MethodDefinition method, final TypeReference returned) {
+    private static int resultArgumentIndex(
+        final MethodDefinition method,
+        final TypeReference returned,
+        final List<Expression> arguments) {
         final String name = returned.getSimpleName();
 
         if (any(method.getGenericParameters(), variable -> !MetadataHelper.isSameType(variable, returned, true) &&
@@ -1772,6 +1788,10 @@ public class AstMethodBodyBuilder {
 
         for (int i = 0; i < parameters.size(); i++) {
             final TypeReference parameter = parameters.get(i).getParameterType();
+
+            if (arguments.get(i) instanceof NullReferenceExpression) {
+                continue;
+            }
 
             if (MetadataHelper.isSameType(returned, parameter, true)) {
                 if (index >= 0) {
@@ -1825,7 +1845,7 @@ public class AstMethodBodyBuilder {
         }
         else if (widened != null && type instanceof IGenericInstance && mentionsAny(declared, definition)) {
             final TypeReference specialized = MetadataHelper.asMemberOf(definition, type).getReturnType();
-            invocation.putUserData(Keys.WIDENED_TYPE, specialized);
+            invocation.putUserData(Keys.WIDENED_TYPE, MetadataHelper.erase(specialized));
         }
     }
 
@@ -3464,8 +3484,7 @@ public class AstMethodBodyBuilder {
 
     /** Tells whether a type mentions a type variable of the class declaring a method. */
     private static boolean mentionsAny(final TypeReference type, final MethodDefinition method) {
-        return any(method.getDeclaringType().getGenericParameters(),
-                   variable -> mentions(type, variable.getSimpleName()));
+        return any(classVariables(method), variable -> mentions(type, variable.getSimpleName()));
     }
 
     /** Tells whether the result of a method is a type with wildcard type arguments. */
@@ -4042,8 +4061,14 @@ public class AstMethodBodyBuilder {
                                         : type.hasExtendsBound() && mentions(type.getExtendsBound(), name);
         }
 
-        return type instanceof IGenericInstance &&
-               any(((IGenericInstance) type).getTypeArguments(), argument -> mentions(argument, name));
+        if (type instanceof IGenericInstance &&
+            any(((IGenericInstance) type).getTypeArguments(), argument -> mentions(argument, name))) {
+            return true;
+        }
+
+        final TypeReference owner = type.getDeclaringType();
+
+        return owner instanceof IGenericInstance && mentions(owner, name);
     }
 
     @SuppressWarnings("UnusedParameters")
