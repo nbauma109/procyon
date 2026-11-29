@@ -42,6 +42,24 @@ public class GenericsTests extends DecompilerTest {
     public void testExternalGenericOverloadsRecompileWithoutDebugInformation() throws IOException {
         final File api = folder.newFile("ReviewApi.java");
         final File caller = folder.newFile("ReviewCaller.java");
+        final File hiddenApi = folder.newFile("HiddenReviewApi.java");
+
+        Files.write(
+            hiddenApi.toPath(),
+            Arrays.asList(
+                "package review;",
+                "import java.util.ArrayList;",
+                "import java.util.List;",
+                "public class HiddenReviewApi {",
+                "    public <T extends CharSequence> Hidden<T> make(T t) { return null; }",
+                "    public List<String> make(String s) { return null; }",
+                "}",
+                "class Hidden<T> extends ArrayList<T> {",
+                "    public int size() { return super.size(); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
 
         Files.write(
             api.toPath(),
@@ -60,6 +78,10 @@ public class GenericsTests extends DecompilerTest {
                 "    public <T> List<T> wrap(T t) { return null; }",
                 "    public <T> T identity(T t, int ignored) { return t; }",
                 "    public <T> T identityPair(T a, T b) { return a; }",
+                "    public static class ResultBox<X> { public X get() { return null; } }",
+                "    public static class ResultChild extends ResultBox<String> { }",
+                "    public <T extends ResultBox<?>> T pickResult(T t) { return t; }",
+                "    public ResultChild pickResult(ResultChild t) { return t; }",
                 "    public static class OwnedOuter<T> { public class Inner { public T get() { return null; } } }",
                 "    public <T extends CharSequence> OwnedOuter<T>.Inner owned(T t) { return null; }",
                 "    public OwnedOuter<String>.Inner owned(String s) { return null; }",
@@ -225,6 +247,14 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    String dependent(ReviewApi api, String s) {",
                 "        return (String) api.identity(api.dependent((CharSequence) s)).get(0);",
+                "    }",
+                "    interface BoundedSource<S extends CharSequence> { S get(); }",
+                "    BoundedSource<String> boundedReference(ReviewApi api, ReviewApi.ResultChild child) {",
+                "        ReviewApi.ResultBox<String> box = (ReviewApi.ResultBox<String>) (ReviewApi.ResultBox) api.pickResult((ReviewApi.ResultBox<?>) child);",
+                "        return box::get;",
+                "    }",
+                "    int inaccessibleResult(review.HiddenReviewApi api, String s) {",
+                "        return ((List<CharSequence>) api.make((CharSequence) s)).size();",
                 "    }",
                 "    String nullSupplier(ReviewApi api, String s) {",
                 "        return (String) api.identityPair(api.dependent((CharSequence) s), null).get(0);",
@@ -416,7 +446,7 @@ public class GenericsTests extends DecompilerTest {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         final String classPath = folder.getRoot().getPath();
 
-        assertEquals(0, compiler.run(null, null, null, "-g:none", "-d", classPath, api.getPath(), caller.getPath()));
+        assertEquals(0, compiler.run(null, null, null, "-g:none", "-d", classPath, api.getPath(), caller.getPath(), hiddenApi.getPath()));
 
         final PlainTextOutput output = new PlainTextOutput();
 

@@ -169,9 +169,32 @@ public final class RedundantCastUtility {
         return declared != null &&
                declared.isGenericParameter() &&
                narrowed != null &&
+               isNameableCastTarget(cast, narrowed) &&
                (bounds.isEmpty() ||
                 // Whichever variable is accessed, its bound must make the cast redundant.
                 !bounds.stream().allMatch(bound -> MetadataHelper.isAssignableFrom(narrowed, bound)));
+    }
+
+    private static boolean isNameableCastTarget(final CastExpression cast, final TypeReference type) {
+        if (!type.isGenericParameter()) {
+            return true;
+        }
+
+        final IGenericParameterProvider owner = ((GenericParameter) type).getOwner();
+
+        if (!(owner instanceof MethodReference)) {
+            return true;
+        }
+
+        for (AstNode node = cast.getParent(); node != null; node = node.getParent()) {
+            final MethodDefinition method = node.getUserData(Keys.METHOD_DEFINITION);
+
+            if (method != null && ((MethodReference) owner).resolve() == method) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     @Nullable

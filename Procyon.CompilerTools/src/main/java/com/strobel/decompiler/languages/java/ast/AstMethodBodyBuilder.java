@@ -872,7 +872,7 @@ public class AstMethodBodyBuilder {
                     fieldReference = new SuperReferenceExpression(arg1.getOffset()).member(fieldOperand.getName());
                 }
                 else {
-                    fieldReference = discardResultCast(arg1).member(fieldOperand.getName());
+                    fieldReference = receiverForMemberAccess(arg1).member(fieldOperand.getName());
                 }
 
                 fieldReference.putUserData(Keys.MEMBER_REFERENCE, fieldOperand);
@@ -899,7 +899,7 @@ public class AstMethodBodyBuilder {
                     fieldReference = writableReceiver(arg1, fieldOperand, arg2).member(fieldOperand.getName());
                 }
                 else {
-                    fieldReference = discardResultCast(arg1).member(fieldOperand.getName());
+                    fieldReference = receiverForMemberAccess(arg1).member(fieldOperand.getName());
                 }
 
                 fieldReference.putUserData(Keys.MEMBER_REFERENCE, fieldOperand);
@@ -1042,6 +1042,7 @@ public class AstMethodBodyBuilder {
                         // Neither an inherited nor a fixed descriptor can be adapted, so the receiver is
                         // specialized.
                         if ((!generic ||
+                             !acceptsErasedReferenceResult(functionType, targetMethod) ||
                              !targetMethod.getParameters().isEmpty() && withObjectResult(functionType) == null) &&
                             implemented instanceof IMethodSignature &&
                             specializeReceiver(
@@ -1471,7 +1472,7 @@ public class AstMethodBodyBuilder {
 
                 // A raw receiver would erase what the method throws and the types of its lambdas, so the
                 // arguments specialize it.
-                final Expression discarded = discardResultCast(receiver);
+                final Expression discarded = receiverForMemberAccess(receiver);
 
                 target = receiverFromArguments(discarded, methodReference, arguments);
 
@@ -1484,7 +1485,7 @@ public class AstMethodBodyBuilder {
                 target = rawReceiver(receiver, declaringType);
             }
             else {
-                final Expression discarded = discardResultCast(receiver);
+                final Expression discarded = receiverForMemberAccess(receiver);
 
                 target = discarded;
 
@@ -3361,6 +3362,23 @@ public class AstMethodBodyBuilder {
      * the method takes arguments, their types are first kept by naming only the result type as the bound
      * of its variable.
      */
+    private static boolean acceptsErasedReferenceResult(
+        final TypeReference functionType,
+        final MethodReference method) {
+
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null) {
+            return false;
+        }
+
+        final TypeReference returned = MetadataHelper.erase(definition.getReturnType());
+
+        return all(descriptorsOf(functionType.resolve()), descriptor ->
+            descriptor.getReturnType().getSimpleType() == JvmType.Void ||
+            MetadataHelper.isAssignableFrom(MetadataHelper.erase(descriptor.getReturnType()), returned));
+    }
+
     private Expression adaptReturnType(
         final MethodGroupExpression methodGroup,
         final MethodReference method,
@@ -3857,6 +3875,18 @@ public class AstMethodBodyBuilder {
      * Removes the cast to a raw type where the result is discarded, as a cast cannot stand as a statement,
      * or where its members or elements are accessed, as their types would be erased too.
      */
+    private Expression receiverForMemberAccess(final Expression receiver) {
+        if (receiver instanceof CastExpression && receiver.getUserData(Keys.RESULT_CAST) != null) {
+            final TypeReference declared = declaredTypeOf(((CastExpression) receiver).getExpression());
+
+            if (declared != null && !isAccessibleType(declared)) {
+                return receiver;
+            }
+        }
+
+        return discardResultCast(receiver);
+    }
+
     private static Expression discardResultCast(final Expression expression) {
         if (expression instanceof ConditionalExpression) {
             final ConditionalExpression conditional = (ConditionalExpression) expression;
