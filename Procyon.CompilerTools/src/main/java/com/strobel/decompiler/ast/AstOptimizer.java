@@ -432,30 +432,23 @@ public final class AstOptimizer {
                 if (body.get(i) instanceof TryCatchBlock) {
                     final TryCatchBlock tryCatch = (TryCatchBlock) body.get(i);
 
-                    if (tryCatch.getTryBlock().getBody().isEmpty()) {
-                        if (tryCatch.getFinallyBlock() == null || tryCatch.getFinallyBlock().getBody().isEmpty()) {
-                            body.remove(i--);
-                            continue;
-                        }
+                    if (tryCatch.getTryBlock().getBody().isEmpty() &&
+                        (tryCatch.getFinallyBlock() == null || tryCatch.getFinallyBlock().getBody().isEmpty())) {
+                        body.remove(i--);
+                        continue;
                     }
 
                     if (tryCatch.getFinallyBlock() != null &&
-                        tryCatch.getCatchBlocks().isEmpty()) {
+                        tryCatch.getCatchBlocks().isEmpty() &&
+                        tryCatch.getTryBlock().getBody().size() == 1 &&
+                        tryCatch.getTryBlock().getBody().get(0) instanceof TryCatchBlock) {
 
-                        if (tryCatch.getTryBlock().getBody().size() == 1 &&
-                            tryCatch.getTryBlock().getBody().get(0) instanceof TryCatchBlock) {
+                        final TryCatchBlock innerTryCatch = (TryCatchBlock) tryCatch.getTryBlock().getBody().get(0);
 
-                            final TryCatchBlock innerTryCatch = (TryCatchBlock) tryCatch.getTryBlock().getBody().get(0);
-
-                            if (innerTryCatch.getFinallyBlock() == null) {
-                                tryCatch.setTryBlock(innerTryCatch.getTryBlock());
-                                tryCatch.getCatchBlocks().addAll(innerTryCatch.getCatchBlocks());
-                            }
+                        if (innerTryCatch.getFinallyBlock() == null) {
+                            tryCatch.setTryBlock(innerTryCatch.getTryBlock());
+                            tryCatch.getCatchBlocks().addAll(innerTryCatch.getCatchBlocks());
                         }
-//                        else if (tryCatch.getFinallyBlock().getBody().isEmpty()) {
-//                            body.remove(i);
-//                            body.addAll(i, tryCatch.getTryBlock().getBody());
-//                        }
                     }
                 }
             }
@@ -3239,17 +3232,13 @@ public final class AstOptimizer {
                 }
             }
 
-            if (matchGetOperand(amountArgument, AstCode.LdC, incrementAmount) &&
-                !(incrementAmount.get() instanceof Float ||
-                  incrementAmount.get() instanceof Double)) {
-
-                if (incrementAmount.get().longValue() == 1L || incrementAmount.get().longValue() == -1L) {
-                    incrementAmount.set(
-                        decrement ? -incrementAmount.get().intValue()
-                                  : incrementAmount.get().intValue()
-                    );
-                    return incrementCode;
-                }
+            if (matchGetOperand(amountArgument, AstCode.LdC, incrementAmount) && !(incrementAmount.get() instanceof Float || incrementAmount.get() instanceof Double) &&
+                (incrementAmount.get().longValue() == 1L || incrementAmount.get().longValue() == -1L)) {
+                incrementAmount.set(
+                    decrement ? -incrementAmount.get().intValue()
+                              : incrementAmount.get().intValue()
+                );
+                return incrementCode;
             }
 
             return AstCode.Nop;

@@ -315,16 +315,12 @@ public final class MethodBinder {
         // A method using varargs is always less specific than one not using varargs.
         //
 
-        if (varArgArrayType1 != null && varArgArrayType2 == null) {
-            if (types.size() != p1.size()) {
-                return 2;
-            }
+        if ((varArgArrayType1 != null && varArgArrayType2 == null) && (types.size() != p1.size())) {
+            return 2;
         }
 
-        if (varArgArrayType2 != null && varArgArrayType1 == null) {
-            if (types.size() != p2.size()) {
-                return 1;
-            }
+        if ((varArgArrayType2 != null && varArgArrayType1 == null) && (types.size() != p2.size())) {
+            return 1;
         }
 
         //

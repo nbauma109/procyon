@@ -343,10 +343,8 @@ public final class Frame {
             return false;
         }
 
-        if (t == FrameValue.NULL) {
-            if (u == FrameValue.NULL) {
-                return false;
-            }
+        if ((t == FrameValue.NULL) && (u == FrameValue.NULL)) {
+            return false;
         }
 
         if (u == FrameValue.EMPTY) {

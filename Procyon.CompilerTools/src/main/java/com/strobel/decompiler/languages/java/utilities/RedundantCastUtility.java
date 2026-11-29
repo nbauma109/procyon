@@ -1168,10 +1168,9 @@ public final class RedundantCastUtility {
                     return true;
                 }
             }
-            else if (MetadataHelper.isRawType(castType)) {
-                if (opType instanceof IGenericInstance && !isAssignableFrom(castType, opType/*, false*/)) {
-                    return true;
-                }
+            else if (MetadataHelper.isRawType(castType) &&
+                opType instanceof IGenericInstance && !isAssignableFrom(castType, opType/*, false*/)) {
+                return true;
             }
 
             if (operand instanceof LambdaExpression || operand instanceof MethodGroupExpression) {
@@ -1289,13 +1288,9 @@ public final class RedundantCastUtility {
 
             final Expression operand = cast.getExpression();
 
-            if (operand instanceof InvocationExpression ||
-                operand instanceof MemberReferenceExpression && operand.getParent() instanceof InvocationExpression ||
-                operand instanceof ObjectCreationExpression) {
-
-                if (isPolymorphicMethod(operand)) {
-                    return true;
-                }
+            if ((operand instanceof InvocationExpression || operand instanceof MemberReferenceExpression && operand.getParent() instanceof InvocationExpression || operand instanceof ObjectCreationExpression) &&
+                isPolymorphicMethod(operand)) {
+                return true;
             }
 
             return cast.getRole() == Roles.ARGUMENT &&

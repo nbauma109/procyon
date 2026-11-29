@@ -1180,12 +1180,9 @@ public final class AstBuilder {
                         newTryBlock = new InstructionBlock(tryBlock.getFirstInstruction(), lastBeforeHandler);
                     }
                 }
-                else if (flowControl == FlowControl.Throw ||
-                         flowControl == FlowControl.Return && lastBeforeHandler.getOpCode() != OpCode.RETURN) {
-
-                    if (lastBeforeHandler.getPrevious() == firstAfterTry) {
-                        newTryBlock = new InstructionBlock(tryBlock.getFirstInstruction(), lastBeforeHandler);
-                    }
+                else if ((flowControl == FlowControl.Throw || flowControl == FlowControl.Return && lastBeforeHandler.getOpCode() != OpCode.RETURN) &&
+                    (lastBeforeHandler.getPrevious() == firstAfterTry)) {
+                    newTryBlock = new InstructionBlock(tryBlock.getFirstInstruction(), lastBeforeHandler);
                 }
 
                 if (newTryBlock != null) {

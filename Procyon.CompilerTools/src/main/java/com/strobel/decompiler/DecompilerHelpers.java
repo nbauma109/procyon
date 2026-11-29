@@ -699,10 +699,8 @@ public final class DecompilerHelpers {
                     if (count > 0) {
                         writer.writeDelimiter("<");
                         for (int i = 0; i < count; ++i) {
-                            if (syntax != NameSyntax.SIGNATURE) {
-                                if (i != 0) {
-                                    writer.writeDelimiter(", ");
-                                }
+                            if ((syntax != NameSyntax.SIGNATURE) && (i != 0)) {
+                                writer.writeDelimiter(", ");
                             }
 
                             final TypeReference typeArgument = typeArguments.get(i);

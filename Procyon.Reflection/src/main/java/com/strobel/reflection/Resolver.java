@@ -81,10 +81,8 @@ final class Resolver {
             if (enclosingClass != null && enclosingClass != classType) {
                 final Frame ownerFrame = findFrame(enclosingClass);
 
-                if (ownerFrame != null) {
-                    if (ownerFrame._type.findNestedType(_type.getErasedClass()) == null) {
-                        ownerFrame._type.addNestedType(_type);
-                    }
+                if (ownerFrame != null && ownerFrame._type.findNestedType(_type.getErasedClass()) == null) {
+                    ownerFrame._type.addNestedType(_type);
                 }
             }
         }

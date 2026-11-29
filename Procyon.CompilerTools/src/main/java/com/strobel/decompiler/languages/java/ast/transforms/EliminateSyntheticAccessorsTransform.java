@@ -518,10 +518,8 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
         protected Void visitTypeDeclarationOverride(final TypeDeclaration node, final Void p) {
             final TypeDefinition type = node.getUserData(Keys.TYPE_DEFINITION);
 
-            if (type != null) {
-                if (!_visitedTypes.add(type.getInternalName())) {
-                    return null;
-                }
+            if (type != null && !_visitedTypes.add(type.getInternalName())) {
+                return null;
             }
 
             return super.visitTypeDeclarationOverride(node, p);
@@ -531,12 +529,9 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
         protected Void visitMethodDeclarationOverride(final MethodDeclaration node, final Void p) {
             final MethodDefinition method = node.getUserData(Keys.METHOD_DEFINITION);
 
-            if (method != null) {
-                if (method.isSynthetic() && method.isStatic()) {
-                    if (tryMatchAccessor(node) || tryMatchCallWrapper(node)) {
-                        _accessMethodDeclarations.put(makeMethodKey(method), node);
-                    }
-                }
+            if (method != null &&
+                method.isSynthetic() && method.isStatic() && (tryMatchAccessor(node) || tryMatchCallWrapper(node))) {
+                _accessMethodDeclarations.put(makeMethodKey(method), node);
             }
 
             return super.visitMethodDeclarationOverride(node, p);

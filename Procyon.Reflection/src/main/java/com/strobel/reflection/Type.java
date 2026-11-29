@@ -2225,10 +2225,8 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             }
         }
 
-        if (prefixLookup) {
-            if (!filterApplyPrefixLookup(member, name, bindingFlags.contains(BindingFlags.IgnoreCase))) {
-                return false;
-            }
+        if (prefixLookup && !filterApplyPrefixLookup(member, name, bindingFlags.contains(BindingFlags.IgnoreCase))) {
+            return false;
         }
 
         /*

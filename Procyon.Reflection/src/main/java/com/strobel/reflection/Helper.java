@@ -135,14 +135,12 @@ final class Helper {
         }
 
         // Check for a direct implementation
-        if (asSuper(method.getDeclaringType(), other.getDeclaringType()) != null) {
-            if (isSubSignature(method, other)) {
-                if (!checkResult) {
-                    return true;
-                }
-                if (returnTypeSubstitutable(method, other)) {
-                    return true;
-                }
+        if (asSuper(method.getDeclaringType(), other.getDeclaringType()) != null && isSubSignature(method, other)) {
+            if (!checkResult) {
+                return true;
+            }
+            if (returnTypeSubstitutable(method, other)) {
+                return true;
             }
         }
 

@@ -479,13 +479,10 @@ public class NameVariables {
                     final String methodName = method.getName();
                     final List<ParameterDefinition> parameters = method.getParameters();
 
-                    if (parameters.size() == 1 && i == parent.getArguments().size() - 1) {
-                        if (methodName.length() > 3 &&
-                            StringUtilities.startsWith(methodName, "set") &&
-                            Character.isUpperCase(methodName.charAt(3))) {
+                    if (parameters.size() == 1 && i == parent.getArguments().size() - 1 &&
+                        methodName.length() > 3 && StringUtilities.startsWith(methodName, "set") && Character.isUpperCase(methodName.charAt(3))) {
 
-                            return cleanUpVariableName(methodName.substring(3));
-                        }
+                        return cleanUpVariableName(methodName.substring(3));
                     }
 
                     final MethodDefinition definition = method.resolve();

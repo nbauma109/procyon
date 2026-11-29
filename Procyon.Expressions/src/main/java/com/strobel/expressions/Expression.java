@@ -1310,10 +1310,8 @@ public abstract class Expression {
 
         final Expression last = expressions.get(expressions.size() - 1);
 
-        if (type != PrimitiveTypes.Void) {
-            if (!type.isAssignableFrom(last.getType())) {
-                throw Error.argumentTypesMustMatch();
-            }
+        if (type != PrimitiveTypes.Void && !type.isAssignableFrom(last.getType())) {
+            throw Error.argumentTypesMustMatch();
         }
 
         if (type != last.getType()) {
@@ -3484,15 +3482,13 @@ public abstract class Expression {
                     return new MethodBinaryExpression(binaryType, left, right, method.getReturnType(), method);
                 }
             }
-            else if (rightType.isPrimitive()) {
-                if (TypeUtils.isAutoUnboxed(rightType)) {
-                    final Type<?> boxedRightType = TypeUtils.getBoxedType(rightType);
+            else if (rightType.isPrimitive() && TypeUtils.isAutoUnboxed(rightType)) {
+                final Type<?> boxedRightType = TypeUtils.getBoxedType(rightType);
 
-                    method = getBinaryOperatorMethod(binaryType, leftType, boxedRightType, name);
+                method = getBinaryOperatorMethod(binaryType, leftType, boxedRightType, name);
 
-                    if (method != null) {
-                        return new MethodBinaryExpression(binaryType, left, right, method.getReturnType(), method);
-                    }
+                if (method != null) {
+                    return new MethodBinaryExpression(binaryType, left, right, method.getReturnType(), method);
                 }
             }
         }
@@ -3712,14 +3708,10 @@ public abstract class Expression {
             throw Error.operandTypesDoNotMatchParameters(nodeType, invokeMethod);
         }
 
-        if (method != null) {
-            if (!TypeUtils.hasIdentityPrimitiveOrBoxingConversion(
-                parameters.get(0).getParameterType(),
-                method.getReturnType()
-            )) {
+        if (method != null &&
+            !TypeUtils.hasIdentityPrimitiveOrBoxingConversion( parameters.get(0).getParameterType(), method.getReturnType() )) {
 
-                throw Error.overloadOperatorTypeDoesNotMatchConversionType(nodeType, method);
-            }
+            throw Error.overloadOperatorTypeDoesNotMatchConversionType(nodeType, method);
         }
     }
 
@@ -3900,10 +3892,9 @@ public abstract class Expression {
 
                 final Type<?> pType = pi.getParameterType();
 
-                if (!TypeUtils.areEquivalent(pex.getType(), pType)) {
-                    if (!pType.isGenericParameter() || !pType.isAssignableFrom(pex.getType())) {
-                        throw Error.parameterExpressionNotValidForDelegate(pex.getType(), pType);
-                    }
+                if (!TypeUtils.areEquivalent(pex.getType(), pType) &&
+                    (!pType.isGenericParameter() || !pType.isAssignableFrom(pex.getType()))) {
+                    throw Error.parameterExpressionNotValidForDelegate(pex.getType(), pType);
                 }
 
                 if (set.contains(pex)) {
@@ -3919,11 +3910,9 @@ public abstract class Expression {
 
         final Type<?> returnType = invokeMethod.getReturnType();
 
-        if (returnType != PrimitiveTypes.Void &&
-            !TypeUtils.areEquivalent(returnType, body.getType())) {
-            if (/*!returnType.isGenericParameter() ||*/ !returnType.isAssignableFrom(body.getType())) {
-                throw Error.expressionTypeDoesNotMatchReturn(body.getType(), returnType);
-            }
+        if (returnType != PrimitiveTypes.Void && !TypeUtils.areEquivalent(returnType, body.getType()) &&
+            /*!returnType.isGenericParameter() ||*/ !returnType.isAssignableFrom(body.getType())) {
+            throw Error.expressionTypeDoesNotMatchReturn(body.getType(), returnType);
         }
     }
 
@@ -3935,10 +3924,8 @@ public abstract class Expression {
 
         VerifyArgument.notNull(target, targetParameter);
 
-        if (value == null) {
-            if (target.getType() != PrimitiveTypes.Void) {
-                throw Error.labelMustBeVoidOrHaveExpression();
-            }
+        if (value == null && target.getType() != PrimitiveTypes.Void) {
+            throw Error.labelMustBeVoidOrHaveExpression();
         }
     }
 
@@ -3990,10 +3977,9 @@ public abstract class Expression {
         final String parameterName) {
 
         if (customType) {
-            if (resultType != PrimitiveTypes.Void) {
-                if (!TypeUtils.areReferenceAssignable(resultType, caseBody.getType())) {
-                    throw Error.argumentTypesMustMatch();
-                }
+            if (resultType != PrimitiveTypes.Void &&
+                !TypeUtils.areReferenceAssignable(resultType, caseBody.getType())) {
+                throw Error.argumentTypesMustMatch();
             }
         }
         else {

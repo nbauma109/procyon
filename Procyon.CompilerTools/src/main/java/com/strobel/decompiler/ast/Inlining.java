@@ -145,18 +145,12 @@ final class Inlining {
             final CatchBlock catchBlock = (CatchBlock) block;
             final Variable v = catchBlock.getExceptionVariable();
 
-            if (v != null &&
-                v.isGenerated() &&
-                count(storeCounts, v) == 1 &&
-                count(loadCounts, v) <= 1) {
+            if ((v != null && v.isGenerated() && count(storeCounts, v) == 1 && count(loadCounts, v) <= 1) &&
+                matchGetArgument(body.get(0), AstCode.Store, tempVariable, tempExpression) && matchLoad(tempExpression.get(), v)) {
 
-                if (matchGetArgument(body.get(0), AstCode.Store, tempVariable, tempExpression) &&
-                    matchLoad(tempExpression.get(), v)) {
-
-                    body.remove(0);
-                    catchBlock.setExceptionVariable(tempVariable.get());
-                    modified = true;
-                }
+                body.remove(0);
+                catchBlock.setExceptionVariable(tempVariable.get());
+                modified = true;
             }
         }
 

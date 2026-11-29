@@ -1022,10 +1022,8 @@ final class LoopsAndConditions {
         int count = 0;
 
         for (final ControlFlowEdge edge : node.getIncoming()) {
-            if (!node.dominates(edge.getSource())) {
-                if (++count > 1) {
-                    return false;
-                }
+            if (!node.dominates(edge.getSource()) && ++count > 1) {
+                return false;
             }
         }
 

@@ -86,15 +86,13 @@ final class Optimizer extends ExpressionVisitor {
                 return block(operand, constant(Boolean.TRUE));
             }
         }
-        else if (nodeType == ExpressionType.IsNotNull) {
-            if (ConstantCheck.isNull(operand)) {
-                if (operandNodeType == ExpressionType.Parameter ||
-                    operandNodeType == ExpressionType.Constant) {
+        else if (nodeType == ExpressionType.IsNotNull && ConstantCheck.isNull(operand)) {
+            if (operandNodeType == ExpressionType.Parameter ||
+                operandNodeType == ExpressionType.Constant) {
 
-                    return constant(Boolean.FALSE);
-                }
-                return block(operand, constant(Boolean.FALSE));
+                return constant(Boolean.FALSE);
             }
+            return block(operand, constant(Boolean.FALSE));
         }
         
         return null;
@@ -208,11 +206,10 @@ final class Optimizer extends ExpressionVisitor {
                 return nodeType == ExpressionType.Equal ? right : isFalse(right);
             }
         }
-        else if (ConstantCheck.isFalse(left)) {
+        else if (ConstantCheck.isFalse(left) &&
+            TypeUtils.getUnderlyingPrimitiveOrSelf(right.getType()) == PrimitiveTypes.Boolean) {
             // false [op] expr
-            if (TypeUtils.getUnderlyingPrimitiveOrSelf(right.getType()) == PrimitiveTypes.Boolean) {
-                return nodeType == ExpressionType.NotEqual ? right : isFalse(right);
-            }
+            return nodeType == ExpressionType.NotEqual ? right : isFalse(right);
         }
 
         return null;

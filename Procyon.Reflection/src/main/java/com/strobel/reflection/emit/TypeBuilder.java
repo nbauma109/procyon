@@ -383,10 +383,9 @@ public final class TypeBuilder<T> extends Type<T> {
         while (current != null) {
             if (current.isPublic()) {
                 for (final FieldInfo field : current.getFields(BindingFlags.PublicStaticDeclared)) {
-                    if (LazyTypes.LOOKUP.isEquivalentTo(field.getFieldType())) {
-                        if ("PACKAGE_ACCESS".equals(field.getName()) || "packageAccess".equals(field.getName())) {
-                            return field;
-                        }
+                    if (LazyTypes.LOOKUP.isEquivalentTo(field.getFieldType()) &&
+                        ("PACKAGE_ACCESS".equals(field.getName()) || "packageAccess".equals(field.getName()))) {
+                        return field;
                     }
                 }
 
