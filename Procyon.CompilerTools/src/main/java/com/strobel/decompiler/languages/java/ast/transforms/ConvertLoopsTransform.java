@@ -1058,8 +1058,19 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         final List<TypeReference> arguments = ((IGenericInstance) projected).getTypeArguments();
 
-        return arguments.size() == 1 &&
-               MetadataHelper.isAssignableFrom(type, MetadataHelper.getUpperBound(arguments.get(0)));
+        if (arguments.size() != 1 ||
+            !MetadataHelper.isAssignableFrom(type, MetadataHelper.getUpperBound(arguments.get(0)))) {
+            return false;
+        }
+
+        // A parameterized result may still carry the original inferred type in the resolver.
+        // When no widened result type is available, retain the iterator unless its bounds
+        // also permit the element conversion.
+        final List<TypeReference> bounds = collection.getUserData(Keys.WIDENED_BOUNDS);
+
+        return collection.getUserData(Keys.WIDENED_TYPE) != null ||
+               bounds != null && !bounds.isEmpty() &&
+               bounds.stream().allMatch(bound -> MetadataHelper.isAssignableFrom(type, bound));
     }
 
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
