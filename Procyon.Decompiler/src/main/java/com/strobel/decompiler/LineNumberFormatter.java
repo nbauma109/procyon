@@ -21,6 +21,7 @@ import com.strobel.decompiler.languages.LineNumberPosition;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.EnumSet;
 import java.util.List;
@@ -37,6 +38,7 @@ import java.util.List;
 public class LineNumberFormatter extends AbstractLineNumberFormatter {
 
     private final File _file;
+    private final Charset _charset;
 
     /**
      * Constructs an instance.
@@ -48,12 +50,20 @@ public class LineNumberFormatter extends AbstractLineNumberFormatter {
     public LineNumberFormatter(File file,
             List<LineNumberPosition> lineNumberPositions,
             EnumSet<LineNumberOption> options) {
+        this(file, lineNumberPositions, options, Charset.defaultCharset());
+    }
+
+    public LineNumberFormatter(File file,
+            List<LineNumberPosition> lineNumberPositions,
+            EnumSet<LineNumberOption> options,
+            Charset charset) {
         super(lineNumberPositions, options);
         _file = file;
+        _charset = charset;
     }
 
     @Override
     protected BufferedReader createReader() throws IOException {
-        return Files.newBufferedReader(_file.toPath());
+        return Files.newBufferedReader(_file.toPath(), _charset);
     }
 }
