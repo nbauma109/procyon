@@ -84,137 +84,7 @@ final class GenericTypeConstraints {
                    argument -> accepts(candidate.getParameters().get(argument.getKey()).getParameterType(),
                                        argument.getValue())
                ) &&
-               bindsConsistently(candidate, argumentTypes);
-    }
-
-    /** Tells whether a type variable shared by the parameters of a method stands for a single type. */
-    private static boolean bindsConsistently(
-        final MethodReference candidate,
-        final Map<Integer, TypeReference> argumentTypes) {
-
-        final Map<String, TypeReference> bindings = new HashMap<>();
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards = new ArrayList<>();
-
-        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
-            TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
-            TypeReference argumentType = argument.getValue();
-
-            final boolean array = parameterType.isArray();
-
-            while (parameterType.isArray() && argumentType.isArray()) {
-                parameterType = parameterType.getElementType();
-                argumentType = argumentType.getElementType();
-            }
-
-            // The elements of an array may be of any subtype of the type for which a variable stands.
-            if (array && parameterType.isGenericParameter() && !argumentType.isPrimitive()) {
-                wildcards.add(new AbstractMap.SimpleEntry<>((GenericParameter) parameterType, argumentType));
-            }
-
-            if (!(parameterType instanceof IGenericInstance)) {
-                continue;
-            }
-
-            final TypeDefinition definition = parameterType.resolve();
-            final TypeReference asParameterType = definition != null
-                                                  ? MetadataHelper.asSuper(definition, argumentType)
-                                                  : null;
-
-            if (!(asParameterType instanceof IGenericInstance)) {
-                continue;
-            }
-
-            if (!bind((IGenericInstance) parameterType, (IGenericInstance) asParameterType, bindings, wildcards)) {
-                return false;
-            }
-        }
-
-        final Map<String, TypeReference> inferred = new HashMap<>(bindings);
-
-        // Arguments of a type variable itself tell what it stands for when nothing else does: a type
-        // which accepts all of them.
-        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
-            final TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
-
-            if (parameterType.isGenericParameter() &&
-                !argument.getValue().isPrimitive() &&
-                !bindings.containsKey(parameterType.getSimpleName())) {
-
-                inferred.merge(parameterType.getSimpleName(), argument.getValue(), GenericTypeConstraints::commonType);
-            }
-        }
-
-        // Nor does anything else than a lower bound for a variable which only bounds wildcards.
-        for (final Map.Entry<GenericParameter, TypeReference> wildcard : wildcards) {
-            if (!wildcard.getValue().isWildcardType()) {
-                final String name = wildcard.getKey().getSimpleName();
-
-                // Several lower bounds are only satisfied by a supertype of them all.
-                if (!bindings.containsKey(name)) {
-                    inferred.merge(name, wildcard.getValue(), GenericTypeConstraints::commonType);
-                }
-            }
-        }
-
-        if (!satisfiesBounds(candidate.resolve(), inferred, bindings)) {
-            return false;
-        }
-
-        // A wildcard only constrains the type for which its variable stands.
-        for (final Map.Entry<GenericParameter, TypeReference> wildcard : wildcards) {
-            final TypeReference bound = bindings.get(wildcard.getKey().getSimpleName());
-
-            final TypeReference source = wildcard.getValue();
-
-            if (bound != null && bound.isWildcardType()) {
-                if (!captureSatisfiesConstraint(bound, source)) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (bound == null) {
-                // Without an exact type, every lower bound must still be within every upper one.
-                if (!source.isWildcardType() && !isWithinUpperBounds(source, wildcard.getKey(), wildcards)) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (source.isWildcardType() && source.hasSuperBound()) {
-                // Of "? super N", the argument must be a supertype of the type for which N stands.
-                final TypeReference argument = source.getSuperBound();
-
-                if (!argument.isWildcardType() && !MetadataHelper.isAssignableFrom(argument, bound)) {
-                    return false;
-                }
-            }
-            else {
-                // Of "? extends N", the argument must be a subtype of it.
-                final TypeReference argument = !source.isWildcardType() ? source
-                                                                        : source.hasExtendsBound() ? source.getExtendsBound()
-                                                                                                   : null;
-
-                if (argument == null || !MetadataHelper.isAssignableFrom(bound, argument)) {
-                    return false;
-                }
-            }
-        }
-
-        return all(
-            argumentTypes.entrySet(),
-            argument -> {
-                final TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
-                final TypeReference bound = parameterType.isGenericParameter()
-                                            ? bindings.get(parameterType.getSimpleName())
-                                            : null;
-
-                // An argument of the type variable itself must also be of the type for which it stands.
-                return bound == null || accepts(bound, argument.getValue());
-            }
-        );
+               new ConstraintBindings().bindsConsistently(candidate, argumentTypes);
     }
 
     /** Checks a constraint against the bounds of an invariant wildcard capture. */
@@ -372,238 +242,16 @@ final class GenericTypeConstraints {
                (leftDefinition.isInterface() || rightDefinition.isInterface());
     }
 
-    /** Tells whether a lower bound of a type variable is a subtype of each of its upper bounds. */
-    private static boolean isWithinUpperBounds(
-        final TypeReference lower,
-        final GenericParameter variable,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        return all(
-            wildcards,
-            wildcard -> {
-                final TypeReference upper = wildcard.getValue();
-
-                return !wildcard.getKey().getSimpleName().equals(variable.getSimpleName()) ||
-                       !upper.isWildcardType() ||
-                       !upper.hasSuperBound() ||
-                       upper.getSuperBound().isWildcardType() ||
-                       MetadataHelper.isAssignableFrom(upper.getSuperBound(), lower);
-            }
-        );
-    }
-
     /** Returns the lower or upper bound of a wildcard, or {@code null} if it is unbounded. */
     static TypeReference wildcardBound(final TypeReference wildcard) {
         return wildcard.hasSuperBound() ? wildcard.getSuperBound()
                                         : wildcard.hasExtendsBound() ? wildcard.getExtendsBound() : null;
     }
 
-    /**
-     * Records the types for which the type variables of a parameter stand, however deeply they are
-     * nested, and tells whether they agree.
-     */
-    private static boolean bind(
-        final IGenericInstance parameter,
-        final IGenericInstance argument,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        return bind(parameter, argument, bindings, wildcards, BindingDirection.FORWARD);
-    }
-
     private enum BindingDirection {
         FORWARD,
         REVERSE,
         INVARIANT
-    }
-
-    private static boolean bind(
-        final IGenericInstance parameter,
-        final IGenericInstance argument,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (!bindOwners(parameter, argument, bindings, wildcards, direction)) {
-            return false;
-        }
-
-        final List<TypeReference> targets = parameter.getTypeArguments();
-        final List<TypeReference> sources = argument.getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            if (!bindArgument(targets.get(i), sources.get(i), bindings, wildcards, direction)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static boolean bindArgument(
-        final TypeReference target,
-        final TypeReference source,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (target.isWildcardType() || source.isWildcardType()) {
-            return bindWildcardArgument(target, source, bindings, wildcards, direction);
-        }
-
-        TypeReference element = target;
-        TypeReference argumentElement = source;
-
-        // The elements of an array given as a type argument are bound as exactly as the array.
-        while (element.isArray() && argumentElement.isArray()) {
-            element = element.getElementType();
-            argumentElement = argumentElement.getElementType();
-        }
-
-        if (element.isArray()) {
-            return false;
-        }
-
-        if (element.isGenericParameter()) {
-            if (argumentElement.isPrimitive()) {
-                return false;
-            }
-
-            final TypeReference bound = bindings.putIfAbsent(element.getSimpleName(), argumentElement);
-            return bound == null || MetadataHelper.isSameType(bound, argumentElement);
-        }
-
-        if (element instanceof IGenericInstance && argumentElement instanceof IGenericInstance) {
-            // Nested parameterized arguments are invariant in every binding direction.
-            return MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)) &&
-                   bind((IGenericInstance) element, (IGenericInstance) argumentElement, bindings, wildcards, BindingDirection.INVARIANT);
-        }
-
-        if (element instanceof IGenericInstance && element.containsGenericParameters()) {
-            return false;
-        }
-
-        return element.containsGenericParameters() || MetadataHelper.isSameType(element, argumentElement);
-    }
-
-    private static boolean bindWildcardArgument(
-        final TypeReference target,
-        final TypeReference source,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (direction == BindingDirection.REVERSE) {
-            return bindReverseWildcard(target, source, bindings, wildcards);
-        }
-
-        if (direction == BindingDirection.INVARIANT) {
-            if (!target.isWildcardType() || !source.isWildcardType() ||
-                target.hasSuperBound() != source.hasSuperBound()) {
-
-                return false;
-            }
-
-            final TypeReference targetBound = wildcardBound(target);
-            final TypeReference sourceBound = wildcardBound(source);
-
-            return targetBound == null ? sourceBound == null
-                                       : sourceBound != null &&
-                                         bindArgument(targetBound, sourceBound, bindings, wildcards, direction);
-        }
-
-        if (target.isWildcardType()) {
-            return bindWildcard(target, source, bindings, wildcards);
-        }
-
-        // A capture can bind a variable, but cannot equal any concrete invariant type.
-        return target.isGenericParameter() && bindings.putIfAbsent(target.getSimpleName(), source) == null;
-    }
-
-    /** In a lower bound, the projected type must be contained by the actual argument. */
-    private static boolean bindReverseWildcard(
-        final TypeReference projected,
-        final TypeReference actual,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        if (!actual.isWildcardType()) {
-            return false;
-        }
-
-        final TypeReference bound = wildcardBound(actual);
-
-        if (bound == null) {
-            return true;
-        }
-
-        final boolean lowerBound = actual.hasSuperBound();
-        final TypeReference projectedBound = boundInDirection(projected, lowerBound);
-
-        return projectedBound != null &&
-               bindBound(projectedBound, bound, !lowerBound, bindings, wildcards);
-    }
-
-    /** Binds type arguments of parameterized owners before the member's own arguments. */
-    private static boolean bindOwners(
-        final IGenericInstance parameter,
-        final IGenericInstance argument,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (!(parameter instanceof TypeReference) || !(argument instanceof TypeReference)) {
-            return true;
-        }
-
-        final TypeReference targetOwner = ((TypeReference) parameter).getDeclaringType();
-        final TypeReference sourceOwner = ((TypeReference) argument).getDeclaringType();
-
-        return !(targetOwner instanceof IGenericInstance && sourceOwner instanceof IGenericInstance) ||
-               bind((IGenericInstance) targetOwner, (IGenericInstance) sourceOwner, bindings, wildcards, direction);
-    }
-
-    /** Checks containment in the direction of the target wildcard before recording its constraints. */
-    private static boolean bindWildcard(
-        final TypeReference target,
-        final TypeReference source,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        final TypeReference bound = wildcardBound(target);
-
-        if (bound == null) {
-            return true;
-        }
-
-        final boolean lowerBound = target.hasSuperBound();
-        final TypeReference passed = boundInDirection(source, lowerBound);
-
-        return passed != null && bindBound(bound, passed, lowerBound, bindings, wildcards);
-    }
-
-    private static boolean bindBound(
-        final TypeReference bound,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        if (bound.isArray()) {
-            return bindArrayBound(bound, passed, lowerBound, bindings, wildcards);
-        }
-
-        if (bound instanceof IGenericInstance) {
-            return bindParameterizedBound(bound, passed, lowerBound, bindings, wildcards);
-        }
-
-        if (bound.isGenericParameter()) {
-            recordWildcardConstraint((GenericParameter) bound, passed, lowerBound, wildcards);
-            return true;
-        }
-
-        return lowerBound ? MetadataHelper.isAssignableFrom(passed, bound)
-                          : MetadataHelper.isAssignableFrom(bound, passed);
     }
 
     private static TypeReference boundInDirection(final TypeReference source, final boolean lowerBound) {
@@ -616,75 +264,6 @@ final class GenericTypeConstraints {
         }
 
         return source.getExtendsBound();
-    }
-
-    /** Checks array covariance without losing the dimensions of either remaining component. */
-    private static boolean bindArrayBound(
-        final TypeReference bound,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        TypeReference element = bound;
-        TypeReference argument = passed;
-
-        while (element.isArray() && argument.isArray()) {
-            element = element.getElementType();
-            argument = argument.getElementType();
-        }
-
-        if (element.isArray()) {
-            // Only a supertype of an array can contain a lower bound with remaining dimensions.
-            return lowerBound && MetadataHelper.isAssignableFrom(argument, MetadataHelper.erase(element));
-        }
-
-        if (element.isPrimitive() || argument.isPrimitive()) {
-            return MetadataHelper.isSameType(element, argument);
-        }
-
-        return bindBound(element, argument, lowerBound, bindings, wildcards);
-    }
-
-    private static void recordWildcardConstraint(
-        final GenericParameter variable,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        wildcards.add(new AbstractMap.SimpleEntry<>(
-            variable,
-            lowerBound ? WildcardType.makeSuper(passed) : passed
-        ));
-    }
-
-    private static boolean bindParameterizedBound(
-        final TypeReference bound,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        if (lowerBound) {
-            // The class of the lower bound must be a subtype of the class of the argument.
-            if (!MetadataHelper.isAssignableFrom(MetadataHelper.erase(passed), MetadataHelper.erase(bound))) {
-                return false;
-            }
-
-            final TypeDefinition definition = passed.resolve();
-            final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
-
-            return !(projected instanceof IGenericInstance && passed instanceof IGenericInstance) ||
-                   bind((IGenericInstance) projected, (IGenericInstance) passed, bindings, wildcards,
-                        BindingDirection.REVERSE);
-        }
-
-        final TypeDefinition definition = bound.resolve();
-        final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, passed) : null;
-
-        return projected != null &&
-               (!(projected instanceof IGenericInstance) ||
-                bind((IGenericInstance) bound, (IGenericInstance) projected, bindings, wildcards));
     }
 
     static boolean accepts(final TypeReference parameterType, final TypeReference argumentType) {
@@ -1108,5 +687,387 @@ final class GenericTypeConstraints {
     static TypeDefinition enclosingClass(final TypeDefinition definition) {
         final TypeReference owner = definition.getDeclaringType();
         return !definition.isStatic() && owner != null ? owner.resolve() : null;
+    }
+
+    /** The exact bindings and directional constraints of one candidate invocation. */
+    private static final class ConstraintBindings {
+        private final Map<String, TypeReference> bindings = new HashMap<>();
+        private final List<Map.Entry<GenericParameter, TypeReference>> wildcards = new ArrayList<>();
+
+        /** Tells whether a type variable shared by the parameters of a method stands for a single type. */
+        private boolean bindsConsistently(
+            final MethodReference candidate,
+            final Map<Integer, TypeReference> argumentTypes) {
+
+            for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
+                TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
+                TypeReference argumentType = argument.getValue();
+
+                final boolean array = parameterType.isArray();
+
+                while (parameterType.isArray() && argumentType.isArray()) {
+                    parameterType = parameterType.getElementType();
+                    argumentType = argumentType.getElementType();
+                }
+
+                // The elements of an array may be of any subtype of the type for which a variable stands.
+                if (array && parameterType.isGenericParameter() && !argumentType.isPrimitive()) {
+                    recordWildcardConstraint((GenericParameter) parameterType, argumentType, false);
+                }
+
+                if (!(parameterType instanceof IGenericInstance)) {
+                    continue;
+                }
+
+                final TypeDefinition definition = parameterType.resolve();
+                final TypeReference asParameterType = definition != null
+                                                      ? MetadataHelper.asSuper(definition, argumentType)
+                                                      : null;
+
+                if (!(asParameterType instanceof IGenericInstance)) {
+                    continue;
+                }
+
+                if (!bind((IGenericInstance) parameterType, (IGenericInstance) asParameterType, BindingDirection.FORWARD)) {
+                    return false;
+                }
+            }
+
+            final Map<String, TypeReference> inferred = infer(candidate, argumentTypes);
+
+            if (!satisfiesBounds(candidate.resolve(), inferred, bindings) ||
+                !all(wildcards, this::satisfiesWildcard)) {
+                return false;
+            }
+
+            return all(
+                argumentTypes.entrySet(),
+                argument -> {
+                    final TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
+                    final TypeReference bound = parameterType.isGenericParameter()
+                                                ? bindings.get(parameterType.getSimpleName())
+                                                : null;
+
+                    // An argument of the type variable itself must also be of the type for which it stands.
+                    return bound == null || accepts(bound, argument.getValue());
+                }
+            );
+        }
+
+        /** Infers a common type only for variables without an invariant binding. */
+        private Map<String, TypeReference> infer(
+            final MethodReference candidate,
+            final Map<Integer, TypeReference> argumentTypes) {
+
+            final Map<String, TypeReference> inferred = new HashMap<>(bindings);
+
+            for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
+                final TypeReference parameter = candidate.getParameters().get(argument.getKey()).getParameterType();
+
+                if (parameter.isGenericParameter() && !argument.getValue().isPrimitive()) {
+                    mergeInferred(inferred, parameter, argument.getValue());
+                }
+            }
+
+            for (final Map.Entry<GenericParameter, TypeReference> wildcard : wildcards) {
+                if (!wildcard.getValue().isWildcardType()) {
+                    mergeInferred(inferred, wildcard.getKey(), wildcard.getValue());
+                }
+            }
+
+            return inferred;
+        }
+
+        private void mergeInferred(
+            final Map<String, TypeReference> inferred,
+            final TypeReference variable,
+            final TypeReference type) {
+
+            final String name = variable.getSimpleName();
+
+            if (!bindings.containsKey(name)) {
+                inferred.merge(name, type, GenericTypeConstraints::commonType);
+            }
+        }
+
+        private boolean satisfiesWildcard(final Map.Entry<GenericParameter, TypeReference> wildcard) {
+            final TypeReference bound = bindings.get(wildcard.getKey().getSimpleName());
+            final TypeReference source = wildcard.getValue();
+
+            if (bound == null) {
+                return source.isWildcardType() || isWithinUpperBounds(source, wildcard.getKey());
+            }
+
+            if (bound.isWildcardType()) {
+                return captureSatisfiesConstraint(bound, source);
+            }
+
+            if (source.isWildcardType() && source.hasSuperBound()) {
+                final TypeReference argument = source.getSuperBound();
+                return argument.isWildcardType() || MetadataHelper.isAssignableFrom(argument, bound);
+            }
+
+            final TypeReference argument = !source.isWildcardType() ? source
+                                                                    : source.hasExtendsBound() ? source.getExtendsBound() : null;
+            return argument != null && MetadataHelper.isAssignableFrom(bound, argument);
+        }
+
+        /** Tells whether a lower bound of a type variable is a subtype of each of its upper bounds. */
+        private boolean isWithinUpperBounds(
+            final TypeReference lower,
+            final GenericParameter variable) {
+
+            return all(
+                wildcards,
+                wildcard -> {
+                    final TypeReference upper = wildcard.getValue();
+
+                    return !wildcard.getKey().getSimpleName().equals(variable.getSimpleName()) ||
+                           !upper.isWildcardType() ||
+                           !upper.hasSuperBound() ||
+                           upper.getSuperBound().isWildcardType() ||
+                           MetadataHelper.isAssignableFrom(upper.getSuperBound(), lower);
+                }
+            );
+        }
+
+        private boolean bind(
+            final IGenericInstance parameter,
+            final IGenericInstance argument,
+            final BindingDirection direction) {
+
+            if (!bindOwners(parameter, argument, direction)) {
+                return false;
+            }
+
+            final List<TypeReference> targets = parameter.getTypeArguments();
+            final List<TypeReference> sources = argument.getTypeArguments();
+
+            for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
+                if (!bindArgument(targets.get(i), sources.get(i), direction)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private boolean bindArgument(
+            final TypeReference target,
+            final TypeReference source,
+            final BindingDirection direction) {
+
+            if (target.isWildcardType() || source.isWildcardType()) {
+                return bindWildcardArgument(target, source, direction);
+            }
+
+            TypeReference element = target;
+            TypeReference argumentElement = source;
+
+            // The elements of an array given as a type argument are bound as exactly as the array.
+            while (element.isArray() && argumentElement.isArray()) {
+                element = element.getElementType();
+                argumentElement = argumentElement.getElementType();
+            }
+
+            if (element.isArray()) {
+                return false;
+            }
+
+            if (element.isGenericParameter()) {
+                if (argumentElement.isPrimitive()) {
+                    return false;
+                }
+
+                final TypeReference bound = bindings.putIfAbsent(element.getSimpleName(), argumentElement);
+                return bound == null || MetadataHelper.isSameType(bound, argumentElement);
+            }
+
+            if (element instanceof IGenericInstance && argumentElement instanceof IGenericInstance) {
+                // Nested parameterized arguments are invariant in every binding direction.
+                return MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)) &&
+                       bind((IGenericInstance) element, (IGenericInstance) argumentElement, BindingDirection.INVARIANT);
+            }
+
+            if (element instanceof IGenericInstance && element.containsGenericParameters()) {
+                return false;
+            }
+
+            return element.containsGenericParameters() || MetadataHelper.isSameType(element, argumentElement);
+        }
+
+        private boolean bindWildcardArgument(
+            final TypeReference target,
+            final TypeReference source,
+            final BindingDirection direction) {
+
+            if (direction == BindingDirection.REVERSE) {
+                return bindReverseWildcard(target, source);
+            }
+
+            if (direction == BindingDirection.INVARIANT) {
+                if (!target.isWildcardType() || !source.isWildcardType() ||
+                    target.hasSuperBound() != source.hasSuperBound()) {
+
+                    return false;
+                }
+
+                final TypeReference targetBound = wildcardBound(target);
+                final TypeReference sourceBound = wildcardBound(source);
+
+                return targetBound == null ? sourceBound == null
+                                           : sourceBound != null &&
+                                             bindArgument(targetBound, sourceBound, direction);
+            }
+
+            if (target.isWildcardType()) {
+                return bindWildcard(target, source);
+            }
+
+            // A capture can bind a variable, but cannot equal any concrete invariant type.
+            return target.isGenericParameter() && bindings.putIfAbsent(target.getSimpleName(), source) == null;
+        }
+
+        /** In a lower bound, the projected type must be contained by the actual argument. */
+        private boolean bindReverseWildcard(
+            final TypeReference projected,
+            final TypeReference actual) {
+
+            if (!actual.isWildcardType()) {
+                return false;
+            }
+
+            final TypeReference bound = wildcardBound(actual);
+
+            if (bound == null) {
+                return true;
+            }
+
+            final boolean lowerBound = actual.hasSuperBound();
+            final TypeReference projectedBound = boundInDirection(projected, lowerBound);
+
+            return projectedBound != null &&
+                   bindBound(projectedBound, bound, !lowerBound);
+        }
+
+        /** Binds type arguments of parameterized owners before the member's own arguments. */
+        private boolean bindOwners(
+            final IGenericInstance parameter,
+            final IGenericInstance argument,
+            final BindingDirection direction) {
+
+            if (!(parameter instanceof TypeReference) || !(argument instanceof TypeReference)) {
+                return true;
+            }
+
+            final TypeReference targetOwner = ((TypeReference) parameter).getDeclaringType();
+            final TypeReference sourceOwner = ((TypeReference) argument).getDeclaringType();
+
+            return !(targetOwner instanceof IGenericInstance && sourceOwner instanceof IGenericInstance) ||
+                   bind((IGenericInstance) targetOwner, (IGenericInstance) sourceOwner, direction);
+        }
+
+        /** Checks containment in the direction of the target wildcard before recording its constraints. */
+        private boolean bindWildcard(
+            final TypeReference target,
+            final TypeReference source) {
+
+            final TypeReference bound = wildcardBound(target);
+
+            if (bound == null) {
+                return true;
+            }
+
+            final boolean lowerBound = target.hasSuperBound();
+            final TypeReference passed = boundInDirection(source, lowerBound);
+
+            return passed != null && bindBound(bound, passed, lowerBound);
+        }
+
+        private boolean bindBound(
+            final TypeReference bound,
+            final TypeReference passed,
+            final boolean lowerBound) {
+
+            if (bound.isArray()) {
+                return bindArrayBound(bound, passed, lowerBound);
+            }
+
+            if (bound instanceof IGenericInstance) {
+                return bindParameterizedBound(bound, passed, lowerBound);
+            }
+
+            if (bound.isGenericParameter()) {
+                recordWildcardConstraint((GenericParameter) bound, passed, lowerBound);
+                return true;
+            }
+
+            return lowerBound ? MetadataHelper.isAssignableFrom(passed, bound)
+                              : MetadataHelper.isAssignableFrom(bound, passed);
+        }
+
+        /** Checks array covariance without losing the dimensions of either remaining component. */
+        private boolean bindArrayBound(
+            final TypeReference bound,
+            final TypeReference passed,
+            final boolean lowerBound) {
+
+            TypeReference element = bound;
+            TypeReference argument = passed;
+
+            while (element.isArray() && argument.isArray()) {
+                element = element.getElementType();
+                argument = argument.getElementType();
+            }
+
+            if (element.isArray()) {
+                // Only a supertype of an array can contain a lower bound with remaining dimensions.
+                return lowerBound && MetadataHelper.isAssignableFrom(argument, MetadataHelper.erase(element));
+            }
+
+            if (element.isPrimitive() || argument.isPrimitive()) {
+                return MetadataHelper.isSameType(element, argument);
+            }
+
+            return bindBound(element, argument, lowerBound);
+        }
+
+        private void recordWildcardConstraint(
+            final GenericParameter variable,
+            final TypeReference passed,
+            final boolean lowerBound) {
+
+            wildcards.add(new AbstractMap.SimpleEntry<>(
+                variable,
+                lowerBound ? WildcardType.makeSuper(passed) : passed
+            ));
+        }
+
+        private boolean bindParameterizedBound(
+            final TypeReference bound,
+            final TypeReference passed,
+            final boolean lowerBound) {
+
+            if (lowerBound) {
+                // The class of the lower bound must be a subtype of the class of the argument.
+                if (!MetadataHelper.isAssignableFrom(MetadataHelper.erase(passed), MetadataHelper.erase(bound))) {
+                    return false;
+                }
+
+                final TypeDefinition definition = passed.resolve();
+                final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
+
+                return !(projected instanceof IGenericInstance && passed instanceof IGenericInstance) ||
+                       bind((IGenericInstance) projected, (IGenericInstance) passed,
+                            BindingDirection.REVERSE);
+            }
+
+            final TypeDefinition definition = bound.resolve();
+            final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, passed) : null;
+
+            return projected != null &&
+                   (!(projected instanceof IGenericInstance) ||
+                    bind((IGenericInstance) bound, (IGenericInstance) projected, BindingDirection.FORWARD));
+        }
     }
 }
