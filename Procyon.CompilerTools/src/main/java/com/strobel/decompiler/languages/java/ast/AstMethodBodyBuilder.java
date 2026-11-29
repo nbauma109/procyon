@@ -4746,12 +4746,9 @@ public class AstMethodBodyBuilder {
         }
 
         if (element instanceof IGenericInstance && argumentElement instanceof IGenericInstance) {
-            // A parameterized argument is invariant even inside a lower bound.
-            final BindingDirection nested = direction == BindingDirection.FORWARD
-                                            ? direction : BindingDirection.INVARIANT;
-
+            // Nested parameterized arguments are invariant in every binding direction.
             return MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)) &&
-                   bind((IGenericInstance) element, (IGenericInstance) argumentElement, bindings, wildcards, nested);
+                   bind((IGenericInstance) element, (IGenericInstance) argumentElement, bindings, wildcards, BindingDirection.INVARIANT);
         }
 
         if (element instanceof IGenericInstance && element.containsGenericParameters()) {
