@@ -1697,78 +1697,79 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Preserves the inferred raw result of a generic call that returns the type of an argument.
-     * Other parameters may be present if they do not constrain the returned type variable.
+     * Preserves the inferred raw result of a generic call when an argument changes a returned
+     * type variable, without discarding independent type arguments.
      */
     private static TypeReference inferRawArgumentResult(
         final MethodReference method,
         final List<Expression> arguments) {
 
         final MethodDefinition definition = method.resolve();
+        final Map<Integer, TypeReference> widened = rawResultArguments(method, arguments);
+
+        if (definition == null || widened.isEmpty()) {
+            return null;
+        }
+
+        final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
+        final List<GenericParameter> variables = definition.getGenericParameters();
+
+        if (method instanceof IGenericInstance) {
+            final List<TypeReference> inferred = ((IGenericInstance) method).getTypeArguments();
+
+            for (int i = 0; i < variables.size() && i < inferred.size(); i++) {
+                substitutions.put(variables.get(i), inferred.get(i));
+            }
+        }
+
+        for (final Map.Entry<Integer, TypeReference> entry : widened.entrySet()) {
+            final TypeReference variable = definition.getParameters().get(entry.getKey()).getParameterType();
+
+            if (MetadataHelper.isSameType(definition.getReturnType(), variable, true)) {
+                return entry.getValue();
+            }
+
+            substitutions.put(variable, entry.getValue());
+        }
+
+        return TypeSubstitutionVisitor.instance().visit(definition.getReturnType(), substitutions);
+    }
+
+    /** Identifies independently inferred result variables whose arguments have become raw. */
+    private static Map<Integer, TypeReference> rawResultArguments(
+        final MethodReference method,
+        final List<Expression> arguments) {
+
+        final MethodDefinition definition = method.resolve();
 
         if (definition == null || definition.getParameters().size() != arguments.size()) {
-            return null;
+            return Collections.emptyMap();
         }
 
-        final int index = resultArgumentIndex(definition, arguments);
+        final Map<Integer, TypeReference> widened = new HashMap<>();
 
-        if (index < 0) {
-            return null;
-        }
-
-        final Expression argument = arguments.get(index);
-        final TypeReference type = isRawCast(argument)
-                                   ? ((CastExpression) argument).getType().toTypeReference()
-                                   : widenedTypeOf(argument);
-
-        if (type == null || !MetadataHelper.isRawType(type) && !type.isGenericDefinition()) {
-            return null;
-        }
-
-        final TypeReference variable = definition.getParameters().get(index).getParameterType();
-
-        if (MetadataHelper.isSameType(definition.getReturnType(), variable, true)) {
-            return MetadataHelper.erase(type);
-        }
-
-        return TypeSubstitutionVisitor.instance().visit(
-            definition.getReturnType(),
-            Collections.singletonMap(variable, MetadataHelper.erase(type))
-        );
-    }
-
-    /** Avoids reintroducing the stale inferred parameter type when no competing overload requires it. */
-    private static int rawResultArgumentIndex(final MethodReference method, final List<Expression> arguments) {
-        if (inferRawArgumentResult(method, arguments) == null || isOverloaded(method)) {
-            return -1;
-        }
-
-        return resultArgumentIndex(method.resolve(), arguments);
-    }
-
-    /**
-     * Finds the only parameter that supplies the returned method type variable, or returns -1
-     * when another parameter or type-variable bound can also constrain inference.
-     */
-    private static int resultArgumentIndex(final MethodDefinition method, final List<Expression> arguments) {
-        final TypeReference returned = method.getReturnType();
-        int index = -1;
-
-        for (final GenericParameter variable : method.getGenericParameters()) {
-            if (!mentions(returned, variable.getSimpleName())) {
+        for (final GenericParameter variable : definition.getGenericParameters()) {
+            if (!mentions(definition.getReturnType(), variable.getSimpleName())) {
                 continue;
             }
 
-            final int candidate = resultArgumentIndex(method, variable, arguments);
+            final int index = resultArgumentIndex(definition, variable, arguments);
 
-            if (candidate < 0 || index >= 0) {
-                return -1;
+            if (index < 0) {
+                continue;
             }
 
-            index = candidate;
+            final Expression argument = arguments.get(index);
+            final TypeReference type = isRawCast(argument)
+                                       ? ((CastExpression) argument).getType().toTypeReference()
+                                       : widenedTypeOf(argument);
+
+            if (type != null && (MetadataHelper.isRawType(type) || type.isGenericDefinition())) {
+                widened.put(index, MetadataHelper.erase(type));
+            }
         }
 
-        return index;
+        return widened;
     }
 
     private static int resultArgumentIndex(
@@ -4177,7 +4178,9 @@ public class AstMethodBodyBuilder {
 
         final JavaResolver resolver = new JavaResolver(_context);
         final ConvertTypeOptions options = new ConvertTypeOptions();
-        final int rawResultArgument = rawResultArgumentIndex(method, arguments);
+        final Set<Integer> rawArguments = isOverloaded(method)
+                                          ? Collections.<Integer>emptySet()
+                                          : rawResultArguments(method, arguments).keySet();
         for (int i = 0, n = arguments.size(); i < n; i++) {
             arguments.set(i, eraseConsumedResult(arguments.get(i)));
         }
@@ -4227,7 +4230,7 @@ public class AstMethodBodyBuilder {
                 cast.putUserData(Keys.SELECTS_OVERLOAD, boundType);
                 arguments.set(i, cast);
             }
-            else if (i != rawResultArgument &&
+            else if (!rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType)) {
@@ -4751,41 +4754,57 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            for (final TypeReference component : typesOf(variable.getExtendsBound())) {
-                // A variable bounding this one only has a fixed type when it was bound exactly.
-                final TypeReference other = component.isGenericParameter() ? exact.get(component.getSimpleName())
-                                                                           : null;
-
-                if (other != null && !accepts(other, substitution.getValue())) {
-                    return false;
-                }
-
-                if (component.isGenericParameter()) {
-                    continue;
-                }
-
-                if (!(component instanceof IGenericInstance)) {
-                    final TypeReference argument = substitution.getValue();
-
-                    if (argument.isWildcardType()
-                        ? !captureMaySatisfyBound(argument, component)
-                        : !accepts(component, argument)) {
-
-                        return false;
-                    }
-
-                    continue;
-                }
-
-                final TypeReference bound = TypeSubstitutionVisitor.instance().visit(component, substitutions);
-
-                if (!bound.containsGenericParameters() && !accepts(bound, substitution.getValue())) {
-                    return false;
-                }
+            if (!satisfiesUpperBounds(variable, substitution.getValue(), substitutions, exact, new HashSet<TypeReference>())) {
+                return false;
             }
         }
 
         return true;
+    }
+
+    private static boolean satisfiesUpperBounds(
+        final GenericParameter variable,
+        final TypeReference argument,
+        final Map<TypeReference, TypeReference> substitutions,
+        final Map<String, TypeReference> exact,
+        final Set<TypeReference> visited) {
+
+        if (!visited.add(variable) || !variable.hasExtendsBound()) {
+            return true;
+        }
+
+        for (final TypeReference component : typesOf(variable.getExtendsBound())) {
+            if (!satisfiesBoundComponent(component, argument, substitutions, exact, visited)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean satisfiesBoundComponent(
+        final TypeReference component,
+        final TypeReference argument,
+        final Map<TypeReference, TypeReference> substitutions,
+        final Map<String, TypeReference> exact,
+        final Set<TypeReference> visited) {
+
+        if (component.isGenericParameter()) {
+            final TypeReference other = exact.get(component.getSimpleName());
+
+            return (other == null || accepts(other, argument)) &&
+                   satisfiesUpperBounds((GenericParameter) component, argument, substitutions, exact, visited);
+        }
+
+        if (!(component instanceof IGenericInstance)) {
+            return argument.isWildcardType()
+                   ? captureMaySatisfyBound(argument, component)
+                   : accepts(component, argument);
+        }
+
+        final TypeReference bound = TypeSubstitutionVisitor.instance().visit(component, substitutions);
+
+        return bound.containsGenericParameters() || accepts(bound, argument);
     }
 
     /** Rejects incompatible captures without assuming their explicit bounds describe the whole capture. */
