@@ -12,11 +12,10 @@ gradle.beforeProject { project ->
     if (project != project.rootProject) {
         project.pluginManager.withPlugin('java') {
             project.pluginManager.apply(io.github.nbauma109.staticanalysis.StaticAnalysisGradlePlugin)
-            project.extensions.configure('staticAnalysis') {
-                profile = 'sonar-way'
-                failOnViolation = project.providers.gradleProperty('staticAnalysis.failOnViolation')
-                    .map { it.toBoolean() }.getOrElse(false)
-            }
+            def analysis = project.extensions.getByName('staticAnalysis')
+            analysis.setProfile('sonar-way')
+            analysis.setFailOnViolation(project.providers.gradleProperty('staticAnalysis.failOnViolation')
+                .map { it.toBoolean() }.getOrElse(false))
         }
     }
 }
