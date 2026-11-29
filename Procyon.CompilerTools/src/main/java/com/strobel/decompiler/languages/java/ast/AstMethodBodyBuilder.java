@@ -4548,9 +4548,11 @@ public class AstMethodBodyBuilder {
                 }
 
                 if (!(component instanceof IGenericInstance)) {
-                    // A capture may also have bounds supplied by the declaration of its container.
-                    if (!substitution.getValue().isWildcardType() &&
-                        !accepts(component, substitution.getValue())) {
+                    final TypeReference argument = substitution.getValue();
+
+                    if (argument.isWildcardType()
+                        ? !captureMaySatisfyBound(argument, component)
+                        : !accepts(component, argument)) {
 
                         return false;
                     }
@@ -4567,6 +4569,43 @@ public class AstMethodBodyBuilder {
         }
 
         return true;
+    }
+
+    /** Rejects incompatible captures without assuming their explicit bounds describe the whole capture. */
+    private static boolean captureMaySatisfyBound(
+        final TypeReference capture,
+        final TypeReference bound) {
+
+        if (capture.hasSuperBound() && !accepts(bound, capture.getSuperBound())) {
+            return false;
+        }
+
+        return all(
+            typesOf(MetadataHelper.getUpperBound(capture)),
+            upper -> mayShareSubtype(upper, bound)
+        );
+    }
+
+    private static boolean mayShareSubtype(final TypeReference first, final TypeReference second) {
+        final TypeReference left = MetadataHelper.erase(first);
+        final TypeReference right = MetadataHelper.erase(second);
+
+        if (MetadataHelper.isAssignableFrom(left, right) || MetadataHelper.isAssignableFrom(right, left)) {
+            return true;
+        }
+
+        final TypeDefinition leftDefinition = left.resolve();
+        final TypeDefinition rightDefinition = right.resolve();
+
+        // Missing metadata cannot establish that the intersection is impossible.
+        if (leftDefinition == null || rightDefinition == null) {
+            return true;
+        }
+
+        // Unrelated classes cannot have a common subclass, nor can a final class gain an interface.
+        return !leftDefinition.isFinal() &&
+               !rightDefinition.isFinal() &&
+               (leftDefinition.isInterface() || rightDefinition.isInterface());
     }
 
     /** Tells whether a lower bound of a type variable is a subtype of each of its upper bounds. */
