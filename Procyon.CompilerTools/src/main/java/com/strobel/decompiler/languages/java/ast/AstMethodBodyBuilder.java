@@ -1649,10 +1649,13 @@ public class AstMethodBodyBuilder {
                 final MethodDefinition definition = methodReference.resolve();
                 final TypeReference dependentBound = dependentResultBound(definition, adjustedArguments);
 
-                return eraseParameterizedResult(
-                    dependentBound != null ? dependentBound : definition.getReturnType(),
-                    invocation
-                );
+                if (dependentBound != null) {
+                    return eraseParameterizedResult(dependentBound, invocation);
+                }
+
+                return resultDependsOnWidening(definition, adjustedArguments)
+                       ? eraseParameterizedResult(definition.getReturnType(), invocation)
+                       : invocation;
             }
         }
 
@@ -3848,6 +3851,27 @@ public class AstMethodBodyBuilder {
         return dependent;
     }
 
+    private static boolean resultDependsOnWidening(
+        final MethodDefinition method,
+        final List<Expression> arguments) {
+
+        for (int i = 0; i < arguments.size(); i++) {
+            if (arguments.get(i).getUserData(Keys.SELECTS_OVERLOAD) == null) {
+                continue;
+            }
+
+            final TypeReference parameter = method.getParameters().get(i).getParameterType();
+
+            if (any(variableChain(parameter), name -> mentions(method.getReturnType(), name)) ||
+                MetadataHelper.getUpperBound(parameter) instanceof IGenericInstance) {
+
+                return true;
+            }
+        }
+
+        return any(dependentVariables(method, arguments), v -> mentions(method.getReturnType(), v.getSimpleName()));
+    }
+
     /** Returns the bound of a result whose type depends on a widened variable, or {@code null}. */
     private static TypeReference dependentResultBound(
         final MethodDefinition method,
@@ -4256,6 +4280,14 @@ public class AstMethodBodyBuilder {
 
             if (narrower != null) {
                 return narrower;
+            }
+
+            if (bound instanceof ICompoundType) {
+                final TypeReference intersection = narrowerIntersection((ICompoundType) bound, argumentType, competing);
+
+                if (intersection != null) {
+                    return intersection;
+                }
             }
         }
 
@@ -5197,6 +5229,34 @@ public class AstMethodBodyBuilder {
             final TypeReference baseType = candidate.getBaseType();
 
             type = baseType != null ? baseType.resolve() : null;
+        }
+
+        return null;
+    }
+
+    private TypeReference narrowerIntersection(
+        final ICompoundType bound,
+        final TypeReference argument,
+        final List<TypeReference> competing) {
+
+        final TypeReference base = bound.getBaseType();
+
+        if (base == null || !all(bound.getInterfaces(), this::isAccessibleType)) {
+            return null;
+        }
+
+        for (TypeDefinition type = argument.resolve(); type != null; ) {
+            final TypeDefinition candidate = type;
+
+            if (isAccessibleType(candidate) &&
+                MetadataHelper.isAssignableFrom(base, candidate) &&
+                !any(competing, other -> MetadataHelper.isAssignableFrom(other, candidate))) {
+
+                return new CompoundTypeReference(candidate, bound.getInterfaces(), bound.getResolver());
+            }
+
+            final TypeReference parent = candidate.getBaseType();
+            type = parent != null ? parent.resolve() : null;
         }
 
         return null;
