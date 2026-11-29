@@ -239,16 +239,14 @@ task jacocoRootReport(type: JacocoReport) {
 
     subprojects.each { coveredProject ->
         dependsOn coveredProject.tasks.withType(Test)
-        executionData.from coveredProject.tasks.withType(Test).collect { testTask ->
-            testTask.extensions.getByType(JacocoTaskExtension).destinationFile
-        }
+        executionData.from(coveredProject.provider {
+            coveredProject.tasks.withType(Test).collect { testTask ->
+                testTask.extensions.getByType(JacocoTaskExtension).destinationFile
+            }.findAll { it.isFile() }
+        })
         classDirectories.from coveredProject.sourceSets.main.output.classesDirs
         sourceDirectories.from coveredProject.sourceSets.main.allSource.srcDirs
         additionalSourceDirs.from coveredProject.sourceSets.main.allSource.srcDirs
-    }
-
-    doFirst {
-        executionData.setFrom(executionData.files.findAll { it.isFile() })
     }
 
     reports {
