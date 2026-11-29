@@ -1608,6 +1608,7 @@ public class AstMethodBodyBuilder {
             );
         }
         else {
+            final TypeReference rawArgumentResult = inferRawArgumentResult(methodReference, arguments);
             final List<Expression> adjustedArguments = adjustArgumentsForMethodCall(
                 methodReference,
                 hasThis ? target : null,
@@ -1662,8 +1663,10 @@ public class AstMethodBodyBuilder {
                        : invocation;
             }
 
-            if (!widenedReceiver) {
-                propagateRawArgumentResult(invocation, methodReference, adjustedArguments);
+            if (!widenedReceiver && rawArgumentResult != null) {
+                invocation.putUserData(Keys.WIDENED_TYPE, rawArgumentResult);
+                invocation.putUserData(Keys.WIDENED_RECEIVER, true);
+                invocation.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
             }
         }
 
@@ -1681,8 +1684,7 @@ public class AstMethodBodyBuilder {
      * Preserves the inferred raw result of a generic call that returns its sole argument's type.
      * The original instantiated method reference may still describe a parameterized result.
      */
-    private static void propagateRawArgumentResult(
-        final InvocationExpression invocation,
+    private static TypeReference inferRawArgumentResult(
         final MethodReference method,
         final List<Expression> arguments) {
 
@@ -1691,7 +1693,7 @@ public class AstMethodBodyBuilder {
         if (definition == null || arguments.size() != 1 ||
             definition.getParameters().size() != 1 || definition.getGenericParameters().size() != 1) {
 
-            return;
+            return null;
         }
 
         final TypeReference variable = definition.getGenericParameters().get(0);
@@ -1699,7 +1701,7 @@ public class AstMethodBodyBuilder {
         if (!MetadataHelper.isSameType(variable, definition.getReturnType()) ||
             !MetadataHelper.isSameType(variable, definition.getParameters().get(0).getParameterType())) {
 
-            return;
+            return null;
         }
 
         final Expression argument = arguments.get(0);
@@ -1708,12 +1710,10 @@ public class AstMethodBodyBuilder {
                                    : widenedTypeOf(argument);
 
         if (type == null || !MetadataHelper.isRawType(type) && !type.isGenericDefinition()) {
-            return;
+            return null;
         }
 
-        invocation.putUserData(Keys.WIDENED_TYPE, MetadataHelper.erase(type));
-        invocation.putUserData(Keys.WIDENED_RECEIVER, true);
-        invocation.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
+        return MetadataHelper.erase(type);
     }
 
     /** Records the erased return type when a widened receiver has lost its type arguments. */
@@ -1785,6 +1785,7 @@ public class AstMethodBodyBuilder {
 
             final CastExpression cast = new CastExpression(_astBuilder.convertType(target), result);
             cast.putUserData(Keys.RESULT_CAST, true);
+            cast.putUserData(Keys.WIDENED_TYPE, target);
             return cast;
         }
 
