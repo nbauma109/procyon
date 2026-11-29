@@ -161,7 +161,7 @@ public final class StringUtilities {
                 continue;
             }
 
-            if (appendSeparator) {
+            if (appendSeparator && separator != null) {
                 sb.append(separator);
             }
 
