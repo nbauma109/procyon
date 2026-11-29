@@ -26,10 +26,10 @@ import java.util.Set;
 public final class NoRetryMetadataSystem extends MetadataSystem {
     private final Set<String> _failedTypes = new HashSet<>();
 
-    NoRetryMetadataSystem() {
+    public NoRetryMetadataSystem() {
     }
 
-    NoRetryMetadataSystem(final ITypeLoader typeLoader) {
+    public NoRetryMetadataSystem(final ITypeLoader typeLoader) {
         super(typeLoader);
     }
 
