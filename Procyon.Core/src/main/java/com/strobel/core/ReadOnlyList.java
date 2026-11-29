@@ -23,7 +23,7 @@ import java.util.*;
  * @author Mike Strobel
  */
 public class ReadOnlyList<T> implements IReadOnlyList<T>, List<T>, RandomAccess {
-    private final static ReadOnlyList<?> EMPTY = new ReadOnlyList<Object>();
+    private final static ReadOnlyList<?> EMPTY = new ReadOnlyList<>();
     private final static ReadOnlyCollectionIterator<?> EMPTY_ITERATOR = new ReadOnlyCollectionIterator<>(EMPTY);
 
     @SuppressWarnings("unchecked")

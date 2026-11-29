@@ -39,7 +39,7 @@ public class IntersectionType extends AstType {
     public TypeReference toTypeReference() {
         final TypeReference baseType = getBaseType().toTypeReference();
         final AstNodeCollection<AstType> interfaces = getInterfaces();
-        final List<TypeReference> interfaceTypes = interfaces.isEmpty() ? Collections.<TypeReference>emptyList() : new ArrayList<TypeReference>();
+        final List<TypeReference> interfaceTypes = interfaces.isEmpty() ? Collections.<TypeReference>emptyList() : new ArrayList<>();
 
         for (final AstType ifType : interfaces) {
             interfaceTypes.add(ifType.toTypeReference());

@@ -1006,7 +1006,7 @@ public class AstMethodBodyBuilder {
                                 ? receiverTypeArguments(targetMethod,
                                                         (IMethodSignature) signature,
                                                         byteCode.getInferredType())
-                                : new HashMap<String, TypeReference>();
+                                : new HashMap<>();
 
                             addThrownTypeArguments(typeArguments, thrown);
 
@@ -2190,7 +2190,7 @@ public class AstMethodBodyBuilder {
             return keepSpecialization(value);
         }
 
-        for (final TypeReference origin : originalTypes(receiver, new HashSet<Variable>())) {
+        for (final TypeReference origin : originalTypes(receiver, new HashSet<>())) {
             final TypeReference viewed = MetadataHelper.asSuper(definition.getDeclaringType(), origin);
 
             if (viewed instanceof IGenericInstance) {
@@ -2948,7 +2948,7 @@ public class AstMethodBodyBuilder {
 
         final Map<String, TypeReference> reconciled = withinClassBounds(definition, arguments);
         final Map<GenericParameter, TypeReference> typeArguments = new HashMap<>();
-        final List<TypeReference> origins = originalTypes(receiver, new HashSet<Variable>());
+        final List<TypeReference> origins = originalTypes(receiver, new HashSet<>());
         boolean specialized = false;
 
         for (final GenericParameter variable : receiverVariables(definition)) {
@@ -3275,7 +3275,7 @@ public class AstMethodBodyBuilder {
     private static List<MethodDefinition> descriptorsOf(final TypeDefinition type) {
         final List<MethodDefinition> methods = new ArrayList<>();
 
-        addInterfaceMethods(type, methods, new HashSet<String>());
+        addInterfaceMethods(type, methods, new HashSet<>());
 
         // Only the declaration of the most derived interface counts, whether abstract or default.
         final List<MethodDefinition> declarations = new ArrayList<>();
@@ -3779,7 +3779,7 @@ public class AstMethodBodyBuilder {
             definition = baseType != null ? baseType.resolve() : null;
         }
 
-        final List<TypeReference> supertypes = new ArrayList<TypeReference>(classes);
+        final List<TypeReference> supertypes = new ArrayList<>(classes);
 
         for (final TypeDefinition definition : classes) {
             supertypes.addAll(definition.getExplicitInterfaces());
@@ -4753,7 +4753,7 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            if (!satisfiesUpperBounds(variable, substitution.getValue(), substitutions, exact, new HashSet<TypeReference>())) {
+            if (!satisfiesUpperBounds(variable, substitution.getValue(), substitutions, exact, new HashSet<>())) {
                 return false;
             }
         }

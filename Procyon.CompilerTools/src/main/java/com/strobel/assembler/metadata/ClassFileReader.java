@@ -585,7 +585,7 @@ public final class ClassFileReader extends MetadataReader {
             baseClass = constantPool.getEntry(baseClassToken);
         }
 
-        final ConstantPool.TypeInfoEntry interfaces[] = new ConstantPool.TypeInfoEntry[b.readUnsignedShort()];
+        final ConstantPool.TypeInfoEntry[] interfaces = new ConstantPool.TypeInfoEntry[b.readUnsignedShort()];
 
         for (int i = 0; i < interfaces.length; i++) {
             interfaces[i] = (ConstantPool.TypeInfoEntry) constantPool.get(b.readUnsignedShort(), ConstantPool.Tag.TypeInfo);

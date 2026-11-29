@@ -61,8 +61,8 @@ final class Resolver {
         public Frame(final java.lang.reflect.Type typeElement, final Frame previous) {
             _typeElement = VerifyArgument.notNull(typeElement, "typeElement");
             _previous = previous;
-            _elementTypeMap = previous != null ? previous._elementTypeMap : new HashMap<java.lang.reflect.Type, Type<?>>();
-            _methods = previous != null ? previous._methods : new Stack<ReflectedMethod>();
+            _elementTypeMap = previous != null ? previous._elementTypeMap : new HashMap<>();
+            _methods = previous != null ? previous._methods : new Stack<>();
             _type = new ReflectedType<>((Class<?>) typeElement);
             _elementTypeMap.put(typeElement, _type);
         }
@@ -71,8 +71,8 @@ final class Resolver {
             _type = VerifyArgument.notNull(type, "type");
             _typeElement = type;
             _previous = previous;
-            _elementTypeMap = previous != null ? previous._elementTypeMap : new HashMap<java.lang.reflect.Type, Type<?>>();
-            _methods = previous != null ? previous._methods : new Stack<ReflectedMethod>();
+            _elementTypeMap = previous != null ? previous._elementTypeMap : new HashMap<>();
+            _methods = previous != null ? previous._methods : new Stack<>();
             _elementTypeMap.put(_typeElement, _type);
 
             final Class<?> classType = type.getErasedClass();

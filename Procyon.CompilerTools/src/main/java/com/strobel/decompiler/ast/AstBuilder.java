@@ -2692,7 +2692,7 @@ public final class AstBuilder {
         }
 
         final Set<Pair<Integer, JvmType>> undefinedSlots = new HashSet<>();
-        final List<VariableReference> varReferences = new ArrayList<VariableReference>(variables);
+        final List<VariableReference> varReferences = new ArrayList<>(variables);
         final Map<String, VariableDefinition> lookup = makeVariableLookup(variables);
 
         for (final ByteCode b : body) {
@@ -2797,8 +2797,8 @@ public final class AstBuilder {
                     parameterVariable = new VariableInfo(
                         slot,
                         variable,
-                        new ArrayList<ByteCode>(),
-                        new ArrayList<ByteCode>()
+                        new ArrayList<>(),
+                        new ArrayList<>()
                     );
 
                     Collections.addAll(parameterVariable.definitions, parameterDefinitions);
@@ -2899,8 +2899,8 @@ public final class AstBuilder {
                     final VariableInfo variableInfo = new VariableInfo(
                         slot,
                         variable,
-                        new ArrayList<ByteCode>(),
-                        new ArrayList<ByteCode>()
+                        new ArrayList<>(),
+                        new ArrayList<>()
                     );
 
                     variableInfo.definitions.add(b);

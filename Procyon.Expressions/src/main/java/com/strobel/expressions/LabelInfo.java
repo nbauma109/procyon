@@ -43,10 +43,10 @@ final class LabelInfo {
 
     // The blocks where this label is defined. If it has more than one item, 
     // the blocks can't be jumped to except from a child block
-    private final HashSet<LabelScopeInfo> _definitions = new HashSet<LabelScopeInfo>();
+    private final HashSet<LabelScopeInfo> _definitions = new HashSet<>();
 
     // Blocks that jump to this block
-    private final ArrayList<LabelScopeInfo> _references = new ArrayList<LabelScopeInfo>();
+    private final ArrayList<LabelScopeInfo> _references = new ArrayList<>();
 
     // True if this label is the last thing in this block
     // (meaning we can emit a direct return) 

@@ -39,7 +39,7 @@ public final class DecompilerHelpers {
     }
 
     public static void writeGenericSignature(final ITextOutput writer, final TypeReference type) {
-        formatGenericSignature(writer, type, new Stack<TypeReference>());
+        formatGenericSignature(writer, type, new Stack<>());
     }
 
     public static void writeType(final ITextOutput writer, final TypeReference type, final NameSyntax syntax) {
@@ -47,7 +47,7 @@ public final class DecompilerHelpers {
         VerifyArgument.notNull(writer, "writer");
         VerifyArgument.notNull(syntax, "syntax");
 
-        formatType(writer, type, syntax, type.isDefinition(), new Stack<TypeReference>());
+        formatType(writer, type, syntax, type.isDefinition(), new Stack<>());
     }
 
     public static void writeType(
@@ -60,7 +60,7 @@ public final class DecompilerHelpers {
         VerifyArgument.notNull(writer, "writer");
         VerifyArgument.notNull(syntax, "syntax");
 
-        formatType(writer, type, syntax, isDefinition, new Stack<TypeReference>());
+        formatType(writer, type, syntax, isDefinition, new Stack<>());
     }
 
     public static void writeMethod(final ITextOutput writer, final MethodReference method) {

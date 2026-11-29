@@ -111,7 +111,7 @@ final class GotoRemoval {
         assert gotoExpression.getCode() == AstCode.Goto;
         assert gotoExpression.getOperand() instanceof Label;
 
-        final Node target = enter(gotoExpression, new LinkedHashSet<Node>());
+        final Node target = enter(gotoExpression, new LinkedHashSet<>());
 
         if (target == null) {
             return false;
@@ -622,7 +622,7 @@ final class GotoRemoval {
             if (matchGetOperand(e, AstCode.Goto, target)) {
                 visitedNodes.clear();
 
-                final Node exit = exit(e, new HashSet<Node>());
+                final Node exit = exit(e, new HashSet<>());
 
                 if (exit != null && matchLeaveHandler(exit)) {
                     final Node parent = parentLookup.get(e);

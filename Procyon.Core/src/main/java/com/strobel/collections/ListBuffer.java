@@ -139,7 +139,7 @@ public class ListBuffer<A> extends AbstractQueue<A> {
             copy();
         }
         last.head = x;
-        last.setTail(new ImmutableList<A>(null, null));
+        last.setTail(new ImmutableList<>(null, null));
         last = last.tail;
         count++;
         return this;

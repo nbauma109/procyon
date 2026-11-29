@@ -226,7 +226,7 @@ public final class JavaNameResolver {
                 return visitor.searchUpScope(
                     name,
                     lastTypeDeclaration.getUserData(Keys.TYPE_DEFINITION),
-                    new LinkedHashSet<String>(),
+                    new LinkedHashSet<>(),
                     true
                 );
             }
@@ -742,7 +742,7 @@ public final class JavaNameResolver {
             return searchUpScope(
                 name,
                 node.getUserData(Keys.TYPE_DEFINITION),
-                new LinkedHashSet<String>(),
+                new LinkedHashSet<>(),
                 true
             );
         }
@@ -771,7 +771,7 @@ public final class JavaNameResolver {
             return searchUpScope(
                 name,
                 typeDeclaration.getUserData(Keys.TYPE_DEFINITION),
-                new LinkedHashSet<String>(),
+                new LinkedHashSet<>(),
                 true
             );
         }

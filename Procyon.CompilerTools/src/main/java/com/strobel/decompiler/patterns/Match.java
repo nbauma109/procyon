@@ -129,7 +129,7 @@ public final class Match {
     }
 
     public static Match createNew() {
-        return new Match(new ArrayList<Pair<String, INode>>());
+        return new Match(new ArrayList<>());
     }
 
     public static Match failure() {
