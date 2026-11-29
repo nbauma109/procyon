@@ -42,7 +42,7 @@ public class GenericsTests extends DecompilerTest {
     public void testExternalGenericOverloadsRecompileWithoutDebugInformation() throws IOException {
         final File api = folder.newFile("ReviewApi.java");
         final File caller = folder.newFile("ReviewCaller.java");
-        final File hiddenApi = folder.newFile("HiddenReviewApi.java");
+        final File hiddenApi = new File(folder.newFolder("review"), "HiddenReviewApi.java");
 
         Files.write(
             hiddenApi.toPath(),
