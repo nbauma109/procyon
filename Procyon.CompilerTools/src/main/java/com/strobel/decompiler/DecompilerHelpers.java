@@ -149,7 +149,7 @@ public final class DecompilerHelpers {
                 writer.writeReference(escapeIdentifier(variable.getName()), variable);
             }
             else {
-                writer.writeReference("$" + String.valueOf(variable.getSlot()), variable);
+                writer.writeReference("$" + variable.getSlot(), variable);
             }
 
             return;

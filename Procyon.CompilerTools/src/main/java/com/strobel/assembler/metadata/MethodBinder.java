@@ -589,7 +589,7 @@ public final class MethodBinder {
             final TypeReference r = MetadataHelper.asSuper(t.getUnderlyingType(), argumentType);
             final TypeReference s = MetadataHelper.asSubType(argumentType, r != null ? r : t.getUnderlyingType());
 
-            if (s != null && s instanceof IGenericInstance) {
+            if (s instanceof IGenericInstance) {
                 final List<TypeReference> tArgs = ((IGenericInstance) t).getTypeArguments();
                 final List<TypeReference> sArgs = ((IGenericInstance) s).getTypeArguments();
 

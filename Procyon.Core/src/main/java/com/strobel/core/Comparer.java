@@ -173,11 +173,11 @@ public final class Comparer {
         final Class<?> aClass = a.getClass();
         final Class<?> bClass = b.getClass();
 
-        if (Comparable.class.isInstance(a) && aClass.isAssignableFrom(bClass)) {
+        if (a instanceof Comparable && aClass.isAssignableFrom(bClass)) {
             return ((Comparable<Object>) a).compareTo(b);
         }
 
-        if (Comparable.class.isInstance(b) && bClass.isAssignableFrom(aClass)) {
+        if (b instanceof Comparable && bClass.isAssignableFrom(aClass)) {
             return ((Comparable<Object>) b).compareTo(a);
         }
 

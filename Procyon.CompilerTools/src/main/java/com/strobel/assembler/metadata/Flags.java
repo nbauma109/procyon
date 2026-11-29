@@ -314,7 +314,7 @@ public class Flags {
         return flags;
     }
 
-    public static enum Kind {
+    public enum Kind {
         Class,
         InnerClass,
         Field,

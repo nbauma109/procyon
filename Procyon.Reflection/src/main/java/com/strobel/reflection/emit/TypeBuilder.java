@@ -1358,7 +1358,7 @@ public final class TypeBuilder<T> extends Type<T> {
             }
         }
 
-        if (_constructors.size() == 0 && !isInterface()) {
+        if (_constructors.isEmpty() && !isInterface()) {
             defineDefaultConstructor();
         }
 

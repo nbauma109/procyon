@@ -3060,7 +3060,7 @@ public abstract class Expression {
 
         final ParameterList parameters = method.getParameters();
 
-        if (parameters.size() != 0) {
+        if (!parameters.isEmpty()) {
             throw Error.incorrectNumberOfMethodCallArguments(method);
         }
 
@@ -3128,7 +3128,7 @@ public abstract class Expression {
 
         final ParameterList parameters = method.getParameters();
 
-        if (parameters.size() != 0) {
+        if (!parameters.isEmpty()) {
             throw Error.operatorMethodParametersMustMatchReturnValue(method);
         }
 
@@ -3180,7 +3180,7 @@ public abstract class Expression {
 
         final ParameterList parameters = method.getParameters();
 
-        if (parameters.size() != 0) {
+        if (!parameters.isEmpty()) {
             throw Error.incorrectNumberOfMethodCallArguments(method);
         }
 
@@ -3885,7 +3885,7 @@ public abstract class Expression {
 
         final ParameterList methodParameters = invokeMethod.getParameters();
 
-        if (methodParameters.size() > 0) {
+        if (!methodParameters.isEmpty()) {
             if (parameters.size() != methodParameters.size()) {
                 throw Error.incorrectNumberOfLambdaArguments();
             }
@@ -4029,7 +4029,7 @@ public abstract class Expression {
             fieldName
         );
 
-        if (members == null || members.size() == 0) {
+        if (members == null || members.isEmpty()) {
             throw Error.fieldDoesNotExistOnType(fieldName, declaringType);
         }
 
@@ -4061,7 +4061,7 @@ public abstract class Expression {
             methodName
         );
 
-        if (members == null || members.size() == 0) {
+        if (members == null || members.isEmpty()) {
             throw Error.methodDoesNotExistOnType(methodName, type);
         }
 
@@ -4094,7 +4094,7 @@ public abstract class Expression {
     }
 
     private static MethodInfo applyTypeArgs(final MethodInfo m, final TypeList typeArgs) {
-        if (typeArgs == null || typeArgs.size() == 0) {
+        if (typeArgs == null || typeArgs.isEmpty()) {
             if (!m.isGenericMethodDefinition()) {
                 return m;
             }

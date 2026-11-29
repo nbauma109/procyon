@@ -86,7 +86,7 @@ final class LabelInfo {
 
     final void reference(final LabelScopeInfo block) {
         _references.add(block);
-        if (_definitions.size() > 0) {
+        if (!_definitions.isEmpty()) {
             validateJump(block);
         }
     }
@@ -199,7 +199,7 @@ final class LabelInfo {
 
     void validateFinish() {
         // Make sure that if this label was jumped to, it is also defined
-        if (_references.size() > 0 && _definitions.size() == 0) {
+        if (!_references.isEmpty() && _definitions.isEmpty()) {
             throw Error.labelTargetUndefined(_node.getName());
         }
     }

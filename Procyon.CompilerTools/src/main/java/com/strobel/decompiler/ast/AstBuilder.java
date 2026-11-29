@@ -2554,7 +2554,7 @@ public final class AstBuilder {
 
         for (int i = 0; i < oldStack.length; i++) {
             if (oldStack[i].value.getParameter() instanceof Instruction) {
-                final TypeReference initializedType = initializations.get((Instruction) oldStack[i].value.getParameter());
+                final TypeReference initializedType = initializations.get(oldStack[i].value.getParameter());
 
                 if (initializedType != null) {
                     oldStack[i] = new StackSlot(

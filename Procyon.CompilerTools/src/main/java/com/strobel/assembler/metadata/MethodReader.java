@@ -229,7 +229,7 @@ public class MethodReader {
                         targetOffset = offset + b.readInt();
                     }
                     else {
-                        targetOffset = offset + (int) b.readShort();
+                        targetOffset = offset + b.readShort();
                     }
 
                     if (targetOffset < offset) {

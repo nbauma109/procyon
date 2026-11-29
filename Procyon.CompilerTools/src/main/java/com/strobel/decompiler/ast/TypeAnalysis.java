@@ -2308,7 +2308,7 @@ public final class TypeAnalysis {
                     case InvokeVirtual:
                     case InvokeSpecial:
                     case InvokeInterface: {
-                        if (arguments.size() > 0) {
+                        if (!arguments.isEmpty()) {
                             final Expression arg = arguments.get(0);
                             final TypeReference expectedArgType = targetMethod.getDeclaringType();
 
@@ -3263,7 +3263,7 @@ public final class TypeAnalysis {
             final TypeReference r = MetadataHelper.asSuper(t.getUnderlyingType(), argumentType);
             final TypeReference s = MetadataHelper.asSubType(argumentType, r != null ? r : t.getUnderlyingType());
 
-            if (s != null && s instanceof IGenericInstance) {
+            if (s instanceof IGenericInstance) {
                 final List<TypeReference> tArgs = ((IGenericInstance) t).getTypeArguments();
                 final List<TypeReference> sArgs = ((IGenericInstance) s).getTypeArguments();
 
