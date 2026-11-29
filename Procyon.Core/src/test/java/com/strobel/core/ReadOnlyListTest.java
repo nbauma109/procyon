@@ -67,21 +67,21 @@ public class ReadOnlyListTest {
     @Test
     public void rejectsMutations() {
         final List<String> values = new ReadOnlyList<>("value");
-        assertThrows(UnsupportedOperationException.class, () -> values.add("other"));
-        assertThrows(UnsupportedOperationException.class, () -> values.add(0, "other"));
-        assertThrows(UnsupportedOperationException.class, () -> values.addAll(Collections.singletonList("other")));
-        assertThrows(UnsupportedOperationException.class, () -> values.addAll(0, Collections.singletonList("other")));
-        assertThrows(UnsupportedOperationException.class, () -> values.set(0, "other"));
-        assertThrows(UnsupportedOperationException.class, () -> values.remove(0));
-        assertThrows(UnsupportedOperationException.class, () -> values.remove("value"));
-        assertThrows(UnsupportedOperationException.class, () -> values.removeAll(Collections.singletonList("value")));
-        assertThrows(UnsupportedOperationException.class, () -> values.retainAll(Collections.emptyList()));
-        assertThrows(UnsupportedOperationException.class, values::clear);
+        assertThrows(IllegalStateException.class, () -> values.add("other"));
+        assertThrows(IllegalStateException.class, () -> values.add(0, "other"));
+        assertThrows(IllegalStateException.class, () -> values.addAll(Collections.singletonList("other")));
+        assertThrows(IllegalStateException.class, () -> values.addAll(0, Collections.singletonList("other")));
+        assertThrows(IllegalStateException.class, () -> values.set(0, "other"));
+        assertThrows(IllegalStateException.class, () -> values.remove(0));
+        assertThrows(IllegalStateException.class, () -> values.remove("value"));
+        assertThrows(IllegalStateException.class, () -> values.removeAll(Collections.singletonList("value")));
+        assertThrows(IllegalStateException.class, () -> values.retainAll(Collections.emptyList()));
+        assertThrows(IllegalStateException.class, values::clear);
 
         final ListIterator<String> iterator = values.listIterator();
         assertEquals("value", iterator.next());
-        assertThrows(UnsupportedOperationException.class, iterator::remove);
-        assertThrows(UnsupportedOperationException.class, () -> iterator.set("other"));
-        assertThrows(UnsupportedOperationException.class, () -> iterator.add("other"));
+        assertThrows(IllegalStateException.class, iterator::remove);
+        assertThrows(IllegalStateException.class, () -> iterator.set("other"));
+        assertThrows(IllegalStateException.class, () -> iterator.add("other"));
     }
 }
