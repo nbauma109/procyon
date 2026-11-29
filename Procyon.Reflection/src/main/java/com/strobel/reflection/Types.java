@@ -63,7 +63,7 @@ public final class Types {
     public static final Type<Runnable> Runnable;
     public static final Type<Callable> Callable;
 
-    public static final Type<Error> Error;
+    public static final Type<java.lang.Error> Error;
     public static final Type<Throwable> Throwable;
     public static final Type<Exception> Exception;
     public static final Type<RuntimeException> RuntimeException;
