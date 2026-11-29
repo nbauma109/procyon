@@ -38,6 +38,36 @@ public class GenericsTests extends DecompilerTest {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
 
+    private static String identityOverloads(
+        final String access,
+        final String bound,
+        final String name,
+        final String genericParameter,
+        final String concrete,
+        final String concreteParameter) {
+
+        return "    " + access + "<T extends " + bound + "> T " + name + "(T " + genericParameter +
+               ") { return " + genericParameter + "; }" + System.lineSeparator() +
+               "    " + access + concrete + " " + name + "(" + concrete + " " + concreteParameter +
+               ") { return " + concreteParameter + "; }";
+    }
+
+    private static String expectedIdentityOverloads(
+        final String access,
+        final String bound,
+        final String name,
+        final String genericParameter,
+        final String concrete,
+        final String concreteParameter) {
+
+        return "    " + access + "<T extends " + bound + "> T " + name + "(final T " + genericParameter + ") {\n" +
+               "        return " + genericParameter + ";\n" +
+               "    }\n" +
+               "    " + access + concrete + " " + name + "(final " + concrete + " " + concreteParameter + ") {\n" +
+               "        return " + concreteParameter + ";\n" +
+               "    }\n";
+    }
+
     @Test
     public void testExternalGenericOverloadsRecompileWithoutDebugInformation() throws IOException {
         final File api = folder.newFile("ReviewApi.java");
@@ -81,8 +111,7 @@ public class GenericsTests extends DecompilerTest {
                 "    public <T> T identityPair(T a, T b) { return a; }",
                 "    public static class ResultBox<X> { public X get() { return null; } }",
                 "    public static class ResultChild extends ResultBox<String> { }",
-                "    public <T extends ResultBox<?>> T pickResult(T t) { return t; }",
-                "    public ResultChild pickResult(ResultChild t) { return t; }",
+                identityOverloads("public ", "ResultBox<?>", "pickResult", "t", "ResultChild", "t"),
                 "    public static class OwnedOuter<T> { public class Inner { public T get() { return null; } } }",
                 "    public <T extends CharSequence> OwnedOuter<T>.Inner owned(T t) { return null; }",
                 "    public OwnedOuter<String>.Inner owned(String s) { return null; }",
@@ -93,8 +122,7 @@ public class GenericsTests extends DecompilerTest {
                 "    public <T extends Exception & Runnable> void fail(T e) throws T { }",
                 "    public void fail(MyException e) { }",
                 "    public static class CloneableItems extends java.util.ArrayList<Cloneable> { }",
-                "    public <T extends java.util.ArrayList<?>> T items(T t) { return t; }",
-                "    public CloneableItems items(CloneableItems t) { return t; }",
+                identityOverloads("public ", "java.util.ArrayList<?>", "items", "t", "CloneableItems", "t"),
                 "    public <E extends Exception> void toss(E e, List<Set<String>> a, List<Integer> b) throws E { }",
                 "    public <N> void toss(IOException e, Collection<? super List<N>> a, Collection<N> b) { }",
                 "    public <E extends Exception> void tossNestedWildcard(E e, List<List<String>> a, List<String> b) throws E { }",
@@ -143,14 +171,12 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    public abstract static class Compared implements Comparable<Object[]> { }",
                 "    public static class Child extends Box<Compared, Object, IOException> { }",
-                "    public <T extends Box<?, ?, ?>> T take(T value) { return value; }",
-                "    public Child take(Child value) { return value; }",
+                identityOverloads("public ", "Box<?, ?, ?>", "take", "value", "Child", "value"),
                 "    public static class Own<X> {",
                 "        public <E extends Exception> void act(E e) throws E { }",
                 "    }",
                 "    public static class Owned extends Own<String> { }",
-                "    public <T extends Own<?>> T pick(T value) { return value; }",
-                "    public Owned pick(Owned value) { return value; }",
+                identityOverloads("public ", "Own<?>", "pick", "value", "Owned", "value"),
                 "    public static class Consuming<X> {",
                 "        public <E extends Exception> void act(X x, E e) throws E { }",
                 "        public void visit(Consumer<X> action) { }",
@@ -161,50 +187,43 @@ public class GenericsTests extends DecompilerTest {
                 "        public <T extends Number> T boxed(T value) { return value; }",
                 "    }",
                 "    public static class Consumed extends Consuming<String> { }",
-                "    public <T extends Consuming<?>> T consume(T value) { return value; }",
-                "    public Consumed consume(Consumed value) { return value; }",
+                identityOverloads("public ", "Consuming<?>", "consume", "value", "Consumed", "value"),
                 "    public static class ChainBox<Y extends Comparable<Z>, X extends Comparable<Y>, Z, E extends Exception> {",
                 "        public void act(X x, Z z) throws E { }",
                 "    }",
                 "    public abstract static class ChainY implements Comparable<Object> { }",
                 "    public abstract static class ChainX implements Comparable<ChainY> { }",
                 "    public static class ChainChild extends ChainBox<ChainY, ChainX, Object, IOException> { }",
-                "    public <T extends ChainBox<?, ?, ?, ?>> T chain(T value) { return value; }",
-                "    public ChainChild chain(ChainChild value) { return value; }",
+                identityOverloads("public ", "ChainBox<?, ?, ?, ?>", "chain", "value", "ChainChild", "value"),
                 "    public static class WildBox<X extends Comparable<? extends Y>, Y, E extends Exception> {",
                 "        public void act(X x, Y y) throws E { }",
                 "    }",
                 "    public abstract static class WildCompared implements Comparable<String> { }",
                 "    public static class WildChild extends WildBox<WildCompared, Object, IOException> { }",
-                "    public <T extends WildBox<?, ?, ?>> T wild(T value) { return value; }",
-                "    public WildChild wild(WildChild value) { return value; }",
+                identityOverloads("public ", "WildBox<?, ?, ?>", "wild", "value", "WildChild", "value"),
                 "    public static class Failures<E extends Exception, F extends Exception> {",
                 "        public void act() throws E, F { }",
                 "    }",
                 "    public static class Fixed extends Failures<IOException, SQLException> { }",
-                "    public <T extends Failures<?, ?>> T failures(T value) { return value; }",
-                "    public Fixed failures(Fixed value) { return value; }",
+                identityOverloads("public ", "Failures<?, ?>", "failures", "value", "Fixed", "value"),
                 "    public static class DualBox<X, Y> {",
                 "        public X act(Consumer<? super X> a, Consumer<? super X> b, Consumer<Y> c) { return null; }",
                 "    }",
                 "    public static class DualChild extends DualBox<StringBuilder, Integer> { }",
-                "    public <T extends DualBox<?, ?>> T dual(T value) { return value; }",
-                "    public DualChild dual(DualChild value) { return value; }",
+                identityOverloads("public ", "DualBox<?, ?>", "dual", "value", "DualChild", "value"),
                 "    public static class LowerBox<X extends Comparable<? super List<Y>>, Y, E extends Exception> {",
                 "        public void act(X x, Y y) throws E { }",
                 "    }",
                 "    public abstract static class LowerCompared implements Comparable<List<Object>> { }",
                 "    public static class LowerChild extends LowerBox<LowerCompared, Object, IOException> { }",
-                "    public <T extends LowerBox<?, ?, ?>> T lowerBound(T value) { return value; }",
-                "    public LowerChild lowerBound(LowerChild value) { return value; }",
+                identityOverloads("public ", "LowerBox<?, ?, ?>", "lowerBound", "value", "LowerChild", "value"),
                 "    public static class Outer<E extends Exception> {",
                 "        public class Inner<X> { public void act() throws E { } }",
                 "    }",
                 "    public static class InnerChild extends Outer<IOException>.Inner<String> {",
                 "        public InnerChild(Outer<IOException> outer) { outer.super(); }",
                 "    }",
-                "    public <T extends Outer<?>.Inner<?>> T inner(T value) { return value; }",
-                "    public InnerChild inner(InnerChild value) { return value; }",
+                identityOverloads("public ", "Outer<?>.Inner<?>", "inner", "value", "InnerChild", "value"),
                 "    public static class GenericOwner<X> {",
                 "        public class Box<Y> { }",
                 "        public class Member {",
@@ -223,10 +242,8 @@ public class GenericsTests extends DecompilerTest {
                 "        public void act(X x, Y y) throws E { }",
                 "    }",
                 "    public static class OwnerChild extends OwnerBox<OwnerCompared, Object, IOException> { }",
-                "    public <T extends OwnerBox<?, ?, ?>> T ownerBound(T value) { return value; }",
-                "    public OwnerChild ownerBound(OwnerChild value) { return value; }",
-                "    public <T extends GenericOwner<?>.Member> T member(T value) { return value; }",
-                "    public MemberChild member(MemberChild value) { return value; }",
+                identityOverloads("public ", "OwnerBox<?, ?, ?>", "ownerBound", "value", "OwnerChild", "value"),
+                identityOverloads("public ", "GenericOwner<?>.Member", "member", "value", "MemberChild", "value"),
                 "}"
             ),
             StandardCharsets.UTF_8
@@ -484,8 +501,7 @@ public class GenericsTests extends DecompilerTest {
             source.toPath(),
             Arrays.asList(
                 "public class Widened {",
-                "    <T extends CharSequence> T take(T t) { return t; }",
-                "    String take(String s) { return s; }",
+                identityOverloads("", "CharSequence", "take", "t", "String", "s"),
                 "    <T extends CharSequence> T[] array(T t) { return null; }",
                 "    String[] array(String s) { return null; }",
                 "    int single(String s) {",
@@ -498,31 +514,26 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Box<X> { X get() { return null; } }",
                 "    static class Child extends Box<String> { }",
-                "    <T extends Box<?>> T pick(T t) { return t; }",
-                "    Child pick(Child c) { return c; }",
-                "    <T extends CharSequence & java.io.Serializable> T both(T t) { return t; }",
-                "    String both(String s) { return s; }",
+                identityOverloads("", "Box<?>", "pick", "t", "Child", "c"),
+                identityOverloads("", "CharSequence & java.io.Serializable", "both", "t", "String", "s"),
                 "    int intersected(String s) {",
                 "        CharSequence c = both((CharSequence & java.io.Serializable) s);",
                 "        return c.length() + c.charAt(0);",
                 "    }",
                 "    static class Keyed<X> { X get(String key) { return null; } }",
                 "    static class Fixed extends Keyed<String> { }",
-                "    <T extends Keyed<?>> T keyed(T t) { return t; }",
-                "    Fixed keyed(Fixed f) { return f; }",
+                identityOverloads("", "Keyed<?>", "keyed", "t", "Fixed", "f"),
                 "    java.util.function.Function<String, String> applied(Fixed f) {",
                 "        Keyed<String> k = (Keyed<String>) (Keyed) keyed((Keyed<?>) f);",
                 "        return k::get;",
                 "    }",
                 "    static class Many<X> { X[] all() { return null; } }",
                 "    static class Several extends Many<String> { }",
-                "    <T extends Many<?>> T many(T t) { return t; }",
-                "    Several many(Several s) { return s; }",
+                identityOverloads("", "Many<?>", "many", "t", "Several", "s"),
                 "    interface Fn<A, R extends Number> { R apply(A a); }",
                 "    static class Counted<X extends Number> { X get(String key) { return null; } }",
                 "    static class Count extends Counted<Integer> { }",
-                "    <T extends Counted<?>> T counted(T t) { return t; }",
-                "    Count counted(Count c) { return c; }",
+                identityOverloads("", "Counted<?>", "counted", "t", "Count", "c"),
                 "    Fn<String, Integer> numbers(Count c) {",
                 "        Counted<Integer> n = (Counted<Integer>) (Counted) counted((Counted<?>) c);",
                 "        return n::get;",
@@ -535,14 +546,12 @@ public class GenericsTests extends DecompilerTest {
                 "        Counted2<Integer> w = (Counted2<Integer>) (Counted2) whole((Counted2<?>) c);",
                 "        return w::get;",
                 "    }",
-                "    <T extends Counted2<?>> T whole(T t) { return t; }",
-                "    Whole whole(Whole w) { return w; }",
+                identityOverloads("", "Counted2<?>", "whole", "t", "Whole", "w"),
                 "    static class Counted2<X> { X get() { return null; } }",
                 "    static class Whole extends Counted2<Integer> { }",
                 "    static class Acting<X extends Exception> { void act() throws X { } }",
                 "    static class Acts extends Acting<java.io.IOException> { }",
-                "    <T extends Acting<?>> T acting(T t) { return t; }",
-                "    Acts acting(Acts a) { return a; }",
+                identityOverloads("", "Acting<?>", "acting", "t", "Acts", "a"),
                 "    interface Action { void run() throws java.io.IOException; }",
                 "    Action deferred(Acts a) {",
                 "        Acting<java.io.IOException> d = (Acting<java.io.IOException>) (Acting) acting((Acting<?>) a);",
@@ -559,47 +568,41 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Both2<X, Y> { X get() { return null; } }",
                 "    static class Pairing extends Both2<Integer, String> { }",
-                "    <T extends Both2<?, ?>> T both2(T t) { return t; }",
-                "    Pairing both2(Pairing p) { return p; }",
+                identityOverloads("", "Both2<?, ?>", "both2", "t", "Pairing", "p"),
                 "    java.util.function.IntSupplier paired(Pairing p) {",
                 "        Both2<Integer, String> two = (Both2<Integer, String>) (Both2) both2((Both2<?, ?>) p);",
                 "        return two::get;",
                 "    }",
                 "    static class Mapping<X, Y> { X get(Y y) { return null; } }",
                 "    static class Mapped extends Mapping<Integer, Integer> { }",
-                "    <T extends Mapping<?, ?>> T mapping(T t) { return t; }",
-                "    Mapped mapping(Mapped m) { return m; }",
+                identityOverloads("", "Mapping<?, ?>", "mapping", "t", "Mapped", "m"),
                 "    java.util.function.IntUnaryOperator mappedBy(Mapped m) {",
                 "        Mapping<Integer, Integer> o = (Mapping<Integer, Integer>) (Mapping) mapping((Mapping<?, ?>) m);",
                 "        return o::get;",
                 "    }",
                 "    static class Giving<X, E extends Exception> { X get() throws E { return null; } }",
                 "    static class Gives extends Giving<String, java.io.IOException> { }",
-                "    <T extends Giving<?, ?>> T giving(T t) { return t; }",
-                "    Gives giving(Gives g) { return g; }",
+                identityOverloads("", "Giving<?, ?>", "giving", "t", "Gives", "g"),
                 "    interface Source { String run() throws java.io.IOException; }",
                 "    Source sourced(Gives a) {",
                 "        Giving<String, java.io.IOException> v = (Giving<String, java.io.IOException>) (Giving) giving((Giving<?, ?>) a);",
                 "        return v::get;",
                 "    }",
-                "    <T extends java.io.Serializable> T two(T t) { return t; }",
-                "    String two(String s) { return s; }",
+                identityOverloads("", "java.io.Serializable", "two", "t", "String", "s"),
                 "    String either(boolean flag, String s) {",
                 "        Object o = flag ? take((CharSequence) s) : two((java.io.Serializable) s);",
                 "        return o.toString() + o.hashCode();",
                 "    }",
                 "    static class Taking<X, Y> { X get(java.util.List<Y> list) { return null; } }",
                 "    static class Takes extends Taking<Integer, Integer> { }",
-                "    <T extends Taking<?, ?>> T taking(T t) { return t; }",
-                "    Takes taking(Takes t) { return t; }",
+                identityOverloads("", "Taking<?, ?>", "taking", "t", "Takes", "t"),
                 "    java.util.function.ToIntFunction<java.util.List<Integer>> listed(Takes t) {",
                 "        Taking<Integer, Integer> l = (Taking<Integer, Integer>) (Taking) taking((Taking<?, ?>) t);",
                 "        return l::get;",
                 "    }",
                 "    static class Twin<X> { String put(X x) { return null; } String put(CharSequence x) { return null; } }",
                 "    static class Twins extends Twin<String> { }",
-                "    <T extends Twin<?>> T twin(T t) { return t; }",
-                "    Twins twin(Twins t) { return t; }",
+                identityOverloads("", "Twin<?>", "twin", "t", "Twins", "t"),
                 "    java.util.function.Function<String, String> putting(Twins t) {",
                 "        Twin<String> w2 = (Twin<String>) (Twin) twin((Twin<?>) t);",
                 "        return w2::put;",
@@ -611,8 +614,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Dual<X, E extends Exception> { String put(X x) throws E { return null; } String put(CharSequence x) throws E { return null; } }",
                 "    static class Duals extends Dual<String, java.io.IOException> { }",
-                "    <T extends Dual<?, ?>> T dual(T t) { return t; }",
-                "    Duals dual(Duals t) { return t; }",
+                identityOverloads("", "Dual<?, ?>", "dual", "t", "Duals", "t"),
                 "    interface Put { String run(String s) throws java.io.IOException; }",
                 "    Put dually(Duals t) {",
                 "        Dual<String, java.io.IOException> q = (Dual<String, java.io.IOException>) (Dual) dual((Dual<?, ?>) t);",
@@ -624,8 +626,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Piled<X, Y> { X get(java.util.List<Y[]> list) { return null; } }",
                 "    static class Piles extends Piled<Integer, Integer> { }",
-                "    <T extends Piled<?, ?>> T piled(T t) { return t; }",
-                "    Piles piled(Piles t) { return t; }",
+                identityOverloads("", "Piled<?, ?>", "piled", "t", "Piles", "t"),
                 "    java.util.function.ToIntFunction<java.util.List<Integer[]>> stacked(Piles t) {",
                 "        Piled<Integer, Integer> h = (Piled<Integer, Integer>) (Piled) piled((Piled<?, ?>) t);",
                 "        return h::get;",
@@ -639,8 +640,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Results<X, E extends Exception> { java.util.List<X> get() throws E { return null; } }",
                 "    static class Resulting extends Results<String, java.io.IOException> { }",
-                "    <T extends Results<?, ?>> T results(T t) { return t; }",
-                "    Resulting results(Resulting t) { return t; }",
+                identityOverloads("", "Results<?, ?>", "results", "t", "Resulting", "t"),
                 "    interface Lists { java.util.List<String> run() throws java.io.IOException; }",
                 "    Lists resulted(Resulting t) {",
                 "        Results<String, java.io.IOException> y = (Results<String, java.io.IOException>) (Results) results((Results<?, ?>) t);",
@@ -648,8 +648,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Wild<X, E extends Exception> { java.util.List<? extends X> get() throws E { return null; } }",
                 "    static class Wilder extends Wild<String, java.io.IOException> { }",
-                "    <T extends Wild<?, ?>> T wild(T t) { return t; }",
-                "    Wilder wild(Wilder t) { return t; }",
+                identityOverloads("", "Wild<?, ?>", "wild", "t", "Wilder", "t"),
                 "    interface Some { java.util.List<? extends String> run() throws java.io.IOException; }",
                 "    Some wilded(Wilder t) {",
                 "        Wild<String, java.io.IOException> z = (Wild<String, java.io.IOException>) (Wild) wild((Wild<?, ?>) t);",
@@ -657,8 +656,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Early<X> { String put(X x) { return null; } String put(CharSequence x) { return null; } }",
                 "    static class Earlier extends Early<String> { }",
-                "    <T extends Early<?>> T early(T t) { return t; }",
-                "    Earlier early(Earlier t) { return t; }",
+                identityOverloads("", "Early<?>", "early", "t", "Earlier", "t"),
                 "    String before(Earlier t, String s, int n) {",
                 "        Early<String> b = t;",
                 "        String r = \"\";",
@@ -680,8 +678,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Joiner<X, E extends Exception> { String act(X a, X b) throws E { return null; } }",
                 "    static class Joining extends Joiner<java.io.Serializable, java.io.IOException> { }",
-                "    <T extends Joiner<?, ?>> T joiner(T t) { return t; }",
-                "    Joining joiner(Joining t) { return t; }",
+                identityOverloads("", "Joiner<?, ?>", "joiner", "t", "Joining", "t"),
                 "    interface Dummy { void dummy() throws java.sql.SQLException; }",
                 "    interface Runner { String run(String s, Integer i) throws java.io.IOException; }",
                 "    interface Both3 extends Dummy, Runner { default void dummy() { } }",
@@ -691,8 +688,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Rows<X, E extends Exception> { java.util.List<X>[] get() throws E { return null; } }",
                 "    static class Rowed extends Rows<String, java.io.IOException> { }",
-                "    <T extends Rows<?, ?>> T rows(T t) { return t; }",
-                "    Rowed rows(Rowed t) { return t; }",
+                identityOverloads("", "Rows<?, ?>", "rows", "t", "Rowed", "t"),
                 "    interface Base { default String run() throws Exception { return null; } }",
                 "    interface Again extends Base { String run() throws java.io.IOException; }",
                 "    interface Grid { java.util.List<String>[] run() throws java.io.IOException; }",
@@ -702,16 +698,14 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Texts<E extends Exception> { String get() throws E { return null; } }",
                 "    static class Texted extends Texts<java.io.IOException> { }",
-                "    <T extends Texts<?>> T texts(T t) { return t; }",
-                "    Texted texts(Texted t) { return t; }",
+                identityOverloads("", "Texts<?>", "texts", "t", "Texted", "t"),
                 "    Again again(Texted t) {",
                 "        Texts<java.io.IOException> a = (Texts<java.io.IOException>) (Texts) texts((Texts<?>) t);",
                 "        return a::get;",
                 "    }",
                 "    static class Bounded<X, Y, E extends Exception> { X get(java.util.List<? extends Y> list) throws E { return null; } }",
                 "    static class Boundary extends Bounded<Integer, Integer, java.io.IOException> { }",
-                "    <T extends Bounded<?, ?, ?>> T bounded(T t) { return t; }",
-                "    Boundary bounded(Boundary t) { return t; }",
+                identityOverloads("", "Bounded<?, ?, ?>", "bounded", "t", "Boundary", "t"),
                 "    interface Within { Integer run(java.util.List<Integer> list) throws java.io.IOException; }",
                 "    Within within(Boundary t) {",
                 "        Bounded<Integer, Integer, java.io.IOException> n = (Bounded<Integer, Integer, java.io.IOException>) (Bounded) bounded((Bounded<?, ?, ?>) t);",
@@ -728,8 +722,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Keys<X, E extends Exception> { String get(java.util.Map<? extends X, ? extends X> map) throws E { return null; } }",
                 "    static class Keyring extends Keys<java.io.Serializable, java.io.IOException> { }",
-                "    <T extends Keys<?, ?>> T keys(T t) { return t; }",
-                "    Keyring keys(Keyring t) { return t; }",
+                identityOverloads("", "Keys<?, ?>", "keys", "t", "Keyring", "t"),
                 "    interface Mapped2 { String run(java.util.Map<String, Integer> m) throws java.io.IOException; }",
                 "    Mapped2 doubled(Keyring t) {",
                 "        Keys<java.io.Serializable, java.io.IOException> m = (Keys<java.io.Serializable, java.io.IOException>) (Keys) keys((Keys<?, ?>) t);",
@@ -737,8 +730,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Raiser<E extends java.io.IOException> { E get() throws E { return null; } }",
                 "    static class Raised extends Raiser<java.io.IOException> { }",
-                "    <T extends Raiser<?>> T raiser(T t) { return t; }",
-                "    Raised raiser(Raised t) { return t; }",
+                identityOverloads("", "Raiser<?>", "raiser", "t", "Raised", "t"),
                 "    interface Raise { java.io.IOException run() throws Exception; }",
                 "    Raise raising(Raised t) {",
                 "        Raiser<java.io.IOException> r = (Raiser<java.io.IOException>) (Raiser) raiser((Raiser<?>) t);",
@@ -746,8 +738,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Putter<X> { X put(X x) { return null; } String put(CharSequence x) { return null; } }",
                 "    static class Putting extends Putter<String> { }",
-                "    <T extends Putter<?>> T putter(T t) { return t; }",
-                "    Putting putter(Putting t) { return t; }",
+                identityOverloads("", "Putter<?>", "putter", "t", "Putting", "t"),
                 "    java.util.function.Consumer<String> consumed(Putting t) {",
                 "        Putter<String> u = (Putter<String>) (Putter) putter((Putter<?>) t);",
                 "        return u::put;",
@@ -766,8 +757,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Sink<X, E extends Exception> { String get(java.util.List<? super X> a, java.util.List<? super X> b) throws E { return null; } }",
                 "    static class Sinking extends Sink<String, java.io.IOException> { }",
-                "    <T extends Sink<?, ?>> T sink(T t) { return t; }",
-                "    Sinking sink(Sinking t) { return t; }",
+                identityOverloads("", "Sink<?, ?>", "sink", "t", "Sinking", "t"),
                 "    interface Drain { String run(java.util.List<CharSequence> a, java.util.List<java.io.Serializable> b) throws java.io.IOException; }",
                 "    Drain drain(Sinking t) {",
                 "        Sink<String, java.io.IOException> k = (Sink<String, java.io.IOException>) (Sink) sink((Sink<?, ?>) t);",
@@ -800,8 +790,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Wrapping<X, E extends Exception> { java.util.List<X> get(X x) throws E { return null; } }",
                 "    static class Wrapper extends Wrapping<CharSequence, java.io.IOException> { }",
-                "    <T extends Wrapping<?, ?>> T wrapping(T t) { return t; }",
-                "    Wrapper wrapping(Wrapper t) { return t; }",
+                identityOverloads("", "Wrapping<?, ?>", "wrapping", "t", "Wrapper", "t"),
                 "    interface Exact { java.util.List<CharSequence> run(String s) throws java.io.IOException; }",
                 "    Exact exact(Wrapper t) {",
                 "        Wrapping<CharSequence, java.io.IOException> w = (Wrapping<CharSequence, java.io.IOException>) (Wrapping) wrapping((Wrapping<?, ?>) t);",
@@ -809,8 +798,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Takes2<X, E extends Exception> { void put(X x) throws E { } }",
                 "    static class Taken extends Takes2<String, java.io.IOException> { }",
-                "    <T extends Takes2<?, ?>> T takes2(T t) { return t; }",
-                "    Taken takes2(Taken t) { return t; }",
+                identityOverloads("", "Takes2<?, ?>", "takes2", "t", "Taken", "t"),
                 "    void putEarly(Taken t, String s, int n) throws java.io.IOException {",
                 "        Takes2<String, java.io.IOException> b = new Taken();",
                 "        while (n-- > 0) {",
@@ -825,8 +813,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Ordered<X, E extends Exception> { java.util.List<X> get(X a, X b) throws E { return null; } }",
                 "    static class Orders extends Ordered<Comparable<?>, java.io.IOException> { }",
-                "    <T extends Ordered<?, ?>> T ordered(T t) { return t; }",
-                "    Orders ordered(Orders t) { return t; }",
+                identityOverloads("", "Ordered<?, ?>", "ordered", "t", "Orders", "t"),
                 "    interface Comparing { java.util.List<? extends Comparable<?>> run(String s, Integer n) throws java.io.IOException; }",
                 "    Comparing comparing(Orders t) {",
                 "        Ordered<Comparable<?>, java.io.IOException> v = (Ordered<Comparable<?>, java.io.IOException>) (Ordered) ordered((Ordered<?, ?>) t);",
@@ -834,8 +821,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Tied<X extends Y, Y, E extends Exception> { void act(X x, Y y) throws E { } }",
                 "    static class Tying extends Tied<String, Object, java.io.IOException> { }",
-                "    <T extends Tied<?, ?, ?>> T tied(T t) { return t; }",
-                "    Tying tied(Tying t) { return t; }",
+                identityOverloads("", "Tied<?, ?, ?>", "tied", "t", "Tying", "t"),
                 "    interface Knot { void run(String s, Integer n) throws java.io.IOException; }",
                 "    Knot knot(Tying t) {",
                 "        Tied<String, Object, java.io.IOException> k = (Tied<String, Object, java.io.IOException>) (Tied) tied((Tied<?, ?, ?>) t);",
@@ -846,16 +832,14 @@ public class GenericsTests extends DecompilerTest {
                 "    interface Merged3 extends First<String>, Second { }",
                 "    static class Acted<X, E extends Exception> { String act(X x) throws E { return null; } }",
                 "    static class Acting2 extends Acted<String, java.io.IOException> { }",
-                "    <T extends Acted<?, ?>> T acted(T t) { return t; }",
-                "    Acting2 acted(Acting2 t) { return t; }",
+                identityOverloads("", "Acted<?, ?>", "acted", "t", "Acting2", "t"),
                 "    Merged3 merged3(Acting2 t) {",
                 "        Acted<String, java.io.IOException> m = (Acted<String, java.io.IOException>) (Acted) acted((Acted<?, ?>) t);",
                 "        return m::act;",
                 "    }",
                 "    static class Chain<Z, Y extends Z, X extends Y, E extends Exception> { void act(X x, Y y, Z z) throws E { } }",
                 "    static class Chained extends Chain<Object, Object, Object, java.io.IOException> { }",
-                "    <T extends Chain<?, ?, ?, ?>> T chain(T t) { return t; }",
-                "    Chained chain(Chained t) { return t; }",
+                identityOverloads("", "Chain<?, ?, ?, ?>", "chain", "t", "Chained", "t"),
                 "    interface Links { void run(String s, Integer n, Long l) throws java.io.IOException; }",
                 "    Links links(Chained t) {",
                 "        Chain<Object, Object, Object, java.io.IOException> k = (Chain<Object, Object, Object, java.io.IOException>) (Chain) chain((Chain<?, ?, ?, ?>) t);",
@@ -863,8 +847,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Own<X> { <E extends Exception> void act(E e) throws E { } }",
                 "    static class Owned extends Own<String> { }",
-                "    <T extends Own<?>> T own(T t) { return t; }",
-                "    Owned own(Owned t) { return t; }",
+                identityOverloads("", "Own<?>", "own", "t", "Owned", "t"),
                 "    void looping(Owned t, java.io.IOException e, int n) throws java.io.IOException {",
                 "        Own<String> b = new Owned();",
                 "        while (n-- > 0) {",
@@ -875,8 +858,7 @@ public class GenericsTests extends DecompilerTest {
                 "    static class Compared implements Comparable<Object> { public int compareTo(Object o) { return 0; } }",
                 "    static class Pegged<X extends Comparable<Y>, Y, E extends Exception> { void act(X x, Y y) throws E { } }",
                 "    static class Pegging extends Pegged<Compared, Object, java.io.IOException> { }",
-                "    <T extends Pegged<?, ?, ?>> T pegged(T t) { return t; }",
-                "    Pegging pegged(Pegging t) { return t; }",
+                identityOverloads("", "Pegged<?, ?, ?>", "pegged", "t", "Pegging", "t"),
                 "    interface Peg { void run(Compared c, Integer n) throws java.io.IOException; }",
                 "    Peg peg(Pegging t) {",
                 "        Pegged<Compared, Object, java.io.IOException> k = (Pegged<Compared, Object, java.io.IOException>) (Pegged) pegged((Pegged<?, ?, ?>) t);",
@@ -884,8 +866,7 @@ public class GenericsTests extends DecompilerTest {
                 "    }",
                 "    static class Mine<X> { <E extends Exception> void act(X x, E e) throws E { } }",
                 "    static class Mined extends Mine<String> { }",
-                "    <T extends Mine<?>> T mine(T t) { return t; }",
-                "    Mined mine(Mined t) { return t; }",
+                identityOverloads("", "Mine<?>", "mine", "t", "Mined", "t"),
                 "    void earlyMine(Mined t, String s, java.io.IOException e, int n) throws java.io.IOException {",
                 "        Mine<String> b = new Mined();",
                 "        while (n-- > 0) {",
@@ -896,8 +877,7 @@ public class GenericsTests extends DecompilerTest {
                 "    static class Numbered extends Number implements Comparable<Object> { public int compareTo(Object o) { return 0; } public int intValue() { return 0; } public long longValue() { return 0; } public float floatValue() { return 0; } public double doubleValue() { return 0; } }",
                 "    static class Both4<X extends Number & Comparable<Y>, Y, E extends Exception> { void act(X x, Y y) throws E { } }",
                 "    static class Bothing extends Both4<Numbered, Object, java.io.IOException> { }",
-                "    <T extends Both4<?, ?, ?>> T both4(T t) { return t; }",
-                "    Bothing both4(Bothing t) { return t; }",
+                identityOverloads("", "Both4<?, ?, ?>", "both4", "t", "Bothing", "t"),
                 "    interface Num { void run(Numbered c, Integer n) throws java.io.IOException; }",
                 "    Num num(Bothing t) {",
                 "        Both4<Numbered, Object, java.io.IOException> k = (Both4<Numbered, Object, java.io.IOException>) (Both4) both4((Both4<?, ?, ?>) t);",
@@ -906,8 +886,7 @@ public class GenericsTests extends DecompilerTest {
                 "    static class Deep implements Comparable<java.util.List<Object>> { public int compareTo(java.util.List<Object> o) { return 0; } }",
                 "    static class Deeper<X extends Comparable<java.util.List<Y>>, Y, E extends Exception> { void act(X x, Y y) throws E { } }",
                 "    static class Deepest extends Deeper<Deep, Object, java.io.IOException> { }",
-                "    <T extends Deeper<?, ?, ?>> T deeper(T t) { return t; }",
-                "    Deepest deeper(Deepest t) { return t; }",
+                identityOverloads("", "Deeper<?, ?, ?>", "deeper", "t", "Deepest", "t"),
                 "    interface Dive { void run(Deep c, Integer n) throws java.io.IOException; }",
                 "    Dive dive(Deepest t) {",
                 "        Deeper<Deep, Object, java.io.IOException> k = (Deeper<Deep, Object, java.io.IOException>) (Deeper) deeper((Deeper<?, ?, ?>) t);",
@@ -956,12 +935,7 @@ public class GenericsTests extends DecompilerTest {
             new File(folder.getRoot(), "Widened.class").getPath(),
             defaultSettings(),
             "public class Widened {\n" +
-            "    <T extends CharSequence> T take(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    String take(final String s) {\n" +
-            "        return s;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "CharSequence", "take", "t", "String", "s") +
             "    <T extends CharSequence> T[] array(final T t) {\n" +
             "        return null;\n" +
             "    }\n" +
@@ -976,43 +950,18 @@ public class GenericsTests extends DecompilerTest {
             "        final CharSequence[] array = this.array((CharSequence)s);\n" +
             "        return array.length + array[0].length();\n" +
             "    }\n" +
-            "    <T extends Box<?>> T pick(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Child pick(final Child child) {\n" +
-            "        return child;\n" +
-            "    }\n" +
-            "    <T extends CharSequence & Serializable> T both(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    String both(final String s) {\n" +
-            "        return s;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Box<?>", "pick", "t", "Child", "child") +
+            expectedIdentityOverloads("", "CharSequence & Serializable", "both", "t", "String", "s") +
             "    int intersected(final String s) {\n" +
             "        final CharSequence both = this.both((CharSequence & Serializable)s);\n" +
             "        return both.length() + both.charAt(0);\n" +
             "    }\n" +
-            "    <T extends Keyed<?>> T keyed(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Fixed keyed(final Fixed fixed) {\n" +
-            "        return fixed;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Keyed<?>", "keyed", "t", "Fixed", "fixed") +
             "    Function<String, String> applied(final Fixed fixed) {\n" +
             "        return (Function)(Function<String, Object>)this.keyed((Keyed)fixed)::get;\n" +
             "    }\n" +
-            "    <T extends Many<?>> T many(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Several many(final Several several) {\n" +
-            "        return several;\n" +
-            "    }\n" +
-            "    <T extends Counted<?>> T counted(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Count counted(final Count count) {\n" +
-            "        return count;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Many<?>", "many", "t", "Several", "several") +
+            expectedIdentityOverloads("", "Counted<?>", "counted", "t", "Count", "count") +
             "    Fn<String, Integer> numbers(final Count count) {\n" +
             "        return (Fn)(Fn<String, Number>)this.counted((Counted)count)::get;\n" +
             "    }\n" +
@@ -1022,18 +971,8 @@ public class GenericsTests extends DecompilerTest {
             "    IntSupplier supply(final Whole whole) {\n" +
             "        return ((Counted2<Integer>)(Counted2)this.whole((Counted2)whole))::get;\n" +
             "    }\n" +
-            "    <T extends Counted2<?>> T whole(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Whole whole(final Whole whole) {\n" +
-            "        return whole;\n" +
-            "    }\n" +
-            "    <T extends Acting<?>> T acting(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Acts acting(final Acts acts) {\n" +
-            "        return acts;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Counted2<?>", "whole", "t", "Whole", "whole") +
+            expectedIdentityOverloads("", "Acting<?>", "acting", "t", "Acts", "acts") +
             "    Action deferred(final Acts acts) {\n" +
             "        return ((Acting<IOException>)(Acting)this.acting((Acting)acts))::act;\n" +
             "    }\n" +
@@ -1044,70 +983,35 @@ public class GenericsTests extends DecompilerTest {
             "    Throwing<IOException> postponed(final Acts acts) {\n" +
             "        return ((Acting<IOException>)(Acting)this.acting((Acting)acts))::act;\n" +
             "    }\n" +
-            "    <T extends Both2<?, ?>> T both2(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Pairing both2(final Pairing pairing) {\n" +
-            "        return pairing;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Both2<?, ?>", "both2", "t", "Pairing", "pairing") +
             "    IntSupplier paired(final Pairing pairing) {\n" +
             "        return ((Both2<Integer, ?>)(Both2)this.both2((Both2)pairing))::get;\n" +
             "    }\n" +
-            "    <T extends Mapping<?, ?>> T mapping(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Mapped mapping(final Mapped mapped) {\n" +
-            "        return mapped;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Mapping<?, ?>", "mapping", "t", "Mapped", "mapped") +
             "    IntUnaryOperator mappedBy(final Mapped mapped) {\n" +
             "        return ((Mapping<Integer, Integer>)(Mapping)this.mapping((Mapping)mapped))::get;\n" +
             "    }\n" +
-            "    <T extends Giving<?, ?>> T giving(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Gives giving(final Gives gives) {\n" +
-            "        return gives;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Giving<?, ?>", "giving", "t", "Gives", "gives") +
             "    Source sourced(final Gives gives) {\n" +
             "        return ((Giving<String, IOException>)(Giving)this.giving((Giving)gives))::get;\n" +
             "    }\n" +
-            "    <T extends Serializable> T two(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    String two(final String s) {\n" +
-            "        return s;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Serializable", "two", "t", "String", "s") +
             "    String either(final boolean b, final String s) {\n" +
             "        final Object s2 = b ? this.take((CharSequence)s) : this.two((Serializable)s);\n" +
             "        return s2.toString() + s2.hashCode();\n" +
             "    }\n" +
-            "    <T extends Taking<?, ?>> T taking(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Takes taking(final Takes takes) {\n" +
-            "        return takes;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Taking<?, ?>", "taking", "t", "Takes", "takes") +
             "    ToIntFunction<List<Integer>> listed(final Takes takes) {\n" +
             "        return ((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get;\n" +
             "    }\n" +
-            "    <T extends Twin<?>> T twin(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Twins twin(final Twins twins) {\n" +
-            "        return twins;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Twin<?>", "twin", "t", "Twins", "twins") +
             "    Function<String, String> putting(final Twins twins) {\n" +
             "        return ((Twin<String>)(Twin)this.twin((Twin)twins))::put;\n" +
             "    }\n" +
             "    Listed<Integer> relisted(final Takes takes) {\n" +
             "        return ((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get;\n" +
             "    }\n" +
-            "    <T extends Dual<?, ?>> T dual(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Duals dual(final Duals duals) {\n" +
-            "        return duals;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Dual<?, ?>", "dual", "t", "Duals", "duals") +
             "    Put dually(final Duals duals) {\n" +
             "        return ((Dual<String, IOException>)(Dual)this.dual((Dual)duals))::put;\n" +
             "    }\n" +
@@ -1115,12 +1019,7 @@ public class GenericsTests extends DecompilerTest {
             "        final Object s2 = b ? (b2 ? this.take((CharSequence)s) : s) : this.two((Serializable)s);\n" +
             "        return s2.toString() + s2.hashCode();\n" +
             "    }\n" +
-            "    <T extends Piled<?, ?>> T piled(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Piles piled(final Piles piles) {\n" +
-            "        return piles;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Piled<?, ?>", "piled", "t", "Piles", "piles") +
             "    ToIntFunction<List<Integer[]>> stacked(final Piles piles) {\n" +
             "        return ((Piled<Integer, Integer>)(Piled)this.piled((Piled)piles))::get;\n" +
             "    }\n" +
@@ -1131,30 +1030,15 @@ public class GenericsTests extends DecompilerTest {
             "        }\n" +
             "        return s2.toString() + s2.hashCode();\n" +
             "    }\n" +
-            "    <T extends Results<?, ?>> T results(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Resulting results(final Resulting resulting) {\n" +
-            "        return resulting;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Results<?, ?>", "results", "t", "Resulting", "resulting") +
             "    Lists resulted(final Resulting resulting) {\n" +
             "        return ((Results<String, IOException>)(Results)this.results((Results)resulting))::get;\n" +
             "    }\n" +
-            "    <T extends Wild<?, ?>> T wild(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Wilder wild(final Wilder wilder) {\n" +
-            "        return wilder;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Wild<?, ?>", "wild", "t", "Wilder", "wilder") +
             "    Some wilded(final Wilder wilder) {\n" +
             "        return ((Wild<String, IOException>)(Wild)this.wild((Wild)wilder))::get;\n" +
             "    }\n" +
-            "    <T extends Early<?>> T early(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Earlier early(final Earlier earlier) {\n" +
-            "        return earlier;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Early<?>", "early", "t", "Earlier", "earlier") +
             "    String before(final Earlier earlier, final String s, int n) {\n" +
             "        Early early = earlier;\n" +
             "        String string = \"\";\n" +
@@ -1170,39 +1054,19 @@ public class GenericsTests extends DecompilerTest {
             "    Same<String> samely(final Fixed fixed) {\n" +
             "        return ((Keyed<String>)(Keyed)this.keyed((Keyed)fixed))::get;\n" +
             "    }\n" +
-            "    <T extends Joiner<?, ?>> T joiner(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Joining joiner(final Joining joining) {\n" +
-            "        return joining;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Joiner<?, ?>", "joiner", "t", "Joining", "joining") +
             "    Both3 joined(final Joining joining) {\n" +
             "        return ((Joiner<Serializable, IOException>)(Joiner)this.joiner((Joiner)joining))::act;\n" +
             "    }\n" +
-            "    <T extends Rows<?, ?>> T rows(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Rowed rows(final Rowed rowed) {\n" +
-            "        return rowed;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Rows<?, ?>", "rows", "t", "Rowed", "rowed") +
             "    Grid gridded(final Rowed rowed) {\n" +
             "        return ((Rows<String, IOException>)(Rows)this.rows((Rows)rowed))::get;\n" +
             "    }\n" +
-            "    <T extends Texts<?>> T texts(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Texted texts(final Texted texted) {\n" +
-            "        return texted;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Texts<?>", "texts", "t", "Texted", "texted") +
             "    Again again(final Texted texted) {\n" +
             "        return ((Texts<IOException>)(Texts)this.texts((Texts)texted))::get;\n" +
             "    }\n" +
-            "    <T extends Bounded<?, ?, ?>> T bounded(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Boundary bounded(final Boundary boundary) {\n" +
-            "        return boundary;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Bounded<?, ?, ?>", "bounded", "t", "Boundary", "boundary") +
             "    Within within(final Boundary boundary) {\n" +
             "        return ((Bounded<Integer, Integer, IOException>)(Bounded)this.bounded((Bounded)boundary))::get;\n" +
             "    }\n" +
@@ -1212,30 +1076,15 @@ public class GenericsTests extends DecompilerTest {
             "    Neither neither(final Calmed calmed) {\n" +
             "        return ((Texts<RuntimeException>)(Texts)this.texts((Texts)calmed))::get;\n" +
             "    }\n" +
-            "    <T extends Keys<?, ?>> T keys(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Keyring keys(final Keyring keyring) {\n" +
-            "        return keyring;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Keys<?, ?>", "keys", "t", "Keyring", "keyring") +
             "    Mapped2 doubled(final Keyring keyring) {\n" +
             "        return ((Keys<Serializable, IOException>)(Keys)this.keys((Keys)keyring))::get;\n" +
             "    }\n" +
-            "    <T extends Raiser<?>> T raiser(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Raised raiser(final Raised raised) {\n" +
-            "        return raised;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Raiser<?>", "raiser", "t", "Raised", "raised") +
             "    Raise raising(final Raised raised) {\n" +
             "        return ((Raiser<IOException>)(Raiser)this.raiser((Raiser)raised))::get;\n" +
             "    }\n" +
-            "    <T extends Putter<?>> T putter(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Putting putter(final Putting putting) {\n" +
-            "        return putting;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Putter<?>", "putter", "t", "Putting", "putting") +
             "    Consumer<String> consumed(final Putting putting) {\n" +
             "        return ((Putter<String>)(Putter)this.putter((Putter)putting))::put;\n" +
             "    }\n" +
@@ -1245,12 +1094,7 @@ public class GenericsTests extends DecompilerTest {
             "    Covariant covariant(final Resulting resulting) {\n" +
             "        return ((Results<String, IOException>)(Results)this.results((Results)resulting))::get;\n" +
             "    }\n" +
-            "    <T extends Sink<?, ?>> T sink(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Sinking sink(final Sinking sinking) {\n" +
-            "        return sinking;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Sink<?, ?>", "sink", "t", "Sinking", "sinking") +
             "    Drain drain(final Sinking sinking) {\n" +
             "        return ((Sink<String, IOException>)(Sink)this.sink((Sink)sinking))::get;\n" +
             "    }\n" +
@@ -1272,21 +1116,11 @@ public class GenericsTests extends DecompilerTest {
             "    Narrow narrow(final Resulting resulting) {\n" +
             "        return ((Results<String, IOException>)(Results)this.results((Results)resulting))::get;\n" +
             "    }\n" +
-            "    <T extends Wrapping<?, ?>> T wrapping(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Wrapper wrapping(final Wrapper wrapper) {\n" +
-            "        return wrapper;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Wrapping<?, ?>", "wrapping", "t", "Wrapper", "wrapper") +
             "    Exact exact(final Wrapper wrapper) {\n" +
             "        return ((Wrapping<CharSequence, IOException>)(Wrapping)this.wrapping((Wrapping)wrapper))::get;\n" +
             "    }\n" +
-            "    <T extends Takes2<?, ?>> T takes2(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Taken takes2(final Taken taken) {\n" +
-            "        return taken;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Takes2<?, ?>", "takes2", "t", "Taken", "taken") +
             "    void putEarly(final Taken taken, final String s, int n) throws IOException {\n" +
             "        Takes2 takes2 = new Taken();\n" +
             "        while (n-- > 0) {\n" +
@@ -1297,48 +1131,23 @@ public class GenericsTests extends DecompilerTest {
             "    Above above(final Wrapper wrapper) {\n" +
             "        return ((Wrapping<CharSequence, IOException>)(Wrapping)this.wrapping((Wrapping)wrapper))::get;\n" +
             "    }\n" +
-            "    <T extends Ordered<?, ?>> T ordered(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Orders ordered(final Orders orders) {\n" +
-            "        return orders;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Ordered<?, ?>", "ordered", "t", "Orders", "orders") +
             "    Comparing comparing(final Orders orders) {\n" +
             "        return ((Ordered<Comparable<?>, IOException>)(Ordered)this.ordered((Ordered)orders))::get;\n" +
             "    }\n" +
-            "    <T extends Tied<?, ?, ?>> T tied(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Tying tied(final Tying tying) {\n" +
-            "        return tying;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Tied<?, ?, ?>", "tied", "t", "Tying", "tying") +
             "    Knot knot(final Tying tying) {\n" +
             "        return ((Tied<String, Serializable, IOException>)(Tied)this.tied((Tied)tying))::act;\n" +
             "    }\n" +
-            "    <T extends Acted<?, ?>> T acted(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Acting2 acted(final Acting2 acting2) {\n" +
-            "        return acting2;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Acted<?, ?>", "acted", "t", "Acting2", "acting2") +
             "    Merged3 merged3(final Acting2 acting2) {\n" +
             "        return ((Acted<String, IOException>)(Acted)this.acted((Acted)acting2))::act;\n" +
             "    }\n" +
-            "    <T extends Chain<?, ?, ?, ?>> T chain(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Chained chain(final Chained chained) {\n" +
-            "        return chained;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Chain<?, ?, ?, ?>", "chain", "t", "Chained", "chained") +
             "    Links links(final Chained chained) {\n" +
             "        return ((Chain<Serializable, Serializable, String, IOException>)(Chain)this.chain((Chain)chained))::act;\n" +
             "    }\n" +
-            "    <T extends Own<?>> T own(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Owned own(final Owned owned) {\n" +
-            "        return owned;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Own<?>", "own", "t", "Owned", "owned") +
             "    void looping(final Owned owned, final IOException ex, int n) throws IOException {\n" +
             "        Own own = new Owned();\n" +
             "        while (n-- > 0) {\n" +
@@ -1346,21 +1155,11 @@ public class GenericsTests extends DecompilerTest {
             "            own = this.own((Own)owned);\n" +
             "        }\n" +
             "    }\n" +
-            "    <T extends Pegged<?, ?, ?>> T pegged(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Pegging pegged(final Pegging pegging) {\n" +
-            "        return pegging;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Pegged<?, ?, ?>", "pegged", "t", "Pegging", "pegging") +
             "    Peg peg(final Pegging pegging) {\n" +
             "        return ((Pegged<Compared, Object, IOException>)(Pegged)this.pegged((Pegged)pegging))::act;\n" +
             "    }\n" +
-            "    <T extends Mine<?>> T mine(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Mined mine(final Mined mined) {\n" +
-            "        return mined;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Mine<?>", "mine", "t", "Mined", "mined") +
             "    void earlyMine(final Mined mined, final String s, final IOException ex, int n) throws IOException {\n" +
             "        Mine mine = new Mined();\n" +
             "        while (n-- > 0) {\n" +
@@ -1368,21 +1167,11 @@ public class GenericsTests extends DecompilerTest {
             "            mine = this.mine((Mine)mined);\n" +
             "        }\n" +
             "    }\n" +
-            "    <T extends Both4<?, ?, ?>> T both4(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Bothing both4(final Bothing bothing) {\n" +
-            "        return bothing;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Both4<?, ?, ?>", "both4", "t", "Bothing", "bothing") +
             "    Num num(final Bothing bothing) {\n" +
             "        return ((Both4<Numbered, Object, IOException>)(Both4)this.both4((Both4)bothing))::act;\n" +
             "    }\n" +
-            "    <T extends Deeper<?, ?, ?>> T deeper(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Deepest deeper(final Deepest deepest) {\n" +
-            "        return deepest;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Deeper<?, ?, ?>", "deeper", "t", "Deepest", "deepest") +
             "    Dive dive(final Deepest deepest) {\n" +
             "        return ((Deeper<Deep, Object, IOException>)(Deeper)this.deeper((Deeper)deepest))::act;\n" +
             "    }\n" +
@@ -2415,12 +2204,7 @@ public class GenericsTests extends DecompilerTest {
             Coordinated.class,
             defaultSettings(),
             "class Coordinated {\n" +
-            "    <T extends Coffer<?>> T take(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Casket take(final Casket casket) {\n" +
-            "        return casket;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Coffer<?>", "take", "t", "Casket", "casket") +
             "    String scalar(final Casket casket) {\n" +
             "        return ((String)this.take((Coffer)casket).get()).substring(1);\n" +
             "    }\n" +
@@ -2850,12 +2634,7 @@ public class GenericsTests extends DecompilerTest {
             "    void member(final String s) {\n" +
             "        ((Slot)this.slot((CharSequence)s)).put((Object)s);\n" +
             "    }\n" +
-            "    <T extends Duo<?, ?>> T duo(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Pair2 duo(final Pair2 pair) {\n" +
-            "        return pair;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Duo<?, ?>", "duo", "t", "Pair2", "pair") +
             "    void both(final Pair2 pair, final String s) throws IOException {\n" +
             "        ((Duo<String, IOException>)(Duo)this.duo((Duo)pair)).act(s);\n" +
             "    }\n" +
@@ -2871,12 +2650,7 @@ public class GenericsTests extends DecompilerTest {
             "    void both(final Failing failing) throws IOException, SQLException {\n" +
             "        ((Failures<IOException, SQLException>)(Failures)this.failures((Failures)failing)).act();\n" +
             "    }\n" +
-            "    <T extends Failures<?, ?>> T failures(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Failing failures(final Failing failing) {\n" +
-            "        return failing;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Failures<?, ?>", "failures", "t", "Failing", "failing") +
             "    void arrayMember(final String s, final String[] array) {\n" +
             "        ((Slot)this.slot((CharSequence)s)).fill((Object[])array);\n" +
             "    }\n" +
@@ -2895,12 +2669,7 @@ public class GenericsTests extends DecompilerTest {
             "    void element(final String s, final List<String> list) {\n" +
             "        ((List[])(List[])this.arrays((CharSequence)s))[0] = list;\n" +
             "    }\n" +
-            "    <T extends Hazard<?>> T hazard(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Risk hazard(final Risk risk) {\n" +
-            "        return risk;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Hazard<?>", "hazard", "t", "Risk", "risk") +
             "    void act(final Risk risk) throws IOException {\n" +
             "        ((Hazard<IOException>)(Hazard)this.hazard((Hazard)risk)).act();\n" +
             "    }\n" +
@@ -2910,12 +2679,7 @@ public class GenericsTests extends DecompilerTest {
             "    void several(final Risk risk) throws IOException, ReflectiveOperationException {\n" +
             "        ((Hazard<IOException>)(Hazard)this.hazard((Hazard)risk)).act();\n" +
             "    }\n" +
-            "    <T extends Hazard<?>> T broad(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Wide broad(final Wide wide) {\n" +
-            "        return wide;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Hazard<?>", "broad", "t", "Wide", "wide") +
             "    void handled(final Wide wide) throws Exception {\n" +
             "        try {\n" +
             "            ((Hazard<Exception>)(Hazard)this.broad((Hazard)wide)).act();\n" +
@@ -2927,39 +2691,19 @@ public class GenericsTests extends DecompilerTest {
             "            e2.printStackTrace();\n" +
             "        }\n" +
             "    }\n" +
-            "    <T extends Merger<?, ?>> T merger(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Merging merger(final Merging merging) {\n" +
-            "        return merging;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Merger<?, ?>", "merger", "t", "Merging", "merging") +
             "    void merged(final Merging merging) throws IOException {\n" +
             "        ((Merger<Serializable, IOException>)(Merger)this.merger((Merger)merging)).act(\"a\", 1);\n" +
             "    }\n" +
-            "    <T extends Hazard<?>> T quiet(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Calm quiet(final Calm calm) {\n" +
-            "        return calm;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Hazard<?>", "quiet", "t", "Calm", "calm") +
             "    void unchecked(final Calm calm) {\n" +
             "        ((Hazard<RuntimeException>)(Hazard)this.quiet((Hazard)calm)).act();\n" +
             "    }\n" +
-            "    <T extends Poster<?, ?>> T poster(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Posting poster(final Posting posting) {\n" +
-            "        return posting;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Poster<?, ?>", "poster", "t", "Posting", "posting") +
             "    void posted(final Posting posting, final String s) throws IOException {\n" +
             "        ((Poster<String, IOException>)(Poster)this.poster((Poster)posting)).post(s);\n" +
             "    }\n" +
-            "    <T extends Box2<?>> T box2(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Boxed2 box2(final Boxed2 boxed) {\n" +
-            "        return boxed;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Box2<?>", "box2", "t", "Boxed2", "boxed") +
             "    void own(final Boxed2 boxed, final IOException e) throws IOException {\n" +
             "        ((Box2<?>)this.box2((Box2)boxed)).act(e);\n" +
             "    }\n" +
@@ -2974,12 +2718,7 @@ public class GenericsTests extends DecompilerTest {
             "    void both2(final Boxed2 boxed, final String s) {\n" +
             "        ((Box2<String>)(Box2)this.box2((Box2)boxed)).pass(s, String.class, v -> print(v.length()));\n" +
             "    }\n" +
-            "    <T extends Shade<?>> T shade(final T t) {\n" +
-            "        return t;\n" +
-            "    }\n" +
-            "    Shaded3 shade(final Shaded3 shaded) {\n" +
-            "        return shaded;\n" +
-            "    }\n" +
+            expectedIdentityOverloads("", "Shade<?>", "shade", "t", "Shaded3", "shaded") +
             "    void shadowed(final Shaded3 shaded, final IOException e) throws IOException {\n" +
             "        ((Shade<?>)this.shade((Shade)shaded)).act(e);\n" +
             "        ((Shade<?>)this.shade((Shade)shaded)).visit(s -> print(s.length()));\n" +
