@@ -68,6 +68,19 @@ public class GenericsTests extends DecompilerTest {
                "    }\n";
     }
 
+    private static String emptyBlock(final String declaration) {
+        return expectedBlock(declaration, "");
+    }
+
+    private static String returnBlock(final String declaration, final String value) {
+        return expectedBlock(declaration, "    return " + value + ";\n");
+    }
+
+    private static String expectedBlock(final String declaration, final String body) {
+        final String indentation = declaration.substring(0, declaration.indexOf(declaration.trim()));
+        return declaration + " {\n" + (body.isEmpty() ? "" : indentation + body) + indentation + "}\n";
+    }
+
     @Test
     public void testExternalGenericOverloadsRecompileWithoutDebugInformation() throws IOException {
         final File api = folder.newFile("ReviewApi.java");
@@ -936,12 +949,8 @@ public class GenericsTests extends DecompilerTest {
             defaultSettings(),
             "public class Widened {\n" +
             expectedIdentityOverloads("", "CharSequence", "take", "t", "String", "s") +
-            "    <T extends CharSequence> T[] array(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    String[] array(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> T[] array(final T t)", "null") +
+            returnBlock("    String[] array(final String s)", "null") +
             "    int single(final String s) {\n" +
             "        final CharSequence take = this.take((CharSequence)s);\n" +
             "        return take.length() + take.charAt(0);\n" +
@@ -957,72 +966,44 @@ public class GenericsTests extends DecompilerTest {
             "        return both.length() + both.charAt(0);\n" +
             "    }\n" +
             expectedIdentityOverloads("", "Keyed<?>", "keyed", "t", "Fixed", "fixed") +
-            "    Function<String, String> applied(final Fixed fixed) {\n" +
-            "        return (Function)(Function<String, Object>)this.keyed((Keyed)fixed)::get;\n" +
-            "    }\n" +
+            returnBlock("    Function<String, String> applied(final Fixed fixed)", "(Function)(Function<String, Object>)this.keyed((Keyed)fixed)::get") +
             expectedIdentityOverloads("", "Many<?>", "many", "t", "Several", "several") +
             expectedIdentityOverloads("", "Counted<?>", "counted", "t", "Count", "count") +
-            "    Fn<String, Integer> numbers(final Count count) {\n" +
-            "        return (Fn)(Fn<String, Number>)this.counted((Counted)count)::get;\n" +
-            "    }\n" +
-            "    UnaryOperator<String> unary(final Fixed fixed) {\n" +
-            "        return ((Keyed<String>)(Keyed)this.keyed((Keyed)fixed))::get;\n" +
-            "    }\n" +
-            "    IntSupplier supply(final Whole whole) {\n" +
-            "        return ((Counted2<Integer>)(Counted2)this.whole((Counted2)whole))::get;\n" +
-            "    }\n" +
+            returnBlock("    Fn<String, Integer> numbers(final Count count)", "(Fn)(Fn<String, Number>)this.counted((Counted)count)::get") +
+            returnBlock("    UnaryOperator<String> unary(final Fixed fixed)", "((Keyed<String>)(Keyed)this.keyed((Keyed)fixed))::get") +
+            returnBlock("    IntSupplier supply(final Whole whole)", "((Counted2<Integer>)(Counted2)this.whole((Counted2)whole))::get") +
             expectedIdentityOverloads("", "Counted2<?>", "whole", "t", "Whole", "whole") +
             expectedIdentityOverloads("", "Acting<?>", "acting", "t", "Acts", "acts") +
-            "    Action deferred(final Acts acts) {\n" +
-            "        return ((Acting<IOException>)(Acting)this.acting((Acting)acts))::act;\n" +
-            "    }\n" +
+            returnBlock("    Action deferred(final Acts acts)", "((Acting<IOException>)(Acting)this.acting((Acting)acts))::act") +
             "    int chosen(final boolean b, final String s) {\n" +
             "        final CharSequence s2 = b ? this.take((CharSequence)s) : s;\n" +
             "        return s2.length() + s2.charAt(0);\n" +
             "    }\n" +
-            "    Throwing<IOException> postponed(final Acts acts) {\n" +
-            "        return ((Acting<IOException>)(Acting)this.acting((Acting)acts))::act;\n" +
-            "    }\n" +
+            returnBlock("    Throwing<IOException> postponed(final Acts acts)", "((Acting<IOException>)(Acting)this.acting((Acting)acts))::act") +
             expectedIdentityOverloads("", "Both2<?, ?>", "both2", "t", "Pairing", "pairing") +
-            "    IntSupplier paired(final Pairing pairing) {\n" +
-            "        return ((Both2<Integer, ?>)(Both2)this.both2((Both2)pairing))::get;\n" +
-            "    }\n" +
+            returnBlock("    IntSupplier paired(final Pairing pairing)", "((Both2<Integer, ?>)(Both2)this.both2((Both2)pairing))::get") +
             expectedIdentityOverloads("", "Mapping<?, ?>", "mapping", "t", "Mapped", "mapped") +
-            "    IntUnaryOperator mappedBy(final Mapped mapped) {\n" +
-            "        return ((Mapping<Integer, Integer>)(Mapping)this.mapping((Mapping)mapped))::get;\n" +
-            "    }\n" +
+            returnBlock("    IntUnaryOperator mappedBy(final Mapped mapped)", "((Mapping<Integer, Integer>)(Mapping)this.mapping((Mapping)mapped))::get") +
             expectedIdentityOverloads("", "Giving<?, ?>", "giving", "t", "Gives", "gives") +
-            "    Source sourced(final Gives gives) {\n" +
-            "        return ((Giving<String, IOException>)(Giving)this.giving((Giving)gives))::get;\n" +
-            "    }\n" +
+            returnBlock("    Source sourced(final Gives gives)", "((Giving<String, IOException>)(Giving)this.giving((Giving)gives))::get") +
             expectedIdentityOverloads("", "Serializable", "two", "t", "String", "s") +
             "    String either(final boolean b, final String s) {\n" +
             "        final Object s2 = b ? this.take((CharSequence)s) : this.two((Serializable)s);\n" +
             "        return s2.toString() + s2.hashCode();\n" +
             "    }\n" +
             expectedIdentityOverloads("", "Taking<?, ?>", "taking", "t", "Takes", "takes") +
-            "    ToIntFunction<List<Integer>> listed(final Takes takes) {\n" +
-            "        return ((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get;\n" +
-            "    }\n" +
+            returnBlock("    ToIntFunction<List<Integer>> listed(final Takes takes)", "((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get") +
             expectedIdentityOverloads("", "Twin<?>", "twin", "t", "Twins", "twins") +
-            "    Function<String, String> putting(final Twins twins) {\n" +
-            "        return ((Twin<String>)(Twin)this.twin((Twin)twins))::put;\n" +
-            "    }\n" +
-            "    Listed<Integer> relisted(final Takes takes) {\n" +
-            "        return ((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get;\n" +
-            "    }\n" +
+            returnBlock("    Function<String, String> putting(final Twins twins)", "((Twin<String>)(Twin)this.twin((Twin)twins))::put") +
+            returnBlock("    Listed<Integer> relisted(final Takes takes)", "((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get") +
             expectedIdentityOverloads("", "Dual<?, ?>", "dual", "t", "Duals", "duals") +
-            "    Put dually(final Duals duals) {\n" +
-            "        return ((Dual<String, IOException>)(Dual)this.dual((Dual)duals))::put;\n" +
-            "    }\n" +
+            returnBlock("    Put dually(final Duals duals)", "((Dual<String, IOException>)(Dual)this.dual((Dual)duals))::put") +
             "    String nested(final boolean b, final boolean b2, final String s) {\n" +
             "        final Object s2 = b ? (b2 ? this.take((CharSequence)s) : s) : this.two((Serializable)s);\n" +
             "        return s2.toString() + s2.hashCode();\n" +
             "    }\n" +
             expectedIdentityOverloads("", "Piled<?, ?>", "piled", "t", "Piles", "piles") +
-            "    ToIntFunction<List<Integer[]>> stacked(final Piles piles) {\n" +
-            "        return ((Piled<Integer, Integer>)(Piled)this.piled((Piled)piles))::get;\n" +
-            "    }\n" +
+            returnBlock("    ToIntFunction<List<Integer[]>> stacked(final Piles piles)", "((Piled<Integer, Integer>)(Piled)this.piled((Piled)piles))::get") +
             "    String reassigned(final String s, int n) {\n" +
             "        Object s2 = this.take((CharSequence)s);\n" +
             "        while (n-- > 0) {\n" +
@@ -1031,13 +1012,9 @@ public class GenericsTests extends DecompilerTest {
             "        return s2.toString() + s2.hashCode();\n" +
             "    }\n" +
             expectedIdentityOverloads("", "Results<?, ?>", "results", "t", "Resulting", "resulting") +
-            "    Lists resulted(final Resulting resulting) {\n" +
-            "        return ((Results<String, IOException>)(Results)this.results((Results)resulting))::get;\n" +
-            "    }\n" +
+            returnBlock("    Lists resulted(final Resulting resulting)", "((Results<String, IOException>)(Results)this.results((Results)resulting))::get") +
             expectedIdentityOverloads("", "Wild<?, ?>", "wild", "t", "Wilder", "wilder") +
-            "    Some wilded(final Wilder wilder) {\n" +
-            "        return ((Wild<String, IOException>)(Wild)this.wild((Wild)wilder))::get;\n" +
-            "    }\n" +
+            returnBlock("    Some wilded(final Wilder wilder)", "((Wild<String, IOException>)(Wild)this.wild((Wild)wilder))::get") +
             expectedIdentityOverloads("", "Early<?>", "early", "t", "Earlier", "earlier") +
             "    String before(final Earlier earlier, final String s, int n) {\n" +
             "        Early early = earlier;\n" +
@@ -1048,62 +1025,30 @@ public class GenericsTests extends DecompilerTest {
             "        }\n" +
             "        return string;\n" +
             "    }\n" +
-            "    ToIntFunction<Ints> inherited(final Takes takes) {\n" +
-            "        return ((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get;\n" +
-            "    }\n" +
-            "    Same<String> samely(final Fixed fixed) {\n" +
-            "        return ((Keyed<String>)(Keyed)this.keyed((Keyed)fixed))::get;\n" +
-            "    }\n" +
+            returnBlock("    ToIntFunction<Ints> inherited(final Takes takes)", "((Taking<Integer, Integer>)(Taking)this.taking((Taking)takes))::get") +
+            returnBlock("    Same<String> samely(final Fixed fixed)", "((Keyed<String>)(Keyed)this.keyed((Keyed)fixed))::get") +
             expectedIdentityOverloads("", "Joiner<?, ?>", "joiner", "t", "Joining", "joining") +
-            "    Both3 joined(final Joining joining) {\n" +
-            "        return ((Joiner<Serializable, IOException>)(Joiner)this.joiner((Joiner)joining))::act;\n" +
-            "    }\n" +
+            returnBlock("    Both3 joined(final Joining joining)", "((Joiner<Serializable, IOException>)(Joiner)this.joiner((Joiner)joining))::act") +
             expectedIdentityOverloads("", "Rows<?, ?>", "rows", "t", "Rowed", "rowed") +
-            "    Grid gridded(final Rowed rowed) {\n" +
-            "        return ((Rows<String, IOException>)(Rows)this.rows((Rows)rowed))::get;\n" +
-            "    }\n" +
+            returnBlock("    Grid gridded(final Rowed rowed)", "((Rows<String, IOException>)(Rows)this.rows((Rows)rowed))::get") +
             expectedIdentityOverloads("", "Texts<?>", "texts", "t", "Texted", "texted") +
-            "    Again again(final Texted texted) {\n" +
-            "        return ((Texts<IOException>)(Texts)this.texts((Texts)texted))::get;\n" +
-            "    }\n" +
+            returnBlock("    Again again(final Texted texted)", "((Texts<IOException>)(Texts)this.texts((Texts)texted))::get") +
             expectedIdentityOverloads("", "Bounded<?, ?, ?>", "bounded", "t", "Boundary", "boundary") +
-            "    Within within(final Boundary boundary) {\n" +
-            "        return ((Bounded<Integer, Integer, IOException>)(Bounded)this.bounded((Bounded)boundary))::get;\n" +
-            "    }\n" +
-            "    Calmed texts(final Calmed calmed) {\n" +
-            "        return calmed;\n" +
-            "    }\n" +
-            "    Neither neither(final Calmed calmed) {\n" +
-            "        return ((Texts<RuntimeException>)(Texts)this.texts((Texts)calmed))::get;\n" +
-            "    }\n" +
+            returnBlock("    Within within(final Boundary boundary)", "((Bounded<Integer, Integer, IOException>)(Bounded)this.bounded((Bounded)boundary))::get") +
+            returnBlock("    Calmed texts(final Calmed calmed)", "calmed") +
+            returnBlock("    Neither neither(final Calmed calmed)", "((Texts<RuntimeException>)(Texts)this.texts((Texts)calmed))::get") +
             expectedIdentityOverloads("", "Keys<?, ?>", "keys", "t", "Keyring", "keyring") +
-            "    Mapped2 doubled(final Keyring keyring) {\n" +
-            "        return ((Keys<Serializable, IOException>)(Keys)this.keys((Keys)keyring))::get;\n" +
-            "    }\n" +
+            returnBlock("    Mapped2 doubled(final Keyring keyring)", "((Keys<Serializable, IOException>)(Keys)this.keys((Keys)keyring))::get") +
             expectedIdentityOverloads("", "Raiser<?>", "raiser", "t", "Raised", "raised") +
-            "    Raise raising(final Raised raised) {\n" +
-            "        return ((Raiser<IOException>)(Raiser)this.raiser((Raiser)raised))::get;\n" +
-            "    }\n" +
+            returnBlock("    Raise raising(final Raised raised)", "((Raiser<IOException>)(Raiser)this.raiser((Raiser)raised))::get") +
             expectedIdentityOverloads("", "Putter<?>", "putter", "t", "Putting", "putting") +
-            "    Consumer<String> consumed(final Putting putting) {\n" +
-            "        return ((Putter<String>)(Putter)this.putter((Putter)putting))::put;\n" +
-            "    }\n" +
-            "    Echo echoed(final Putting putting) {\n" +
-            "        return ((Putter<String>)(Putter)this.putter((Putter)putting))::put;\n" +
-            "    }\n" +
-            "    Covariant covariant(final Resulting resulting) {\n" +
-            "        return ((Results<String, IOException>)(Results)this.results((Results)resulting))::get;\n" +
-            "    }\n" +
+            returnBlock("    Consumer<String> consumed(final Putting putting)", "((Putter<String>)(Putter)this.putter((Putter)putting))::put") +
+            returnBlock("    Echo echoed(final Putting putting)", "((Putter<String>)(Putter)this.putter((Putter)putting))::put") +
+            returnBlock("    Covariant covariant(final Resulting resulting)", "((Results<String, IOException>)(Results)this.results((Results)resulting))::get") +
             expectedIdentityOverloads("", "Sink<?, ?>", "sink", "t", "Sinking", "sinking") +
-            "    Drain drain(final Sinking sinking) {\n" +
-            "        return ((Sink<String, IOException>)(Sink)this.sink((Sink)sinking))::get;\n" +
-            "    }\n" +
-            "    Centred sink(final Centred centred) {\n" +
-            "        return centred;\n" +
-            "    }\n" +
-            "    Sides sides(final Centred centred) {\n" +
-            "        return ((Sink<Middle, IOException>)(Sink)this.sink((Sink)centred))::get;\n" +
-            "    }\n" +
+            returnBlock("    Drain drain(final Sinking sinking)", "((Sink<String, IOException>)(Sink)this.sink((Sink)sinking))::get") +
+            returnBlock("    Centred sink(final Centred centred)", "centred") +
+            returnBlock("    Sides sides(final Centred centred)", "((Sink<Middle, IOException>)(Sink)this.sink((Sink)centred))::get") +
             "    String earlier(final Texted texted, int n) throws IOException {\n" +
             "        Texts texts = new Texted2();\n" +
             "        String string = \"\";\n" +
@@ -1113,13 +1058,9 @@ public class GenericsTests extends DecompilerTest {
             "        }\n" +
             "        return string;\n" +
             "    }\n" +
-            "    Narrow narrow(final Resulting resulting) {\n" +
-            "        return ((Results<String, IOException>)(Results)this.results((Results)resulting))::get;\n" +
-            "    }\n" +
+            returnBlock("    Narrow narrow(final Resulting resulting)", "((Results<String, IOException>)(Results)this.results((Results)resulting))::get") +
             expectedIdentityOverloads("", "Wrapping<?, ?>", "wrapping", "t", "Wrapper", "wrapper") +
-            "    Exact exact(final Wrapper wrapper) {\n" +
-            "        return ((Wrapping<CharSequence, IOException>)(Wrapping)this.wrapping((Wrapping)wrapper))::get;\n" +
-            "    }\n" +
+            returnBlock("    Exact exact(final Wrapper wrapper)", "((Wrapping<CharSequence, IOException>)(Wrapping)this.wrapping((Wrapping)wrapper))::get") +
             expectedIdentityOverloads("", "Takes2<?, ?>", "takes2", "t", "Taken", "taken") +
             "    void putEarly(final Taken taken, final String s, int n) throws IOException {\n" +
             "        Takes2 takes2 = new Taken();\n" +
@@ -1128,25 +1069,15 @@ public class GenericsTests extends DecompilerTest {
             "            takes2 = this.takes2((Takes2)taken);\n" +
             "        }\n" +
             "    }\n" +
-            "    Above above(final Wrapper wrapper) {\n" +
-            "        return ((Wrapping<CharSequence, IOException>)(Wrapping)this.wrapping((Wrapping)wrapper))::get;\n" +
-            "    }\n" +
+            returnBlock("    Above above(final Wrapper wrapper)", "((Wrapping<CharSequence, IOException>)(Wrapping)this.wrapping((Wrapping)wrapper))::get") +
             expectedIdentityOverloads("", "Ordered<?, ?>", "ordered", "t", "Orders", "orders") +
-            "    Comparing comparing(final Orders orders) {\n" +
-            "        return ((Ordered<Comparable<?>, IOException>)(Ordered)this.ordered((Ordered)orders))::get;\n" +
-            "    }\n" +
+            returnBlock("    Comparing comparing(final Orders orders)", "((Ordered<Comparable<?>, IOException>)(Ordered)this.ordered((Ordered)orders))::get") +
             expectedIdentityOverloads("", "Tied<?, ?, ?>", "tied", "t", "Tying", "tying") +
-            "    Knot knot(final Tying tying) {\n" +
-            "        return ((Tied<String, Serializable, IOException>)(Tied)this.tied((Tied)tying))::act;\n" +
-            "    }\n" +
+            returnBlock("    Knot knot(final Tying tying)", "((Tied<String, Serializable, IOException>)(Tied)this.tied((Tied)tying))::act") +
             expectedIdentityOverloads("", "Acted<?, ?>", "acted", "t", "Acting2", "acting2") +
-            "    Merged3 merged3(final Acting2 acting2) {\n" +
-            "        return ((Acted<String, IOException>)(Acted)this.acted((Acted)acting2))::act;\n" +
-            "    }\n" +
+            returnBlock("    Merged3 merged3(final Acting2 acting2)", "((Acted<String, IOException>)(Acted)this.acted((Acted)acting2))::act") +
             expectedIdentityOverloads("", "Chain<?, ?, ?, ?>", "chain", "t", "Chained", "chained") +
-            "    Links links(final Chained chained) {\n" +
-            "        return ((Chain<Serializable, Serializable, String, IOException>)(Chain)this.chain((Chain)chained))::act;\n" +
-            "    }\n" +
+            returnBlock("    Links links(final Chained chained)", "((Chain<Serializable, Serializable, String, IOException>)(Chain)this.chain((Chain)chained))::act") +
             expectedIdentityOverloads("", "Own<?>", "own", "t", "Owned", "owned") +
             "    void looping(final Owned owned, final IOException ex, int n) throws IOException {\n" +
             "        Own own = new Owned();\n" +
@@ -1156,9 +1087,7 @@ public class GenericsTests extends DecompilerTest {
             "        }\n" +
             "    }\n" +
             expectedIdentityOverloads("", "Pegged<?, ?, ?>", "pegged", "t", "Pegging", "pegging") +
-            "    Peg peg(final Pegging pegging) {\n" +
-            "        return ((Pegged<Compared, Object, IOException>)(Pegged)this.pegged((Pegged)pegging))::act;\n" +
-            "    }\n" +
+            returnBlock("    Peg peg(final Pegging pegging)", "((Pegged<Compared, Object, IOException>)(Pegged)this.pegged((Pegged)pegging))::act") +
             expectedIdentityOverloads("", "Mine<?>", "mine", "t", "Mined", "mined") +
             "    void earlyMine(final Mined mined, final String s, final IOException ex, int n) throws IOException {\n" +
             "        Mine mine = new Mined();\n" +
@@ -1168,22 +1097,12 @@ public class GenericsTests extends DecompilerTest {
             "        }\n" +
             "    }\n" +
             expectedIdentityOverloads("", "Both4<?, ?, ?>", "both4", "t", "Bothing", "bothing") +
-            "    Num num(final Bothing bothing) {\n" +
-            "        return ((Both4<Numbered, Object, IOException>)(Both4)this.both4((Both4)bothing))::act;\n" +
-            "    }\n" +
+            returnBlock("    Num num(final Bothing bothing)", "((Both4<Numbered, Object, IOException>)(Both4)this.both4((Both4)bothing))::act") +
             expectedIdentityOverloads("", "Deeper<?, ?, ?>", "deeper", "t", "Deepest", "deepest") +
-            "    Dive dive(final Deepest deepest) {\n" +
-            "        return ((Deeper<Deep, Object, IOException>)(Deeper)this.deeper((Deeper)deepest))::act;\n" +
-            "    }\n" +
-            "    Strings fixed(final Several several) {\n" +
-            "        return ((Many<String>)(Many)this.many((Many)several))::all;\n" +
-            "    }\n" +
-            "    Supplier<String[]> arrays(final Several several) {\n" +
-            "        return (Supplier)this.many((Many)several)::all;\n" +
-            "    }\n" +
-            "    Supplier<String> supplied(final Child child) {\n" +
-            "        return (Supplier)this.pick((Box)child)::get;\n" +
-            "    }\n" +
+            returnBlock("    Dive dive(final Deepest deepest)", "((Deeper<Deep, Object, IOException>)(Deeper)this.deeper((Deeper)deepest))::act") +
+            returnBlock("    Strings fixed(final Several several)", "((Many<String>)(Many)this.many((Many)several))::all") +
+            returnBlock("    Supplier<String[]> arrays(final Several several)", "(Supplier)this.many((Many)several)::all") +
+            returnBlock("    Supplier<String> supplied(final Child child)", "(Supplier)this.pick((Box)child)::get") +
             "    String looped(final Child child, int n) {\n" +
             "        Box pick = child;\n" +
             "        String string = \"\";\n" +
@@ -1209,92 +1128,62 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             "    static class Deep implements Comparable<List<Object>> {\n" +
             "        @Override\n" +
-            "        public int compareTo(final List<Object> list) {\n" +
-            "            return 0;\n" +
-            "        }\n" +
+            returnBlock("        public int compareTo(final List<Object> list)", "0") +
             "    }\n" +
-            "    static class Deepest extends Deeper<Deep, Object, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Deepest extends Deeper<Deep, Object, IOException>") +
             "    static class Deeper<X extends Comparable<List<Y>>, Y, E extends Exception> {\n" +
-            "        void act(final X x, final Y y) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
             "    }\n" +
             "    interface Num {\n" +
             "        void run(final Numbered p0, final Integer p1) throws IOException;\n" +
             "    }\n" +
             "    static class Numbered extends Number implements Comparable<Object> {\n" +
             "        @Override\n" +
-            "        public int compareTo(final Object o) {\n" +
-            "            return 0;\n" +
-            "        }\n" +
+            returnBlock("        public int compareTo(final Object o)", "0") +
             "        @Override\n" +
-            "        public int intValue() {\n" +
-            "            return 0;\n" +
-            "        }\n" +
+            returnBlock("        public int intValue()", "0") +
             "        @Override\n" +
-            "        public long longValue() {\n" +
-            "            return 0L;\n" +
-            "        }\n" +
+            returnBlock("        public long longValue()", "0L") +
             "        @Override\n" +
-            "        public float floatValue() {\n" +
-            "            return 0.0f;\n" +
-            "        }\n" +
+            returnBlock("        public float floatValue()", "0.0f") +
             "        @Override\n" +
-            "        public double doubleValue() {\n" +
-            "            return 0.0;\n" +
-            "        }\n" +
+            returnBlock("        public double doubleValue()", "0.0") +
             "    }\n" +
-            "    static class Bothing extends Both4<Numbered, Object, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Bothing extends Both4<Numbered, Object, IOException>") +
             "    static class Both4<X extends Number & Comparable<Y>, Y, E extends Exception> {\n" +
-            "        void act(final X x, final Y y) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
             "    }\n" +
-            "    static class Mined extends Mine<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Mined extends Mine<String>") +
             "    static class Mine<X> {\n" +
-            "        <E extends Exception> void act(final X x, final E e) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        <E extends Exception> void act(final X x, final E e) throws E, Exception") +
             "    }\n" +
             "    interface Peg {\n" +
             "        void run(final Compared p0, final Integer p1) throws IOException;\n" +
             "    }\n" +
             "    static class Compared implements Comparable<Object> {\n" +
             "        @Override\n" +
-            "        public int compareTo(final Object o) {\n" +
-            "            return 0;\n" +
-            "        }\n" +
+            returnBlock("        public int compareTo(final Object o)", "0") +
             "    }\n" +
-            "    static class Pegging extends Pegged<Compared, Object, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Pegging extends Pegged<Compared, Object, IOException>") +
             "    static class Pegged<X extends Comparable<Y>, Y, E extends Exception> {\n" +
-            "        void act(final X x, final Y y) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
             "    }\n" +
-            "    static class Owned extends Own<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Owned extends Own<String>") +
             "    static class Own<X> {\n" +
-            "        <E extends Exception> void act(final E e) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        <E extends Exception> void act(final E e) throws E, Exception") +
             "    }\n" +
             "    interface Links {\n" +
             "        void run(final String p0, final Integer p1, final Long p2) throws IOException;\n" +
             "    }\n" +
-            "    static class Chained extends Chain<Object, Object, Object, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Chained extends Chain<Object, Object, Object, IOException>") +
             "    static class Chain<Z, Y extends Z, X extends Y, E extends Exception> {\n" +
-            "        void act(final X x, final Y y, final Z b) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void act(final X x, final Y y, final Z b) throws E, Exception") +
             "    }\n" +
-            "    static class Acting2 extends Acted<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Acting2 extends Acted<String, IOException>") +
             "    static class Acted<X, E extends Exception> {\n" +
-            "        String act(final X x) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String act(final X x) throws E, Exception", "null") +
             "    }\n" +
-            "    interface Merged3 extends First<String>, Second {\n" +
-            "    }\n" +
+            emptyBlock("    interface Merged3 extends First<String>, Second") +
             "    interface First<T> {\n" +
             "        Object run(final T p0) throws Exception;\n" +
             "    }\n" +
@@ -1304,74 +1193,53 @@ public class GenericsTests extends DecompilerTest {
             "    interface Knot {\n" +
             "        void run(final String p0, final Integer p1) throws IOException;\n" +
             "    }\n" +
-            "    static class Tying extends Tied<String, Object, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Tying extends Tied<String, Object, IOException>") +
             "    static class Tied<X extends Y, Y, E extends Exception> {\n" +
-            "        void act(final X x, final Y y) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
             "    }\n" +
             "    interface Comparing {\n" +
             "        List<? extends Comparable<?>> run(final String p0, final Integer p1) throws IOException;\n" +
             "    }\n" +
-            "    static class Orders extends Ordered<Comparable<?>, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Orders extends Ordered<Comparable<?>, IOException>") +
             "    static class Ordered<X, E extends Exception> {\n" +
-            "        List<X> get(final X x, final X x2) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        List<X> get(final X x, final X x2) throws E, Exception", "null") +
             "    }\n" +
             "    interface Above {\n" +
             "        List<? super CharSequence> run(final String p0) throws IOException;\n" +
             "    }\n" +
-            "    static class Taken extends Takes2<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Taken extends Takes2<String, IOException>") +
             "    static class Takes2<X, E extends Exception> {\n" +
-            "        void put(final X x) throws E, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void put(final X x) throws E, Exception") +
             "    }\n" +
             "    interface Exact {\n" +
             "        List<CharSequence> run(final String p0) throws IOException;\n" +
             "    }\n" +
-            "    static class Wrapper extends Wrapping<CharSequence, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Wrapper extends Wrapping<CharSequence, IOException>") +
             "    static class Wrapping<X, E extends Exception> {\n" +
-            "        List<X> get(final X x) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        List<X> get(final X x) throws E, Exception", "null") +
             "    }\n" +
             "    interface Narrow {\n" +
             "        List<? extends String> run() throws IOException;\n" +
             "    }\n" +
-            "    static class Texted2 extends Texts<IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Texted2 extends Texts<IOException>") +
             "    static class Texts<E extends Exception> {\n" +
-            "        String get() throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String get() throws E, Exception", "null") +
             "    }\n" +
             "    interface Sides {\n" +
             "        String run(final List<Left> p0, final List<Right> p1) throws IOException;\n" +
             "    }\n" +
-            "    interface Left {\n" +
-            "    }\n" +
-            "    interface Right {\n" +
-            "    }\n" +
-            "    static class Centred extends Sink<Middle, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    interface Left") +
+            emptyBlock("    interface Right") +
+            emptyBlock("    static class Centred extends Sink<Middle, IOException>") +
             "    static class Sink<X, E extends Exception> {\n" +
-            "        String get(final List<? super X> list, final List<? super X> list2) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String get(final List<? super X> list, final List<? super X> list2) throws E, Exception", "null") +
             "    }\n" +
-            "    static class Middle implements Left, Right {\n" +
-            "    }\n" +
+            emptyBlock("    static class Middle implements Left, Right") +
             "    interface Drain {\n" +
             "        String run(final List<CharSequence> p0, final List<Serializable> p1) throws IOException;\n" +
             "    }\n" +
-            "    static class Sinking extends Sink<String, IOException> {\n" +
-            "    }\n" +
-            "    interface Covariant extends Loose, Tight {\n" +
-            "    }\n" +
+            emptyBlock("    static class Sinking extends Sink<String, IOException>") +
+            emptyBlock("    interface Covariant extends Loose, Tight") +
             "    interface Loose {\n" +
             "        List<? extends CharSequence> run() throws IOException;\n" +
             "    }\n" +
@@ -1381,58 +1249,41 @@ public class GenericsTests extends DecompilerTest {
             "    interface Echo {\n" +
             "        CharSequence run(final String p0);\n" +
             "    }\n" +
-            "    static class Putting extends Putter<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Putting extends Putter<String>") +
             "    static class Putter<X> {\n" +
-            "        X put(final X x) {\n" +
-            "            return null;\n" +
-            "        }\n" +
-            "        String put(final CharSequence charSequence) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X put(final X x)", "null") +
+            returnBlock("        String put(final CharSequence charSequence)", "null") +
             "    }\n" +
             "    interface Raise {\n" +
             "        IOException run() throws Exception;\n" +
             "    }\n" +
-            "    static class Raised extends Raiser<IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Raised extends Raiser<IOException>") +
             "    static class Raiser<E extends IOException> {\n" +
-            "        E get() throws E, IOException {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        E get() throws E, IOException", "null") +
             "    }\n" +
             "    interface Mapped2 {\n" +
             "        String run(final Map<String, Integer> p0) throws IOException;\n" +
             "    }\n" +
-            "    static class Keyring extends Keys<Serializable, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Keyring extends Keys<Serializable, IOException>") +
             "    static class Keys<X, E extends Exception> {\n" +
-            "        String get(final Map<? extends X, ? extends X> map) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String get(final Map<? extends X, ? extends X> map) throws E, Exception", "null") +
             "    }\n" +
-            "    interface Neither extends Io, Sql {\n" +
-            "    }\n" +
+            emptyBlock("    interface Neither extends Io, Sql") +
             "    interface Io {\n" +
             "        String run() throws IOException;\n" +
             "    }\n" +
             "    interface Sql {\n" +
             "        String run() throws SQLException;\n" +
             "    }\n" +
-            "    static class Calmed extends Texts<RuntimeException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Calmed extends Texts<RuntimeException>") +
             "    interface Within {\n" +
             "        Integer run(final List<Integer> p0) throws IOException;\n" +
             "    }\n" +
-            "    static class Boundary extends Bounded<Integer, Integer, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Boundary extends Bounded<Integer, Integer, IOException>") +
             "    static class Bounded<X, Y, E extends Exception> {\n" +
-            "        X get(final List<? extends Y> list) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get(final List<? extends Y> list) throws E, Exception", "null") +
             "    }\n" +
-            "    static class Texted extends Texts<IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Texted extends Texts<IOException>") +
             "    interface Grid {\n" +
             "        List<String>[] run() throws IOException;\n" +
             "    }\n" +
@@ -1440,20 +1291,14 @@ public class GenericsTests extends DecompilerTest {
             "        String run() throws IOException;\n" +
             "    }\n" +
             "    interface Base {\n" +
-            "        default String run() throws Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        default String run() throws Exception", "null") +
             "    }\n" +
-            "    static class Rowed extends Rows<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Rowed extends Rows<String, IOException>") +
             "    static class Rows<X, E extends Exception> {\n" +
-            "        List<X>[] get() throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        List<X>[] get() throws E, Exception", "null") +
             "    }\n" +
             "    interface Both3 extends Dummy, Runner {\n" +
-            "        default void dummy() {\n" +
-            "        }\n" +
+            emptyBlock("        default void dummy()") +
             "    }\n" +
             "    interface Dummy {\n" +
             "        void dummy() throws SQLException;\n" +
@@ -1461,12 +1306,9 @@ public class GenericsTests extends DecompilerTest {
             "    interface Runner {\n" +
             "        String run(final String p0, final Integer p1) throws IOException;\n" +
             "    }\n" +
-            "    static class Joining extends Joiner<Serializable, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Joining extends Joiner<Serializable, IOException>") +
             "    static class Joiner<X, E extends Exception> {\n" +
-            "        String act(final X x, final X x2) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String act(final X x, final X x2) throws E, Exception", "null") +
             "    }\n" +
             "    interface Same<T> {\n" +
             "        T apply(final T p0);\n" +
@@ -1475,99 +1317,63 @@ public class GenericsTests extends DecompilerTest {
             "    static class Ints extends ArrayList<Integer> {\n" +
             "        private static final long serialVersionUID = 1L;\n" +
             "    }\n" +
-            "    static class Earlier extends Early<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Earlier extends Early<String>") +
             "    static class Early<X> {\n" +
-            "        String put(final X x) {\n" +
-            "            return null;\n" +
-            "        }\n" +
-            "        String put(final CharSequence charSequence) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String put(final X x)", "null") +
+            returnBlock("        String put(final CharSequence charSequence)", "null") +
             "    }\n" +
             "    interface Some {\n" +
             "        List<? extends String> run() throws IOException;\n" +
             "    }\n" +
-            "    static class Wilder extends Wild<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Wilder extends Wild<String, IOException>") +
             "    static class Wild<X, E extends Exception> {\n" +
-            "        List<? extends X> get() throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        List<? extends X> get() throws E, Exception", "null") +
             "    }\n" +
             "    interface Lists {\n" +
             "        List<String> run() throws IOException;\n" +
             "    }\n" +
-            "    static class Resulting extends Results<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Resulting extends Results<String, IOException>") +
             "    static class Results<X, E extends Exception> {\n" +
-            "        List<X> get() throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        List<X> get() throws E, Exception", "null") +
             "    }\n" +
-            "    static class Piles extends Piled<Integer, Integer> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Piles extends Piled<Integer, Integer>") +
             "    static class Piled<X, Y> {\n" +
-            "        X get(final List<Y[]> list) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get(final List<Y[]> list)", "null") +
             "    }\n" +
             "    interface Put {\n" +
             "        String run(final String p0) throws IOException;\n" +
             "    }\n" +
-            "    static class Duals extends Dual<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Duals extends Dual<String, IOException>") +
             "    static class Dual<X, E extends Exception> {\n" +
-            "        String put(final X x) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
-            "        String put(final CharSequence charSequence) throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String put(final X x) throws E, Exception", "null") +
+            returnBlock("        String put(final CharSequence charSequence) throws E, Exception", "null") +
             "    }\n" +
             "    interface Listed<T> {\n" +
             "        int apply(final List<T> p0);\n" +
             "    }\n" +
-            "    static class Twins extends Twin<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Twins extends Twin<String>") +
             "    static class Twin<X> {\n" +
-            "        String put(final X x) {\n" +
-            "            return null;\n" +
-            "        }\n" +
-            "        String put(final CharSequence charSequence) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        String put(final X x)", "null") +
+            returnBlock("        String put(final CharSequence charSequence)", "null") +
             "    }\n" +
-            "    static class Takes extends Taking<Integer, Integer> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Takes extends Taking<Integer, Integer>") +
             "    static class Taking<X, Y> {\n" +
-            "        X get(final List<Y> list) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get(final List<Y> list)", "null") +
             "    }\n" +
             "    interface Source {\n" +
             "        String run() throws IOException;\n" +
             "    }\n" +
-            "    static class Gives extends Giving<String, IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Gives extends Giving<String, IOException>") +
             "    static class Giving<X, E extends Exception> {\n" +
-            "        X get() throws E, Exception {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get() throws E, Exception", "null") +
             "    }\n" +
-            "    static class Mapped extends Mapping<Integer, Integer> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Mapped extends Mapping<Integer, Integer>") +
             "    static class Mapping<X, Y> {\n" +
-            "        X get(final Y y) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get(final Y y)", "null") +
             "    }\n" +
-            "    static class Pairing extends Both2<Integer, String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Pairing extends Both2<Integer, String>") +
             "    static class Both2<X, Y> {\n" +
-            "        X get() {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get()", "null") +
             "    }\n" +
             "    interface Throwing<E extends Exception> {\n" +
             "        void run() throws E, Exception;\n" +
@@ -1575,49 +1381,32 @@ public class GenericsTests extends DecompilerTest {
             "    interface Action {\n" +
             "        void run() throws IOException;\n" +
             "    }\n" +
-            "    static class Acts extends Acting<IOException> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Acts extends Acting<IOException>") +
             "    static class Acting<X extends Exception> {\n" +
-            "        void act() throws X, Exception {\n" +
-            "        }\n" +
+            emptyBlock("        void act() throws X, Exception") +
             "    }\n" +
-            "    static class Whole extends Counted2<Integer> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Whole extends Counted2<Integer>") +
             "    static class Counted2<X> {\n" +
-            "        X get() {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get()", "null") +
             "    }\n" +
-            "    static class Count extends Counted<Integer> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Count extends Counted<Integer>") +
             "    static class Counted<X extends Number> {\n" +
-            "        X get(final String s) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get(final String s)", "null") +
             "    }\n" +
             "    interface Fn<A, R extends Number> {\n" +
             "        R apply(final A p0);\n" +
             "    }\n" +
-            "    static class Several extends Many<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Several extends Many<String>") +
             "    static class Many<X> {\n" +
-            "        X[] all() {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X[] all()", "null") +
             "    }\n" +
-            "    static class Fixed extends Keyed<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Fixed extends Keyed<String>") +
             "    static class Keyed<X> {\n" +
-            "        X get(final String s) {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get(final String s)", "null") +
             "    }\n" +
-            "    static class Child extends Box<String> {\n" +
-            "    }\n" +
+            emptyBlock("    static class Child extends Box<String>") +
             "    static class Box<X> {\n" +
-            "        X get() {\n" +
-            "            return null;\n" +
-            "        }\n" +
+            returnBlock("        X get()", "null") +
             "    }\n" +
             "}\n"
         );
@@ -1707,18 +1496,12 @@ public class GenericsTests extends DecompilerTest {
             "    static class Names extends ArrayList<String> {\n" +
             "        private static final long serialVersionUID = 1L;\n" +
             "    }\n" +
-            "    List<Method> methods(final Class<?> c) {\n" +
-            "        return Arrays.stream(c.getMethods()).collect(Collectors.toList());\n" +
-            "    }\n" +
+            returnBlock("    List<Method> methods(final Class<?> c)", "Arrays.stream(c.getMethods()).collect(Collectors.toList())") +
             "    String join(final List<String> list) {\n" +
             "        return list.stream().map(String::trim).collect(Collectors.joining(\"|\"));\n" +
             "    }\n" +
-            "    Map<String, Integer> lengths(final List<String> list) {\n" +
-            "        return list.stream().collect(Collectors.toMap(String::trim, String::length));\n" +
-            "    }\n" +
-            "    long inherited(final ArrayList<String> list, final Names names) {\n" +
-            "        return list.stream().map(String::trim).count() + names.stream().map(String::trim).count();\n" +
-            "    }\n" +
+            returnBlock("    Map<String, Integer> lengths(final List<String> list)", "list.stream().collect(Collectors.toMap(String::trim, String::length))") +
+            returnBlock("    long inherited(final ArrayList<String> list, final Names names)", "list.stream().map(String::trim).count() + names.stream().map(String::trim).count()") +
             "}\n" +
             ""
         );
@@ -1731,12 +1514,9 @@ public class GenericsTests extends DecompilerTest {
             defaultSettings(),
             "class TargetTypedArguments\n" +
             "{\n" +
-            "    static void strings(final List<String> list) {\n" +
-            "    }\n" +
-            "    static void take(final Function<String, String> f) {\n" +
-            "    }\n" +
-            "    static void take(final Supplier<String> s) {\n" +
-            "    }\n" +
+            emptyBlock("    static void strings(final List<String> list)") +
+            emptyBlock("    static void take(final Function<String, String> f)") +
+            emptyBlock("    static void take(final Supplier<String> s)") +
             "    void genericResult() {\n" +
             "        strings(Collections.emptyList());\n" +
             "    }\n" +
@@ -1758,10 +1538,8 @@ public class GenericsTests extends DecompilerTest {
             defaultSettings(),
             "class AdaptedReferences\n" +
             "{\n" +
-            "    static void print(final Object o) {\n" +
-            "    }\n" +
-            "    static void print(final Integer i) {\n" +
-            "    }\n" +
+            emptyBlock("    static void print(final Object o)") +
+            emptyBlock("    static void print(final Integer i)") +
             "    void widenedResult() {\n" +
             "        Stream.of(\"abc\").map((Function<? super String, ?>)String::length).forEach(AdaptedReferences::print);\n" +
             "    }\n" +
@@ -1785,13 +1563,9 @@ public class GenericsTests extends DecompilerTest {
             ForeignTypeVariables.class,
             defaultSettings(),
             "class ForeignTypeVariables {\n" +
-            "    static class Box<T> {\n" +
-            "    }\n" +
-            "    static <T> Box<T> boxed(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    static <T> void match(final T actual, final Box<T> expected) {\n" +
-            "    }\n" +
+            emptyBlock("    static class Box<T>") +
+            returnBlock("    static <T> Box<T> boxed(final T value)", "null") +
+            emptyBlock("    static <T> void match(final T actual, final Box<T> expected)") +
             "    static void literal(final boolean flag) {\n" +
             "        match(Boolean.valueOf(flag), boxed(true));\n" +
             "    }\n" +
@@ -1805,55 +1579,29 @@ public class GenericsTests extends DecompilerTest {
             BoundOverloads.class,
             createSettings(OPTION_EXPLICIT_TYPE_ARGUMENTS),
             "class BoundOverloads {\n" +
-            "    abstract static class Both implements CharSequence, Runnable {\n" +
-            "    }\n" +
+            emptyBlock("    abstract static class Both implements CharSequence, Runnable") +
             "    static class Holder<T> {\n" +
             "        T value;\n" +
             "    }\n" +
-            "    <B extends Appendable> B append(final B buffer) {\n" +
-            "        return buffer;\n" +
-            "    }\n" +
-            "    StringBuffer append(final StringBuffer buffer) {\n" +
-            "        return (StringBuffer)this.<Appendable>append((Appendable)buffer);\n" +
-            "    }\n" +
-            "    <T> void accept(final T value) {\n" +
-            "    }\n" +
+            returnBlock("    <B extends Appendable> B append(final B buffer)", "buffer") +
+            returnBlock("    StringBuffer append(final StringBuffer buffer)", "(StringBuffer)this.<Appendable>append((Appendable)buffer)") +
+            emptyBlock("    <T> void accept(final T value)") +
             "    void accept(final String value) {\n" +
             "        this.<Object>accept((Object)value);\n" +
             "    }\n" +
-            "    <T extends Comparable<T>> T take(final T value) {\n" +
-            "        return value;\n" +
-            "    }\n" +
-            "    String take(final String value) {\n" +
-            "        return (String)this.take((Comparable)value);\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T> wrap(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> wrap(final String value) {\n" +
-            "        return (List)this.<CharSequence>wrap((CharSequence)value);\n" +
-            "    }\n" +
+            returnBlock("    <T extends Comparable<T>> T take(final T value)", "value") +
+            returnBlock("    String take(final String value)", "(String)this.take((Comparable)value)") +
+            returnBlock("    <T extends CharSequence> List<T> wrap(final T value)", "null") +
+            returnBlock("    List<String> wrap(final String value)", "(List)this.<CharSequence>wrap((CharSequence)value)") +
             "    void discard(final String value) {\n" +
             "        this.<CharSequence>wrap((CharSequence)value);\n" +
             "    }\n" +
-            "    <T extends CharSequence & Runnable> T intersect(final T value) {\n" +
-            "        return value;\n" +
-            "    }\n" +
-            "    Both intersect(final Both value) {\n" +
-            "        return (Both)this.intersect((CharSequence & Runnable)value);\n" +
-            "    }\n" +
-            "    int length(final String value) {\n" +
-            "        return this.<CharSequence>wrap((CharSequence)value).get(0).length();\n" +
-            "    }\n" +
-            "    <T extends CharSequence> Holder<T> hold(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Holder<String> hold(final String value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    int heldLength(final String value) {\n" +
-            "        return this.<CharSequence>hold((CharSequence)value).value.length();\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence & Runnable> T intersect(final T value)", "value") +
+            returnBlock("    Both intersect(final Both value)", "(Both)this.intersect((CharSequence & Runnable)value)") +
+            returnBlock("    int length(final String value)", "this.<CharSequence>wrap((CharSequence)value).get(0).length()") +
+            returnBlock("    <T extends CharSequence> Holder<T> hold(final T value)", "null") +
+            returnBlock("    Holder<String> hold(final String value)", "null") +
+            returnBlock("    int heldLength(final String value)", "this.<CharSequence>hold((CharSequence)value).value.length()") +
             "}\n"
         );
     }
@@ -1888,27 +1636,13 @@ public class GenericsTests extends DecompilerTest {
             ClassBound.class,
             defaultSettings(),
             "class ClassBound<X> {\n" +
-            "    <T extends X> T first(final T value) {\n" +
-            "        return value;\n" +
-            "    }\n" +
-            "    String first(final String value) {\n" +
-            "        return (String)this.first((X)value);\n" +
-            "    }\n" +
-            "    <U extends X, V extends U> V second(final V value) {\n" +
-            "        return value;\n" +
-            "    }\n" +
-            "    String second(final String value) {\n" +
-            "        return (String)this.second((X)value);\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T>[] array(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String>[] array(final String value) {\n" +
-            "        return (List[])this.array((CharSequence)value);\n" +
-            "    }\n" +
-            "    String other(final ClassBound<CharSequence> other, final String value) {\n" +
-            "        return (String)other.first((CharSequence)value);\n" +
-            "    }\n" +
+            returnBlock("    <T extends X> T first(final T value)", "value") +
+            returnBlock("    String first(final String value)", "(String)this.first((X)value)") +
+            returnBlock("    <U extends X, V extends U> V second(final V value)", "value") +
+            returnBlock("    String second(final String value)", "(String)this.second((X)value)") +
+            returnBlock("    <T extends CharSequence> List<T>[] array(final T value)", "null") +
+            returnBlock("    List<String>[] array(final String value)", "(List[])this.array((CharSequence)value)") +
+            returnBlock("    String other(final ClassBound<CharSequence> other, final String value)", "(String)other.first((CharSequence)value)") +
             "}\n"
         );
     }
@@ -1935,9 +1669,7 @@ public class GenericsTests extends DecompilerTest {
             ShelfCaller.class,
             defaultSettings(),
             "class ShelfCaller {\n" +
-            "    <Y> String borrow(final Shelf<Y> shelf, final String s) {\n" +
-            "        return (String)shelf.take((Y)s);\n" +
-            "    }\n" +
+            returnBlock("    <Y> String borrow(final Shelf<Y> shelf, final String s)", "(String)shelf.take((Y)s)") +
             "}\n"
         );
     }
@@ -1948,31 +1680,17 @@ public class GenericsTests extends DecompilerTest {
             Pairs.class,
             defaultSettings(),
             "class Pairs {\n" +
-            "    <T extends CharSequence, R> List<R> both(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> both(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T>[] arrays(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String>[] arrays(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    int independent(final String s) {\n" +
-            "        return this.<CharSequence, String>both((CharSequence)s).get(0).length();\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence, R> List<R> both(final T t)", "null") +
+            returnBlock("    List<String> both(final String s)", "null") +
+            returnBlock("    <T extends CharSequence> List<T>[] arrays(final T t)", "null") +
+            returnBlock("    List<String>[] arrays(final String s)", "null") +
+            returnBlock("    int independent(final String s)", "this.<CharSequence, String>both((CharSequence)s).get(0).length()") +
             "    int element(final String s) {\n" +
             "        final List<CharSequence> list = (List)this.arrays((CharSequence)s)[0];\n" +
             "        return list.size();\n" +
             "    }\n" +
-            "    <T extends CharSequence> Crate<T> crate(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Crate<String> crate(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> Crate<T> crate(final T t)", "null") +
+            returnBlock("    Crate<String> crate(final String s)", "null") +
             "    int field(final String s) {\n" +
             "        final List<CharSequence> values = (List)this.crate((CharSequence)s).values;\n" +
             "        return values.size();\n" +
@@ -1991,16 +1709,12 @@ public class GenericsTests extends DecompilerTest {
             Partners.class,
             defaultSettings(),
             "class Partners {\n" +
-            "    <T extends CharSequence> void pair(final T t, final List<T> list) {\n" +
-            "    }\n" +
-            "    void pair(final String s, final List<String> list) {\n" +
-            "    }\n" +
+            emptyBlock("    <T extends CharSequence> void pair(final T t, final List<T> list)") +
+            emptyBlock("    void pair(final String s, final List<String> list)") +
             "    void dependent(final String s, final List<String> list) {\n" +
             "        this.pair((CharSequence)s, (List)list);\n" +
             "    }\n" +
-            "    String lower(final Shelf<? super CharSequence> shelf, final String s) {\n" +
-            "        return (String)shelf.take((CharSequence)s);\n" +
-            "    }\n" +
+            returnBlock("    String lower(final Shelf<? super CharSequence> shelf, final String s)", "(String)shelf.take((CharSequence)s)") +
             "}\n"
         );
     }
@@ -2011,25 +1725,13 @@ public class GenericsTests extends DecompilerTest {
             Narrowed.class,
             defaultSettings(),
             "class Narrowed {\n" +
-            "    <T extends CharSequence> Crate<T> crate(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Crate<String> crate(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    String element(final String s) {\n" +
-            "        return ((String)this.crate((CharSequence)s).values.get(0)).substring(1);\n" +
-            "    }\n" +
-            "    String field(final String s) {\n" +
-            "        return ((String)this.crate((CharSequence)s).value).substring(1);\n" +
-            "    }\n" +
-            "    int wide(final String s) {\n" +
-            "        return this.crate((CharSequence)s).values.get(0).length();\n" +
-            "    }\n" +
-            "    <T extends CharSequence> void pair(final T t, final List<T>[] lists) {\n" +
-            "    }\n" +
-            "    void pair(final String s, final List<String>[] lists) {\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> Crate<T> crate(final T t)", "null") +
+            returnBlock("    Crate<String> crate(final String s)", "null") +
+            returnBlock("    String element(final String s)", "((String)this.crate((CharSequence)s).values.get(0)).substring(1)") +
+            returnBlock("    String field(final String s)", "((String)this.crate((CharSequence)s).value).substring(1)") +
+            returnBlock("    int wide(final String s)", "this.crate((CharSequence)s).values.get(0).length()") +
+            emptyBlock("    <T extends CharSequence> void pair(final T t, final List<T>[] lists)") +
+            emptyBlock("    void pair(final String s, final List<String>[] lists)") +
             "    void arrays(final String s, final List<String>[] lists) {\n" +
             "        this.pair((CharSequence)s, (List[])lists);\n" +
             "    }\n" +
@@ -2043,34 +1745,23 @@ public class GenericsTests extends DecompilerTest {
             Consumers.class,
             defaultSettings(),
             "class Consumers {\n" +
-            "    <T extends CharSequence> void take(final T t, final Consumer<T> consumer) {\n" +
-            "    }\n" +
-            "    void take(final String s, final Consumer<String> consumer) {\n" +
-            "    }\n" +
-            "    static void print(final String value) {\n" +
-            "    }\n" +
+            emptyBlock("    <T extends CharSequence> void take(final T t, final Consumer<T> consumer)") +
+            emptyBlock("    void take(final String s, final Consumer<String> consumer)") +
+            emptyBlock("    static void print(final String value)") +
             "    void lambda(final String s) {\n" +
             "        this.take((CharSequence)s, (Consumer)(Consumer<String>)(x -> print(x.substring(1))));\n" +
             "    }\n" +
             "    void reference(final String s) {\n" +
             "        this.take((CharSequence)s, (Consumer)(Consumer<String>)Consumers::print);\n" +
             "    }\n" +
-            "    <T extends CharSequence> void count(final T t, final int n) {\n" +
-            "    }\n" +
-            "    void count(final String s, final String n) {\n" +
-            "    }\n" +
+            emptyBlock("    <T extends CharSequence> void count(final T t, final int n)") +
+            emptyBlock("    void count(final String s, final String n)") +
             "    void inapplicable(final String s) {\n" +
             "        this.count(s, 1);\n" +
             "    }\n" +
-            "    <T extends CharSequence> Crate<T> crate(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Crate<String> crate(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    String array(final String s) {\n" +
-            "        return ((String[])(String[])this.crate((CharSequence)s).array())[0].substring(1);\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> Crate<T> crate(final T t)", "null") +
+            returnBlock("    Crate<String> crate(final String s)", "null") +
+            returnBlock("    String array(final String s)", "((String[])(String[])this.crate((CharSequence)s).array())[0].substring(1)") +
             "}\n"
         );
     }
@@ -2081,27 +1772,15 @@ public class GenericsTests extends DecompilerTest {
             Indexed.class,
             defaultSettings(),
             "class Indexed {\n" +
-            "    <T extends CharSequence> Crate<T> crate(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Crate<String> crate(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    String element(final String s) {\n" +
-            "        return ((String)this.crate((CharSequence)s).items[0]).substring(1);\n" +
-            "    }\n" +
-            "    <N extends Number> void flag(final N n, final int i) {\n" +
-            "    }\n" +
-            "    void flag(final Integer n, final boolean b) {\n" +
-            "    }\n" +
-            "    <N extends Number> void widen(final N n, final int i) {\n" +
-            "    }\n" +
-            "    void widen(final Integer n, final long i) {\n" +
-            "    }\n" +
-            "    <N extends Number> void box(final N n, final int i) {\n" +
-            "    }\n" +
-            "    void box(final Integer n, final Object o) {\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> Crate<T> crate(final T t)", "null") +
+            returnBlock("    Crate<String> crate(final String s)", "null") +
+            returnBlock("    String element(final String s)", "((String)this.crate((CharSequence)s).items[0]).substring(1)") +
+            emptyBlock("    <N extends Number> void flag(final N n, final int i)") +
+            emptyBlock("    void flag(final Integer n, final boolean b)") +
+            emptyBlock("    <N extends Number> void widen(final N n, final int i)") +
+            emptyBlock("    void widen(final Integer n, final long i)") +
+            emptyBlock("    <N extends Number> void box(final N n, final int i)") +
+            emptyBlock("    void box(final Integer n, final Object o)") +
             "    void primitives(final Integer n) {\n" +
             "        this.flag(n, 1);\n" +
             "        this.widen((Number)n, 1);\n" +
@@ -2119,17 +1798,10 @@ public class GenericsTests extends DecompilerTest {
             "class Chained {\n" +
             "    static List<String> shared;\n" +
             "    List<String> field;\n" +
-            "    <T extends CharSequence> List<T> wrap(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> wrap(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    static void use(final List<String> list) {\n" +
-            "    }\n" +
-            "    List<String> returned(final String s) {\n" +
-            "        return (List)this.wrap((CharSequence)s).subList(0, 1);\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> List<T> wrap(final T t)", "null") +
+            returnBlock("    List<String> wrap(final String s)", "null") +
+            emptyBlock("    static void use(final List<String> list)") +
+            returnBlock("    List<String> returned(final String s)", "(List)this.wrap((CharSequence)s).subList(0, 1)") +
             "    void passed(final String s) {\n" +
             "        use((List)this.wrap((CharSequence)s).subList(0, 1));\n" +
             "    }\n" +
@@ -2138,14 +1810,10 @@ public class GenericsTests extends DecompilerTest {
             "        Chained.shared = (List)this.wrap((CharSequence)s).subList(0, 1);\n" +
             "        lists[0] = (List)this.wrap((CharSequence)s).subList(0, 1);\n" +
             "    }\n" +
-            "    <N extends Number> void constrained(final N n, final List<Integer> list) {\n" +
-            "    }\n" +
-            "    void constrained(final Integer n, final Collection<String> list) {\n" +
-            "    }\n" +
-            "    <N extends Integer> void specific(final N n) {\n" +
-            "    }\n" +
-            "    void specific(final Number n) {\n" +
-            "    }\n" +
+            emptyBlock("    <N extends Number> void constrained(final N n, final List<Integer> list)") +
+            emptyBlock("    void constrained(final Integer n, final Collection<String> list)") +
+            emptyBlock("    <N extends Integer> void specific(final N n)") +
+            emptyBlock("    void specific(final Number n)") +
             "    void direct(final Integer n, final List<Integer> list) {\n" +
             "        this.constrained(n, list);\n" +
             "        this.specific(n);\n" +
@@ -2174,19 +1842,11 @@ public class GenericsTests extends DecompilerTest {
             Restricted.class,
             defaultSettings(),
             "class Restricted {\n" +
-            "    <T extends CharSequence> T[] array(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    String[] array(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    String element(final String s) {\n" +
-            "        return ((String)this.array((CharSequence)s)[0]).substring(1);\n" +
-            "    }\n" +
-            "    <N extends Number> void arrays(final N n, final List<Integer>[] lists) {\n" +
-            "    }\n" +
-            "    void arrays(final Integer n, final Collection<String>[] lists) {\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> T[] array(final T t)", "null") +
+            returnBlock("    String[] array(final String s)", "null") +
+            returnBlock("    String element(final String s)", "((String)this.array((CharSequence)s)[0]).substring(1)") +
+            emptyBlock("    <N extends Number> void arrays(final N n, final List<Integer>[] lists)") +
+            emptyBlock("    void arrays(final Integer n, final Collection<String>[] lists)") +
             "    void protectedElsewhere(final OverloadsElsewhere other, final Integer n, final String s) {\n" +
             "        OverloadsElsewhere.count(n);\n" +
             "        other.send(s);\n" +
@@ -2205,26 +1865,14 @@ public class GenericsTests extends DecompilerTest {
             defaultSettings(),
             "class Coordinated {\n" +
             expectedIdentityOverloads("", "Coffer<?>", "take", "t", "Casket", "casket") +
-            "    String scalar(final Casket casket) {\n" +
-            "        return ((String)this.take((Coffer)casket).get()).substring(1);\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T> wrap(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> wrap(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> conditional(final boolean flag, final String s, final List<String> other) {\n" +
-            "        return flag ? ((List)this.wrap((CharSequence)s).subList(0, 1)) : other;\n" +
-            "    }\n" +
-            "    <N extends Number> void bounded(final N n, final List<? extends Number> list) {\n" +
-            "    }\n" +
-            "    void bounded(final Integer n, final Collection<Integer> list) {\n" +
-            "    }\n" +
-            "    <E extends Exception, R> void toss(final E e, final R r) throws E, Exception {\n" +
-            "    }\n" +
-            "    void toss(final IOException e, final String s) {\n" +
-            "    }\n" +
+            returnBlock("    String scalar(final Casket casket)", "((String)this.take((Coffer)casket).get()).substring(1)") +
+            returnBlock("    <T extends CharSequence> List<T> wrap(final T t)", "null") +
+            returnBlock("    List<String> wrap(final String s)", "null") +
+            returnBlock("    List<String> conditional(final boolean flag, final String s, final List<String> other)", "flag ? ((List)this.wrap((CharSequence)s).subList(0, 1)) : other") +
+            emptyBlock("    <N extends Number> void bounded(final N n, final List<? extends Number> list)") +
+            emptyBlock("    void bounded(final Integer n, final Collection<Integer> list)") +
+            emptyBlock("    <E extends Exception, R> void toss(final E e, final R r) throws E, Exception") +
+            emptyBlock("    void toss(final IOException e, final String s)") +
             "    void direct(final Integer n, final List<? extends Number> list, final IOException e, final String s) throws IOException {\n" +
             "        this.bounded(n, list);\n" +
             "        this.toss(e, (Object)s);\n" +
@@ -2239,13 +1887,9 @@ public class GenericsTests extends DecompilerTest {
             Shadows.class,
             defaultSettings(),
             "class Shadows {\n" +
-            "    <E extends Number> void toss(final E e, final String s) {\n" +
-            "    }\n" +
-            "    <N extends Number> void toss(final Integer e, final N n) {\n" +
-            "    }\n" +
-            "    List<String> shaded(final String s) {\n" +
-            "        return (ArrayList)OverloadsElsewhere.shaded((CharSequence)s);\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void toss(final E e, final String s)") +
+            emptyBlock("    <N extends Number> void toss(final Integer e, final N n)") +
+            returnBlock("    List<String> shaded(final String s)", "(ArrayList)OverloadsElsewhere.shaded((CharSequence)s)") +
             "    void direct(final Integer n) {\n" +
             "        this.toss(n, \"x\");\n" +
             "    }\n" +
@@ -2259,31 +1903,17 @@ public class GenericsTests extends DecompilerTest {
             Forked.class,
             defaultSettings(),
             "class Forked {\n" +
-            "    <E extends Number> void toss(final E e, final List<Integer> list) {\n" +
-            "    }\n" +
-            "    <N extends Collection<String>> void toss(final Integer e, final N n) {\n" +
-            "    }\n" +
-            "    <T extends CharSequence, R> List<R> wrap(final T t, final Map<T, R> map) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<CharSequence> wrap(final String s, final Map<String, CharSequence> map) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T> single(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> single(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void toss(final E e, final List<Integer> list)") +
+            emptyBlock("    <N extends Collection<String>> void toss(final Integer e, final N n)") +
+            returnBlock("    <T extends CharSequence, R> List<R> wrap(final T t, final Map<T, R> map)", "null") +
+            returnBlock("    List<CharSequence> wrap(final String s, final Map<String, CharSequence> map)", "null") +
+            returnBlock("    <T extends CharSequence> List<T> single(final T t)", "null") +
+            returnBlock("    List<String> single(final String s)", "null") +
             "    void bounded(final Integer n, final List<Integer> list) {\n" +
             "        this.toss(n, list);\n" +
             "    }\n" +
-            "    int raw(final String s, final Map<String, CharSequence> map) {\n" +
-            "        return ((CharSequence)this.wrap((CharSequence)s, (Map)map).get(0)).length();\n" +
-            "    }\n" +
-            "    String chosen(final boolean flag, final String s, final List<String> other) {\n" +
-            "        return ((String)(flag ? this.single((CharSequence)s) : other).get(0)).substring(1);\n" +
-            "    }\n" +
+            returnBlock("    int raw(final String s, final Map<String, CharSequence> map)", "((CharSequence)this.wrap((CharSequence)s, (Map)map).get(0)).length()") +
+            returnBlock("    String chosen(final boolean flag, final String s, final List<String> other)", "((String)(flag ? this.single((CharSequence)s) : other).get(0)).substring(1)") +
             "}\n"
         );
     }
@@ -2294,22 +1924,14 @@ public class GenericsTests extends DecompilerTest {
             Partial.class,
             defaultSettings(),
             "class Partial {\n" +
-            "    <E extends Number> void toss(final E e, final Map<Integer, Integer> map) {\n" +
-            "    }\n" +
-            "    <N> void toss(final Integer e, final Map<String, N> map) {\n" +
-            "    }\n" +
-            "    <T extends CharSequence & Serializable, R> List<R> wrap(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> wrap(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void toss(final E e, final Map<Integer, Integer> map)") +
+            emptyBlock("    <N> void toss(final Integer e, final Map<String, N> map)") +
+            returnBlock("    <T extends CharSequence & Serializable, R> List<R> wrap(final T t)", "null") +
+            returnBlock("    List<String> wrap(final String s)", "null") +
             "    void partly(final Integer n, final Map<Integer, Integer> map) {\n" +
             "        this.toss(n, map);\n" +
             "    }\n" +
-            "    int uninferred(final String s) {\n" +
-            "        return ((CharSequence)this.wrap((CharSequence & Serializable)s).get(0)).length();\n" +
-            "    }\n" +
+            returnBlock("    int uninferred(final String s)", "((CharSequence)this.wrap((CharSequence & Serializable)s).get(0)).length()") +
             "}\n"
         );
     }
@@ -2320,16 +1942,10 @@ public class GenericsTests extends DecompilerTest {
             Nested2.class,
             defaultSettings(),
             "class Nested2 {\n" +
-            "    <E extends Number> void toss(final E e, final List<String> list) {\n" +
-            "    }\n" +
-            "    <N extends Number> void toss(final Integer e, final Collection<N> list) {\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T> take(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> take(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void toss(final E e, final List<String> list)") +
+            emptyBlock("    <N extends Number> void toss(final Integer e, final Collection<N> list)") +
+            returnBlock("    <T extends CharSequence> List<T> take(final T t)", "null") +
+            returnBlock("    List<String> take(final String s)", "null") +
             "    void nested(final Integer n, final List<String> list) {\n" +
             "        this.toss(n, list);\n" +
             "    }\n" +
@@ -2350,227 +1966,158 @@ public class GenericsTests extends DecompilerTest {
             Shared.class,
             defaultSettings(),
             "class Shared {\n" +
-            "    <E extends Number> void toss(final E e, final List<String> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void toss(final Integer e, final Collection<N> a, final Collection<N> b) {\n" +
-            "    }\n" +
-            "    <E extends Number> void deep(final E e, final List<List<String>> lists) {\n" +
-            "    }\n" +
-            "    <N extends Number> void deep(final Integer e, final Collection<List<N>> lists) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void toss(final E e, final List<String> a, final List<Integer> b)") +
+            emptyBlock("    <N> void toss(final Integer e, final Collection<N> a, final Collection<N> b)") +
+            emptyBlock("    <E extends Number> void deep(final E e, final List<List<String>> lists)") +
+            emptyBlock("    <N extends Number> void deep(final Integer e, final Collection<List<N>> lists)") +
             "    void nested(final Integer e, final List<List<String>> lists) {\n" +
             "        this.deep(e, lists);\n" +
             "    }\n" +
-            "    <E extends Number> void apart(final E e, final List<List<String>> a, final List<List<Integer>> b) {\n" +
-            "    }\n" +
-            "    <N> void apart(final Integer e, final Collection<List<N>> a, final Collection<List<N>> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void apart(final E e, final List<List<String>> a, final List<List<Integer>> b)") +
+            emptyBlock("    <N> void apart(final Integer e, final Collection<List<N>> a, final Collection<List<N>> b)") +
             "    void separate(final Integer e, final List<List<String>> a, final List<List<Integer>> b) {\n" +
             "        this.apart(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void under(final E e, final List<String> list) {\n" +
-            "    }\n" +
-            "    <N extends Number> void under(final Integer e, final Collection<? super N> list) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void under(final E e, final List<String> list)") +
+            emptyBlock("    <N extends Number> void under(final Integer e, final Collection<? super N> list)") +
             "    void below(final Integer e, final List<String> list) {\n" +
             "        this.under(e, list);\n" +
             "    }\n" +
-            "    <E extends Number> void mixed(final E e, final List<String> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void mixed(final Integer e, final Collection<? extends N> a, final Collection<N> b) {\n" +
-            "    }\n" +
-            "    <N> void mixed(final Long e, final Collection<? super N> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void mixed(final E e, final List<String> a, final List<Integer> b)") +
+            emptyBlock("    <N> void mixed(final Integer e, final Collection<? extends N> a, final Collection<N> b)") +
+            emptyBlock("    <N> void mixed(final Long e, final Collection<? super N> a, final Collection<N> b)") +
             "    void wild(final Integer e, final List<String> a, final List<Integer> b) {\n" +
             "        this.mixed(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void filled(final E e, final List<String> list, final Integer[] array) {\n" +
-            "    }\n" +
-            "    <N> void filled(final Integer e, final Collection<N> list, final N[] array) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void filled(final E e, final List<String> list, final Integer[] array)") +
+            emptyBlock("    <N> void filled(final Integer e, final Collection<N> list, final N[] array)") +
             "    void arrayed(final Integer e, final List<String> list, final Integer[] array) {\n" +
             "        this.filled(e, list, array);\n" +
             "    }\n" +
-            "    <E extends Number> void odd(final E e, final List<Odd> list) {\n" +
-            "    }\n" +
-            "    <N extends Comparable<N>> void odd(final Integer e, final Collection<N> list) {\n" +
-            "    }\n" +
-            "    <E extends Number> void tables(final E e, final List<String[]> a, final List<Integer[]> b) {\n" +
-            "    }\n" +
-            "    <N> void tables(final Integer e, final Collection<N[]> a, final Collection<N[]> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void odd(final E e, final List<Odd> list)") +
+            emptyBlock("    <N extends Comparable<N>> void odd(final Integer e, final Collection<N> list)") +
+            emptyBlock("    <E extends Number> void tables(final E e, final List<String[]> a, final List<Integer[]> b)") +
+            emptyBlock("    <N> void tables(final Integer e, final Collection<N[]> a, final Collection<N[]> b)") +
             "    void bounds(final Integer e, final List<Odd> odd, final List<String[]> a, final List<Integer[]> b) {\n" +
             "        this.odd(e, odd);\n" +
             "        this.tables(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void lone(final E e, final Odd odd) {\n" +
-            "    }\n" +
-            "    <N extends Comparable<N>> void lone(final Integer e, final N n) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void lone(final E e, final Odd odd)") +
+            emptyBlock("    <N extends Comparable<N>> void lone(final Integer e, final N n)") +
             "    void alone(final Integer e, final Odd odd) {\n" +
             "        this.lone(e, odd);\n" +
             "    }\n" +
-            "    <E extends Number> void ranged(final E e, final List<String> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void ranged(final Integer e, final Collection<? extends N> a, final Collection<? super N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void ranged(final E e, final List<String> a, final List<Integer> b)") +
+            emptyBlock("    <N> void ranged(final Integer e, final Collection<? extends N> a, final Collection<? super N> b)") +
             "    void between(final Integer e, final List<String> a, final List<Integer> b) {\n" +
             "        this.ranged(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void twice(final E e, final List<Odder> list) {\n" +
-            "    }\n" +
-            "    <N extends Number & Comparable<N>> void twice(final Integer e, final Collection<N> list) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void twice(final E e, final List<Odder> list)") +
+            emptyBlock("    <N extends Number & Comparable<N>> void twice(final Integer e, final Collection<N> list)") +
             "    void doubled(final Integer e, final List<Odder> list) {\n" +
             "        this.twice(e, list);\n" +
             "    }\n" +
-            "    <E extends Number> void under2(final E e, final List<Odd> list) {\n" +
-            "    }\n" +
-            "    <N extends Comparable<N>> void under2(final Integer e, final Collection<? extends N> list) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void under2(final E e, final List<Odd> list)") +
+            emptyBlock("    <N extends Comparable<N>> void under2(final Integer e, final Collection<? extends N> list)") +
             "    void onlyWild(final Integer e, final List<Odd> list) {\n" +
             "        this.under2(e, list);\n" +
             "    }\n" +
-            "    <E extends Number> void listsOf(final E e, final List<List<String>> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void listsOf(final Integer e, final Collection<? extends List<N>> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void listsOf(final E e, final List<List<String>> a, final List<Integer> b)") +
+            emptyBlock("    <N> void listsOf(final Integer e, final Collection<? extends List<N>> a, final Collection<N> b)") +
             "    void listed(final Integer e, final List<List<String>> a, final List<Integer> b) {\n" +
             "        this.listsOf(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void chain(final E e, final List<String> a, final Integer b) {\n" +
-            "    }\n" +
-            "    <N, M extends N> void chain(final Integer e, final Collection<N> a, final M b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void chain(final E e, final List<String> a, final Integer b)") +
+            emptyBlock("    <N, M extends N> void chain(final Integer e, final Collection<N> a, final M b)") +
             "    void chained(final Integer e, final List<String> a) {\n" +
             "        this.chain(e, a, 1);\n" +
             "    }\n" +
-            "    <E extends Number> void heaps(final E e, final List<String[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void heaps(final Integer e, final Collection<? extends N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void heaps(final E e, final List<String[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void heaps(final Integer e, final Collection<? extends N[]> a, final Collection<N> b)") +
             "    void heaped(final Integer e, final List<String[]> a, final List<Integer> b) {\n" +
             "        this.heaps(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void ordered(final E e, final List<String> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N extends Comparable<N>> void ordered(final Integer e, final Collection<? extends N> a, final Collection<? extends N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void ordered(final E e, final List<String> a, final List<Integer> b)") +
+            emptyBlock("    <N extends Comparable<N>> void ordered(final Integer e, final Collection<? extends N> a, final Collection<? extends N> b)") +
             "    void order(final Integer e, final List<String> a, final List<Integer> b) {\n" +
             "        this.ordered(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void floors(final E e, final List<String[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void floors(final Integer e, final Collection<? super N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void floors(final E e, final List<String[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void floors(final Integer e, final Collection<? super N[]> a, final Collection<N> b)") +
             "    void floored(final Integer e, final List<String[]> a, final List<Integer> b) {\n" +
             "        this.floors(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void boxed(final E e, final List<List<String>[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void boxed(final Integer e, final Collection<? extends List<N>[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void boxed(final E e, final List<List<String>[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void boxed(final Integer e, final Collection<? extends List<N>[]> a, final Collection<N> b)") +
             "    void boxes(final Integer e, final List<List<String>[]> a, final List<Integer> b) {\n" +
             "        this.boxed(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void pairs(final E e, final String a, final Integer b) {\n" +
-            "    }\n" +
-            "    <N extends Comparable<N>> void pairs(final Integer e, final N a, final N b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void pairs(final E e, final String a, final Integer b)") +
+            emptyBlock("    <N extends Comparable<N>> void pairs(final Integer e, final N a, final N b)") +
             "    void paired(final Integer e, final String a, final Integer b) {\n" +
             "        this.pairs(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void shape(final E e, final List<Set<String>> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void shape(final Integer e, final Collection<? extends List<N>> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void shape(final E e, final List<Set<String>> a, final List<Integer> b)") +
+            emptyBlock("    <N> void shape(final Integer e, final Collection<? extends List<N>> a, final Collection<N> b)") +
             "    void shaped(final Integer e, final List<Set<String>> a, final List<Integer> b) {\n" +
             "        this.shape(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void heaped2(final E e, final List<Set<String>[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void heaped2(final Integer e, final Collection<? extends List<N>[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
-            "    <E extends Number> void captures(final E e, final List<?> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void captures(final Integer e, final Collection<N> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void heaped2(final E e, final List<Set<String>[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void heaped2(final Integer e, final Collection<? extends List<N>[]> a, final Collection<N> b)") +
+            emptyBlock("    <E extends Number> void captures(final E e, final List<?> a, final List<Integer> b)") +
+            emptyBlock("    <N> void captures(final Integer e, final Collection<N> a, final Collection<N> b)") +
             "    void unrelated(final Integer e, final List<Set<String>[]> a, final List<?> c, final List<Integer> b) {\n" +
             "        this.heaped2(e, a, b);\n" +
             "        this.captures(e, c, b);\n" +
             "    }\n" +
-            "    <E extends Number> void flat(final E e, final List<String> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void flat(final Integer e, final Collection<? extends N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void flat(final E e, final List<String> a, final List<Integer> b)") +
+            emptyBlock("    <N> void flat(final Integer e, final Collection<? extends N[]> a, final Collection<N> b)") +
             "    void shallow(final Integer e, final List<String> a, final List<Integer> b) {\n" +
             "        this.flat(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void primitive(final E e, final List<int[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void primitive(final Integer e, final Collection<? extends N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void primitive(final E e, final List<int[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void primitive(final Integer e, final Collection<? extends N[]> a, final Collection<N> b)") +
             "    void primitives2(final Integer e, final List<int[]> a, final List<Integer> b) {\n" +
             "        this.primitive(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void nestedCapture(final E e, final List<? extends List<String>> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void nestedCapture(final Integer e, final Collection<List<N>> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void nestedCapture(final E e, final List<? extends List<String>> a, final List<Integer> b)") +
+            emptyBlock("    <N> void nestedCapture(final Integer e, final Collection<List<N>> a, final Collection<N> b)") +
             "    void nestedly(final Integer e, final List<? extends List<String>> a, final List<Integer> b) {\n" +
             "        this.nestedCapture(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void exact(final E e, final List<int[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void exact(final Integer e, final Collection<N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void exact(final E e, final List<int[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void exact(final Integer e, final Collection<N[]> a, final Collection<N> b)") +
             "    void exactly(final Integer e, final List<int[]> a, final List<Integer> b) {\n" +
             "        this.exact(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void thin(final E e, final List<String> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void thin(final Integer e, final Collection<N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void thin(final E e, final List<String> a, final List<Integer> b)") +
+            emptyBlock("    <N> void thin(final Integer e, final Collection<N[]> a, final Collection<N> b)") +
             "    void thinly(final Integer e, final List<String> a, final List<Integer> b) {\n" +
             "        this.thin(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void classed(final E e, final List<Set<String>[]> a, final List<String> b) {\n" +
-            "    }\n" +
-            "    <N> void classed(final Integer e, final Collection<List<N>[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void classed(final E e, final List<Set<String>[]> a, final List<String> b)") +
+            emptyBlock("    <N> void classed(final Integer e, final Collection<List<N>[]> a, final Collection<N> b)") +
             "    void classes(final Integer e, final List<Set<String>[]> a, final List<String> b) {\n" +
             "        this.classed(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void lower(final E e, final List<int[]> a, final List<Integer> b) {\n" +
-            "    }\n" +
-            "    <N> void lower(final Integer e, final Collection<? super N[]> a, final Collection<N> b) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void lower(final E e, final List<int[]> a, final List<Integer> b)") +
+            emptyBlock("    <N> void lower(final Integer e, final Collection<? super N[]> a, final Collection<N> b)") +
             "    void lowered(final Integer e, final List<int[]> a, final List<Integer> b) {\n" +
             "        this.lower(e, a, b);\n" +
             "    }\n" +
-            "    <E extends Number> void add(final E e, final List<String> list, final Integer n) {\n" +
-            "    }\n" +
-            "    <N> void add(final Integer e, final Collection<N> list, final N n) {\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void add(final E e, final List<String> list, final Integer n)") +
+            emptyBlock("    <N> void add(final Integer e, final Collection<N> list, final N n)") +
             "    void scalar(final Integer e, final List<String> list) {\n" +
             "        this.add(e, list, 1);\n" +
             "    }\n" +
-            "    <T extends Serializable, U extends CharSequence> Coffer<T> pair(final T t, final U u) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Coffer<String> pair(final String t, final String u) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    <T extends CharSequence> void put(final T t, final Map<? super T, Integer> map) {\n" +
-            "    }\n" +
-            "    void put(final String t, final Map map) {\n" +
-            "    }\n" +
+            returnBlock("    <T extends Serializable, U extends CharSequence> Coffer<T> pair(final T t, final U u)", "null") +
+            returnBlock("    Coffer<String> pair(final String t, final String u)", "null") +
+            emptyBlock("    <T extends CharSequence> void put(final T t, final Map<? super T, Integer> map)") +
+            emptyBlock("    void put(final String t, final Map map)") +
             "    void shared(final Integer n, final List<String> a, final List<Integer> b) {\n" +
             "        this.toss(n, a, b);\n" +
             "    }\n" +
-            "    int several(final String s) {\n" +
-            "        return ((CharSequence)this.pair((Serializable)s, (CharSequence)s).get()).length();\n" +
-            "    }\n" +
+            returnBlock("    int several(final String s)", "((CharSequence)this.pair((Serializable)s, (CharSequence)s).get()).length()") +
             "    void compatible(final String s, final Map<Object, Integer> map) {\n" +
             "        this.put((CharSequence)s, map);\n" +
             "    }\n" +
@@ -2584,22 +2131,14 @@ public class GenericsTests extends DecompilerTest {
             Inputs.class,
             defaultSettings(),
             "class Inputs {\n" +
-            "    <E extends Number> void toss(final E e, final List<String> list) {\n" +
-            "    }\n" +
-            "    <N extends Number> void toss(final Integer e, final Collection<? extends N> list) {\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T> wrap(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> wrap(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            emptyBlock("    <E extends Number> void toss(final E e, final List<String> list)") +
+            emptyBlock("    <N extends Number> void toss(final Integer e, final Collection<? extends N> list)") +
+            returnBlock("    <T extends CharSequence> List<T> wrap(final T t)", "null") +
+            returnBlock("    List<String> wrap(final String s)", "null") +
             "    void wildcard(final Integer n, final List<String> list) {\n" +
             "        this.toss(n, list);\n" +
             "    }\n" +
-            "    boolean member(final String s, final List<String> list) {\n" +
-            "        return ((List)this.wrap((CharSequence)s)).addAll(list);\n" +
-            "    }\n" +
+            returnBlock("    boolean member(final String s, final List<String> list)", "((List)this.wrap((CharSequence)s)).addAll(list)") +
             "}\n"
         );
     }
@@ -2610,27 +2149,15 @@ public class GenericsTests extends DecompilerTest {
             Writes.class,
             defaultSettings(),
             "class Writes {\n" +
-            "    <T extends CharSequence> Crate<T> crate(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Crate<String> crate(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> Crate<T> crate(final T t)", "null") +
+            returnBlock("    Crate<String> crate(final String s)", "null") +
             "    void write(final String s, final List<String> list) {\n" +
             "        this.crate((CharSequence)s).values = (List)list;\n" +
             "    }\n" +
-            "    <T extends CharSequence> List<T>[] arrays(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String>[] arrays(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    <T extends CharSequence> Slot<T> slot(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Slot<String> slot(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> List<T>[] arrays(final T t)", "null") +
+            returnBlock("    List<String>[] arrays(final String s)", "null") +
+            returnBlock("    <T extends CharSequence> Slot<T> slot(final T t)", "null") +
+            returnBlock("    Slot<String> slot(final String s)", "null") +
             "    void member(final String s) {\n" +
             "        ((Slot)this.slot((CharSequence)s)).put((Object)s);\n" +
             "    }\n" +
@@ -2638,15 +2165,9 @@ public class GenericsTests extends DecompilerTest {
             "    void both(final Pair2 pair, final String s) throws IOException {\n" +
             "        ((Duo<String, IOException>)(Duo)this.duo((Duo)pair)).act(s);\n" +
             "    }\n" +
-            "    <T extends CharSequence, U extends List<T>> U listed(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> listed(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> dependent(final String s) {\n" +
-            "        return (List)this.listed((CharSequence)s);\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence, U extends List<T>> U listed(final T t)", "null") +
+            returnBlock("    List<String> listed(final String s)", "null") +
+            returnBlock("    List<String> dependent(final String s)", "(List)this.listed((CharSequence)s)") +
             "    void both(final Failing failing) throws IOException, SQLException {\n" +
             "        ((Failures<IOException, SQLException>)(Failures)this.failures((Failures)failing)).act();\n" +
             "    }\n" +
@@ -2654,12 +2175,8 @@ public class GenericsTests extends DecompilerTest {
             "    void arrayMember(final String s, final String[] array) {\n" +
             "        ((Slot)this.slot((CharSequence)s)).fill((Object[])array);\n" +
             "    }\n" +
-            "    <T extends CharSequence> Crate<? extends T> loose(final T t) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Crate<String> loose(final String s) {\n" +
-            "        return null;\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> Crate<? extends T> loose(final T t)", "null") +
+            returnBlock("    Crate<String> loose(final String s)", "null") +
             "    void captured(final String s) {\n" +
             "        ((Crate<String>)(Crate)this.loose((CharSequence)s)).value = s;\n" +
             "    }\n" +
@@ -2713,8 +2230,7 @@ public class GenericsTests extends DecompilerTest {
             "    void visited(final Boxed2 boxed) {\n" +
             "        ((Box2<?>)this.box2((Box2)boxed)).visit(String.class, s -> print(s.length()));\n" +
             "    }\n" +
-            "    static void print(final int length) {\n" +
-            "    }\n" +
+            emptyBlock("    static void print(final int length)") +
             "    void both2(final Boxed2 boxed, final String s) {\n" +
             "        ((Box2<String>)(Box2)this.box2((Box2)boxed)).pass(s, String.class, v -> print(v.length()));\n" +
             "    }\n" +
@@ -2741,9 +2257,7 @@ public class GenericsTests extends DecompilerTest {
             HiddenResult.class,
             defaultSettings(),
             "class HiddenResult {\n" +
-            "    Object run(final String value) {\n" +
-            "        return OverloadsElsewhere.hidden((CharSequence)value);\n" +
-            "    }\n" +
+            returnBlock("    Object run(final String value)", "OverloadsElsewhere.hidden((CharSequence)value)") +
             "}\n"
         );
     }
@@ -2754,36 +2268,20 @@ public class GenericsTests extends DecompilerTest {
             TypedCalls.class,
             defaultSettings(),
             "class TypedCalls {\n" +
-            "    String parameterized(final Typed<CharSequence> typed, final String s) {\n" +
-            "        return (String)typed.take((CharSequence)s);\n" +
-            "    }\n" +
-            "    String inherited(final StringsTyped typed, final String s) {\n" +
-            "        return (String)typed.take((CharSequence)s);\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T>[] wrap(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String>[] wrap(final String value) {\n" +
-            "        return (List[])this.wrap((CharSequence)value);\n" +
-            "    }\n" +
-            "    int element(final String value) {\n" +
-            "        return this.wrap((CharSequence)value)[0].get(0).length();\n" +
-            "    }\n" +
-            "    int count(final String value) {\n" +
-            "        return this.wrap((CharSequence)value).length;\n" +
-            "    }\n" +
+            returnBlock("    String parameterized(final Typed<CharSequence> typed, final String s)", "(String)typed.take((CharSequence)s)") +
+            returnBlock("    String inherited(final StringsTyped typed, final String s)", "(String)typed.take((CharSequence)s)") +
+            returnBlock("    <T extends CharSequence> List<T>[] wrap(final T value)", "null") +
+            returnBlock("    List<String>[] wrap(final String value)", "(List[])this.wrap((CharSequence)value)") +
+            returnBlock("    int element(final String value)", "this.wrap((CharSequence)value)[0].get(0).length()") +
+            returnBlock("    int count(final String value)", "this.wrap((CharSequence)value).length") +
             "    void store(final String value) {\n" +
             "        this.wrap((CharSequence)value)[0] = null;\n" +
             "    }\n" +
             "    void hiddenBound(final OverloadsElsewhere.Child child) {\n" +
             "        OverloadsElsewhere.take((OverloadsElsewhere.Parent)child);\n" +
             "    }\n" +
-            "    <T extends CharSequence> List<T> list(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> list(final String value) {\n" +
-            "        return (List)this.list((CharSequence)value);\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence> List<T> list(final T value)", "null") +
+            returnBlock("    List<String> list(final String value)", "(List)this.list((CharSequence)value)") +
             "    int loop(final String value) {\n" +
             "        int n = 0;\n" +
             "        for (final CharSequence c : this.list((CharSequence)value)) {\n" +
@@ -2833,55 +2331,29 @@ public class GenericsTests extends DecompilerTest {
             BoundOverloads.class,
             defaultSettings(),
             "class BoundOverloads {\n" +
-            "    abstract static class Both implements CharSequence, Runnable {\n" +
-            "    }\n" +
+            emptyBlock("    abstract static class Both implements CharSequence, Runnable") +
             "    static class Holder<T> {\n" +
             "        T value;\n" +
             "    }\n" +
-            "    <B extends Appendable> B append(final B buffer) {\n" +
-            "        return buffer;\n" +
-            "    }\n" +
-            "    StringBuffer append(final StringBuffer buffer) {\n" +
-            "        return (StringBuffer)this.append((Appendable)buffer);\n" +
-            "    }\n" +
-            "    <T> void accept(final T value) {\n" +
-            "    }\n" +
+            returnBlock("    <B extends Appendable> B append(final B buffer)", "buffer") +
+            returnBlock("    StringBuffer append(final StringBuffer buffer)", "(StringBuffer)this.append((Appendable)buffer)") +
+            emptyBlock("    <T> void accept(final T value)") +
             "    void accept(final String value) {\n" +
             "        this.accept((Object)value);\n" +
             "    }\n" +
-            "    <T extends Comparable<T>> T take(final T value) {\n" +
-            "        return value;\n" +
-            "    }\n" +
-            "    String take(final String value) {\n" +
-            "        return (String)this.take((Comparable)value);\n" +
-            "    }\n" +
-            "    <T extends CharSequence> List<T> wrap(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    List<String> wrap(final String value) {\n" +
-            "        return (List)this.wrap((CharSequence)value);\n" +
-            "    }\n" +
+            returnBlock("    <T extends Comparable<T>> T take(final T value)", "value") +
+            returnBlock("    String take(final String value)", "(String)this.take((Comparable)value)") +
+            returnBlock("    <T extends CharSequence> List<T> wrap(final T value)", "null") +
+            returnBlock("    List<String> wrap(final String value)", "(List)this.wrap((CharSequence)value)") +
             "    void discard(final String value) {\n" +
             "        this.wrap((CharSequence)value);\n" +
             "    }\n" +
-            "    <T extends CharSequence & Runnable> T intersect(final T value) {\n" +
-            "        return value;\n" +
-            "    }\n" +
-            "    Both intersect(final Both value) {\n" +
-            "        return (Both)this.intersect((CharSequence & Runnable)value);\n" +
-            "    }\n" +
-            "    int length(final String value) {\n" +
-            "        return this.wrap((CharSequence)value).get(0).length();\n" +
-            "    }\n" +
-            "    <T extends CharSequence> Holder<T> hold(final T value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    Holder<String> hold(final String value) {\n" +
-            "        return null;\n" +
-            "    }\n" +
-            "    int heldLength(final String value) {\n" +
-            "        return this.hold((CharSequence)value).value.length();\n" +
-            "    }\n" +
+            returnBlock("    <T extends CharSequence & Runnable> T intersect(final T value)", "value") +
+            returnBlock("    Both intersect(final Both value)", "(Both)this.intersect((CharSequence & Runnable)value)") +
+            returnBlock("    int length(final String value)", "this.wrap((CharSequence)value).get(0).length()") +
+            returnBlock("    <T extends CharSequence> Holder<T> hold(final T value)", "null") +
+            returnBlock("    Holder<String> hold(final String value)", "null") +
+            returnBlock("    int heldLength(final String value)", "this.hold((CharSequence)value).value.length()") +
             "}\n"
         );
     }
