@@ -163,55 +163,56 @@ subprojects {
 
     }
 
-        apply plugin: 'maven-publish'
+    apply plugin: 'maven-publish'
 
-        publishing {
-            publications {
-                mavenJava(MavenPublication) {
-                    from components.java
-                    artifactId = project.base.archivesName.get()
-                    artifact javadocJar
-                    artifact sourcesJar
+    publishing {
+        publications {
+            mavenJava(MavenPublication) {
+                from components.java
+                artifactId = project.base.archivesName.get()
+                artifact javadocJar
+                artifact sourcesJar
 
-                    pom {
-                        name = project.base.archivesName.get()
-                        description = 'Procyon'
+                pom {
+                    name = project.base.archivesName.get()
+                    description = 'Procyon'
+                    url = 'https://github.com/mstrobel/procyon'
+                    scm {
                         url = 'https://github.com/mstrobel/procyon'
-                        scm {
-                            url = 'https://github.com/mstrobel/procyon'
-                            connection = 'scm:git:https://github.com/mstrobel/procyon.git'
-                            developerConnection = 'scm:git:https://mstrobel@github.com/mstrobel/procyon.git'
+                        connection = 'scm:git:https://github.com/mstrobel/procyon.git'
+                        developerConnection = 'scm:git:https://mstrobel@github.com/mstrobel/procyon.git'
+                    }
+                    issueManagement {
+                        system = 'github'
+                        url = 'https://github.com/mstrobel/procyon/issues'
+                    }
+                    licenses {
+                        license {
+                            name = 'The Apache Software License, Version 2.0'
+                            url = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
+                            distribution = 'repo'
                         }
-                        issueManagement {
-                            system = 'github'
-                            url = 'https://github.com/mstrobel/procyon/issues'
+                    }
+                    developers {
+                        developer {
+                            id = 'mstrobel'
+                            name = 'Mike Strobel'
+                            roles = ['owner', 'packager', 'developer']
                         }
-                        licenses {
-                            license {
-                                name = 'The Apache Software License, Version 2.0'
-                                url = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
-                                distribution = 'repo'
-                            }
-                        }
-                        developers {
-                            developer {
-                                id = 'mstrobel'
-                                name = 'Mike Strobel'
-                                roles = ['owner', 'packager', 'developer']
-                            }
-                        }
-                        withXml {
-                            def dependenciesNode = asNode().dependencies
-                            def node = dependenciesNode ? dependenciesNode[0] : asNode().appendNode('dependencies')
-                            def dependency = node.appendNode('dependency')
-                            dependency.appendNode('groupId', 'junit')
-                            dependency.appendNode('artifactId', 'junit')
-                            dependency.appendNode('version', '4.13.2')
-                            dependency.appendNode('scope', 'test')
-                        }
+                    }
+                    withXml {
+                        def dependenciesNode = asNode().dependencies
+                        def node = dependenciesNode ? dependenciesNode[0] : asNode().appendNode('dependencies')
+                        def dependency = node.appendNode('dependency')
+                        dependency.appendNode('groupId', 'junit')
+                        dependency.appendNode('artifactId', 'junit')
+                        dependency.appendNode('version', '4.13.2')
+                        dependency.appendNode('scope', 'test')
                     }
                 }
             }
+        }
+        if (project.name != 'Procyon.Decompiler') {
             repositories {
                 maven {
                     url = uri(project.version.toString().endsWith('-SNAPSHOT')
@@ -224,11 +225,12 @@ subprojects {
                 }
             }
         }
-        if (shouldSign && project.name != 'Procyon.Decompiler') {
-            signing {
-                sign publishing.publications.mavenJava
-            }
+    }
+    if (shouldSign && project.name != 'Procyon.Decompiler') {
+        signing {
+            sign publishing.publications.mavenJava
         }
+    }
 }
 
 task jacocoRootReport(type: JacocoReport) {
