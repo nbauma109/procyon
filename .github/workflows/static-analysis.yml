@@ -1,0 +1,34 @@
+name: Static analysis
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/static-analysis-maven-plugin
+          ref: 7726ed1036ee1555c221fde8ab58d65acebe4c4d
+          path: static-analysis-plugin
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.2'
+      - name: Publish the pinned Gradle adapter locally
+        run: gradle -p static-analysis-plugin/gradle-plugin publishToMavenLocal
+      - name: Analyze production and test sources with the Procyon wrapper
+        run: |
+          ./gradlew --no-daemon --init-script gradle/static-analysis.gradle staticAnalysis staticAnalysisTests
