@@ -60,9 +60,9 @@ public class GenericsTests extends DecompilerTest {
                 "    public static class MyException extends IOException implements Runnable { public void run() { } }",
                 "    public <T extends Exception & Runnable> void fail(T e) throws T { }",
                 "    public void fail(MyException e) { }",
-                "    public static class Items extends java.util.ArrayList<Cloneable> { }",
+                "    public static class CloneableItems extends java.util.ArrayList<Cloneable> { }",
                 "    public <T extends java.util.ArrayList<?>> T items(T t) { return t; }",
-                "    public Items items(Items t) { return t; }",
+                "    public CloneableItems items(CloneableItems t) { return t; }",
                 "    public <E extends Exception> void toss(E e, List<Set<String>> a, List<Integer> b) throws E { }",
                 "    public <N> void toss(IOException e, Collection<? super List<N>> a, Collection<N> b) { }",
                 "    public <E extends Exception> void tossNestedWildcard(E e, List<List<String>> a, List<String> b) throws E { }",
@@ -212,7 +212,7 @@ public class GenericsTests extends DecompilerTest {
                 "    void intersection(ReviewApi api, ReviewApi.MyException e) throws IOException {",
                 "        api.fail((IOException & Runnable) e);",
                 "    }",
-                "    void iterable(ReviewApi api, ReviewApi.Items items) {",
+                "    void iterable(ReviewApi api, ReviewApi.CloneableItems items) {",
                 "        for (Cloneable item : api.items((java.util.ArrayList<Cloneable>) items)) {",
                 "            System.out.println(item);",
                 "            System.out.println(item);",
@@ -2084,7 +2084,7 @@ public class GenericsTests extends DecompilerTest {
             "        return null;\n" +
             "    }\n" +
             "    int independent(final String s) {\n" +
-            "        return ((String)this.<CharSequence, String>both((CharSequence)s).get(0)).length();\n" +
+            "        return this.<CharSequence, String>both((CharSequence)s).get(0).length();\n" +
             "    }\n" +
             "    int element(final String s) {\n" +
             "        final List<CharSequence> list = (List)this.arrays((CharSequence)s)[0];\n" +
