@@ -1063,14 +1063,10 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             return false;
         }
 
-        // A parameterized result may still carry the original inferred type in the resolver.
-        // When no widened result type is available, retain the iterator unless its bounds
-        // also permit the element conversion.
-        final List<TypeReference> bounds = collection.getUserData(Keys.WIDENED_BOUNDS);
-
+        // Without a widened result type, the resolver may still report the original
+        // inferred element type. Only an Object-compatible element is safe in that case.
         return collection.getUserData(Keys.WIDENED_TYPE) != null ||
-               bounds != null && !bounds.isEmpty() &&
-               bounds.stream().allMatch(bound -> MetadataHelper.isAssignableFrom(type, bound));
+               MetadataHelper.isAssignableFrom(type, BuiltinTypes.Object);
     }
 
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
