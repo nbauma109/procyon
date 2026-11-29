@@ -1715,7 +1715,12 @@ public class AstMethodBodyBuilder {
             return null;
         }
 
-        return MetadataHelper.erase(type);
+        final TypeReference variable = definition.getParameters().get(index).getParameterType();
+
+        return TypeSubstitutionVisitor.instance().visit(
+            definition.getReturnType(),
+            Collections.singletonMap(variable, MetadataHelper.erase(type))
+        );
     }
 
     /** Avoids reintroducing the stale inferred parameter type when no competing overload requires it. */
@@ -1733,13 +1738,26 @@ public class AstMethodBodyBuilder {
      */
     private static int resultArgumentIndex(final MethodDefinition method) {
         final TypeReference returned = method.getReturnType();
+        int index = -1;
 
-        if (!returned.isGenericParameter() ||
-            !any(method.getGenericParameters(), variable -> MetadataHelper.isSameType(variable, returned, true))) {
+        for (final GenericParameter variable : method.getGenericParameters()) {
+            if (!mentions(returned, variable.getSimpleName())) {
+                continue;
+            }
 
-            return -1;
+            final int candidate = resultArgumentIndex(method, variable);
+
+            if (candidate < 0 || index >= 0) {
+                return -1;
+            }
+
+            index = candidate;
         }
 
+        return index;
+    }
+
+    private static int resultArgumentIndex(final MethodDefinition method, final TypeReference returned) {
         final String name = returned.getSimpleName();
 
         if (any(method.getGenericParameters(), variable -> !MetadataHelper.isSameType(variable, returned, true) &&
@@ -1804,6 +1822,10 @@ public class AstMethodBodyBuilder {
 
         if (type != null && (MetadataHelper.isRawType(type) || type.isGenericDefinition())) {
             invocation.putUserData(Keys.WIDENED_TYPE, erased);
+        }
+        else if (widened != null && type instanceof IGenericInstance && mentionsAny(declared, definition)) {
+            final TypeReference specialized = MetadataHelper.asMemberOf(definition, type).getReturnType();
+            invocation.putUserData(Keys.WIDENED_TYPE, specialized);
         }
     }
 
