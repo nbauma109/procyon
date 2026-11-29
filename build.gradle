@@ -49,6 +49,14 @@ allprojects {
     targetCompatibility = JavaVersion.VERSION_1_8
 
     repositories {
+        if (System.getenv('GITHUB_ACTIONS') == 'true') {
+            maven {
+                url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                mavenContent {
+                    releasesOnly()
+                }
+            }
+        }
         mavenCentral()
     }
 
