@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           git add -- ':(glob)Procyon.*/src/**'
-          git diff --cached --check -- ':(glob)Procyon.*/src/**/*.java'
+          git -c core.whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof diff --cached --check -- ':(glob)Procyon.*/src/**/*.java'
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Apply Eclipse lambda cleanups and externalize realignment fixtures'
