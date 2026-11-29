@@ -23,6 +23,9 @@ import com.strobel.assembler.metadata.MetadataSystem;
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.LanguageFeature;
+import com.strobel.assembler.metadata.MemberReference;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.CollectionUtilities;
 import com.strobel.core.Predicate;
@@ -1050,6 +1053,11 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             return false;
         }
 
+        if (collection.getUserData(Keys.WIDENED_TYPE) == null &&
+            acceptsInferredItems(type, iterable, collection)) {
+            return true;
+        }
+
         final TypeReference projected = MetadataHelper.asSuper(iterable, resolved.getType());
 
         if (!(projected instanceof IGenericInstance) || MetadataHelper.isRawType(projected)) {
@@ -1067,6 +1075,55 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         // inferred element type. Only an Object-compatible element is safe in that case.
         return collection.getUserData(Keys.WIDENED_TYPE) != null ||
                MetadataHelper.isAssignableFrom(type, BuiltinTypes.Object);
+    }
+
+    /**
+     * Recovers the element type of a generic call from the argument that selects its overload.
+     * The original instantiated method reference may still contain the narrower type.
+     */
+    private static boolean acceptsInferredItems(
+        final TypeReference itemType,
+        final TypeReference iterable,
+        final Expression collection) {
+
+        if (!(collection instanceof InvocationExpression)) {
+            return false;
+        }
+
+        final InvocationExpression invocation = (InvocationExpression) collection;
+        final MemberReference member = invocation.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (!(member instanceof MethodReference) || invocation.getArguments().size() != 1) {
+            return false;
+        }
+
+        final MethodDefinition definition = ((MethodReference) member).resolve();
+        final Expression argument = firstOrDefault(invocation.getArguments());
+        final TypeReference bound = argument.getUserData(Keys.SELECTS_OVERLOAD);
+
+        if (definition == null || bound == null || MetadataHelper.isRawType(bound) ||
+            bound.isGenericDefinition() || definition.getDeclaringType().containsGenericParameters() ||
+            definition.getGenericParameters().size() != 1 || definition.getParameters().size() != 1) {
+            return false;
+        }
+
+        final TypeReference variable = definition.getGenericParameters().get(0);
+
+        if (!MetadataHelper.isSameType(variable, definition.getParameters().get(0).getParameterType())) {
+            return false;
+        }
+
+        final TypeReference projected = MetadataHelper.asSuper(iterable, definition.getReturnType());
+
+        if (!(projected instanceof IGenericInstance) || MetadataHelper.isRawType(projected)) {
+            return false;
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) projected).getTypeArguments();
+
+        return arguments.size() == 1 &&
+               MetadataHelper.isSameType(variable, arguments.get(0)) &&
+               MetadataHelper.isAssignableFrom(itemType, bound);
     }
 
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
