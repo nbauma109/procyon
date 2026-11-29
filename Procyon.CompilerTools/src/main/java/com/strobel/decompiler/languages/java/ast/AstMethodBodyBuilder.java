@@ -40,6 +40,7 @@ import com.strobel.functions.Function;
 import com.strobel.util.ContractUtils;
 
 import java.util.*;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static com.strobel.core.CollectionUtilities.*;
@@ -426,16 +427,11 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            final List<TypeReference> bounds = _widenedLocals.get(node.getUserData(Keys.VARIABLE));
-
-            if (bounds == null) {
-                continue;
-            }
-
             Expression access = (Expression) node;
 
-            access.putUserData(Keys.WIDENED_RECEIVER, true);
-            access.putUserData(Keys.WIDENED_BOUNDS, bounds);
+            if (!markLocalLoad(access)) {
+                continue;
+            }
 
             while (true) {
                 AstNode parent = access.getParent();
@@ -879,20 +875,8 @@ public class AstMethodBodyBuilder {
             }
 
             case GetField: {
-                final MemberReferenceExpression fieldReference;
                 final boolean widened = isWidened(arg1);
-
-                if (arg1 instanceof ThisReferenceExpression &&
-                    MetadataHelper.isSubType(_context.getCurrentType(), fieldOperand.getDeclaringType()) &&
-                    !StringUtilities.equals(fieldOperand.getDeclaringType().getInternalName(), _context.getCurrentType().getInternalName())) {
-
-                    fieldReference = new SuperReferenceExpression(arg1.getOffset()).member(fieldOperand.getName());
-                }
-                else {
-                    fieldReference = receiverForMemberAccess(arg1).member(fieldOperand.getName());
-                }
-
-                fieldReference.putUserData(Keys.MEMBER_REFERENCE, fieldOperand);
+                final MemberReferenceExpression fieldReference = instanceField(arg1, fieldOperand, null, widened);
 
                 if (widened) {
                     markWidened(fieldReference, fieldReference.getTarget());
@@ -902,24 +886,8 @@ public class AstMethodBodyBuilder {
             }
 
             case PutField: {
-                final MemberReferenceExpression fieldReference;
                 final boolean widened = isWidened(arg1);
-
-                if (arg1 instanceof ThisReferenceExpression &&
-                    MetadataHelper.isSubType(_context.getCurrentType(), fieldOperand.getDeclaringType()) &&
-                    !StringUtilities.equals(fieldOperand.getDeclaringType().getInternalName(), _context.getCurrentType().getInternalName())) {
-
-                    fieldReference = new SuperReferenceExpression(arg1.getOffset()).member(fieldOperand.getName());
-                }
-                else if (widened && hasWildcardResult(arg1) && isTypedByClassVariables(fieldOperand)) {
-                    // Nothing can be assigned to a field typed by the capture of a wildcard.
-                    fieldReference = writableReceiver(arg1, fieldOperand, arg2).member(fieldOperand.getName());
-                }
-                else {
-                    fieldReference = receiverForMemberAccess(arg1).member(fieldOperand.getName());
-                }
-
-                fieldReference.putUserData(Keys.MEMBER_REFERENCE, fieldOperand);
+                final MemberReferenceExpression fieldReference = instanceField(arg1, fieldOperand, arg2, widened);
 
                 final Expression value = eraseConsumedResult(arg2);
 
@@ -1204,12 +1172,7 @@ public class AstMethodBodyBuilder {
                         variableOperand.getName());
                 name.putUserData(Keys.VARIABLE, variableOperand);
 
-                final List<TypeReference> bounds = _widenedLocals.get(variableOperand);
-
-                if (bounds != null) {
-                    name.putUserData(Keys.WIDENED_RECEIVER, true);
-                    name.putUserData(Keys.WIDENED_BOUNDS, bounds);
-                }
+                markLocalLoad(name);
 
                 return name;
             }
@@ -1227,11 +1190,7 @@ public class AstMethodBodyBuilder {
 
             case LoadElement: {
                 // The compiler may cast an array of the widened type before accessing its elements.
-                Expression indexed = arg1;
-
-                while (indexed instanceof CastExpression && !isWidened(indexed)) {
-                    indexed = ((CastExpression) indexed).getExpression();
-                }
+                final Expression indexed = unwrapUnmarkedCasts(arg1);
 
                 final TypeReference indexedType = indexed.getUserData(Keys.WIDENED_TYPE);
                 final boolean widened = isWidened(indexed) || indexedType != null && indexedType.isArray();
@@ -1698,8 +1657,7 @@ public class AstMethodBodyBuilder {
 
             if (!widenedReceiver && rawArgumentResult != null) {
                 invocation.putUserData(Keys.WIDENED_TYPE, rawArgumentResult);
-                invocation.putUserData(Keys.WIDENED_RECEIVER, true);
-                invocation.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
+                markWidened(invocation, Collections.<TypeReference>emptyList());
             }
         }
 
@@ -1898,8 +1856,7 @@ public class AstMethodBodyBuilder {
                 }
             }
 
-            final CastExpression cast = new CastExpression(_astBuilder.convertType(target), result);
-            cast.putUserData(Keys.RESULT_CAST, true);
+            final CastExpression cast = resultCast(target, result);
             cast.putUserData(Keys.WIDENED_TYPE, target);
             return cast;
         }
@@ -2001,12 +1958,7 @@ public class AstMethodBodyBuilder {
             return;
         }
 
-        Expression source = value;
-
-        while (source instanceof CastExpression && !isWidened(source)) {
-            source = ((CastExpression) source).getExpression();
-        }
-
+        final Expression source = unwrapUnmarkedCasts(value);
         final List<TypeReference> bounds = source.getUserData(Keys.WIDENED_BOUNDS);
 
         if (bounds != null) {
@@ -2129,10 +2081,7 @@ public class AstMethodBodyBuilder {
             return argument;
         }
 
-        final CastExpression cast = new CastExpression(_astBuilder.convertType(type), argument);
-
-        cast.putUserData(Keys.RESULT_CAST, true);
-        return cast;
+        return resultCast(type, argument);
     }
 
     /** Recovers the functional target of an array element before erasing its type. */
@@ -2291,19 +2240,9 @@ public class AstMethodBodyBuilder {
         final TypeReference type = (TypeReference) functionType;
         final TypeReference accepting = method.getParameters().isEmpty() ? null : withObjectResult(type);
 
-        Expression value = methodGroup;
+        final Expression value = accepting != null ? resultCast(accepting, methodGroup) : methodGroup;
 
-        if (accepting != null) {
-            final CastExpression cast = new CastExpression(_astBuilder.convertType(accepting), value);
-
-            cast.putUserData(Keys.RESULT_CAST, true);
-            value = cast;
-        }
-
-        final CastExpression cast = new CastExpression(_astBuilder.convertType(MetadataHelper.erase(type)), value);
-
-        cast.putUserData(Keys.RESULT_CAST, true);
-        return cast;
+        return resultCast(MetadataHelper.erase(type), value);
     }
 
     /**
@@ -2392,10 +2331,7 @@ public class AstMethodBodyBuilder {
                     erased = erased.makeArrayType();
                 }
 
-                final CastExpression cast = new CastExpression(_astBuilder.convertType(erased), arguments.get(i));
-
-                cast.putUserData(Keys.RESULT_CAST, true);
-                arguments.set(i, cast);
+                arguments.set(i, resultCast(erased, arguments.get(i)));
             }
         }
     }
@@ -2407,6 +2343,32 @@ public class AstMethodBodyBuilder {
     /** Tells whether a type mentions a type variable of the class declaring a method. */
     private static boolean mentionsAny(final TypeReference type, final MethodDefinition method) {
         return any(classVariables(method), variable -> mentions(type, variable.getSimpleName()));
+    }
+
+    private MemberReferenceExpression instanceField(
+        final Expression receiver,
+        final FieldReference field,
+        final Expression value,
+        final boolean widened) {
+
+        final Expression target;
+
+        if (receiver instanceof ThisReferenceExpression &&
+            MetadataHelper.isSubType(_context.getCurrentType(), field.getDeclaringType()) &&
+            !StringUtilities.equals(field.getDeclaringType().getInternalName(), _context.getCurrentType().getInternalName())) {
+
+            target = new SuperReferenceExpression(receiver.getOffset());
+        }
+        else if (value != null && widened && hasWildcardResult(receiver) && isTypedByClassVariables(field)) {
+            target = writableReceiver(receiver, field, value);
+        }
+        else {
+            target = receiverForMemberAccess(receiver);
+        }
+
+        final MemberReferenceExpression access = target.member(field.getName());
+        access.putUserData(Keys.MEMBER_REFERENCE, field);
+        return access;
     }
 
     /** Tells whether the result of a method is a type with wildcard type arguments. */
@@ -2577,18 +2539,19 @@ public class AstMethodBodyBuilder {
         return cast;
     }
 
+    private CastExpression resultCast(final TypeReference type, final Expression expression) {
+        final CastExpression cast = new CastExpression(_astBuilder.convertType(type), expression);
+        cast.putUserData(Keys.RESULT_CAST, true);
+        return cast;
+    }
+
     private Expression rawReceiver(final Expression receiver, final TypeReference declaringType) {
         if (receiver.getUserData(Keys.RESULT_CAST) != null) {
             receiver.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
             return receiver;
         }
 
-        final CastExpression cast = new CastExpression(
-            _astBuilder.convertType(MetadataHelper.erase(declaringType)),
-            receiver
-        );
-
-        cast.putUserData(Keys.RESULT_CAST, true);
+        final CastExpression cast = resultCast(MetadataHelper.erase(declaringType), receiver);
         cast.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
         return cast;
     }
@@ -2614,10 +2577,35 @@ public class AstMethodBodyBuilder {
                    variable -> mentions(definition.getFieldType(), variable.getSimpleName()));
     }
 
+    private boolean markLocalLoad(final Expression expression) {
+        final List<TypeReference> bounds = _widenedLocals.get(expression.getUserData(Keys.VARIABLE));
+
+        if (bounds == null) {
+            return false;
+        }
+
+        markWidened(expression, bounds);
+        return true;
+    }
+
     /** Marks an expression accessing a value whose type depends on a widened argument. */
     private static void markWidened(final Expression expression, final Expression source) {
+        markWidened(expression, source.getUserData(Keys.WIDENED_BOUNDS));
+    }
+
+    private static void markWidened(final Expression expression, final List<TypeReference> bounds) {
         expression.putUserData(Keys.WIDENED_RECEIVER, true);
-        expression.putUserData(Keys.WIDENED_BOUNDS, source.getUserData(Keys.WIDENED_BOUNDS));
+        expression.putUserData(Keys.WIDENED_BOUNDS, bounds);
+    }
+
+    private static Expression unwrapUnmarkedCasts(final Expression expression) {
+        Expression source = expression;
+
+        while (source instanceof CastExpression && !isWidened(source)) {
+            source = ((CastExpression) source).getExpression();
+        }
+
+        return source;
     }
 
     /** Tells whether the type of an expression depends on a widened argument. */
@@ -2683,16 +2671,7 @@ public class AstMethodBodyBuilder {
      */
     private Expression eraseConsumedResult(final Expression value) {
         if (value instanceof ConditionalExpression) {
-            final ConditionalExpression conditional = (ConditionalExpression) value;
-            final Expression whenTrue = conditional.getTrueExpression();
-            final Expression whenFalse = conditional.getFalseExpression();
-
-            whenTrue.remove();
-            whenFalse.remove();
-            conditional.setTrueExpression(eraseConsumedResult(whenTrue));
-            conditional.setFalseExpression(eraseConsumedResult(whenFalse));
-
-            return conditional;
+            return rewriteBranches((ConditionalExpression) value, this::eraseConsumedResult);
         }
 
         if (value.getUserData(Keys.WIDENED_RECEIVER) == null) {
@@ -2755,21 +2734,28 @@ public class AstMethodBodyBuilder {
         return discardResultCast(receiver);
     }
 
+    private static ConditionalExpression rewriteBranches(
+        final ConditionalExpression conditional,
+        final UnaryOperator<Expression> rewrite) {
+
+        final Expression whenTrue = conditional.getTrueExpression();
+        final Expression whenFalse = conditional.getFalseExpression();
+
+        whenTrue.remove();
+        whenFalse.remove();
+        conditional.setTrueExpression(rewrite.apply(whenTrue));
+        conditional.setFalseExpression(rewrite.apply(whenFalse));
+        return conditional;
+    }
+
     private static Expression discardResultCast(final Expression expression) {
         if (expression instanceof ConditionalExpression) {
-            final ConditionalExpression conditional = (ConditionalExpression) expression;
-            final Expression whenTrue = conditional.getTrueExpression();
-            final Expression whenFalse = conditional.getFalseExpression();
+            final ConditionalExpression conditional = rewriteBranches(
+                (ConditionalExpression) expression, AstMethodBodyBuilder::discardResultCast
+            );
+            final Expression second = conditional.getFalseExpression();
+            final List<TypeReference> bounds = conditional.getTrueExpression().getUserData(Keys.WIDENED_BOUNDS);
 
-            whenTrue.remove();
-            whenFalse.remove();
-
-            final Expression first = discardResultCast(whenTrue);
-            final Expression second = discardResultCast(whenFalse);
-            final List<TypeReference> bounds = first.getUserData(Keys.WIDENED_BOUNDS);
-
-            conditional.setTrueExpression(first);
-            conditional.setFalseExpression(second);
             conditional.putUserData(Keys.WIDENED_BOUNDS,
                                     bounds != null ? bounds : second.getUserData(Keys.WIDENED_BOUNDS));
 
