@@ -1622,12 +1622,18 @@ public class AstMethodBodyBuilder {
             // The type arguments inferred from the arguments do not hold for a widened argument.
             final boolean widened = any(adjustedArguments, a -> a.getUserData(Keys.SELECTS_OVERLOAD) != null);
 
-            invocation = target.invoke(
-                methodReference.getName(),
-                widened ? widenedTypeArguments(methodReference, adjustedArguments)
-                        : convertTypeArguments(methodReference),
-                adjustedArguments
-            );
+            final List<AstType> typeArguments = widened ? widenedTypeArguments(methodReference, adjustedArguments)
+                                                        : convertTypeArguments(methodReference);
+
+            if (target.isNull() && !typeArguments.isEmpty()) {
+                final ConvertTypeOptions options = new ConvertTypeOptions();
+                options.setIncludeTypeArguments(false);
+                options.setIncludeTypeParameterDefinitions(false);
+                options.setAllowWildcards(false);
+                target = new TypeReferenceExpression(byteCode.getOffset(), _astBuilder.convertType(declaringType, options));
+            }
+
+            invocation = target.invoke(methodReference.getName(), typeArguments, adjustedArguments);
 
             if (target.isNull()) {
                 invocation.setOffset(byteCode.getOffset());
@@ -3217,7 +3223,7 @@ public class AstMethodBodyBuilder {
     private static List<MethodDefinition> descriptorsOf(final TypeDefinition type) {
         final List<MethodDefinition> methods = new ArrayList<>();
 
-        addInterfaceMethods(type, methods);
+        addInterfaceMethods(type, methods, new HashSet<String>());
 
         // Only the declaration of the most derived interface counts, whether abstract or default.
         final List<MethodDefinition> declarations = new ArrayList<>();
@@ -3242,15 +3248,19 @@ public class AstMethodBodyBuilder {
                                         MetadataHelper.erase(inherited.getDeclaringType()));
     }
 
-    private static void addInterfaceMethods(final TypeDefinition type, final List<MethodDefinition> methods) {
-        if (type == null) {
+    private static void addInterfaceMethods(
+        final TypeDefinition type,
+        final List<MethodDefinition> methods,
+        final Set<String> visited) {
+
+        if (type == null || !visited.add(type.getInternalName())) {
             return;
         }
 
         methods.addAll(type.getDeclaredMethods());
 
         for (final TypeReference superInterface : type.getExplicitInterfaces()) {
-            addInterfaceMethods(superInterface.resolve(), methods);
+            addInterfaceMethods(superInterface.resolve(), methods, visited);
         }
     }
 
