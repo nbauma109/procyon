@@ -376,15 +376,16 @@ public class DecompilerDriver {
             }
 
             final File outputFile = ((FileOutputWriter) writer).getFile();
+            final Charset charset = settings.isUnicodeOutputEnabled() ? StandardCharsets.UTF_8
+                                                                      : Charset.defaultCharset();
             final LineNumberFormatter lineFormatter = new LineNumberFormatter(
                 outputFile,
                 lineNumberPositions,
-                lineNumberOptions
+                lineNumberOptions,
+                charset
             );
 
             final String reformattedFile = lineFormatter.reformatFile();
-            final Charset charset = settings.isUnicodeOutputEnabled() ? StandardCharsets.UTF_8
-                                                                      : Charset.defaultCharset();
             Files.write(outputFile.toPath(), reformattedFile.getBytes(charset));
         }
     }
