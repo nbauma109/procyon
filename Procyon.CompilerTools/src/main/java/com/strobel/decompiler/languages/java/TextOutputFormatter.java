@@ -41,7 +41,7 @@ public class TextOutputFormatter implements IOutputFormatter {
     private boolean inDocumentationComment = false;
     private boolean firstUsingDeclaration;
     private boolean lastUsingDeclaration;
-    private LineNumberMode lineNumberMode;
+    private final LineNumberMode lineNumberMode;
 
     /**
      * whether or not to emit debug line number comments into the source code
