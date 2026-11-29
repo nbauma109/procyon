@@ -18,6 +18,8 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.annotations.Nullable;
 import com.strobel.assembler.metadata.MetadataHelper;
+import com.strobel.assembler.metadata.IGenericInstance;
+import com.strobel.assembler.metadata.MetadataSystem;
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.LanguageFeature;
@@ -1038,14 +1040,25 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         EMPTY_FOR_EACH_PATTERN = emptyPattern;
     }
 
-    private static boolean acceptsWidenedItems(final AstType itemType, final Expression iterator) {
-        final List<TypeReference> bounds = iterator.getUserData(Keys.WIDENED_BOUNDS);
+    private boolean acceptsWidenedItems(final AstType itemType, final Expression collection) {
         final TypeReference type = itemType.toTypeReference();
+        final ResolveResult resolved = new JavaResolver(context).apply(collection);
+        final TypeReference iterable = MetadataSystem.instance().lookupType("java/lang/Iterable");
 
-        return bounds != null &&
-               !bounds.isEmpty() &&
-               type != null &&
-               bounds.stream().allMatch(bound -> MetadataHelper.isAssignableFrom(type, bound));
+        if (type == null || resolved == null || iterable == null) {
+            return false;
+        }
+
+        final TypeReference projected = MetadataHelper.asSuper(iterable, resolved.getType());
+
+        if (!(projected instanceof IGenericInstance) || MetadataHelper.isRawType(projected)) {
+            return MetadataHelper.isAssignableFrom(type, BuiltinTypes.Object);
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) projected).getTypeArguments();
+
+        return arguments.size() == 1 &&
+               MetadataHelper.isAssignableFrom(type, MetadataHelper.getUpperBound(arguments.get(0)));
     }
 
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
@@ -1174,7 +1187,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         }
 
         // The collection itself only yields items of the widened type.
-        if (erasedResult && !acceptsWidenedItems(itemType, ((CastExpression) value).getExpression())) {
+        if (erasedResult && !acceptsWidenedItems(itemType, m1.<Expression>get("collection").iterator().next())) {
             return null;
         }
 
