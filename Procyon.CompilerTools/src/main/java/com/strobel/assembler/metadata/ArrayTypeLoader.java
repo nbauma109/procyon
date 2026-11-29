@@ -18,7 +18,6 @@ package com.strobel.assembler.metadata;
 
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.ir.ConstantPool;
-import com.strobel.core.ExceptionUtilities;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 

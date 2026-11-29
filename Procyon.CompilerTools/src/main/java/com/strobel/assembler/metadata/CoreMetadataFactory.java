@@ -550,6 +550,7 @@ public class CoreMetadataFactory implements MetadataFactory {
             return _packageName;
         }
 
+        @Override
         public String getFullName() {
             if (_fullName == null) {
                 _fullName = super.getFullName();
@@ -573,6 +574,7 @@ public class CoreMetadataFactory implements MetadataFactory {
             return _signature;
         }
 
+        @Override
         public String getInternalName() {
             if (_internalName == null) {
                 _internalName = super.getInternalName();

@@ -51,6 +51,7 @@ public final class ArrayType extends TypeReference {
         return _simpleName;
     }
 
+    @Override
     public String getFullName() {
         if (_fullName == null) {
             _fullName = _elementType.getFullName() + "[]";
@@ -58,6 +59,7 @@ public final class ArrayType extends TypeReference {
         return _fullName;
     }
 
+    @Override
     public String getInternalName() {
         if (_internalName == null) {
             _internalName = "[" + _elementType.getInternalName();
@@ -96,14 +98,17 @@ public final class ArrayType extends TypeReference {
         return _elementType.appendErasedSignature(sb.append('['));
     }
 
+    @Override
     public final StringBuilder appendBriefDescription(final StringBuilder sb) {
         return _elementType.appendBriefDescription(sb).append("[]");
     }
 
+    @Override
     public final StringBuilder appendSimpleDescription(final StringBuilder sb) {
         return _elementType.appendSimpleDescription(sb).append("[]");
     }
 
+    @Override
     public final StringBuilder appendDescription(final StringBuilder sb) {
         return appendBriefDescription(sb);
     }

@@ -89,6 +89,7 @@ public abstract class TypeReference extends MemberReference implements IGenericP
 
     public abstract String getSimpleName();
 
+    @Override
     public String getFullName() {
         final StringBuilder name = new StringBuilder();
         appendName(name, true, true);

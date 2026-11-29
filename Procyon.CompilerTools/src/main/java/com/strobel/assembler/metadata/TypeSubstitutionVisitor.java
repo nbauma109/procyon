@@ -33,6 +33,7 @@ public final class TypeSubstitutionVisitor extends DefaultTypeVisitor<Map<TypeRe
         return INSTANCE;
     }
 
+    @Override
     public TypeReference visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
         if (map.isEmpty()) {
             return t;
