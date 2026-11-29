@@ -1718,6 +1718,15 @@ public class AstMethodBodyBuilder {
         return MetadataHelper.erase(type);
     }
 
+    /** Avoids reintroducing the stale inferred parameter type when no competing overload requires it. */
+    private static int rawResultArgumentIndex(final MethodReference method, final List<Expression> arguments) {
+        if (inferRawArgumentResult(method, arguments) == null || isOverloaded(method)) {
+            return -1;
+        }
+
+        return resultArgumentIndex(method.resolve());
+    }
+
     /**
      * Finds the only parameter that supplies the returned method type variable, or returns -1
      * when another parameter or type-variable bound can also constrain inference.
@@ -4091,6 +4100,7 @@ public class AstMethodBodyBuilder {
 
         final JavaResolver resolver = new JavaResolver(_context);
         final ConvertTypeOptions options = new ConvertTypeOptions();
+        final int rawResultArgument = rawResultArgumentIndex(method, arguments);
         for (int i = 0, n = arguments.size(); i < n; i++) {
             arguments.set(i, eraseConsumedResult(arguments.get(i)));
         }
@@ -4140,7 +4150,8 @@ public class AstMethodBodyBuilder {
                 cast.putUserData(Keys.SELECTS_OVERLOAD, boundType);
                 arguments.set(i, cast);
             }
-            else if (isCastRequired(pType, aType, true) &&
+            else if (i != rawResultArgument &&
+                     isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType)) {
 
