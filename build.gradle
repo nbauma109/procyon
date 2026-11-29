@@ -40,11 +40,11 @@ allprojects {
         toolVersion = '0.8.14'
     }
 
-    buildDir = rootDir.canonicalPath + "/build/" + rootProject.relativePath(projectDir.canonicalPath)
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("build/" + rootProject.relativePath(projectDir.canonicalPath)))
 
-    version procyonVersion
+    version = procyonVersion
 
-    group 'com.github.mstrobel'
+    group = 'com.github.mstrobel'
     sourceCompatibility = JavaVersion.VERSION_1_8
     targetCompatibility = JavaVersion.VERSION_1_8
 
@@ -236,10 +236,16 @@ task jacocoRootReport(type: JacocoReport) {
 
     subprojects.each { coveredProject ->
         dependsOn coveredProject.tasks.withType(Test)
-        executionData coveredProject.tasks.withType(Test)
+        executionData.from coveredProject.tasks.withType(Test).collect { testTask ->
+            testTask.extensions.getByType(JacocoTaskExtension).destinationFile
+        }
         classDirectories.from coveredProject.sourceSets.main.output.classesDirs
         sourceDirectories.from coveredProject.sourceSets.main.allSource.srcDirs
         additionalSourceDirs.from coveredProject.sourceSets.main.allSource.srcDirs
+    }
+
+    doFirst {
+        executionData.setFrom(executionData.files.findAll { it.isFile() })
     }
 
     reports {
