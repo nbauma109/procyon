@@ -1,0 +1,95 @@
+name: Eclipse lambda cleanup experiment
+on:
+  push:
+    branches: [experiment/pr-58-eclipse-lambdas]
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: gradle
+      - name: Compile and collect classpath
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          cat > "$RUNNER_TEMP/classpath.gradle" <<'GRADLE'
+          gradle.projectsEvaluated {
+              rootProject.tasks.register('cleanupClasspath') {
+                  doLast {
+                      rootProject.subprojects.each { project ->
+                          project.sourceSets.main.compileClasspath.files.each { println "CLEANUP_CP=" + it.absolutePath }
+                          project.sourceSets.main.output.classesDirs.files.each { println "CLEANUP_CP=" + it.absolutePath }
+                      }
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew --no-daemon classes cleanupClasspath -I "$RUNNER_TEMP/classpath.gradle" | tee "$RUNNER_TEMP/classpath.log"
+          sed -n 's/^CLEANUP_CP=//p' "$RUNNER_TEMP/classpath.log" | sort -u | paste -sd: - > "$RUNNER_TEMP/classpath"
+          echo "JAVA8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/checkout@v4
+        with:
+          repository: nbauma109/refactoring-cli
+          ref: 39b6a8851cb5eab2fd856db163636e7240c595d3
+          path: refactoring-cli-source
+      - name: Install Eclipse and cleanup CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -f refactoring-cli-source/pom.xml package
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors "https://www.eclipse.org/downloads/download.php?file=/technology/epp/downloads/release/2026-09/R/eclipse-java-2026-09-R-linux-gtk-x86_64.tar.gz&r=1" --output "$RUNNER_TEMP/eclipse.tar.gz"
+          tar -xzf "$RUNNER_TEMP/eclipse.tar.gz" -C "$RUNNER_TEMP"
+          plugin="$(find refactoring-cli-source/target -maxdepth 1 -type f -name 'io.github.nbauma109.refactoring.cli-*.jar' -print -quit)"
+          test -n "$plugin"
+          mkdir -p "$RUNNER_TEMP/eclipse/dropins"
+          cp "$plugin" "$RUNNER_TEMP/eclipse/dropins/"
+      - name: Apply only anonymous class to lambda cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/lambda.xml" <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <profiles version="2">
+            <profile kind="CleanUpProfile" name="lambda-only" version="2">
+              <setting id="cleanup.convert_functional_interfaces" value="true"/>
+              <setting id="cleanup.use_lambda" value="true"/>
+              <setting id="cleanup.use_anonymous_class_creation" value="false"/>
+              <setting id="cleanup.also_simplify_lambda" value="false"/>
+              <setting id="cleanup.simplify_lambda_expression_and_method_ref" value="false"/>
+            </profile>
+          </profiles>
+          XML
+          roots=()
+          for root in Procyon.*/src/main/java; do
+            roots+=(--source-root "$PWD/$root")
+          done
+          xvfb-run -a "$RUNNER_TEMP/eclipse/eclipse" -nosplash -data "$RUNNER_TEMP/lambda-workspace" -application io.github.nbauma109.refactoring.cli.app --source 8 --profile "$RUNNER_TEMP/lambda.xml" --classpath "$(cat "$RUNNER_TEMP/classpath")" "${roots[@]}" "$PWD"
+          git diff --stat -- 'Procyon.*/src/main/java/**'
+          git diff --binary -- 'Procyon.*/src/main/java/**' > "$RUNNER_TEMP/lambda.patch"
+          test -s "$RUNNER_TEMP/lambda.patch"
+      - name: Validate transformed sources
+        shell: bash
+        run: |
+          export JAVA_HOME="$JAVA8_HOME"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ./gradlew --no-daemon clean test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eclipse-lambda-patch
+          path: ${{ runner.temp }}/lambda.patch
+          if-no-files-found: warn
