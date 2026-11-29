@@ -115,6 +115,7 @@ public abstract class AstType extends AstNode {
 
     // </editor-fold>
 
+    @Override
     public AstType clone() {
         return (AstType) super.clone();
     }

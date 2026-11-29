@@ -13,7 +13,6 @@
 
 package com.strobel.core;
 
-import com.strobel.functions.Function;
 import com.strobel.functions.Supplier;
 
 /**

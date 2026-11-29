@@ -3178,6 +3178,7 @@ public final class TypeAnalysis {
             this.argumentType = VerifyArgument.notNull(argumentType, "argumentType");
         }
 
+        @Override
         public Void visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
             final TypeReference a = argumentType;
             t.accept(this, map);

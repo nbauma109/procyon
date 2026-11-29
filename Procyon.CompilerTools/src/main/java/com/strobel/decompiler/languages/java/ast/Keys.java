@@ -16,7 +16,6 @@
 
 package com.strobel.decompiler.languages.java.ast;
 
-import com.strobel.assembler.ir.attributes.ModuleAttribute;
 import com.strobel.assembler.metadata.*;
 import com.strobel.componentmodel.Key;
 import com.strobel.core.ArrayUtilities;

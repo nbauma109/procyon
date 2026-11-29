@@ -301,6 +301,7 @@ public class SmartList<E> extends AbstractList<E> {
         }
     }
 
+    @Override
     public void sort(@NotNull final java.util.Comparator<? super E> comparator) {
         if (_size >= 2) {
             Arrays.sort((E[]) _data, 0, _size, comparator);

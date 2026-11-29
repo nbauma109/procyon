@@ -30,6 +30,7 @@ public class JavaTokenNode extends AstNode {
         _startLocation = VerifyArgument.notNull(startLocation, "startLocation");
     }
 
+    @Override
     public TextLocation getStartLocation() {
         return _startLocation;
     }
@@ -38,6 +39,7 @@ public class JavaTokenNode extends AstNode {
         _startLocation = startLocation;
     }
 
+    @Override
     public TextLocation getEndLocation() {
         return new TextLocation(_startLocation.line(), _startLocation.column() + getTokenLength());
     }
