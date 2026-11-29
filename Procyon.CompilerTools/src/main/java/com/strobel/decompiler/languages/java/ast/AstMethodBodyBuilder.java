@@ -17,7 +17,6 @@
 package com.strobel.decompiler.languages.java.ast;
 
 import com.strobel.annotations.NotNull;
-import com.strobel.assembler.ir.ExceptionHandler;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
 import com.strobel.core.ExceptionUtilities;
@@ -41,15 +40,31 @@ import com.strobel.functions.Function;
 import com.strobel.util.ContractUtils;
 
 import java.util.*;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static com.strobel.core.CollectionUtilities.*;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.accepts;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.classVariables;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.contains;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isApplicable;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isLessSpecific;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isOverloaded;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isStrict;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isThrown;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.overloads;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.receiverVariables;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.typesOf;
+import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.variableChain;
+import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorOf;
+import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorsOf;
 
 public class AstMethodBodyBuilder {
     private final AstBuilder _astBuilder;
     private final MethodDefinition _method;
     private final MetadataParser _parser;
     private final DecompilerContext _context;
+    private final ReceiverSpecialization _receiverSpecialization;
     private final Set<Variable> _localVariablesToDefine = new LinkedHashSet<>();
     private final Set<Variable> _widenedVariables = new HashSet<>();
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
@@ -193,6 +208,9 @@ public class AstMethodBodyBuilder {
         _method = method;
         _context = context;
         _parser = new MetadataParser(method.getDeclaringType());
+        _receiverSpecialization = new ReceiverSpecialization(
+            astBuilder, context, _parser, _widenedValues, this::isTypeVariableInScope
+        );
     }
 
     private BlockStatement createMethodBody(final Iterable<ParameterDeclaration> parameters) {
@@ -351,14 +369,14 @@ public class AstMethodBodyBuilder {
         final MethodReference method,
         final List<Expression> arguments) {
 
-        final Map<String, TypeReference> typeArguments = argumentTypeArguments(method, arguments);
+        final Map<String, TypeReference> typeArguments = _receiverSpecialization.argumentTypeArguments(method, arguments);
 
         // The arguments of type variables of the method say nothing of the receiver.
         typeArguments.keySet().retainAll(classVariableNames(method));
 
         return typeArguments.isEmpty()
                ? receiver
-               : specializedReceiver(receiver,
+               : _receiverSpecialization.specializedReceiver(receiver,
                                      method.getDeclaringType(),
                                      typeArguments,
                                      typeArguments.keySet().iterator().next());
@@ -373,19 +391,19 @@ public class AstMethodBodyBuilder {
         }
 
         final Expression receiver = ((MemberReferenceExpression) access).getTarget();
-        final Map<String, TypeReference> thrown = thrownTypeArguments(method, receiver.getOffset());
+        final Map<String, TypeReference> thrown = _receiverSpecialization.thrownTypeArguments(method, receiver.getOffset());
 
         if (thrown.isEmpty()) {
             return false;
         }
 
         final Map<String, TypeReference> typeArguments =
-            argumentTypeArguments(method, new ArrayList<>(invocation.getArguments()));
+            _receiverSpecialization.argumentTypeArguments(method, new ArrayList<>(invocation.getArguments()));
 
-        addThrownTypeArguments(typeArguments, thrown);
+        ReceiverSpecialization.addThrownTypeArguments(typeArguments, thrown);
         receiver.remove();
 
-        final Expression specialized = specializedReceiver(
+        final Expression specialized = _receiverSpecialization.specializedReceiver(
             receiver,
             method.getDeclaringType(),
             typeArguments,
@@ -409,16 +427,11 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            final List<TypeReference> bounds = _widenedLocals.get(node.getUserData(Keys.VARIABLE));
-
-            if (bounds == null) {
-                continue;
-            }
-
             Expression access = (Expression) node;
 
-            access.putUserData(Keys.WIDENED_RECEIVER, true);
-            access.putUserData(Keys.WIDENED_BOUNDS, bounds);
+            if (!markLocalLoad(access)) {
+                continue;
+            }
 
             while (true) {
                 AstNode parent = access.getParent();
@@ -862,20 +875,8 @@ public class AstMethodBodyBuilder {
             }
 
             case GetField: {
-                final MemberReferenceExpression fieldReference;
                 final boolean widened = isWidened(arg1);
-
-                if (arg1 instanceof ThisReferenceExpression &&
-                    MetadataHelper.isSubType(_context.getCurrentType(), fieldOperand.getDeclaringType()) &&
-                    !StringUtilities.equals(fieldOperand.getDeclaringType().getInternalName(), _context.getCurrentType().getInternalName())) {
-
-                    fieldReference = new SuperReferenceExpression(arg1.getOffset()).member(fieldOperand.getName());
-                }
-                else {
-                    fieldReference = receiverForMemberAccess(arg1).member(fieldOperand.getName());
-                }
-
-                fieldReference.putUserData(Keys.MEMBER_REFERENCE, fieldOperand);
+                final MemberReferenceExpression fieldReference = instanceField(arg1, fieldOperand, null, widened);
 
                 if (widened) {
                     markWidened(fieldReference, fieldReference.getTarget());
@@ -885,24 +886,8 @@ public class AstMethodBodyBuilder {
             }
 
             case PutField: {
-                final MemberReferenceExpression fieldReference;
                 final boolean widened = isWidened(arg1);
-
-                if (arg1 instanceof ThisReferenceExpression &&
-                    MetadataHelper.isSubType(_context.getCurrentType(), fieldOperand.getDeclaringType()) &&
-                    !StringUtilities.equals(fieldOperand.getDeclaringType().getInternalName(), _context.getCurrentType().getInternalName())) {
-
-                    fieldReference = new SuperReferenceExpression(arg1.getOffset()).member(fieldOperand.getName());
-                }
-                else if (widened && hasWildcardResult(arg1) && isTypedByClassVariables(fieldOperand)) {
-                    // Nothing can be assigned to a field typed by the capture of a wildcard.
-                    fieldReference = writableReceiver(arg1, fieldOperand, arg2).member(fieldOperand.getName());
-                }
-                else {
-                    fieldReference = receiverForMemberAccess(arg1).member(fieldOperand.getName());
-                }
-
-                fieldReference.putUserData(Keys.MEMBER_REFERENCE, fieldOperand);
+                final MemberReferenceExpression fieldReference = instanceField(arg1, fieldOperand, arg2, widened);
 
                 final Expression value = eraseConsumedResult(arg2);
 
@@ -979,17 +964,17 @@ public class AstMethodBodyBuilder {
                          takesClassTypeVariables(targetMethod) && throwsOwnVariable(targetMethod)) &&
                         callSite.getBootstrapArguments().get(2) instanceof IMethodSignature) {
 
-                        final Map<String, TypeReference> typeArguments = receiverTypeArguments(
+                        final Map<String, TypeReference> typeArguments = _receiverSpecialization.receiverTypeArguments(
                             targetMethod,
                             (IMethodSignature) callSite.getBootstrapArguments().get(2),
                             byteCode.getInferredType()
                         );
 
-                        addThrownTypeArguments(typeArguments,
-                                               thrownByDescriptor(targetMethod, byteCode.getInferredType()));
+                        ReceiverSpecialization.addThrownTypeArguments(typeArguments,
+                                               _receiverSpecialization.thrownByDescriptor(targetMethod, byteCode.getInferredType()));
 
                         for (final String variable : typeArguments.keySet()) {
-                            if (specializeReceiver(methodGroup, declaringType, typeArguments, variable)) {
+                            if (_receiverSpecialization.specializeReceiver(methodGroup, declaringType, typeArguments, variable)) {
                                 return methodGroup;
                             }
                         }
@@ -997,21 +982,21 @@ public class AstMethodBodyBuilder {
 
                     // A widened receiver would throw the bound of its type variable.
                     if (hasInstanceArgument && isWidened(arg1)) {
-                        final Map<String, TypeReference> thrown = thrownByDescriptor(targetMethod,
+                        final Map<String, TypeReference> thrown = _receiverSpecialization.thrownByDescriptor(targetMethod,
                                                                                     byteCode.getInferredType());
 
                         if (!thrown.isEmpty()) {
                             final Object signature = callSite.getBootstrapArguments().get(2);
                             final Map<String, TypeReference> typeArguments =
                                 signature instanceof IMethodSignature
-                                ? receiverTypeArguments(targetMethod,
+                                ? _receiverSpecialization.receiverTypeArguments(targetMethod,
                                                         (IMethodSignature) signature,
                                                         byteCode.getInferredType())
                                 : new HashMap<String, TypeReference>();
 
-                            addThrownTypeArguments(typeArguments, thrown);
+                            ReceiverSpecialization.addThrownTypeArguments(typeArguments, thrown);
 
-                            if (specializeReceiver(
+                            if (_receiverSpecialization.specializeReceiver(
                                     methodGroup,
                                     declaringType,
                                     typeArguments,
@@ -1045,10 +1030,10 @@ public class AstMethodBodyBuilder {
                              !acceptsErasedReferenceResult(functionType, targetMethod) ||
                              !targetMethod.getParameters().isEmpty() && withObjectResult(functionType) == null) &&
                             implemented instanceof IMethodSignature &&
-                            specializeReceiver(
+                            _receiverSpecialization.specializeReceiver(
                                 methodGroup,
                                 declaringType,
-                                receiverTypeArguments(targetMethod, (IMethodSignature) implemented, functionType),
+                                _receiverSpecialization.receiverTypeArguments(targetMethod, (IMethodSignature) implemented, functionType),
                                 returned.getSimpleName()
                             )) {
 
@@ -1187,12 +1172,7 @@ public class AstMethodBodyBuilder {
                         variableOperand.getName());
                 name.putUserData(Keys.VARIABLE, variableOperand);
 
-                final List<TypeReference> bounds = _widenedLocals.get(variableOperand);
-
-                if (bounds != null) {
-                    name.putUserData(Keys.WIDENED_RECEIVER, true);
-                    name.putUserData(Keys.WIDENED_BOUNDS, bounds);
-                }
+                markLocalLoad(name);
 
                 return name;
             }
@@ -1210,11 +1190,7 @@ public class AstMethodBodyBuilder {
 
             case LoadElement: {
                 // The compiler may cast an array of the widened type before accessing its elements.
-                Expression indexed = arg1;
-
-                while (indexed instanceof CastExpression && !isWidened(indexed)) {
-                    indexed = ((CastExpression) indexed).getExpression();
-                }
+                final Expression indexed = unwrapUnmarkedCasts(arg1);
 
                 final TypeReference indexedType = indexed.getUserData(Keys.WIDENED_TYPE);
                 final boolean widened = isWidened(indexed) || indexedType != null && indexedType.isArray();
@@ -1461,7 +1437,7 @@ public class AstMethodBodyBuilder {
 
             // A widened receiver would throw the bound of its type variable.
             final Map<String, TypeReference> thrown =
-                widenedReceiver ? thrownTypeArguments(methodReference, byteCode.getOffset())
+                widenedReceiver ? _receiverSpecialization.thrownTypeArguments(methodReference, byteCode.getOffset())
                                 : Collections.<String, TypeReference>emptyMap();
             final boolean takesVariables = widenedReceiver && takesClassTypeVariables(methodReference);
 
@@ -1490,10 +1466,10 @@ public class AstMethodBodyBuilder {
                 target = discarded;
 
                 if (!thrown.isEmpty()) {
-                    final Map<String, TypeReference> typeArguments = argumentTypeArguments(methodReference, arguments);
+                    final Map<String, TypeReference> typeArguments = _receiverSpecialization.argumentTypeArguments(methodReference, arguments);
 
-                    addThrownTypeArguments(typeArguments, thrown);
-                    target = specializedReceiver(
+                    ReceiverSpecialization.addThrownTypeArguments(typeArguments, thrown);
+                    target = _receiverSpecialization.specializedReceiver(
                         discarded,
                         declaringType,
                         typeArguments,
@@ -1681,8 +1657,7 @@ public class AstMethodBodyBuilder {
 
             if (!widenedReceiver && rawArgumentResult != null) {
                 invocation.putUserData(Keys.WIDENED_TYPE, rawArgumentResult);
-                invocation.putUserData(Keys.WIDENED_RECEIVER, true);
-                invocation.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
+                markWidened(invocation, Collections.<TypeReference>emptyList());
             }
         }
 
@@ -1881,8 +1856,7 @@ public class AstMethodBodyBuilder {
                 }
             }
 
-            final CastExpression cast = new CastExpression(_astBuilder.convertType(target), result);
-            cast.putUserData(Keys.RESULT_CAST, true);
+            final CastExpression cast = resultCast(target, result);
             cast.putUserData(Keys.WIDENED_TYPE, target);
             return cast;
         }
@@ -1930,25 +1904,6 @@ public class AstMethodBodyBuilder {
         }
 
         return null;
-    }
-
-    /** Returns the names of a type variable and of the type variables which bound it. */
-    private static List<String> variableChain(final TypeReference variable) {
-        final List<String> names = new ArrayList<>();
-
-        TypeReference type = variable;
-
-        while (type.isGenericParameter()) {
-            names.add(type.getSimpleName());
-
-            if (!((GenericParameter) type).hasExtendsBound()) {
-                break;
-            }
-
-            type = ((GenericParameter) type).getExtendsBound();
-        }
-
-        return names;
     }
 
     /** Returns the widened type of a value, which may come from either branch of nested conditionals. */
@@ -2003,12 +1958,7 @@ public class AstMethodBodyBuilder {
             return;
         }
 
-        Expression source = value;
-
-        while (source instanceof CastExpression && !isWidened(source)) {
-            source = ((CastExpression) source).getExpression();
-        }
-
+        final Expression source = unwrapUnmarkedCasts(value);
         final List<TypeReference> bounds = source.getUserData(Keys.WIDENED_BOUNDS);
 
         if (bounds != null) {
@@ -2131,10 +2081,7 @@ public class AstMethodBodyBuilder {
             return argument;
         }
 
-        final CastExpression cast = new CastExpression(_astBuilder.convertType(type), argument);
-
-        cast.putUserData(Keys.RESULT_CAST, true);
-        return cast;
+        return resultCast(type, argument);
     }
 
     /** Recovers the functional target of an array element before erasing its type. */
@@ -2191,7 +2138,7 @@ public class AstMethodBodyBuilder {
             return keepSpecialization(value);
         }
 
-        for (final TypeReference origin : originalTypes(receiver, new HashSet<Variable>())) {
+        for (final TypeReference origin : _receiverSpecialization.originalTypes(receiver)) {
             final TypeReference viewed = MetadataHelper.asSuper(definition.getDeclaringType(), origin);
 
             if (viewed instanceof IGenericInstance) {
@@ -2206,7 +2153,7 @@ public class AstMethodBodyBuilder {
         final Map<String, TypeReference> inferred = new HashMap<>();
         final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
 
-        addFunctionTypeArguments(inferred, declared, value);
+        _receiverSpecialization.addFunctionTypeArguments(inferred, declared, value);
 
         for (final GenericParameter variable : receiverVariables(definition.getDeclaringType())) {
             final TypeReference type = inferred.get(variable.getSimpleName());
@@ -2264,1101 +2211,6 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Returns the type for which the type variable of a result stands, given the type of that result,
-     * which may be an array of it.
-     */
-    private static TypeReference resultTypeArgument(final TypeReference declared, final TypeReference result) {
-        TypeReference variable = declared;
-        TypeReference argument = result;
-
-        while (variable.isArray() && argument.isArray()) {
-            variable = variable.getElementType();
-            argument = argument.getElementType();
-        }
-
-        return MetadataHelper.getBoxedTypeOrSelf(argument);
-    }
-
-    /**
-     * Returns the types for which the type variables of a class stand, as far as the parameters and the
-     * result of one of its methods determine them.
-     */
-    private Map<String, TypeReference> receiverTypeArguments(
-        final MethodReference method,
-        final IMethodSignature implemented,
-        final TypeReference functionType) {
-
-        final MethodDefinition definition = method.resolve();
-        final Map<String, TypeReference> arguments = new HashMap<>();
-        final List<ParameterDefinition> declared = definition.getParameters();
-        final List<ParameterDefinition> actual = implemented.getParameters();
-
-        // The implemented signature is erased, unlike the types of the functional interface.
-        final MethodDefinition descriptor = functionType != null ? descriptorOf(functionType.resolve()) : null;
-
-        for (int i = 0; i < declared.size() && i < actual.size(); i++) {
-            final Map<String, TypeReference> determined = new HashMap<>();
-
-            addTypeArgument(determined, declared.get(i).getParameterType(), actual.get(i).getParameterType());
-
-            if (descriptor != null && i < descriptor.getParameters().size()) {
-                final TypeReference actualType = typeArgumentIn(descriptor.getParameters().get(i).getParameterType(),
-                                                                descriptor,
-                                                                functionType);
-
-                if (actualType != null) {
-                    addNestedTypeArguments(determined, declared.get(i).getParameterType(), actualType);
-                }
-            }
-
-            mergeTypeArguments(arguments, determined);
-        }
-
-        // A discarded result says nothing of the type of the variable.
-        if (implemented.getReturnType().getSimpleType() == JvmType.Void) {
-            return arguments;
-        }
-
-        final Map<String, TypeReference> determined = new HashMap<>();
-
-        addTypeArgument(determined, definition.getReturnType(), implemented.getReturnType());
-
-        final TypeReference result = resultOf(functionType);
-
-        if (result != null) {
-            addNestedTypeArguments(determined, definition.getReturnType(), result);
-        }
-
-        // A result only bounds the variables which the parameters already determine.
-        for (final Map.Entry<String, TypeReference> entry : determined.entrySet()) {
-            arguments.putIfAbsent(entry.getKey(), entry.getValue());
-        }
-
-        // A type argument of the result admits no other type, whatever the parameters would accept.
-        if (result != null) {
-            addExactTypeArguments(arguments, definition.getReturnType(), result);
-        }
-
-        return arguments;
-    }
-
-    /** Makes the type given to a variable accept a type which a lower-bounded result requires. */
-    private static void widenTo(final Map<String, TypeReference> arguments, final String name, final TypeReference lower) {
-        final TypeReference current = arguments.get(name);
-
-        if (current == null || current.isWildcardType() || !MetadataHelper.isAssignableFrom(current, lower)) {
-            arguments.put(name, current == null || current.isWildcardType() ? lower : commonType(current, lower));
-        }
-    }
-
-    /** Replaces a type given to a variable which is not within the upper bound a result requires. */
-    private static void keepWithin(final Map<String, TypeReference> arguments, final String name, final TypeReference upper) {
-        final TypeReference current = arguments.get(name);
-
-        if (current == null || current.isWildcardType() || !MetadataHelper.isAssignableFrom(upper, current)) {
-            arguments.put(name, upper);
-        }
-    }
-
-    private void addExactTypeArguments(
-        final Map<String, TypeReference> arguments,
-        final TypeReference declared,
-        final TypeReference actual) {
-
-        if (declared.isArray() && actual.isArray()) {
-            addExactTypeArguments(arguments, declared.getElementType(), actual.getElementType());
-            return;
-        }
-
-        final TypeDefinition definition = declared instanceof IGenericInstance ? declared.resolve() : null;
-        final TypeReference viewed = definition != null ? MetadataHelper.asSuper(definition, actual) : null;
-
-        if (!(viewed instanceof IGenericInstance)) {
-            return;
-        }
-
-        final List<TypeReference> targets = ((IGenericInstance) declared).getTypeArguments();
-        final List<TypeReference> sources = ((IGenericInstance) viewed).getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            final TypeReference target = targets.get(i);
-            final TypeReference source = sources.get(i);
-
-            if (source.isWildcardType()) {
-                if (target.isGenericParameter() && source.hasSuperBound() && !isOutOfScope(source.getSuperBound())) {
-                    widenTo(arguments, target.getSimpleName(), source.getSuperBound());
-                }
-                else if (target.isGenericParameter() &&
-                         source.hasExtendsBound() &&
-                         !isOutOfScope(source.getExtendsBound())) {
-
-                    keepWithin(arguments, target.getSimpleName(), source.getExtendsBound());
-                }
-
-                continue;
-            }
-
-            if (isOutOfScope(source)) {
-                continue;
-            }
-
-            if (target.isGenericParameter()) {
-                arguments.put(target.getSimpleName(), source);
-            }
-            else {
-                addExactTypeArguments(arguments, target, source);
-            }
-        }
-    }
-
-    /**
-     * Adds the exceptions for which thrown variables stand, unless the other types of a variable give it a
-     * narrower one, which is thrown just as well.
-     */
-    private static void addThrownTypeArguments(
-        final Map<String, TypeReference> arguments,
-        final Map<String, TypeReference> thrown) {
-
-        for (final Map.Entry<String, TypeReference> entry : thrown.entrySet()) {
-            final TypeReference current = arguments.get(entry.getKey());
-
-            if (current == null || !MetadataHelper.isAssignableFrom(entry.getValue(), current)) {
-                arguments.put(entry.getKey(), entry.getValue());
-            }
-        }
-    }
-
-    /**
-     * Returns the result type of a functional interface: where several declarations are inherited, the
-     * one which all the others accept.
-     */
-    private TypeReference resultOf(final TypeReference functionType) {
-        final List<TypeReference> results = new ArrayList<>();
-
-        for (final MethodDefinition descriptor : descriptorsOf(functionType != null ? functionType.resolve() : null)) {
-            final TypeReference result = typeArgumentIn(descriptor.getReturnType(), descriptor, functionType);
-
-            if (result != null) {
-                results.add(result);
-            }
-        }
-
-        final TypeReference narrowest = firstOrDefault(results,
-                                                       result -> all(results, other -> accepts(other, result)));
-
-        return narrowest != null ? narrowest : firstOrDefault(results);
-    }
-
-    /** Adds type arguments, so that a variable given several accepts all of them. */
-    private static void mergeTypeArguments(
-        final Map<String, TypeReference> arguments,
-        final Map<String, TypeReference> added) {
-
-        for (final Map.Entry<String, TypeReference> entry : added.entrySet()) {
-            arguments.merge(entry.getKey(), entry.getValue(), AstMethodBodyBuilder::commonType);
-        }
-    }
-
-    private void addNestedTypeArguments(
-        final Map<String, TypeReference> arguments,
-        final TypeReference declared,
-        final TypeReference actual) {
-
-        if (declared.isArray() && actual.isArray()) {
-            addNestedTypeArguments(arguments, declared.getElementType(), actual.getElementType());
-            return;
-        }
-
-        if (!(declared instanceof IGenericInstance)) {
-            return;
-        }
-
-        // The actual type may inherit its type arguments from a supertype.
-        final TypeDefinition definition = declared.resolve();
-        final TypeReference viewed = definition != null ? MetadataHelper.asSuper(definition, actual) : null;
-
-        if (!(viewed instanceof IGenericInstance)) {
-            return;
-        }
-
-        final List<TypeReference> targets = ((IGenericInstance) declared).getTypeArguments();
-        final List<TypeReference> sources = ((IGenericInstance) viewed).getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            final TypeReference source = sources.get(i);
-
-            TypeReference target = targets.get(i);
-            TypeReference element = source;
-
-            // A lower-bounded wildcard only limits how general the type of its variable may be.
-            if (target.isWildcardType() && target.hasSuperBound() && target.getSuperBound().isGenericParameter()) {
-                final TypeReference limit = !element.isWildcardType()
-                                            ? element
-                                            : element.hasSuperBound() ? element.getSuperBound() : null;
-
-                if (limit != null && !limit.isWildcardType() && !isOutOfScope(limit)) {
-                    arguments.merge(target.getSuperBound().getSimpleName(),
-                                    com.strobel.assembler.metadata.WildcardType.makeExtends(limit),
-                                    AstMethodBodyBuilder::commonType);
-                }
-
-                continue;
-            }
-
-            // The bounds of matching wildcards tell as much as the types themselves.
-            if (element.isWildcardType() && target.isWildcardType() &&
-                element.hasSuperBound() == target.hasSuperBound() &&
-                wildcardBound(element) != null && wildcardBound(target) != null) {
-
-                element = wildcardBound(element);
-                target = wildcardBound(target);
-            }
-            else if (element.isWildcardType() && target.isGenericParameter() && wildcardBound(element) != null) {
-                // The bound of a wildcard is a type which satisfies it.
-                element = wildcardBound(element);
-            }
-            else if (!element.isWildcardType() && target.isWildcardType() && wildcardBound(target) != null) {
-                // A type itself is within the bound which it must satisfy.
-                target = wildcardBound(target);
-            }
-
-            if (element.isWildcardType() || isOutOfScope(element)) {
-                continue;
-            }
-
-            while (target.isArray() && element.isArray()) {
-                target = target.getElementType();
-                element = element.getElementType();
-            }
-
-            if (target.isGenericParameter()) {
-                arguments.merge(target.getSimpleName(), element, AstMethodBodyBuilder::commonType);
-            }
-            else {
-                addNestedTypeArguments(arguments, target, element);
-            }
-        }
-    }
-
-    private static void addTypeArgument(
-        final Map<String, TypeReference> arguments,
-        final TypeReference declared,
-        final TypeReference actual) {
-
-        TypeReference variable = declared;
-
-        while (variable.isArray()) {
-            variable = variable.getElementType();
-        }
-
-        if (variable.isGenericParameter()) {
-            arguments.put(variable.getSimpleName(), resultTypeArgument(declared, actual));
-        }
-    }
-
-    /**
-     * Returns the types for which the type variables of a class stand, as far as the arguments of one of
-     * its methods determine them.
-     */
-    private Map<String, TypeReference> argumentTypeArguments(
-        final MethodReference method,
-        final List<Expression> arguments) {
-
-        final MethodDefinition definition = method.resolve();
-        final JavaResolver resolver = new JavaResolver(_context);
-        final Map<String, TypeReference> typeArguments = new HashMap<>();
-
-        for (int i = 0; i < arguments.size() && i < definition.getParameters().size(); i++) {
-            final Expression expression = arguments.get(i);
-            final ResolveResult argument = resolver.apply(expression);
-            final TypeReference declared = definition.getParameters().get(i).getParameterType();
-            final Map<String, TypeReference> determined = new HashMap<>();
-
-            if (argument != null && argument.getType() != null) {
-                addTypeArgument(determined, declared, argument.getType());
-                addNestedTypeArguments(determined, declared, argument.getType());
-            }
-
-            if (isClassGenericFunction(declared, definition) && isInlineFunction(expression)) {
-                addFunctionTypeArguments(determined, declared, expression);
-            }
-
-            mergeTypeArguments(typeArguments, determined);
-        }
-
-        return typeArguments;
-    }
-
-    /** Recovers functional parameter types from the instantiated lambda descriptor. */
-    private void addFunctionTypeArguments(
-        final Map<String, TypeReference> arguments,
-        final TypeReference declared,
-        final Expression expression) {
-
-        final DynamicCallSite callSite = expression.getUserData(Keys.DYNAMIC_CALL_SITE);
-        final MethodDefinition descriptor = descriptorOf(declared.resolve());
-
-        if (descriptor == null || callSite == null || callSite.getBootstrapArguments().size() < 3 ||
-            !(callSite.getBootstrapArguments().get(2) instanceof IMethodSignature)) {
-
-            return;
-        }
-
-        final IMethodSignature implemented = (IMethodSignature) callSite.getBootstrapArguments().get(2);
-        final MethodReference functionalMethod = MetadataHelper.asMemberOf(descriptor, declared);
-        final List<ParameterDefinition> targets = functionalMethod.getParameters();
-        final List<ParameterDefinition> sources = implemented.getParameters();
-        final Map<String, TypeReference> inferred = new HashMap<>();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            addTypeArgument(inferred, targets.get(i).getParameterType(), sources.get(i).getParameterType());
-            addNestedTypeArguments(inferred, targets.get(i).getParameterType(), sources.get(i).getParameterType());
-        }
-
-        if (implemented.getReturnType().getSimpleType() != JvmType.Void) {
-            addTypeArgument(inferred, functionalMethod.getReturnType(), implemented.getReturnType());
-            addNestedTypeArguments(inferred, functionalMethod.getReturnType(), implemented.getReturnType());
-        }
-
-        inferred.forEach(arguments::putIfAbsent);
-    }
-
-    /**
-     * Returns a type which accepts the values of both types.  An upper-bounded wildcard stands here for a
-     * limit: any exact type takes precedence over it.
-     */
-    private static TypeReference commonType(final TypeReference first, final TypeReference second) {
-        if (first.isWildcardType() || second.isWildcardType()) {
-            if (!first.isWildcardType()) {
-                return first;
-            }
-
-            if (!second.isWildcardType()) {
-                return second;
-            }
-
-            return narrowestLimit(first, second);
-        }
-
-        if (MetadataHelper.isAssignableFrom(first, second)) {
-            return first;
-        }
-
-        return MetadataHelper.isAssignableFrom(second, first) ? second
-                                                              : MetadataHelper.findCommonSuperType(first, second);
-    }
-
-    /** Returns the limit which satisfies both limits. */
-    private static TypeReference narrowestLimit(final TypeReference first, final TypeReference second) {
-        final TypeReference one = first.getExtendsBound();
-        final TypeReference other = second.getExtendsBound();
-
-        final List<TypeReference> limits = new ArrayList<>(typesOf(one));
-
-        for (final TypeReference bound : typesOf(other)) {
-            if (!any(limits, limit -> MetadataHelper.isAssignableFrom(bound, limit))) {
-                limits.removeIf(limit -> MetadataHelper.isAssignableFrom(limit, bound));
-                limits.add(bound);
-            }
-        }
-
-        if (limits.size() == 1) {
-            return com.strobel.assembler.metadata.WildcardType.makeExtends(limits.get(0));
-        }
-
-        return com.strobel.assembler.metadata.WildcardType.makeExtends(new CompoundTypeReference(null, limits));
-    }
-
-    /**
-     * Widens the type given to a class variable which bounds another until it accepts the type given to
-     * the latter.
-     */
-    private static Map<String, TypeReference> withinClassBounds(
-        final TypeDefinition definition,
-        final Map<String, TypeReference> arguments) {
-
-        final Map<String, TypeReference> reconciled = new HashMap<>(arguments);
-        final List<GenericParameter> variables = receiverVariables(definition);
-
-        // A bound may change a variable whose own bound was already processed.
-        for (int pass = 0; pass < variables.size(); pass++) {
-            final Map<String, TypeReference> previous = new HashMap<>(reconciled);
-
-            for (final GenericParameter variable : variables) {
-                reconcileClassBound(reconciled, variable);
-            }
-
-            if (previous.equals(reconciled)) {
-                break;
-            }
-        }
-
-        return reconciled;
-    }
-
-    private static void reconcileClassBound(
-        final Map<String, TypeReference> arguments,
-        final GenericParameter variable) {
-
-        if (!variable.hasExtendsBound()) {
-            return;
-        }
-
-        final TypeReference bound = variable.getExtendsBound();
-        final TypeReference lower = arguments.get(variable.getSimpleName());
-
-        if (bound.isGenericParameter()) {
-            final TypeReference upper = arguments.get(bound.getSimpleName());
-
-            if (lower != null && upper != null) {
-                arguments.put(bound.getSimpleName(), commonType(upper, lower));
-            }
-
-            return;
-        }
-
-        for (final TypeReference component : typesOf(bound)) {
-            fixBoundArguments(arguments, component, lower);
-        }
-    }
-
-    private static void fixBoundArguments(
-        final Map<String, TypeReference> arguments,
-        final TypeReference bound,
-        final TypeReference argument) {
-
-        final TypeDefinition boundType = bound instanceof IGenericInstance ? bound.resolve() : null;
-
-        if (boundType == null || argument == null || argument.isWildcardType()) {
-            return;
-        }
-
-        final TypeReference viewed = MetadataHelper.asSuper(boundType, argument);
-
-        fixProjectedBoundArguments(arguments, bound, viewed);
-    }
-
-    /** Reconciles invariant arguments of matching parameterized types, including their owners. */
-    private static void fixProjectedBoundArguments(
-        final Map<String, TypeReference> arguments,
-        final TypeReference target,
-        final TypeReference source) {
-
-        if (!(target instanceof IGenericInstance) || !(source instanceof IGenericInstance)) {
-            return;
-        }
-
-        final TypeReference targetOwner = target.getDeclaringType();
-        final TypeReference sourceOwner = source.getDeclaringType();
-
-        if (targetOwner instanceof IGenericInstance &&
-            sourceOwner instanceof IGenericInstance &&
-            targetOwner.getInternalName().equals(sourceOwner.getInternalName())) {
-
-            fixProjectedBoundArguments(arguments, targetOwner, sourceOwner);
-        }
-
-        final List<TypeReference> targets = ((IGenericInstance) target).getTypeArguments();
-        final List<TypeReference> sources = ((IGenericInstance) source).getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            fixBoundArgument(arguments, targets.get(i), sources.get(i));
-        }
-    }
-
-    private static void fixBoundArgument(
-        final Map<String, TypeReference> arguments,
-        final TypeReference target,
-        final TypeReference source) {
-
-        if (source.isWildcardType() || source.isGenericParameter() || source.isPrimitive()) {
-            return;
-        }
-
-        if (target.isArray() && source.isArray()) {
-            fixBoundArgument(arguments, target.getElementType(), source.getElementType());
-            return;
-        }
-
-        if (target.isWildcardType()) {
-            fixWildcardBoundArgument(arguments, target, source);
-        }
-        else if (target.isGenericParameter()) {
-            arguments.put(target.getSimpleName(), source);
-        }
-        else {
-            fixBoundArguments(arguments, target, source);
-        }
-    }
-
-    private static void fixWildcardBoundArgument(
-        final Map<String, TypeReference> arguments,
-        final TypeReference wildcard,
-        final TypeReference source) {
-
-        TypeReference bound = wildcardBound(wildcard);
-        TypeReference actual = source;
-
-        if (bound == null) {
-            return;
-        }
-
-        while (bound.isArray() && actual.isArray()) {
-            bound = bound.getElementType();
-            actual = actual.getElementType();
-        }
-
-        if (bound.isGenericParameter() && !actual.isPrimitive() && !actual.isGenericParameter()) {
-            if (wildcard.hasSuperBound()) {
-                keepWithin(arguments, bound.getSimpleName(), actual);
-            }
-            else {
-                widenTo(arguments, bound.getSimpleName(), actual);
-            }
-        }
-        else if (wildcard.hasSuperBound()) {
-            fixLowerBoundArguments(arguments, bound, actual);
-        }
-        else {
-            fixBoundArguments(arguments, bound, actual);
-        }
-    }
-
-    /** Projects a parameterized lower bound onto the supertype that the actual argument names. */
-    private static void fixLowerBoundArguments(
-        final Map<String, TypeReference> arguments,
-        final TypeReference bound,
-        final TypeReference actual) {
-
-        if (!(bound instanceof IGenericInstance) || !(actual instanceof IGenericInstance)) {
-            return;
-        }
-
-        final TypeDefinition definition = actual.resolve();
-        final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
-
-        fixProjectedBoundArguments(arguments, projected, actual);
-    }
-
-    /**
-     * Returns the types which the widened arguments of the invocation producing a value had before they
-     * were widened.
-     */
-    private List<TypeReference> originalTypes(final Expression value, final Set<Variable> visited) {
-        if (value instanceof CastExpression) {
-            return originalTypes(((CastExpression) value).getExpression(), visited);
-        }
-
-        if (value instanceof IdentifierExpression) {
-            final Variable variable = value.getUserData(Keys.VARIABLE);
-            final Expression assigned = variable != null && visited.add(variable) ? _widenedValues.get(variable)
-                                                                                  : null;
-
-            return assigned != null ? originalTypes(assigned, visited) : Collections.<TypeReference>emptyList();
-        }
-
-        final List<TypeReference> types = new ArrayList<>();
-
-        if (value instanceof InvocationExpression) {
-            final JavaResolver resolver = new JavaResolver(_context);
-
-            for (Expression argument : ((InvocationExpression) value).getArguments()) {
-                if (argument.getUserData(Keys.SELECTS_OVERLOAD) == null) {
-                    continue;
-                }
-
-                while (argument instanceof CastExpression) {
-                    argument = ((CastExpression) argument).getExpression();
-                }
-
-                final ResolveResult resolved = resolver.apply(argument);
-
-                if (resolved != null && resolved.getType() != null) {
-                    types.add(resolved.getType());
-                }
-            }
-        }
-
-        return types;
-    }
-
-    private static TypeReference originalTypeArgument(
-        final TypeDefinition definition,
-        final GenericParameter variable,
-        final List<TypeReference> origins,
-        final TypeReference limit) {
-
-        final int index = definition.getGenericParameters().indexOf(variable);
-
-        for (final TypeReference origin : origins) {
-            final TypeReference viewed = MetadataHelper.asSuper(definition, origin);
-
-            if (viewed instanceof IGenericInstance && index >= 0) {
-                final TypeReference argument = ((IGenericInstance) viewed).getTypeArguments().get(index);
-
-                if (!argument.isWildcardType() &&
-                    !argument.isGenericParameter() &&
-                    all(typesOf(limit), bound -> MetadataHelper.isAssignableFrom(bound, argument))) {
-
-                    return argument;
-                }
-            }
-        }
-
-        // An intersection is a constraint, not a legal type argument in Java source.
-        return limit.isCompoundType() ? null : limit;
-    }
-
-    private boolean specializeReceiver(
-        final MethodGroupExpression methodGroup,
-        final TypeReference declaringType,
-        final Map<String, TypeReference> arguments,
-        final String required) {
-
-        final Expression target = methodGroup.getTarget();
-
-        target.remove();
-
-        final Expression specialized = specializedReceiver(target, declaringType, arguments, required);
-
-        if (specialized == target) {
-            methodGroup.setTarget(target);
-            return false;
-        }
-
-        methodGroup.setTarget(new ParenthesizedExpression(specialized));
-        return true;
-    }
-
-    /**
-     * Casts a receiver, through its raw type, to its class with the given arguments for its type
-     * variables, if the required one is among those which accept theirs.  Any other type argument is left
-     * unknown.
-     */
-    private Expression specializedReceiver(
-        final Expression receiver,
-        final TypeReference declaringType,
-        final Map<String, TypeReference> arguments,
-        final String required) {
-
-        final TypeDefinition definition = declaringType.resolve();
-
-        if (definition == null) {
-            return receiver;
-        }
-
-        final Map<String, TypeReference> reconciled = withinClassBounds(definition, arguments);
-        final Map<GenericParameter, TypeReference> typeArguments = new HashMap<>();
-        final List<TypeReference> origins = originalTypes(receiver, new HashSet<Variable>());
-        boolean specialized = false;
-
-        for (final GenericParameter variable : receiverVariables(definition)) {
-            TypeReference typeArgument = reconciled.get(variable.getSimpleName());
-
-            if (typeArgument != null && typeArgument.isWildcardType()) {
-                // Only a limit is known: the type seen before the widening may satisfy it, or else the
-                // limit itself will do.
-                typeArgument = originalTypeArgument(variable.getDeclaringType().resolve(),
-                                                    variable,
-                                                    origins,
-                                                    typeArgument.getExtendsBound());
-            }
-
-            if (typeArgument != null && !typeArgument.isPrimitive() && accepts(variable, typeArgument)) {
-                typeArguments.put(variable, typeArgument);
-                specialized |= variable.getSimpleName().equals(required);
-            }
-        }
-
-        if (!specialized) {
-            return receiver;
-        }
-
-        final CastExpression raw = new CastExpression(
-            _astBuilder.convertType(MetadataHelper.erase(definition)),
-            receiver
-        );
-
-        final CastExpression cast = new CastExpression(
-            receiverType(definition, typeArguments),
-            raw
-        );
-
-        raw.putUserData(Keys.RESULT_CAST, true);
-        cast.putUserData(Keys.RESULT_CAST, true);
-        cast.putUserData(Keys.WIDENED_BOUNDS, receiver.getUserData(Keys.WIDENED_BOUNDS));
-        return cast;
-    }
-
-    /** Builds the receiver type, including parameterized non-static enclosing classes. */
-    private AstType receiverType(
-        final TypeDefinition definition,
-        final Map<GenericParameter, TypeReference> arguments) {
-
-        final List<TypeReference> typeArguments = new ArrayList<>();
-
-        for (final GenericParameter variable : definition.getGenericParameters()) {
-            typeArguments.add(arguments.getOrDefault(variable, com.strobel.assembler.metadata.WildcardType.unbounded()));
-        }
-
-        final TypeReference type = typeArguments.isEmpty() ? definition : definition.makeGenericType(typeArguments);
-        final AstType converted = _astBuilder.convertType(type);
-        final TypeDefinition owner = enclosingClass(definition);
-
-        if (owner != null && !receiverVariables(owner).isEmpty() && converted instanceof SimpleType) {
-            final SimpleType nested = (SimpleType) converted;
-            nested.setIdentifier(definition.getSimpleName());
-            nested.setOwnerType(receiverType(owner, arguments));
-        }
-
-        return converted;
-    }
-
-    /** Returns the type variables of its class which a method throws. */
-    private static List<GenericParameter> thrownClassVariables(final MethodReference method) {
-        final MethodDefinition definition = method.resolve();
-        final List<GenericParameter> variables = new ArrayList<>();
-
-        if (definition != null) {
-            for (final GenericParameter variable : classVariables(definition)) {
-                if (any(definition.getThrownTypes(), t -> t.isGenericParameter() &&
-                                                          t.getSimpleName().equals(variable.getSimpleName()))) {
-
-                    variables.add(variable);
-                }
-            }
-        }
-
-        return variables;
-    }
-
-    /**
-     * Returns the exceptions for which the type variables thrown by an invoked method may stand: those
-     * caught around the invocation, or else those declared by the method being decompiled.
-     */
-    private Map<String, TypeReference> thrownTypeArguments(final MethodReference method, final int offset) {
-        final List<TypeReference> candidates = caughtTypes(offset);
-        final List<TypeReference> checked = new ArrayList<>();
-
-        for (final TypeReference caught : candidates) {
-            if (!isUnchecked(caught)) {
-                checked.add(caught);
-            }
-        }
-
-        candidates.addAll(_context.getCurrentMethod().getThrownTypes());
-
-        // Nothing needs to be caught or declared for an unchecked exception.
-        candidates.add(runtimeException());
-
-        final List<GenericParameter> variables = thrownClassVariables(method);
-
-        return assignExceptions(variables, candidates, checked);
-    }
-
-    /**
-     * Returns the exceptions of a functional interface for which the type variables thrown by a
-     * referenced method may stand.
-     */
-    private Map<String, TypeReference> thrownByDescriptor(
-        final MethodReference method,
-        final TypeReference functionType) {
-
-        final List<List<TypeReference>> clauses = new ArrayList<>();
-
-        for (final MethodDefinition descriptor : descriptorsOf(functionType != null ? functionType.resolve() : null)) {
-            final List<TypeReference> clause = new ArrayList<>();
-
-            for (final TypeReference declared : descriptor.getThrownTypes()) {
-                final TypeReference thrown = typeArgumentIn(declared, descriptor, functionType);
-
-                if (thrown != null) {
-                    clause.add(thrown);
-                }
-            }
-
-            clauses.add(clause);
-        }
-
-        final List<TypeReference> candidates = new ArrayList<>();
-
-        // Every declaration which the descriptor inherits must allow what it throws.
-        for (final List<TypeReference> clause : clauses) {
-            for (final TypeReference thrown : clause) {
-                if (all(clauses,
-                        other -> any(other, allowed -> MetadataHelper.isAssignableFrom(allowed, thrown)))) {
-
-                    candidates.add(thrown);
-                }
-            }
-        }
-
-        candidates.add(runtimeException());
-
-        return assignExceptions(thrownClassVariables(method), candidates);
-    }
-
-    private TypeReference runtimeException() {
-        return _parser.parseTypeDescriptor("java/lang/RuntimeException");
-    }
-
-    /**
-     * Gives each variable an exception which it accepts, a different one where possible.  Any of them
-     * will do, as a cast through a raw type is not checked.
-     */
-    private static Map<String, TypeReference> assignExceptions(
-        final List<GenericParameter> variables,
-        final List<TypeReference> candidates) {
-
-        return assignExceptions(variables, candidates, Collections.<TypeReference>emptyList());
-    }
-
-    private static Map<String, TypeReference> assignExceptions(
-        final List<GenericParameter> variables,
-        final List<TypeReference> candidates,
-        final List<TypeReference> checked) {
-
-        final Map<String, TypeReference> assigned = new LinkedHashMap<>();
-        final List<TypeReference> uncovered = new ArrayList<>(checked);
-        final List<GenericParameter> ordered = new ArrayList<>(variables);
-
-        // Assign the most constrained variables first, so broader variables can cover other handlers.
-        if (!checked.isEmpty()) {
-            ordered.sort(Comparator.comparingInt(variable -> countAcceptedExceptions(variable, candidates)));
-        }
-
-        for (final GenericParameter variable : ordered) {
-            TypeReference exception = bestCoveringException(variable, candidates, uncovered);
-
-            if (exception == null) {
-                exception = firstOrDefault(
-                    candidates,
-                    candidate -> accepts(variable, candidate) && !assigned.containsValue(candidate)
-                );
-            }
-
-            if (exception == null) {
-                exception = firstOrDefault(candidates, candidate -> accepts(variable, candidate));
-            }
-
-            if (exception != null) {
-                assigned.put(variable.getSimpleName(), exception);
-
-                final TypeReference selected = exception;
-                uncovered.removeIf(caught -> MetadataHelper.isAssignableFrom(selected, caught));
-            }
-        }
-
-        return assigned;
-    }
-
-    private static int countAcceptedExceptions(
-        final GenericParameter variable,
-        final List<TypeReference> candidates) {
-
-        int count = 0;
-
-        for (final TypeReference candidate : candidates) {
-            if (accepts(variable, candidate)) {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    private static TypeReference bestCoveringException(
-        final GenericParameter variable,
-        final List<TypeReference> candidates,
-        final List<TypeReference> uncovered) {
-
-        TypeReference best = null;
-        int bestCoverage = 0;
-
-        for (final TypeReference candidate : candidates) {
-            if (!accepts(variable, candidate)) {
-                continue;
-            }
-
-            int coverage = 0;
-
-            for (final TypeReference caught : uncovered) {
-                if (MetadataHelper.isAssignableFrom(candidate, caught)) {
-                    coverage++;
-                }
-            }
-
-            if (coverage > bestCoverage) {
-                best = candidate;
-                bestCoverage = coverage;
-            }
-        }
-
-        return best;
-    }
-
-    /**
-     * Returns a type thrown by the descriptor of a functional interface as seen from that interface, or
-     * {@code null} if it is a type variable without a type argument.
-     */
-    private TypeReference typeArgumentIn(
-        final TypeReference type,
-        final MethodDefinition descriptor,
-        final TypeReference functionType) {
-
-        if (!type.isGenericParameter()) {
-            if (!type.containsGenericParameters()) {
-                return type;
-            }
-
-            final TypeReference declaring = MetadataHelper.asSuper(descriptor.getDeclaringType(), functionType);
-
-            if (!(declaring instanceof IGenericInstance)) {
-                return null;
-            }
-
-            final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
-            final List<GenericParameter> parameters = descriptor.getDeclaringType().getGenericParameters();
-            final List<TypeReference> typeArguments = ((IGenericInstance) declaring).getTypeArguments();
-
-            for (int i = 0; i < parameters.size() && i < typeArguments.size(); i++) {
-                substitutions.put(parameters.get(i), typeArguments.get(i));
-            }
-
-            return TypeSubstitutionVisitor.instance().visit(type, substitutions);
-        }
-
-        final TypeReference declaring = MetadataHelper.asSuper(descriptor.getDeclaringType(), functionType);
-
-        if (!(declaring instanceof IGenericInstance)) {
-            return null;
-        }
-
-        final List<GenericParameter> variables = descriptor.getDeclaringType().getGenericParameters();
-        final List<TypeReference> arguments = ((IGenericInstance) declaring).getTypeArguments();
-
-        for (int i = 0; i < variables.size() && i < arguments.size(); i++) {
-            final TypeReference argument = arguments.get(i);
-
-            if (variables.get(i).getSimpleName().equals(type.getSimpleName()) &&
-                !argument.isWildcardType() &&
-                !isOutOfScope(argument)) {
-
-                return argument;
-            }
-        }
-
-        return null;
-    }
-
-    /** Tells whether a type is a type variable which cannot be named in the method being decompiled. */
-    private boolean isOutOfScope(final TypeReference type) {
-        return type.isGenericParameter() && !isTypeVariableInScope((GenericParameter) type);
-    }
-
-    private static boolean isObjectMethod(final MethodDefinition method) {
-        final String signature = method.getName() + method.getErasedSignature();
-
-        return "equals(Ljava/lang/Object;)Z".equals(signature) ||
-               "hashCode()I".equals(signature) ||
-               "toString()Ljava/lang/String;".equals(signature);
-    }
-
-    /** Returns the abstract method of a functional interface, which it may inherit. */
-    private static MethodDefinition descriptorOf(final TypeDefinition type) {
-        return firstOrDefault(descriptorsOf(type));
-    }
-
-    /**
-     * Returns the declarations of the abstract method of a functional interface, of which unrelated
-     * parents may each provide one.
-     */
-    private static List<MethodDefinition> descriptorsOf(final TypeDefinition type) {
-        final List<MethodDefinition> methods = new ArrayList<>();
-
-        addInterfaceMethods(type, methods, new HashSet<String>());
-
-        // Only the declaration of the most derived interface counts, whether abstract or default.
-        final List<MethodDefinition> declarations = new ArrayList<>();
-
-        // Whatever abstract methods remain declare the single function, even where their signatures only
-        // agree once type arguments are substituted.
-        for (final MethodDefinition method : methods) {
-            if (method.isAbstract() && !isObjectMethod(method) && !any(methods, other -> overrides(other, method))) {
-                declarations.add(method);
-            }
-        }
-
-        return declarations;
-    }
-
-    private static boolean overrides(final MethodDefinition method, final MethodDefinition inherited) {
-        final TypeDefinition type = method.getDeclaringType();
-
-        return !type.isEquivalentTo(inherited.getDeclaringType()) &&
-               parameterSignature(method).equals(parameterSignature(inherited)) &&
-               MetadataHelper.isSubType(MetadataHelper.erase(type),
-                                        MetadataHelper.erase(inherited.getDeclaringType()));
-    }
-
-    private static void addInterfaceMethods(
-        final TypeDefinition type,
-        final List<MethodDefinition> methods,
-        final Set<String> visited) {
-
-        if (type == null || !visited.add(type.getInternalName())) {
-            return;
-        }
-
-        methods.addAll(type.getDeclaredMethods());
-
-        for (final TypeReference superInterface : type.getExplicitInterfaces()) {
-            addInterfaceMethods(superInterface.resolve(), methods, visited);
-        }
-    }
-
-    private static String parameterSignature(final MethodDefinition method) {
-        final String signature = method.getErasedSignature();
-
-        return method.getName() + signature.substring(0, signature.indexOf(')'));
-    }
-
-    private static boolean isUnchecked(final TypeReference exception) {
-        for (TypeDefinition type = exception.resolve(); type != null; ) {
-            final String name = type.getInternalName();
-
-            if ("java/lang/RuntimeException".equals(name) || "java/lang/Error".equals(name)) {
-                return true;
-            }
-
-            final TypeReference baseType = type.getBaseType();
-
-            type = baseType != null ? baseType.resolve() : null;
-        }
-
-        return false;
-    }
-
-    /** Returns the types of the handlers around an instruction, innermost first. */
-    private List<TypeReference> caughtTypes(final int offset) {
-        final MethodBody body = _context.getCurrentMethod().getBody();
-        final List<TypeReference> types = new ArrayList<>();
-
-        if (body != null) {
-            for (final ExceptionHandler handler : body.getExceptionHandlers()) {
-                if (handler.isCatch() &&
-                    handler.getTryBlock().getFirstInstruction().getOffset() <= offset &&
-                    offset <= handler.getTryBlock().getLastInstruction().getOffset()) {
-
-                    types.add(handler.getCatchType());
-                }
-            }
-        }
-
-        return types;
-    }
-
-    /**
      * Casts a method reference to its raw functional interface, whose result accepts any type.  Where
      * the method takes arguments, their types are first kept by naming only the result type as the bound
      * of its variable.
@@ -3388,19 +2240,9 @@ public class AstMethodBodyBuilder {
         final TypeReference type = (TypeReference) functionType;
         final TypeReference accepting = method.getParameters().isEmpty() ? null : withObjectResult(type);
 
-        Expression value = methodGroup;
+        final Expression value = accepting != null ? resultCast(accepting, methodGroup) : methodGroup;
 
-        if (accepting != null) {
-            final CastExpression cast = new CastExpression(_astBuilder.convertType(accepting), value);
-
-            cast.putUserData(Keys.RESULT_CAST, true);
-            value = cast;
-        }
-
-        final CastExpression cast = new CastExpression(_astBuilder.convertType(MetadataHelper.erase(type)), value);
-
-        cast.putUserData(Keys.RESULT_CAST, true);
-        return cast;
+        return resultCast(MetadataHelper.erase(type), value);
     }
 
     /**
@@ -3489,10 +2331,7 @@ public class AstMethodBodyBuilder {
                     erased = erased.makeArrayType();
                 }
 
-                final CastExpression cast = new CastExpression(_astBuilder.convertType(erased), arguments.get(i));
-
-                cast.putUserData(Keys.RESULT_CAST, true);
-                arguments.set(i, cast);
+                arguments.set(i, resultCast(erased, arguments.get(i)));
             }
         }
     }
@@ -3504,6 +2343,32 @@ public class AstMethodBodyBuilder {
     /** Tells whether a type mentions a type variable of the class declaring a method. */
     private static boolean mentionsAny(final TypeReference type, final MethodDefinition method) {
         return any(classVariables(method), variable -> mentions(type, variable.getSimpleName()));
+    }
+
+    private MemberReferenceExpression instanceField(
+        final Expression receiver,
+        final FieldReference field,
+        final Expression value,
+        final boolean widened) {
+
+        final Expression target;
+
+        if (receiver instanceof ThisReferenceExpression &&
+            MetadataHelper.isSubType(_context.getCurrentType(), field.getDeclaringType()) &&
+            !StringUtilities.equals(field.getDeclaringType().getInternalName(), _context.getCurrentType().getInternalName())) {
+
+            target = new SuperReferenceExpression(receiver.getOffset());
+        }
+        else if (value != null && widened && hasWildcardResult(receiver) && isTypedByClassVariables(field)) {
+            target = writableReceiver(receiver, field, value);
+        }
+        else {
+            target = receiverForMemberAccess(receiver);
+        }
+
+        final MemberReferenceExpression access = target.member(field.getName());
+        access.putUserData(Keys.MEMBER_REFERENCE, field);
+        return access;
     }
 
     /** Tells whether the result of a method is a type with wildcard type arguments. */
@@ -3526,7 +2391,7 @@ public class AstMethodBodyBuilder {
 
         if (resolved != null && resolved.getType() != null && declared != null && declared.isGenericParameter()) {
             final Expression discarded = discardResultCast(receiver);
-            final Expression specialized = specializedReceiver(
+            final Expression specialized = _receiverSpecialization.specializedReceiver(
                 discarded,
                 field.getDeclaringType(),
                 Collections.singletonMap(declared.getSimpleName(), resolved.getType()),
@@ -3647,11 +2512,11 @@ public class AstMethodBodyBuilder {
         return false;
     }
 
-    private static boolean isInlineFunction(final Expression expression) {
+    static boolean isInlineFunction(final Expression expression) {
         return expression instanceof LambdaExpression || expression instanceof MethodGroupExpression;
     }
 
-    private static boolean isClassGenericFunction(final TypeReference type, final MethodDefinition method) {
+    static boolean isClassGenericFunction(final TypeReference type, final MethodDefinition method) {
         return type instanceof IGenericInstance &&
                isFunctionalInterface(type.resolve()) &&
                any(classVariables(method), variable -> mentions(type, variable.getSimpleName()));
@@ -3665,12 +2530,18 @@ public class AstMethodBodyBuilder {
     private Expression wildcardReceiver(final Expression receiver, final TypeReference declaringType) {
         final TypeDefinition definition = declaringType.resolve();
         final CastExpression cast = new CastExpression(
-            receiverType(definition, Collections.<GenericParameter, TypeReference>emptyMap()),
+            _receiverSpecialization.receiverType(definition, Collections.<GenericParameter, TypeReference>emptyMap()),
             receiver
         );
 
         cast.putUserData(Keys.RESULT_CAST, true);
         cast.putUserData(Keys.WIDENED_BOUNDS, receiver.getUserData(Keys.WIDENED_BOUNDS));
+        return cast;
+    }
+
+    private CastExpression resultCast(final TypeReference type, final Expression expression) {
+        final CastExpression cast = new CastExpression(_astBuilder.convertType(type), expression);
+        cast.putUserData(Keys.RESULT_CAST, true);
         return cast;
     }
 
@@ -3680,12 +2551,7 @@ public class AstMethodBodyBuilder {
             return receiver;
         }
 
-        final CastExpression cast = new CastExpression(
-            _astBuilder.convertType(MetadataHelper.erase(declaringType)),
-            receiver
-        );
-
-        cast.putUserData(Keys.RESULT_CAST, true);
+        final CastExpression cast = resultCast(MetadataHelper.erase(declaringType), receiver);
         cast.putUserData(Keys.WIDENED_BOUNDS, Collections.<TypeReference>emptyList());
         return cast;
     }
@@ -3702,42 +2568,6 @@ public class AstMethodBodyBuilder {
                );
     }
 
-    /** Returns the type variables of the class of a method which its own ones do not shadow. */
-    private static List<GenericParameter> classVariables(final MethodDefinition method) {
-        final List<GenericParameter> variables = new ArrayList<>();
-
-        for (final GenericParameter variable : receiverVariables(method.getDeclaringType())) {
-            if (!any(method.getGenericParameters(),
-                     own -> own.getSimpleName().equals(variable.getSimpleName()))) {
-
-                variables.add(variable);
-            }
-        }
-
-        return variables;
-    }
-
-    /** Collects visible class variables without crossing a static nesting boundary. */
-    private static List<GenericParameter> receiverVariables(final TypeDefinition definition) {
-        final List<GenericParameter> variables = new ArrayList<>();
-        final Set<String> names = new HashSet<>();
-
-        for (TypeDefinition current = definition; current != null; current = enclosingClass(current)) {
-            for (final GenericParameter variable : current.getGenericParameters()) {
-                if (names.add(variable.getSimpleName())) {
-                    variables.add(variable);
-                }
-            }
-        }
-
-        return variables;
-    }
-
-    private static TypeDefinition enclosingClass(final TypeDefinition definition) {
-        final TypeReference owner = definition.getDeclaringType();
-        return !definition.isStatic() && owner != null ? owner.resolve() : null;
-    }
-
     /** Tells whether the type of a field depends on the type variables of its class. */
     private static boolean isTypedByClassVariables(final FieldReference field) {
         final FieldDefinition definition = field.resolve();
@@ -3747,10 +2577,35 @@ public class AstMethodBodyBuilder {
                    variable -> mentions(definition.getFieldType(), variable.getSimpleName()));
     }
 
+    private boolean markLocalLoad(final Expression expression) {
+        final List<TypeReference> bounds = _widenedLocals.get(expression.getUserData(Keys.VARIABLE));
+
+        if (bounds == null) {
+            return false;
+        }
+
+        markWidened(expression, bounds);
+        return true;
+    }
+
     /** Marks an expression accessing a value whose type depends on a widened argument. */
     private static void markWidened(final Expression expression, final Expression source) {
+        markWidened(expression, source.getUserData(Keys.WIDENED_BOUNDS));
+    }
+
+    private static void markWidened(final Expression expression, final List<TypeReference> bounds) {
         expression.putUserData(Keys.WIDENED_RECEIVER, true);
-        expression.putUserData(Keys.WIDENED_BOUNDS, source.getUserData(Keys.WIDENED_BOUNDS));
+        expression.putUserData(Keys.WIDENED_BOUNDS, bounds);
+    }
+
+    private static Expression unwrapUnmarkedCasts(final Expression expression) {
+        Expression source = expression;
+
+        while (source instanceof CastExpression && !isWidened(source)) {
+            source = ((CastExpression) source).getExpression();
+        }
+
+        return source;
     }
 
     /** Tells whether the type of an expression depends on a widened argument. */
@@ -3816,16 +2671,7 @@ public class AstMethodBodyBuilder {
      */
     private Expression eraseConsumedResult(final Expression value) {
         if (value instanceof ConditionalExpression) {
-            final ConditionalExpression conditional = (ConditionalExpression) value;
-            final Expression whenTrue = conditional.getTrueExpression();
-            final Expression whenFalse = conditional.getFalseExpression();
-
-            whenTrue.remove();
-            whenFalse.remove();
-            conditional.setTrueExpression(eraseConsumedResult(whenTrue));
-            conditional.setFalseExpression(eraseConsumedResult(whenFalse));
-
-            return conditional;
+            return rewriteBranches((ConditionalExpression) value, this::eraseConsumedResult);
         }
 
         if (value.getUserData(Keys.WIDENED_RECEIVER) == null) {
@@ -3888,21 +2734,28 @@ public class AstMethodBodyBuilder {
         return discardResultCast(receiver);
     }
 
+    private static ConditionalExpression rewriteBranches(
+        final ConditionalExpression conditional,
+        final UnaryOperator<Expression> rewrite) {
+
+        final Expression whenTrue = conditional.getTrueExpression();
+        final Expression whenFalse = conditional.getFalseExpression();
+
+        whenTrue.remove();
+        whenFalse.remove();
+        conditional.setTrueExpression(rewrite.apply(whenTrue));
+        conditional.setFalseExpression(rewrite.apply(whenFalse));
+        return conditional;
+    }
+
     private static Expression discardResultCast(final Expression expression) {
         if (expression instanceof ConditionalExpression) {
-            final ConditionalExpression conditional = (ConditionalExpression) expression;
-            final Expression whenTrue = conditional.getTrueExpression();
-            final Expression whenFalse = conditional.getFalseExpression();
+            final ConditionalExpression conditional = rewriteBranches(
+                (ConditionalExpression) expression, AstMethodBodyBuilder::discardResultCast
+            );
+            final Expression second = conditional.getFalseExpression();
+            final List<TypeReference> bounds = conditional.getTrueExpression().getUserData(Keys.WIDENED_BOUNDS);
 
-            whenTrue.remove();
-            whenFalse.remove();
-
-            final Expression first = discardResultCast(whenTrue);
-            final Expression second = discardResultCast(whenFalse);
-            final List<TypeReference> bounds = first.getUserData(Keys.WIDENED_BOUNDS);
-
-            conditional.setTrueExpression(first);
-            conditional.setFalseExpression(second);
             conditional.putUserData(Keys.WIDENED_BOUNDS,
                                     bounds != null ? bounds : second.getUserData(Keys.WIDENED_BOUNDS));
 
@@ -4487,161 +3340,6 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Tells whether an overload accepts the types of all the arguments.  Of a parameter declared with a
-     * type variable, only the bounds are examined.
-     */
-    private static boolean isApplicable(final MethodReference candidate, final Map<Integer, TypeReference> argumentTypes) {
-        return all(
-                   argumentTypes.entrySet(),
-                   argument -> accepts(candidate.getParameters().get(argument.getKey()).getParameterType(),
-                                       argument.getValue())
-               ) &&
-               bindsConsistently(candidate, argumentTypes);
-    }
-
-    /** Tells whether a type variable shared by the parameters of a method stands for a single type. */
-    private static boolean bindsConsistently(
-        final MethodReference candidate,
-        final Map<Integer, TypeReference> argumentTypes) {
-
-        final Map<String, TypeReference> bindings = new HashMap<>();
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards = new ArrayList<>();
-
-        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
-            TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
-            TypeReference argumentType = argument.getValue();
-
-            final boolean array = parameterType.isArray();
-
-            while (parameterType.isArray() && argumentType.isArray()) {
-                parameterType = parameterType.getElementType();
-                argumentType = argumentType.getElementType();
-            }
-
-            // The elements of an array may be of any subtype of the type for which a variable stands.
-            if (array && parameterType.isGenericParameter() && !argumentType.isPrimitive()) {
-                wildcards.add(new AbstractMap.SimpleEntry<>((GenericParameter) parameterType, argumentType));
-            }
-
-            if (!(parameterType instanceof IGenericInstance)) {
-                continue;
-            }
-
-            final TypeDefinition definition = parameterType.resolve();
-            final TypeReference asParameterType = definition != null
-                                                  ? MetadataHelper.asSuper(definition, argumentType)
-                                                  : null;
-
-            if (!(asParameterType instanceof IGenericInstance)) {
-                continue;
-            }
-
-            if (!bind((IGenericInstance) parameterType, (IGenericInstance) asParameterType, bindings, wildcards)) {
-                return false;
-            }
-        }
-
-        final Map<String, TypeReference> inferred = new HashMap<>(bindings);
-
-        // Arguments of a type variable itself tell what it stands for when nothing else does: a type
-        // which accepts all of them.
-        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
-            final TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
-
-            if (parameterType.isGenericParameter() &&
-                !argument.getValue().isPrimitive() &&
-                !bindings.containsKey(parameterType.getSimpleName())) {
-
-                inferred.merge(parameterType.getSimpleName(), argument.getValue(), AstMethodBodyBuilder::commonType);
-            }
-        }
-
-        // Nor does anything else than a lower bound for a variable which only bounds wildcards.
-        for (final Map.Entry<GenericParameter, TypeReference> wildcard : wildcards) {
-            if (!wildcard.getValue().isWildcardType()) {
-                final String name = wildcard.getKey().getSimpleName();
-
-                // Several lower bounds are only satisfied by a supertype of them all.
-                if (!bindings.containsKey(name)) {
-                    inferred.merge(name, wildcard.getValue(), AstMethodBodyBuilder::commonType);
-                }
-            }
-        }
-
-        if (!satisfiesBounds(candidate.resolve(), inferred, bindings)) {
-            return false;
-        }
-
-        // A wildcard only constrains the type for which its variable stands.
-        for (final Map.Entry<GenericParameter, TypeReference> wildcard : wildcards) {
-            final TypeReference bound = bindings.get(wildcard.getKey().getSimpleName());
-
-            final TypeReference source = wildcard.getValue();
-
-            if (bound != null && bound.isWildcardType()) {
-                if (!captureSatisfiesConstraint(bound, source)) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (bound == null) {
-                // Without an exact type, every lower bound must still be within every upper one.
-                if (!source.isWildcardType() && !isWithinUpperBounds(source, wildcard.getKey(), wildcards)) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (source.isWildcardType() && source.hasSuperBound()) {
-                // Of "? super N", the argument must be a supertype of the type for which N stands.
-                final TypeReference argument = source.getSuperBound();
-
-                if (!argument.isWildcardType() && !MetadataHelper.isAssignableFrom(argument, bound)) {
-                    return false;
-                }
-            }
-            else {
-                // Of "? extends N", the argument must be a subtype of it.
-                final TypeReference argument = !source.isWildcardType() ? source
-                                                                        : source.hasExtendsBound() ? source.getExtendsBound()
-                                                                                                   : null;
-
-                if (argument == null || !MetadataHelper.isAssignableFrom(bound, argument)) {
-                    return false;
-                }
-            }
-        }
-
-        return all(
-            argumentTypes.entrySet(),
-            argument -> {
-                final TypeReference parameterType = candidate.getParameters().get(argument.getKey()).getParameterType();
-                final TypeReference bound = parameterType.isGenericParameter()
-                                            ? bindings.get(parameterType.getSimpleName())
-                                            : null;
-
-                // An argument of the type variable itself must also be of the type for which it stands.
-                return bound == null || accepts(bound, argument.getValue());
-            }
-        );
-    }
-
-    /** Checks a constraint against the bounds of an invariant wildcard capture. */
-    private static boolean captureSatisfiesConstraint(final TypeReference capture, final TypeReference constraint) {
-        if (constraint.isWildcardType() && constraint.hasSuperBound()) {
-            return MetadataHelper.isAssignableFrom(constraint.getSuperBound(), capture.getExtendsBound());
-        }
-
-        final TypeReference lower = boundInDirection(capture, true);
-        final TypeReference required = boundInDirection(constraint, false);
-
-        return lower != null && required != null && MetadataHelper.isAssignableFrom(lower, required);
-    }
-
-    /**
      * Tells whether the cast of another argument, which does not change what the method throws, already
      * rules an overload out.
      */
@@ -4665,15 +3363,6 @@ public class AstMethodBodyBuilder {
         }
 
         return false;
-    }
-
-    /** Tells whether a method takes the arguments without boxing or unboxing any, which comes first. */
-    private static boolean isStrict(final MethodReference method, final Map<Integer, TypeReference> argumentTypes) {
-        return all(
-            argumentTypes.entrySet(),
-            argument -> method.getParameters().get(argument.getKey()).getParameterType().isPrimitive() ==
-                        argument.getValue().isPrimitive()
-        );
     }
 
     /**
@@ -4701,620 +3390,6 @@ public class AstMethodBodyBuilder {
             final TypeReference declaringType = type.getDeclaringType();
 
             type = declaringType != null ? declaringType.resolve() : null;
-        }
-
-        return false;
-    }
-
-    /**
-     * Tells whether an overload accepts whatever the invoked method accepts, in which case the compiler
-     * prefers the latter without any cast.
-     */
-    private static boolean isLessSpecific(final MethodReference candidate, final MethodDefinition method) {
-        final List<ParameterDefinition> parameters = method.getParameters();
-
-        for (int i = 0, n = parameters.size(); i < n; i++) {
-            if (!accepts(candidate.getParameters().get(i).getParameterType(),
-                         MetadataHelper.erase(parameters.get(i).getParameterType()))) {
-
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Tells whether the types for which type variables stand are within their bounds,
-     * which may depend on those very types.
-     */
-    private static boolean satisfiesBounds(
-        final MethodDefinition method,
-        final Map<String, TypeReference> bindings,
-        final Map<String, TypeReference> exact) {
-
-        if (method == null) {
-            return true;
-        }
-
-        final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
-
-        for (final GenericParameter variable : method.getGenericParameters()) {
-            final TypeReference binding = bindings.get(variable.getSimpleName());
-
-            if (binding != null) {
-                substitutions.put(variable, binding);
-            }
-        }
-
-        for (final Map.Entry<TypeReference, TypeReference> substitution : substitutions.entrySet()) {
-            final GenericParameter variable = (GenericParameter) substitution.getKey();
-
-            if (!variable.hasExtendsBound()) {
-                continue;
-            }
-
-            if (!satisfiesUpperBounds(variable, substitution.getValue(), substitutions, exact, new HashSet<TypeReference>())) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static boolean satisfiesUpperBounds(
-        final GenericParameter variable,
-        final TypeReference argument,
-        final Map<TypeReference, TypeReference> substitutions,
-        final Map<String, TypeReference> exact,
-        final Set<TypeReference> visited) {
-
-        if (!visited.add(variable) || !variable.hasExtendsBound()) {
-            return true;
-        }
-
-        for (final TypeReference component : typesOf(variable.getExtendsBound())) {
-            if (!satisfiesBoundComponent(component, argument, substitutions, exact, visited)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static boolean satisfiesBoundComponent(
-        final TypeReference component,
-        final TypeReference argument,
-        final Map<TypeReference, TypeReference> substitutions,
-        final Map<String, TypeReference> exact,
-        final Set<TypeReference> visited) {
-
-        if (component.isGenericParameter()) {
-            final TypeReference other = exact.get(component.getSimpleName());
-
-            return (other == null || accepts(other, argument)) &&
-                   satisfiesUpperBounds((GenericParameter) component, argument, substitutions, exact, visited);
-        }
-
-        if (!(component instanceof IGenericInstance)) {
-            return argument.isWildcardType()
-                   ? captureMaySatisfyBound(argument, component)
-                   : accepts(component, argument);
-        }
-
-        final TypeReference bound = TypeSubstitutionVisitor.instance().visit(component, substitutions);
-
-        return bound.containsGenericParameters() || accepts(bound, argument);
-    }
-
-    /** Rejects incompatible captures without assuming their explicit bounds describe the whole capture. */
-    private static boolean captureMaySatisfyBound(
-        final TypeReference capture,
-        final TypeReference bound) {
-
-        if (capture.hasSuperBound() && !accepts(bound, capture.getSuperBound())) {
-            return false;
-        }
-
-        return all(
-            typesOf(MetadataHelper.getUpperBound(capture)),
-            upper -> mayShareSubtype(upper, bound)
-        );
-    }
-
-    private static boolean mayShareSubtype(final TypeReference first, final TypeReference second) {
-        final TypeReference left = MetadataHelper.erase(first);
-        final TypeReference right = MetadataHelper.erase(second);
-
-        if (MetadataHelper.isAssignableFrom(left, right) || MetadataHelper.isAssignableFrom(right, left)) {
-            return true;
-        }
-
-        final TypeDefinition leftDefinition = left.resolve();
-        final TypeDefinition rightDefinition = right.resolve();
-
-        // Missing metadata cannot establish that the intersection is impossible.
-        if (leftDefinition == null || rightDefinition == null) {
-            return true;
-        }
-
-        // Unrelated classes cannot have a common subclass, nor can a final class gain an interface.
-        return !leftDefinition.isFinal() &&
-               !rightDefinition.isFinal() &&
-               (leftDefinition.isInterface() || rightDefinition.isInterface());
-    }
-
-    /** Tells whether a lower bound of a type variable is a subtype of each of its upper bounds. */
-    private static boolean isWithinUpperBounds(
-        final TypeReference lower,
-        final GenericParameter variable,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        return all(
-            wildcards,
-            wildcard -> {
-                final TypeReference upper = wildcard.getValue();
-
-                return !wildcard.getKey().getSimpleName().equals(variable.getSimpleName()) ||
-                       !upper.isWildcardType() ||
-                       !upper.hasSuperBound() ||
-                       upper.getSuperBound().isWildcardType() ||
-                       MetadataHelper.isAssignableFrom(upper.getSuperBound(), lower);
-            }
-        );
-    }
-
-    /** Returns the lower or upper bound of a wildcard, or {@code null} if it is unbounded. */
-    private static TypeReference wildcardBound(final TypeReference wildcard) {
-        return wildcard.hasSuperBound() ? wildcard.getSuperBound()
-                                        : wildcard.hasExtendsBound() ? wildcard.getExtendsBound() : null;
-    }
-
-    /**
-     * Records the types for which the type variables of a parameter stand, however deeply they are
-     * nested, and tells whether they agree.
-     */
-    private static boolean bind(
-        final IGenericInstance parameter,
-        final IGenericInstance argument,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        return bind(parameter, argument, bindings, wildcards, BindingDirection.FORWARD);
-    }
-
-    private enum BindingDirection {
-        FORWARD,
-        REVERSE,
-        INVARIANT
-    }
-
-    private static boolean bind(
-        final IGenericInstance parameter,
-        final IGenericInstance argument,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (!bindOwners(parameter, argument, bindings, wildcards, direction)) {
-            return false;
-        }
-
-        final List<TypeReference> targets = parameter.getTypeArguments();
-        final List<TypeReference> sources = argument.getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            if (!bindArgument(targets.get(i), sources.get(i), bindings, wildcards, direction)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static boolean bindArgument(
-        final TypeReference target,
-        final TypeReference source,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (target.isWildcardType() || source.isWildcardType()) {
-            return bindWildcardArgument(target, source, bindings, wildcards, direction);
-        }
-
-        TypeReference element = target;
-        TypeReference argumentElement = source;
-
-        // The elements of an array given as a type argument are bound as exactly as the array.
-        while (element.isArray() && argumentElement.isArray()) {
-            element = element.getElementType();
-            argumentElement = argumentElement.getElementType();
-        }
-
-        if (element.isArray()) {
-            return false;
-        }
-
-        if (element.isGenericParameter()) {
-            if (argumentElement.isPrimitive()) {
-                return false;
-            }
-
-            final TypeReference bound = bindings.putIfAbsent(element.getSimpleName(), argumentElement);
-            return bound == null || MetadataHelper.isSameType(bound, argumentElement);
-        }
-
-        if (element instanceof IGenericInstance && argumentElement instanceof IGenericInstance) {
-            // Nested parameterized arguments are invariant in every binding direction.
-            return MetadataHelper.isSameType(MetadataHelper.erase(element), MetadataHelper.erase(argumentElement)) &&
-                   bind((IGenericInstance) element, (IGenericInstance) argumentElement, bindings, wildcards, BindingDirection.INVARIANT);
-        }
-
-        if (element instanceof IGenericInstance && element.containsGenericParameters()) {
-            return false;
-        }
-
-        return element.containsGenericParameters() || MetadataHelper.isSameType(element, argumentElement);
-    }
-
-    private static boolean bindWildcardArgument(
-        final TypeReference target,
-        final TypeReference source,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (direction == BindingDirection.REVERSE) {
-            return bindReverseWildcard(target, source, bindings, wildcards);
-        }
-
-        if (direction == BindingDirection.INVARIANT) {
-            if (!target.isWildcardType() || !source.isWildcardType() ||
-                target.hasSuperBound() != source.hasSuperBound()) {
-
-                return false;
-            }
-
-            final TypeReference targetBound = wildcardBound(target);
-            final TypeReference sourceBound = wildcardBound(source);
-
-            return targetBound == null ? sourceBound == null
-                                       : sourceBound != null &&
-                                         bindArgument(targetBound, sourceBound, bindings, wildcards, direction);
-        }
-
-        if (target.isWildcardType()) {
-            return bindWildcard(target, source, bindings, wildcards);
-        }
-
-        // A capture can bind a variable, but cannot equal any concrete invariant type.
-        return target.isGenericParameter() && bindings.putIfAbsent(target.getSimpleName(), source) == null;
-    }
-
-    /** In a lower bound, the projected type must be contained by the actual argument. */
-    private static boolean bindReverseWildcard(
-        final TypeReference projected,
-        final TypeReference actual,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        if (!actual.isWildcardType()) {
-            return false;
-        }
-
-        final TypeReference bound = wildcardBound(actual);
-
-        if (bound == null) {
-            return true;
-        }
-
-        final boolean lowerBound = actual.hasSuperBound();
-        final TypeReference projectedBound = boundInDirection(projected, lowerBound);
-
-        return projectedBound != null &&
-               bindBound(projectedBound, bound, !lowerBound, bindings, wildcards);
-    }
-
-    /** Binds type arguments of parameterized owners before the member's own arguments. */
-    private static boolean bindOwners(
-        final IGenericInstance parameter,
-        final IGenericInstance argument,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards,
-        final BindingDirection direction) {
-
-        if (!(parameter instanceof TypeReference) || !(argument instanceof TypeReference)) {
-            return true;
-        }
-
-        final TypeReference targetOwner = ((TypeReference) parameter).getDeclaringType();
-        final TypeReference sourceOwner = ((TypeReference) argument).getDeclaringType();
-
-        return !(targetOwner instanceof IGenericInstance && sourceOwner instanceof IGenericInstance) ||
-               bind((IGenericInstance) targetOwner, (IGenericInstance) sourceOwner, bindings, wildcards, direction);
-    }
-
-    /** Checks containment in the direction of the target wildcard before recording its constraints. */
-    private static boolean bindWildcard(
-        final TypeReference target,
-        final TypeReference source,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        final TypeReference bound = wildcardBound(target);
-
-        if (bound == null) {
-            return true;
-        }
-
-        final boolean lowerBound = target.hasSuperBound();
-        final TypeReference passed = boundInDirection(source, lowerBound);
-
-        return passed != null && bindBound(bound, passed, lowerBound, bindings, wildcards);
-    }
-
-    private static boolean bindBound(
-        final TypeReference bound,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        if (bound.isArray()) {
-            return bindArrayBound(bound, passed, lowerBound, bindings, wildcards);
-        }
-
-        if (bound instanceof IGenericInstance) {
-            return bindParameterizedBound(bound, passed, lowerBound, bindings, wildcards);
-        }
-
-        if (bound.isGenericParameter()) {
-            recordWildcardConstraint((GenericParameter) bound, passed, lowerBound, wildcards);
-            return true;
-        }
-
-        return lowerBound ? MetadataHelper.isAssignableFrom(passed, bound)
-                          : MetadataHelper.isAssignableFrom(bound, passed);
-    }
-
-    private static TypeReference boundInDirection(final TypeReference source, final boolean lowerBound) {
-        if (!source.isWildcardType()) {
-            return source;
-        }
-
-        if (lowerBound) {
-            return source.hasSuperBound() ? source.getSuperBound() : null;
-        }
-
-        return source.getExtendsBound();
-    }
-
-    /** Checks array covariance without losing the dimensions of either remaining component. */
-    private static boolean bindArrayBound(
-        final TypeReference bound,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        TypeReference element = bound;
-        TypeReference argument = passed;
-
-        while (element.isArray() && argument.isArray()) {
-            element = element.getElementType();
-            argument = argument.getElementType();
-        }
-
-        if (element.isArray()) {
-            // Only a supertype of an array can contain a lower bound with remaining dimensions.
-            return lowerBound && MetadataHelper.isAssignableFrom(argument, MetadataHelper.erase(element));
-        }
-
-        if (element.isPrimitive() || argument.isPrimitive()) {
-            return MetadataHelper.isSameType(element, argument);
-        }
-
-        if (element instanceof IGenericInstance) {
-            return bindParameterizedBound(element, argument, lowerBound, bindings, wildcards);
-        }
-
-        if (element.isGenericParameter()) {
-            recordWildcardConstraint((GenericParameter) element, argument, lowerBound, wildcards);
-            return true;
-        }
-
-        return lowerBound ? MetadataHelper.isAssignableFrom(argument, element)
-                          : MetadataHelper.isAssignableFrom(element, argument);
-    }
-
-    private static void recordWildcardConstraint(
-        final GenericParameter variable,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        wildcards.add(new AbstractMap.SimpleEntry<>(
-            variable,
-            lowerBound ? com.strobel.assembler.metadata.WildcardType.makeSuper(passed) : passed
-        ));
-    }
-
-    private static boolean bindParameterizedBound(
-        final TypeReference bound,
-        final TypeReference passed,
-        final boolean lowerBound,
-        final Map<String, TypeReference> bindings,
-        final List<Map.Entry<GenericParameter, TypeReference>> wildcards) {
-
-        if (lowerBound) {
-            // The class of the lower bound must be a subtype of the class of the argument.
-            if (!MetadataHelper.isAssignableFrom(MetadataHelper.erase(passed), MetadataHelper.erase(bound))) {
-                return false;
-            }
-
-            final TypeDefinition definition = passed.resolve();
-            final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, bound) : null;
-
-            return !(projected instanceof IGenericInstance && passed instanceof IGenericInstance) ||
-                   bind((IGenericInstance) projected, (IGenericInstance) passed, bindings, wildcards,
-                        BindingDirection.REVERSE);
-        }
-
-        final TypeDefinition definition = bound.resolve();
-        final TypeReference projected = definition != null ? MetadataHelper.asSuper(definition, passed) : null;
-
-        return projected != null &&
-               (!(projected instanceof IGenericInstance) ||
-                bind((IGenericInstance) bound, (IGenericInstance) projected, bindings, wildcards));
-    }
-
-    private static boolean accepts(final TypeReference parameterType, final TypeReference argumentType) {
-        if (parameterType.isGenericParameter()) {
-            final TypeReference boxed = argumentType.isPrimitive() ? MetadataHelper.getBoxedTypeOrSelf(argumentType)
-                                                                   : argumentType;
-
-            return all(
-                typesOf(MetadataHelper.getUpperBound(parameterType)),
-                bound -> bound.isGenericParameter() ||
-                         (bound.containsGenericParameters()
-                          ? MetadataHelper.isAssignableFrom(MetadataHelper.erase(bound), boxed)
-                          : accepts(bound, boxed))
-            );
-        }
-
-        if (parameterType.isPrimitive()) {
-            final TypeReference unboxed = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(argumentType);
-
-            return unboxed.isPrimitive() && MetadataHelper.isAssignableFrom(parameterType, unboxed);
-        }
-
-        final TypeReference reference = argumentType.isPrimitive() ? MetadataHelper.getBoxedTypeOrSelf(argumentType)
-                                                                   : argumentType;
-
-        if (!MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), reference)) {
-            return false;
-        }
-
-        if (parameterType.isArray() && reference.isArray() && !parameterType.getElementType().isPrimitive()) {
-            return accepts(parameterType.getElementType(), reference.getElementType());
-        }
-
-        if (!(parameterType instanceof IGenericInstance)) {
-            return true;
-        }
-
-        // The type arguments of the argument must be among those of the parameter.
-        final TypeDefinition definition = parameterType.resolve();
-        final TypeReference asParameterType = definition != null ? MetadataHelper.asSuper(definition, reference) : null;
-
-        return !(asParameterType instanceof IGenericInstance) ||
-               containsTypeArguments((IGenericInstance) parameterType, (IGenericInstance) asParameterType);
-    }
-
-    /** Tells whether the type arguments of a parameter allow those of an argument to be passed to it. */
-    private static boolean containsTypeArguments(final IGenericInstance parameter, final IGenericInstance argument) {
-        final List<TypeReference> targets = parameter.getTypeArguments();
-        final List<TypeReference> sources = argument.getTypeArguments();
-
-        for (int i = 0, n = Math.min(targets.size(), sources.size()); i < n; i++) {
-            final TypeReference target = targets.get(i);
-
-            if (target.isWildcardType() && target.hasSuperBound() && target.getSuperBound().isGenericParameter() &&
-                !isSupertypeOfSome(sources.get(i), (GenericParameter) target.getSuperBound())) {
-
-                return false;
-            }
-
-            if (target.isWildcardType() && target.hasExtendsBound() && target.getExtendsBound().isGenericParameter()) {
-                final TypeReference source = sources.get(i);
-                final TypeReference upper = boundInDirection(source, false);
-
-                if (upper == null || !accepts(target.getExtendsBound(), upper)) {
-                    return false;
-                }
-            }
-
-            if (target instanceof IGenericInstance && target.containsGenericParameters() &&
-                !sources.get(i).isWildcardType()) {
-
-                // A nested type must be of the same class, with type arguments it allows in turn.
-                final TypeReference source = sources.get(i);
-
-                if (!(source instanceof IGenericInstance) ||
-                    !MetadataHelper.isSameType(MetadataHelper.erase(target), MetadataHelper.erase(source)) ||
-                    !containsTypeArguments((IGenericInstance) target, (IGenericInstance) source)) {
-
-                    return false;
-                }
-            }
-
-            // Of a type variable only the bounds are checked; other types which depend on one are left
-            // to the inference of the compiler.
-            if (target.isGenericParameter() ? !sources.get(i).isWildcardType() && !accepts(target, sources.get(i))
-                                            : !target.containsGenericParameters() && !contains(target, sources.get(i))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Tells whether a type argument may be a supertype of some type within the bounds of a type
-     * variable, as a lower-bounded wildcard requires.
-     */
-    private static boolean isSupertypeOfSome(final TypeReference source, final GenericParameter variable) {
-        final TypeReference lower = !source.isWildcardType() ? source
-                                                             : source.hasSuperBound() ? source.getSuperBound() : null;
-
-        return lower != null &&
-               all(
-                   typesOf(MetadataHelper.getUpperBound(variable)),
-                   bound -> bound.isGenericParameter() ||
-                            MetadataHelper.isAssignableFrom(MetadataHelper.erase(bound), lower) ||
-                            MetadataHelper.isAssignableFrom(lower, MetadataHelper.erase(bound))
-               );
-    }
-
-    private static boolean contains(final TypeReference target, final TypeReference source) {
-        if (!target.isWildcardType()) {
-            return MetadataHelper.isSameType(target, source);
-        }
-
-        if (target.hasSuperBound()) {
-            final TypeReference lower = source.isWildcardType() ? source.hasSuperBound() ? source.getSuperBound() : null
-                                                                : source;
-
-            return lower != null && MetadataHelper.isAssignableFrom(lower, target.getSuperBound());
-        }
-
-        if (!target.hasExtendsBound() || BuiltinTypes.Object.isEquivalentTo(target.getExtendsBound())) {
-            return true;
-        }
-
-        final TypeReference upper = source.isWildcardType() ? source.hasExtendsBound() ? source.getExtendsBound() : null
-                                                            : source;
-
-        return upper != null && MetadataHelper.isAssignableFrom(target.getExtendsBound(), upper);
-    }
-
-    /** Tells whether the type given to a generic parameter is also one which the method throws. */
-    private static boolean isThrown(final GenericParameter parameter, final MethodDefinition method) {
-        TypeReference type = parameter;
-
-        while (type.isGenericParameter()) {
-            final String name = type.getSimpleName();
-
-            if (any(method.getThrownTypes(), t -> t.isGenericParameter() && t.getSimpleName().equals(name))) {
-                return true;
-            }
-
-            if (!((GenericParameter) type).hasExtendsBound()) {
-                break;
-            }
-
-            type = ((GenericParameter) type).getExtendsBound();
         }
 
         return false;
@@ -5389,21 +3464,6 @@ public class AstMethodBodyBuilder {
         }
 
         return null;
-    }
-
-    private static List<TypeReference> typesOf(final TypeReference bound) {
-        if (!(bound instanceof ICompoundType)) {
-            return Collections.singletonList(bound);
-        }
-
-        final ICompoundType intersection = (ICompoundType) bound;
-        final List<TypeReference> types = new ArrayList<>(intersection.getInterfaces());
-
-        if (intersection.getBaseType() != null) {
-            types.add(intersection.getBaseType());
-        }
-
-        return types;
     }
 
     /**
@@ -5564,33 +3624,6 @@ public class AstMethodBodyBuilder {
             interfaces,
             intersection.getResolver()
         );
-    }
-
-    private static boolean isOverloaded(final MethodReference method) {
-        return method == null ||
-               method.getDeclaringType().resolve() == null ||
-               overloads(method).size() > 1;
-    }
-
-    /**
-     * Returns the methods, including the given one, which have its name and number of parameters.
-     */
-    private static List<MethodReference> overloads(final MethodReference method) {
-        final List<MethodReference> candidates = MetadataHelper.findMethods(
-            method.getDeclaringType(),
-            MetadataFilters.matchName(method.getName())
-        );
-
-        final List<MethodReference> overloads = new ArrayList<>();
-        final int parameterCount = method.getParameters().size();
-
-        for (final MethodReference candidate : candidates) {
-            if (candidate.getParameters().size() == parameterCount) {
-                overloads.add(candidate);
-            }
-        }
-
-        return overloads;
     }
 
     @SuppressWarnings("SameParameterValue")
