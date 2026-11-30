@@ -44,7 +44,7 @@ jobs:
           ./gradlew --no-daemon :Procyon.Decompiler:jar
 
       - name: Share the decompiler
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: decompiler
           path: build/Procyon.Decompiler/libs/procyon-decompiler-*.jar
@@ -111,7 +111,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: roundtrip-${{ matrix.project }}
           path: |
