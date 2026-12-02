@@ -60,6 +60,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
     private TypeDefinition currentType;
     private LastWritten lastWritten;
+    private boolean writingInlineStatement;
 
     public JavaOutputVisitor(final ITextOutput output, final DecompilerSettings settings) {
         this.output = output;
@@ -197,6 +198,22 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     void newLine() {
         formatter.newLine();
         lastWritten = LastWritten.Whitespace;
+    }
+
+    private void openBrace(final BraceStyle style, final boolean indentBody) {
+        openBrace(style);
+
+        if (!indentBody) {
+            formatter.unindent();
+        }
+    }
+
+    private void closeBrace(final BraceStyle style, final boolean indentBody) {
+        if (!indentBody) {
+            formatter.indent();
+        }
+
+        closeBrace(style);
     }
 
     void openBrace(final BraceStyle style) {
@@ -338,12 +355,16 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     }
 
     void comma(final AstNode nextNode, final boolean noSpaceAfterComma) {
+        comma(nextNode, policy.SpaceBeforeBracketComma, !noSpaceAfterComma && policy.SpaceAfterBracketComma);
+    }
+
+    private void comma(final AstNode nextNode, final boolean spaceBefore, final boolean spaceAfter) {
         writeSpecialsUpToRole(Roles.COMMA, nextNode);
-        space(policy.SpaceBeforeBracketComma);
+        space(spaceBefore);
 
         formatter.writeDelimiter(",");
         lastWritten = LastWritten.Other;
-        space(!noSpaceAfterComma && policy.SpaceAfterBracketComma);
+        space(spaceAfter);
     }
 
     void optionalComma() {
@@ -363,7 +384,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         final Role<?> role = containerStack.peek().getRole();
         if (!(role == ForStatement.INITIALIZER_ROLE || role == ForStatement.ITERATOR_ROLE)) {
             writeToken(Roles.SEMICOLON);
-            newLine();
+            if (!writingInlineStatement) {
+                newLine();
+            }
         }
     }
 
@@ -379,13 +402,21 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     }
 
     private void writeCommaSeparatedList(final Iterable<? extends AstNode> list) {
+        writeCommaSeparatedList(list, policy.SpaceBeforeBracketComma, policy.SpaceAfterBracketComma);
+    }
+
+    private void writeCommaSeparatedList(
+        final Iterable<? extends AstNode> list,
+        final boolean spaceBeforeComma,
+        final boolean spaceAfterComma) {
+
         boolean isFirst = true;
         for (final AstNode node : list) {
             if (isFirst) {
                 isFirst = false;
             }
             else {
-                comma(node);
+                comma(node, spaceBeforeComma, spaceAfterComma);
             }
             node.acceptVisitor(this, null);
         }
@@ -410,13 +441,62 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         final Iterable<? extends AstNode> list,
         final boolean spaceWithin) {
 
+        writeCommaSeparatedListInParenthesis(
+            list,
+            new ParenthesisSpacing(spaceWithin, false, policy.SpaceBeforeBracketComma, policy.SpaceAfterBracketComma)
+        );
+    }
+
+    private void writeCommaSeparatedListInParenthesis(
+        final Iterable<? extends AstNode> list,
+        final ParenthesisSpacing spacing) {
+
         leftParenthesis();
         if (any(list)) {
-            space(spaceWithin);
-            writeCommaSeparatedList(list);
-            space(spaceWithin);
+            space(spacing.within);
+            writeCommaSeparatedList(list, spacing.beforeComma, spacing.afterComma);
+            space(spacing.within);
+        }
+        else {
+            space(spacing.whenEmpty);
         }
         rightParenthesis();
+    }
+
+    private ParenthesisSpacing methodCallSpacing() {
+        return new ParenthesisSpacing(
+            policy.SpaceWithinMethodCallParentheses,
+            policy.SpaceBetweenEmptyMethodCallParentheses,
+            policy.SpaceBeforeMethodCallParameterComma,
+            policy.SpaceAfterMethodCallParameterComma
+        );
+    }
+
+    private ParenthesisSpacing newSpacing() {
+        return new ParenthesisSpacing(
+            policy.SpacesWithinNewParentheses,
+            policy.SpacesBetweenEmptyNewParentheses,
+            policy.SpaceBeforeNewParameterComma,
+            policy.SpaceAfterNewParameterComma
+        );
+    }
+
+    private ParenthesisSpacing methodDeclarationSpacing() {
+        return new ParenthesisSpacing(
+            policy.SpaceWithinMethodDeclarationParentheses,
+            policy.SpaceBetweenEmptyMethodDeclarationParentheses,
+            policy.SpaceBeforeMethodDeclarationParameterComma,
+            policy.SpaceAfterMethodDeclarationParameterComma
+        );
+    }
+
+    private ParenthesisSpacing constructorDeclarationSpacing() {
+        return new ParenthesisSpacing(
+            policy.SpaceWithinConstructorDeclarationParentheses,
+            policy.SpaceBetweenEmptyConstructorDeclarationParentheses,
+            policy.SpaceBeforeConstructorDeclarationParameterComma,
+            policy.SpaceAfterConstructorDeclarationParameterComma
+        );
     }
 
     // </editor-fold>
@@ -477,12 +557,107 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         if (embeddedStatement instanceof BlockStatement) {
             visitBlockStatement((BlockStatement) embeddedStatement, null);
         }
-        else {
-            newLine();
-            formatter.indent();
+        else if (loopBraceEnforcement(embeddedStatement.getParent()) == BraceEnforcement.AddBraces) {
+            openBrace(policy.StatementBraceStyle, policy.IndentBlocks);
             embeddedStatement.acceptVisitor(this, null);
-            formatter.unindent();
+            closeBrace(policy.StatementBraceStyle, policy.IndentBlocks);
+            newLine();
         }
+        else if (policy.AlignEmbeddedIfStatements && embeddedStatement instanceof IfElseStatement) {
+            newLine();
+            embeddedStatement.acceptVisitor(this, null);
+        }
+        else {
+            writeIndentedStatement(embeddedStatement);
+        }
+    }
+
+    private void writeIndentedStatement(final AstNode statement) {
+        newLine();
+        formatter.indent();
+        statement.acceptVisitor(this, null);
+        formatter.unindent();
+    }
+
+    private BraceEnforcement loopBraceEnforcement(final AstNode loop) {
+        if (loop instanceof ForStatement) {
+            return policy.ForBraceEnforcement;
+        }
+        if (loop instanceof ForEachStatement) {
+            return policy.ForEachBraceEnforcement;
+        }
+        return BraceEnforcement.DoNotChange;
+    }
+
+    /**
+     * Returns the only statement of a block if it neither declares anything nor can capture a following {@code else},
+     * and the block holds no comment; otherwise returns {@code null}.
+     */
+    private static Statement soleSimpleStatement(final BlockStatement block) {
+        final AstNodeCollection<Statement> statements = block.getStatements();
+
+        if (statements.size() != 1 || any(block.getChildrenByRole(Roles.COMMENT))) {
+            return null;
+        }
+
+        final Statement statement = statements.firstOrNullObject();
+
+        return statement instanceof ExpressionStatement ||
+               statement instanceof ReturnStatement ||
+               statement instanceof BreakStatement ||
+               statement instanceof ContinueStatement ||
+               statement instanceof ThrowStatement ? statement : null;
+    }
+
+    private Statement inlineIfStatement(final BlockStatement block) {
+        final AstNode parent = block.getParent();
+
+        if (!policy.AllowIfBlockInline ||
+            !(parent instanceof IfElseStatement) ||
+            !((IfElseStatement) parent).getFalseStatement().isNull()) {
+
+            return null;
+        }
+
+        final Statement statement = soleSimpleStatement(block);
+
+        // Lambda bodies, anonymous classes and switch expressions span several lines.
+        if (statement == null || containsMultiLineNode(statement)) {
+            return null;
+        }
+
+        return statement;
+    }
+
+    private static boolean containsMultiLineNode(final AstNode node) {
+        for (final AstNode child : node.getChildren()) {
+            if (child instanceof BlockStatement ||
+                child instanceof TypeDeclaration ||
+                child instanceof SwitchExpression ||
+                containsMultiLineNode(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void writeInlineBlock(final Statement statement) {
+        space();
+        writeToken(Roles.LEFT_BRACE);
+        space();
+
+        writingInlineStatement = true;
+
+        try {
+            statement.acceptVisitor(this, null);
+        }
+        finally {
+            writingInlineStatement = false;
+        }
+
+        space();
+        writeToken(Roles.RIGHT_BRACE);
+        newLine();
     }
 
     void writeMethodBody(final AstNodeCollection<TypeDeclaration> declaredTypes, final BlockStatement body) {
@@ -529,7 +704,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         addBraces = braceEnforcement != BraceEnforcement.RemoveBraces;
 
         if (addBraces) {
-            openBrace(style);
+            openBrace(style, policy.IndentMethodBody);
         }
 
         boolean needNewLine = false;
@@ -554,7 +729,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         if (addBraces) {
-            closeBrace(style);
+            closeBrace(style, policy.IndentMethodBody);
         }
 
         if (!(parent instanceof Expression)) {
@@ -771,9 +946,21 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             formatter.space();
         }
 
+        final int outdent = policy.KeepCommentsAtFirstColumn && comment.getCommentType() == CommentType.SingleLine
+                            ? output.indentDepth()
+                            : 0;
+
+        for (int i = 0; i < outdent; i++) {
+            formatter.unindent();
+        }
+
         formatter.startNode(comment);
         formatter.writeComment(comment.getCommentType(), comment.getContent());
         formatter.endNode(comment);
+
+        for (int i = 0; i < outdent; i++) {
+            formatter.indent();
+        }
         lastWritten = LastWritten.Whitespace;
 
         return null;
@@ -792,7 +979,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         startNode(node);
         node.getTarget().acceptVisitor(this, null);
         space(policy.SpaceBeforeMethodCallParentheses);
-        writeCommaSeparatedListInParenthesis(node.getArguments(), policy.SpaceWithinMethodCallParentheses);
+        writeCommaSeparatedListInParenthesis(node.getArguments(), methodCallSpacing());
         endNode(node);
         return null;
     }
@@ -939,12 +1126,33 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             }
         }
 
+        final Statement inlineStatement = inlineIfStatement(node);
+
+        if (inlineStatement != null && braceEnforcement != BraceEnforcement.RemoveBraces) {
+            writeInlineBlock(inlineStatement);
+            endNode(node);
+            return null;
+        }
+
+        if (loopBraceEnforcement(parent) == BraceEnforcement.RemoveBraces) {
+            final Statement soleStatement = soleSimpleStatement(node);
+
+            if (soleStatement != null) {
+                writeIndentedStatement(soleStatement);
+                endNode(node);
+                return null;
+            }
+        }
+
         final boolean addBraces;
+        final boolean indentBody = parent instanceof ConstructorDeclaration || parent instanceof MethodDeclaration
+                                   ? policy.IndentMethodBody
+                                   : policy.IndentBlocks;
 
         addBraces = braceEnforcement != BraceEnforcement.RemoveBraces;
 
         if (addBraces) {
-            openBrace(style);
+            openBrace(style, indentBody);
         }
 
         for (final AstNode child : children) {
@@ -954,7 +1162,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         if (addBraces) {
-            closeBrace(style);
+            closeBrace(style, indentBody);
         }
 
         if (!(parent instanceof Expression || parent instanceof DoWhileStatement)) {
@@ -1052,7 +1260,14 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         startNode(node);
         writeKeyword(DoWhileStatement.DO_KEYWORD_ROLE);
         writeEmbeddedStatement(node.getEmbeddedStatement());
-        space(lastWritten != LastWritten.Whitespace);
+        if (lastWritten != LastWritten.Whitespace) {
+            if (policy.PlaceWhileOnNewLine) {
+                newLine();
+            }
+            else {
+                space();
+            }
+        }
         writeKeyword(DoWhileStatement.WHILE_KEYWORD_ROLE);
         space(policy.SpaceBeforeWhileParentheses);
         leftParenthesis();
@@ -1091,6 +1306,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writeKeyword(IfElseStatement.ELSE_KEYWORD_ROLE);
 
             if (falseStatement instanceof IfElseStatement) {
+                if (policy.PlaceElseIfOnNewLine) {
+                    newLine();
+                }
                 falseStatement.acceptVisitor(this, ignored);
             }
             else {
@@ -1322,7 +1540,14 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         for (final Statement statement : statements) {
-            statement.acceptVisitor(this, null);
+            if (policy.IndentCaseBody && !isBlock && !policy.IndentBreakStatements && isPlainBreak(statement)) {
+                formatter.unindent();
+                statement.acceptVisitor(this, null);
+                formatter.indent();
+            }
+            else {
+                statement.acceptVisitor(this, null);
+            }
         }
 
         if (policy.IndentCaseBody && !isBlock) {
@@ -1332,6 +1557,10 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         if (forceBraces && !isBlock) {
             closeBrace(BraceStyle.EndOfLine);
         }
+    }
+
+    private static boolean isPlainBreak(final Statement statement) {
+        return statement instanceof BreakStatement && ((BreakStatement) statement).getValue().isNull();
     }
 
     @Override
@@ -1432,7 +1661,11 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         writeModifiers(node.getChildrenByRole(VariableDeclarationStatement.MODIFIER_ROLE));
         node.getType().acceptVisitor(this, null);
         space();
-        writeCommaSeparatedList(node.getVariables());
+        writeCommaSeparatedList(
+            node.getVariables(),
+            policy.SpaceBeforeLocalVariableDeclarationComma,
+            policy.SpaceAfterLocalVariableDeclarationComma
+        );
         if (semicolon) {
             semicolon();
         }
@@ -1471,7 +1704,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         endNode(node);
 
         if (!(node.getNextSibling() instanceof ImportDeclaration)) {
-            newLine();
+            for (int i = 0; i < policy.BlankLinesAfterImports; i++) {
+                newLine();
+            }
         }
 
         return null;
@@ -1549,7 +1784,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writePrivateImplementationType(node.getPrivateImplementationType());
             node.getNameToken().acceptVisitor(this, ignored);
             space(policy.SpaceBeforeMethodDeclarationParentheses);
-            writeCommaSeparatedListInParenthesis(node.getParameters(), policy.SpaceWithinMethodDeclarationParentheses);
+            writeCommaSeparatedListInParenthesis(node.getParameters(), methodDeclarationSpacing());
         }
 
         final AstNodeCollection<AstType> thrownTypes = node.getThrownTypes();
@@ -1620,7 +1855,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         space(policy.SpaceBeforeConstructorDeclarationParentheses);
 
         if (constructor == null || declaringType == null || !declaringType.isRecord() || !node.getParameters().isEmpty()) {
-            writeCommaSeparatedListInParenthesis(node.getParameters(), policy.SpaceWithinMethodDeclarationParentheses);
+            writeCommaSeparatedListInParenthesis(node.getParameters(), constructorDeclarationSpacing());
         }
 
         final AstNodeCollection<AstType> thrownTypes = node.getThrownTypes();
@@ -1694,7 +1929,11 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         node.getReturnType().acceptVisitor(this, ignored);
         space();
-        writeCommaSeparatedList(node.getVariables());
+        writeCommaSeparatedList(
+            node.getVariables(),
+            policy.SpaceBeforeFieldDeclarationComma,
+            policy.SpaceAfterFieldDeclarationComma
+        );
         semicolon();
         endNode(node);
         return null;
@@ -1866,11 +2105,13 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
                     break;
             }
 
-            openBrace(braceStyle);
+            final boolean indentBody = indentTypeBody(classType);
+
+            openBrace(braceStyle, indentBody);
 
             writeMembers(members);
 
-            closeBrace(braceStyle);
+            closeBrace(braceStyle, indentBody);
 
             if (type == null || !type.isAnonymous()) {
                 optionalSemicolon();
@@ -1885,27 +2126,41 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
     }
 
+    private boolean indentTypeBody(final ClassType classType) {
+        switch (classType) {
+            case ENUM:
+                return policy.IndentEnumBody;
+            case INTERFACE:
+            case ANNOTATION:
+                return policy.IndentInterfaceBody;
+            default:
+                return policy.IndentClassBody;
+        }
+    }
+
     private void writeMembers(final AstNodeCollection<EntityDeclaration> members) {
         boolean first = true;
         EntityDeclaration lastMember = null;
 
         for (final EntityDeclaration member : members) {
+            final int blankLines;
+
             if (first) {
                 first = false;
+                blankLines = policy.BlankLinesBeforeFirstDeclaration;
+            }
+            else if (member instanceof TypeDeclaration || lastMember instanceof TypeDeclaration) {
+                blankLines = policy.BlankLinesBetweenTypes;
+            }
+            else if (member instanceof FieldDeclaration && lastMember instanceof FieldDeclaration) {
+                blankLines = policy.BlankLinesBetweenFields;
             }
             else {
-                final int blankLines;
+                blankLines = policy.BlankLinesBetweenMembers;
+            }
 
-                if (member instanceof FieldDeclaration && lastMember instanceof FieldDeclaration) {
-                    blankLines = policy.BlankLinesBetweenFields;
-                }
-                else {
-                    blankLines = policy.BlankLinesBetweenMembers;
-                }
-
-                for (int i = 0; i < blankLines; i++) {
-                    formatter.newLine();
-                }
+            for (int i = 0; i < blankLines; i++) {
+                formatter.newLine();
             }
 
             member.acceptVisitor(this, null);
@@ -2000,6 +2255,8 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         final int arraySpecifierCount = arraySpecifiers.size();
 
         int i = 0;
+
+        space(policy.SpaceBeforeArrayDeclarationBrackets && arraySpecifierCount > (isVarArgs ? 1 : 0));
 
         for (final ArraySpecifier specifier : arraySpecifiers) {
             if (isVarArgs && ++i == arraySpecifierCount) {
@@ -2426,12 +2683,18 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     public Void visitIndexerExpression(final IndexerExpression node, final Void ignored) {
         startNode(node);
         node.getTarget().acceptVisitor(this, ignored);
-        space(policy.SpaceBeforeMethodCallParentheses);
-        writeToken(Roles.LEFT_BRACKET);
-        node.getArgument().acceptVisitor(this, ignored);
-        writeToken(Roles.RIGHT_BRACKET);
+        space(policy.SpacesBeforeBrackets);
+        writeBracketed(node.getArgument());
         endNode(node);
         return null;
+    }
+
+    private void writeBracketed(final Expression expression) {
+        writeToken(Roles.LEFT_BRACKET);
+        space(policy.SpacesWithinBrackets);
+        expression.acceptVisitor(this, null);
+        space(policy.SpacesWithinBrackets);
+        writeToken(Roles.RIGHT_BRACKET);
     }
 
     @Override
@@ -2501,7 +2764,14 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         final boolean wrapElements = policy.ArrayInitializerWrapping == Wrapping.WrapAlways;
-        final BraceStyle style = wrapElements ? BraceStyle.NextLine : BraceStyle.BannerStyle;
+        final BraceStyle style;
+
+        if (policy.ArrayInitializerBraceStyle != BraceStyle.DoNotChange) {
+            style = policy.ArrayInitializerBraceStyle;
+        }
+        else {
+            style = wrapElements ? BraceStyle.NextLine : BraceStyle.BannerStyle;
+        }
 
         openBrace(style);
 
@@ -2526,10 +2796,10 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         optionalComma();
 
-        if (wrapElements) {
+        if (wrapElements || style != BraceStyle.BannerStyle) {
             newLine();
         }
-        else if (!isFirst && style == BraceStyle.BannerStyle) {
+        else {
             space();
         }
 
@@ -2550,8 +2820,8 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         writeKeyword(ObjectCreationExpression.NEW_KEYWORD_ROLE);
         node.getType().acceptVisitor(this, ignored);
-        space(policy.SpaceBeforeMethodCallParentheses);
-        writeCommaSeparatedListInParenthesis(node.getArguments(), policy.SpaceWithinMethodCallParentheses);
+        space(policy.SpaceBeforeNewParentheses);
+        writeCommaSeparatedListInParenthesis(node.getArguments(), newSpacing());
         endNode(node);
         return null;
     }
@@ -2570,8 +2840,8 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         writeKeyword(ObjectCreationExpression.NEW_KEYWORD_ROLE);
         node.getType().acceptVisitor(this, ignored);
-        space(policy.SpaceBeforeMethodCallParentheses);
-        writeCommaSeparatedListInParenthesis(node.getArguments(), policy.SpaceWithinMethodCallParentheses);
+        space(policy.SpaceBeforeNewParentheses);
+        writeCommaSeparatedListInParenthesis(node.getArguments(), newSpacing());
         node.getTypeDeclaration().acceptVisitor(new JavaOutputVisitor(output, settings), ignored);
         endNode(node);
         return null;
@@ -2608,6 +2878,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         startNode(node);
         node.getTarget().acceptVisitor(this, ignored);
         writeToken(MethodGroupExpression.DOUBLE_COLON_ROLE);
+        space(policy.SpaceInNamedArgumentAfterDoubleColon);
 
         if (isKeyword(node.getMethodName())) {
             writeKeyword(node.getMethodName(), node.getMethodNameToken().getRole());
@@ -2639,9 +2910,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         if (enumType != null && enumType.isAnonymous() || !members.isEmpty()) {
             final BraceStyle braceStyle = policy.AnonymousClassBraceStyle;
 
-            openBrace(braceStyle);
+            openBrace(braceStyle, policy.IndentClassBody);
             writeMembers(node.getMembers());
-            closeBrace(braceStyle);
+            closeBrace(braceStyle, policy.IndentClassBody);
         }
 
         boolean isLast = true;
@@ -2692,7 +2963,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         startNode(node);
 
         if (lambdaNeedsParenthesis(node)) {
-            writeCommaSeparatedListInParenthesis(node.getParameters(), policy.SpaceWithinMethodDeclarationParentheses);
+            writeCommaSeparatedListInParenthesis(node.getParameters(), methodDeclarationSpacing());
         }
         else {
             node.getParameters().firstOrNullObject().acceptVisitor(this, ignored);
@@ -2736,9 +3007,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             node.getType().acceptVisitor(this, ignored);
 
             for (final Expression dimension : node.getDimensions()) {
-                writeToken(Roles.LEFT_BRACKET);
-                dimension.acceptVisitor(this, ignored);
-                writeToken(Roles.RIGHT_BRACKET);
+                writeBracketed(dimension);
             }
 
             for (final ArraySpecifier specifier : node.getAdditionalArraySpecifiers()) {
@@ -2828,8 +3097,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         if (hasResources) {
             resources.addAll(node.getDeclaredResources());
-            space();
+            space(policy.SpaceBeforeUsingParentheses);
             leftParenthesis();
+            space(policy.SpacesWithinUsingParentheses);
 
             for (int i = 0, n = resources.size(); i < n; i++) {
                 final AstNode r = resources.get(i);
@@ -2850,6 +3120,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
                 }
             }
 
+            space(policy.SpacesWithinUsingParentheses);
             rightParenthesis();
         }
 
@@ -2972,6 +3243,25 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     }
 
     // </editor-fold>
+
+    private static final class ParenthesisSpacing {
+        private final boolean within;
+        private final boolean whenEmpty;
+        private final boolean beforeComma;
+        private final boolean afterComma;
+
+        private ParenthesisSpacing(
+            final boolean within,
+            final boolean whenEmpty,
+            final boolean beforeComma,
+            final boolean afterComma) {
+
+            this.within = within;
+            this.whenEmpty = whenEmpty;
+            this.beforeComma = beforeComma;
+            this.afterComma = afterComma;
+        }
+    }
 
     // <editor-fold defaultstate="collapsed" desc="LastWritten Enum">
 
