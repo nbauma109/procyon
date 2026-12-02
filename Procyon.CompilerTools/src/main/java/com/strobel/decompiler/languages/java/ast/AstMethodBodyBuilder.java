@@ -562,8 +562,8 @@ public class AstMethodBodyBuilder {
                 ranges.addAll(e.getRanges());
             }
 
-            @SuppressWarnings("UnusedDeclaration")
-            final List<Range> orderedAndJoinedRanges = Range.orderAndJoint(ranges);
+            // Joining ranges also updates the original range objects.
+            Range.orderAndJoint(ranges);
             final AstNode codeExpression = transformExpression((com.strobel.decompiler.ast.Expression) node, true);
 
             if (codeExpression != null) {
