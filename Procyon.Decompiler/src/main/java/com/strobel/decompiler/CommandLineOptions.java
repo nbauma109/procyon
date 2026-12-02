@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CommandLineOptions {
+    // JCommander binds positional arguments reflectively and may replace this list.
+    @SuppressWarnings("java:S9438")
     @Parameter(description = "<type names or class/jar files>")
     private List<String> _inputs = new ArrayList<>();
 

@@ -29,8 +29,9 @@ public class UserDataStoreBase implements UserDataStore, Cloneable {
             "_map"
         );
 
+    // Updated atomically by UPDATER; the field must remain non-final.
     @NotNull
-    @SuppressWarnings("FieldMayBeFinal")
+    @SuppressWarnings({ "FieldMayBeFinal", "java:S9438" })
     private volatile FrugalKeyMap _map = FrugalKeyMap.EMPTY;
 
     @Override
