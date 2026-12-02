@@ -30,7 +30,7 @@ import java.lang.reflect.TypeVariable;
  * @author Mike Strobel
  */
 public abstract class MethodInfo extends MethodBase {
-    private static final String REFLECTED_TYPE_ARGUMENT_NAME = "reflectedType";
+    static final String REFLECTED_TYPE_ARGUMENT_NAME = "reflectedType";
 
     private static final MethodInfo[] EMPTY_METHODS = new MethodInfo[0];
 
