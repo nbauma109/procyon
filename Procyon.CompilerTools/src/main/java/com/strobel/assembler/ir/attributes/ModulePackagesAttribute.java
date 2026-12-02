@@ -14,7 +14,7 @@ public final class ModulePackagesAttribute extends SourceAttribute {
     public ModulePackagesAttribute(final String[] packages) {
         super(AttributeNames.ModulePackages, 8 + (packages == null ? 0 : packages.length * 2));
 
-        if (ArrayUtilities.isNullOrEmpty(packages)) {
+        if (packages == null || packages.length == 0) {
             _packages = Collections.emptyList();
         }
         else {
