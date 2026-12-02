@@ -3959,8 +3959,7 @@ public final class AstOptimizer {
             }
         }
 
-        //noinspection UnusedDeclaration
-        for (final AstCode code : codes) {
+        for (int i = 0; i < codes.length; i++) {
             body.remove(body.size() - 1);
         }
     }

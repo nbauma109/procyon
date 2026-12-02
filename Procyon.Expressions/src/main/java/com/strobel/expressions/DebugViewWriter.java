@@ -1085,7 +1085,6 @@ final class DebugViewWriter extends ExpressionVisitor {
         final String op;
         int beforeOp = FLOW_SPACE;
         boolean trailing = false;
-        Type<?> secondOp = null;
 
         switch (node.getNodeType()) {
             case Negate:
@@ -1093,9 +1092,6 @@ final class DebugViewWriter extends ExpressionVisitor {
                 break;
 
             case Convert:
-                secondOp = node.getType();
-                // fall through...
-
             case Not:
             case IsFalse:
             case IsTrue:

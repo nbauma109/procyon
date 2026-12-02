@@ -1038,26 +1038,14 @@ final class LambdaCompiler {
         final Expression left = b.getLeft();
         final Expression right = b.getRight();
 
-        final Type<?> leftType = left.getType();
-        final Type<?> rightType = right.getType();
-
         final Label returnFalse = generator.defineLabel();
         final Label exit = generator.defineLabel();
 
-//        final LocalBuilder leftStorage = getLocal(leftType);
-//        final LocalBuilder rightStorage = getLocal(rightType);
-
         emitExpression(left);
-
-//        generator.emitStore(leftStorage);
-//        generator.emitLoad(leftStorage);
 
         generator.emit(OpCode.IFEQ, returnFalse);
 
         emitExpression(right);
-
-//        generator.emitStore(rightStorage);
-//        generator.emitLoad(rightStorage);
 
         generator.emit(OpCode.IFEQ, returnFalse);
         generator.emitBoolean(true);
@@ -1134,26 +1122,14 @@ final class LambdaCompiler {
         final Expression left = b.getLeft();
         final Expression right = b.getRight();
 
-        final Type<?> leftType = left.getType();
-        final Type<?> rightType = right.getType();
-
         final Label returnTrue = generator.defineLabel();
         final Label exit = generator.defineLabel();
 
-//        final LocalBuilder leftStorage = getLocal(leftType);
-//        final LocalBuilder rightStorage = getLocal(rightType);
-
         emitExpression(left);
-
-//        generator.emitStore(leftStorage);
-//        generator.emitLoad(leftStorage);
 
         generator.emit(OpCode.IFNE, returnTrue);
 
         emitExpression(right);
-
-//        generator.emitStore(rightStorage);
-//        generator.emitLoad(rightStorage);
 
         generator.emit(OpCode.IFNE, returnTrue);
         generator.emitBoolean(false);
@@ -1380,8 +1356,6 @@ final class LambdaCompiler {
         final MethodInfo method = b.getMethod();
         final Expression left = b.getLeft();
         final Expression right = b.getRight();
-        final Expression instance;
-
         if (method.isStatic()) {
             emitMethodCallExpression(Expression.call(null, method, left, right), flags);
         }
@@ -2249,8 +2223,6 @@ final class LambdaCompiler {
         else {
             compareType = equalityOperand.getType();
         }
-
-        final OpCode opCode;
 
         emitRelationalBranchOp(op, compareType, branch, label);
     }

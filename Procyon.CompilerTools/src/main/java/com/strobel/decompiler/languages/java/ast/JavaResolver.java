@@ -349,9 +349,6 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             final TypeReference primitiveType;
 
             if (value instanceof String || value == null && literalValue != null) {
-                final TypeDefinition currentType = context.getCurrentType();
-                final IMetadataResolver resolver = currentType != null ? currentType.getResolver() : MetadataSystem.instance();
-
                 primitiveType = CommonTypeReferences.String;
             }
             else if (value instanceof Number) {
