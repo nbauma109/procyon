@@ -34,14 +34,12 @@ public final class ClasspathTypeLoader implements ITypeLoader {
         _loader = ClassLoader.getSystemClassLoader();
     }
 
-    //
-    // Temporarily removing this constructor to get a Java 9 compatibility fix out quickly.
-    // Hopefully nobody is using it.  Will restore once ClasspathTypeLoader can be fleshed
-    // out to support arbitrary paths.
-    //
-//    public ClasspathTypeLoader(final String classPath) {
-//        throw new UnsupportedOperationException("Custom classpaths are temporarily unsupported.");
-//    }
+    // TODO: Restore the explicit classpath constructor using public Java file and archive APIs.
+    // Search directories and Java archives in the supplied path order without implicit
+    // system classpath delegation. Define empty entries, manifest classpaths and multi-release
+    // archive handling explicitly, and close streams and archives after each lookup.
+    // Keep the default loader for runtime classes and test precedence, missing classes,
+    // resource cleanup and compatibility with Java 8 and later.
 
     @Override
     public boolean tryLoadType(final String internalName, final Buffer buffer) {

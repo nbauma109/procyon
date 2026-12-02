@@ -48,14 +48,10 @@ public class MetadataSystem extends MetadataResolver {
         this(new ClasspathTypeLoader());
     }
 
-    //
-    // Temporarily removing this constructor to get a Java 9 compatibility fix out quickly.
-    // Hopefully nobody is using it.  Will restore once ClasspathTypeLoader can be fleshed
-    // out to support arbitrary paths.
-    //
-//    public MetadataSystem(final String classPath) {
-//        this(new ClasspathTypeLoader(VerifyArgument.notNull(classPath, "classPath")));
-//    }
+    // TODO: Restore the classpath constructor once explicit classpath loading is implemented.
+    // Delegate to the existing type loader constructor so each metadata system keeps its
+    // own type cache. Keep runtime class fallback explicit through a composite type loader,
+    // and test resolution of dependencies and duplicate type names in separate classpaths.
 
     public MetadataSystem(final ITypeLoader typeLoader) {
         _typeLoader = VerifyArgument.notNull(typeLoader, "typeLoader");
