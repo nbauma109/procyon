@@ -21,8 +21,15 @@ concurrency:
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
-      - uses: nbauma109/sonarcloud-issues-action@v1.0.0
+      - uses: nbauma109/sonarcloud-issues-action@1c9ba2bcea8fb2040f1ae4ed6079fd8adf4a816c
+        id: sonarcloud
         with:
           commit-sha: ${{ inputs.commit_sha || github.event.pull_request.head.sha || github.sha }}
+      - name: Upload historical inventory
+        if: steps.sonarcloud.outputs.history-ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonarcloud-history
+          path: ${{ steps.sonarcloud.outputs.historical-inventory }}
