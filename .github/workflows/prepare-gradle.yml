@@ -1,0 +1,63 @@
+name: Prepare Gradle dependencies
+
+on:
+  workflow_call:
+    outputs:
+      cache-key:
+        description: Exact prepared dependency cache key
+        value: ${{ jobs.prepare.outputs.cache-key }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: prepare-gradle-${{ github.ref }}
+      queue: max
+    outputs:
+      cache-key: ${{ steps.dependencies.outputs.cache-primary-key }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Restore shared Gradle dependencies
+        id: dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/gradle-wrapper.jar', '**/libs.versions.toml', '**/gradle.lockfile', '**/gradle/dependency-locks/*.lockfile') }}
+          restore-keys: gradle-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x ./gradlew
+
+      - name: Resolve missing dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        run: ./gradlew --no-daemon --init-script gradle/prepare-dependencies.gradle prepareDependencies
+
+      - name: Verify offline dependency resolution
+        run: ./gradlew --no-daemon --offline --init-script gradle/prepare-dependencies.gradle prepareDependencies
+
+      - name: Remove dependency cache locks
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        run: find ~/.gradle/caches/modules-2 -type f \( -name '*.lock' -o -name gc.properties \) -delete
+
+      - name: Save prepared dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
