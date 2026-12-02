@@ -17,7 +17,6 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.DynamicMethod;
 import com.strobel.reflection.Type;
 import com.strobel.reflection.Types;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
