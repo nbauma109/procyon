@@ -616,8 +616,6 @@ public class CodeGenerator {
     public void call(final MethodInfo method) {
         VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
-        final OpCode opCode;
-
         if (method.isStatic()) {
             emit(OpCode.INVOKESTATIC, method);
         }
