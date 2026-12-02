@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: nbauma109/sonarcloud-issues-action@1c9ba2bcea8fb2040f1ae4ed6079fd8adf4a816c
+      - uses: nbauma109/sonarcloud-issues-action@d9f8b0d3794d27874514e0459b8e60d8141600b0
         id: sonarcloud
         with:
           commit-sha: ${{ inputs.commit_sha || github.event.pull_request.head.sha || github.sha }}
