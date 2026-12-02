@@ -31,14 +31,13 @@ import java.util.RandomAccess;
 public class ExpressionList<T extends Expression> implements Iterable<T>, RandomAccess {
     private static final String INDEX_ARGUMENT_NAME = "index";
 
-    @SuppressWarnings("unchecked")
-    private static final ExpressionList EMPTY = new ExpressionList(EmptyArrayCache.fromElementType(Expression.class));
+    private static final ExpressionList<?> EMPTY = new ExpressionList<>(EmptyArrayCache.fromElementType(Expression.class));
 
     private final T[] _expressions;
 
     @SuppressWarnings("unchecked")
     public static <T extends Expression> ExpressionList<T> empty() {
-        return EMPTY;
+        return (ExpressionList<T>) EMPTY;
     }
 
     @SafeVarargs

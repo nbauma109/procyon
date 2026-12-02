@@ -43,7 +43,7 @@ final class __ExceptionInfo {
     int[]  _catchAddress;
     int[]  _catchEndAddress;
     int[]  _type;
-    Type[] _catchClass;
+    Type<?>[] _catchClass;
     Label  _endLabel;
     Label  _finallyEndLabel;
     int    _endAddress;
@@ -73,7 +73,7 @@ final class __ExceptionInfo {
         _filterAddress = new int[4];
         _catchAddress = new int[4];
         _catchEndAddress = new int[4];
-        _catchClass = new Type[4];
+        _catchClass = new Type<?>[4];
         _currentCatch = 0;
         _endLabel = endLabel;
         _type = new int[4];
@@ -81,7 +81,7 @@ final class __ExceptionInfo {
         _currentState = State_Try;
     }
 
-    private static Type[] enlargeArray(final Type[] incoming)
+    private static Type<?>[] enlargeArray(final Type<?>[] incoming)
     {
         return Arrays.copyOf(incoming, incoming.length * 2);
     }
@@ -89,7 +89,7 @@ final class __ExceptionInfo {
     private void markHelper(
         final int catchOrFilterAddress,      // the starting address of a clause
         final int catchEndAddress,           // the end address of a previous catch clause. Only use when finally is following a catch
-        final Type catchClass,             // catch exception type
+        final Type<?> catchClass,             // catch exception type
         final int type)                   // kind of clause
     {
         if (_currentCatch >= _catchAddress.length) {
@@ -147,7 +147,7 @@ final class __ExceptionInfo {
         _endAddress = tryEndAddress;
     }
 
-    void markCatchAddress(final int catchAddress, final Type catchException) {
+    void markCatchAddress(final int catchAddress, final Type<?> catchException) {
         _currentState = State_Catch;
         markHelper(catchAddress, catchAddress, catchException, None);
     }
@@ -205,7 +205,7 @@ final class __ExceptionInfo {
         return _catchEndAddress;
     }
 
-    Type[] getCatchClass() {
+    Type<?>[] getCatchClass() {
         return _catchClass;
     }
 

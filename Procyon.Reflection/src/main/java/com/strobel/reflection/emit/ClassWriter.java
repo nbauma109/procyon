@@ -111,7 +111,7 @@ final class ClassWriter {
 
         _dataBuffer.putShort(interfaceTypes.size());
 
-        for (final Type interfaceType : interfaceTypes) {
+        for (final Type<?> interfaceType : interfaceTypes) {
             _dataBuffer.putShort(t.getTypeToken(interfaceType));
         }
 
@@ -133,7 +133,7 @@ final class ClassWriter {
                                     baseType != null && baseType.isGenericType();
 
         if (!signatureRequired) {
-            for (final Type interfaceType : interfaceTypes) {
+            for (final Type<?> interfaceType : interfaceTypes) {
                 signatureRequired |= interfaceType.isGenericType();
             }
         }
@@ -171,7 +171,7 @@ final class ClassWriter {
         }
 
         final int enclosingMethodStart = writeAttribute("EnclosingMethod");
-        final Type declaringType = method.getDeclaringType();
+        final Type<?> declaringType = method.getDeclaringType();
 
         _dataBuffer.putShort(declaringType != null ? t.getTypeToken(declaringType) : 0);
         _dataBuffer.putShort(t.getMethodToken(method));
@@ -203,7 +203,7 @@ final class ClassWriter {
     }
 
     private void writeInnerTypeInfo(final Type<?> type) {
-        final Type declaringType = type.getDeclaringType();
+        final Type<?> declaringType = type.getDeclaringType();
         final MethodBase declaringMethod = type.getDeclaringMethod();
 
         _dataBuffer.putShort(_typeBuilder.getTypeToken(type));
@@ -212,7 +212,7 @@ final class ClassWriter {
             _dataBuffer.putShort(_typeBuilder.getTypeToken(declaringType));
         }
         else if (declaringMethod != null) {
-            final Type methodDeclaringType = declaringMethod.getDeclaringType();
+            final Type<?> methodDeclaringType = declaringMethod.getDeclaringType();
 
             if (methodDeclaringType != null) {
                 _dataBuffer.putShort(_typeBuilder.getTypeToken(methodDeclaringType));
@@ -241,7 +241,7 @@ final class ClassWriter {
     }
 
     private void writeField(final FieldBuilder field) {
-        final TypeBuilder t = field.getDeclaringType();
+        final TypeBuilder<?> t = field.getDeclaringType();
 
         _dataBuffer.putShort(field.getModifiers());
         _dataBuffer.putShort(t.getUtf8StringToken(field.getName()));
@@ -253,7 +253,7 @@ final class ClassWriter {
         int attributeCount = 0;
 
         if (constantValue != null) {
-            final Type constantType = TypeUtils.getUnderlyingPrimitiveOrSelf(
+            final Type<?> constantType = TypeUtils.getUnderlyingPrimitiveOrSelf(
                 Type.of(constantValue.getClass())
             );
 
@@ -330,7 +330,7 @@ final class ClassWriter {
 
             _dataBuffer.putShort(exceptions.size());
 
-            for (final Type exceptionType : exceptions) {
+            for (final Type<?> exceptionType : exceptions) {
                 _dataBuffer.putShort(t.getTypeToken(exceptionType));
             }
 

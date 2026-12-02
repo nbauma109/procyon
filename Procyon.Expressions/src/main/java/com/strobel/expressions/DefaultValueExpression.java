@@ -22,9 +22,9 @@ import com.strobel.reflection.Type;
  * @author Mike Strobel
  */
 public final class DefaultValueExpression extends Expression {
-    private final Type _type;
+    private final Type<?> _type;
 
-    DefaultValueExpression(final Type type) {
+    DefaultValueExpression(final Type<?> type) {
         _type = type;
     }
 

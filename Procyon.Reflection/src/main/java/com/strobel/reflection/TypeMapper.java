@@ -26,8 +26,8 @@ public abstract class TypeMapper<T> extends DefaultTypeVisitor<T, Type<?>> {
         Type<?>[] newTypes = null;
 
         for (int i = 0, n = types.size(); i < n; i++) {
-            final Type oldType = types.get(i);
-            final Type newType = visit(oldType, parameter);
+            final Type<?> oldType = types.get(i);
+            final Type<?> newType = visit(oldType, parameter);
 
             if (newType != oldType) {
                 if (newTypes == null) {

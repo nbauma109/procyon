@@ -155,7 +155,7 @@ final class ConstantPool {
         if (type.isNested()) {
             referencedInnerTypes.add(type);
 
-            final Type declaringType = type.getDeclaringType();
+            final Type<?> declaringType = type.getDeclaringType();
             final MethodBase declaringMethod = type.getDeclaringMethod();
             final String shortName = type.getShortName();
 

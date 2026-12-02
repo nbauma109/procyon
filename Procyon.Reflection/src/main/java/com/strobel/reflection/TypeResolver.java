@@ -17,13 +17,13 @@ import java.io.Serializable;
 import java.lang.reflect.*;
 
 abstract class RawMember {
-    private final Type _declaringType;
+    private final Type<?> _declaringType;
 
-    protected RawMember(final Type context) {
+    protected RawMember(final Type<?> context) {
         _declaringType = context;
     }
 
-    public final Type getDeclaringType() {
+    public final Type<?> getDeclaringType() {
         return _declaringType;
     }
 
@@ -71,7 +71,7 @@ final class RawField extends RawMember {
     private final Field _field;
     private final int _hashCode;
 
-    public RawField(final Type context, final Field field) {
+    public RawField(final Type<?> context, final Field field) {
         super(context);
         _field = field;
         _hashCode = (_field == null ? 0 : _field.hashCode());
@@ -111,7 +111,7 @@ final class RawConstructor extends RawMember {
     private final Constructor<?> _constructor;
     private final int _hashCode;
 
-    public RawConstructor(final Type context, final Constructor<?> constructor) {
+    public RawConstructor(final Type<?> context, final Constructor<?> constructor) {
         super(context);
         _constructor = constructor;
         _hashCode = (_constructor == null ? 0 : _constructor.hashCode());
@@ -150,7 +150,7 @@ final class RawMethod extends RawMember {
     private final Method _method;
     private final int _hashCode;
 
-    public RawMethod(final Type context, final Method method) {
+    public RawMethod(final Type<?> context, final Method method) {
         super(context);
         _method = method;
         _hashCode = (_method == null ? 0 : _method.hashCode());

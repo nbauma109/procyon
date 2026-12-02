@@ -43,7 +43,7 @@ final class LambdaCompiler {
     static final Type<Closure> closureType = Type.of(Closure.class);
 
     final LambdaExpression<?> lambda;
-    final TypeBuilder         typeBuilder;
+    final TypeBuilder<?>         typeBuilder;
     final MethodBuilder       methodBuilder;
     final CodeGenerator       generator;
 
@@ -62,7 +62,7 @@ final class LambdaCompiler {
     LambdaCompiler(final AnalyzedTree tree, final LambdaExpression<?> lambda) {
         this.lambda = lambda;
 
-        typeBuilder = new TypeBuilder(
+        typeBuilder = new TypeBuilder<>(
             getUniqueLambdaName(lambda.getName(), lambda.getCreationContext()),
             Modifier.PUBLIC | Modifier.FINAL,
             Types.Object,
@@ -137,7 +137,7 @@ final class LambdaCompiler {
         initializeMethod();
     }
 
-    private LambdaCompiler(final LambdaCompiler parent, final LambdaExpression lambda) {
+    private LambdaCompiler(final LambdaCompiler parent, final LambdaExpression<?> lambda) {
         _tree = parent._tree;
         _freeLocals = parent._freeLocals;
         this.lambda = lambda;
@@ -192,7 +192,7 @@ final class LambdaCompiler {
         generator.emitLoadArgument(getLambdaArgument(index));
     }
 
-    private FieldBuilder createStaticField(final String name, final Type type) {
+    private FieldBuilder createStaticField(final String name, final Type<?> type) {
         return typeBuilder.defineField(
             "<ExpressionCompilerImplementationDetails>{" + nextId.getAndIncrement() + "}" + name,
             type,
@@ -209,7 +209,7 @@ final class LambdaCompiler {
     // See if this lambda has a return label
     // If so, we'll create it now and mark it as allowing the "ret" opcode
     // This allows us to generate better IL
-    private void addReturnLabel(final LambdaExpression lambda) {
+    private void addReturnLabel(final LambdaExpression<?> lambda) {
         Expression expression = lambda.getBody();
 
         while (true) {
@@ -293,7 +293,9 @@ final class LambdaCompiler {
         // 3. emit
         c.emitLambdaBody();
 
-        final Type<T> generatedType = c.typeBuilder.createType();
+        // The generated class implements the interface represented by the lambda's type.
+        @SuppressWarnings("unchecked")
+        final Type<T> generatedType = (Type<T>) c.typeBuilder.createType();
         final Class<T> generatedClass = generatedType.getErasedClass();
 
         return c.createDelegate(generatedClass);
@@ -361,7 +363,7 @@ final class LambdaCompiler {
         );
     }
 
-    LocalBuilder getNamedLocal(final Type type, final ParameterExpression variable) {
+    LocalBuilder getNamedLocal(final Type<?> type, final ParameterExpression variable) {
         assert type != null && variable != null
             : "type != null && variable != null";
 
@@ -712,7 +714,7 @@ final class LambdaCompiler {
         emitExpressionEnd(startEmitted);
     }
 
-    private void emitExpressionAsType(final Expression node, final Type type, final int flags) {
+    private void emitExpressionAsType(final Expression node, final Type<?> type, final int flags) {
         if (type == PrimitiveTypes.Void) {
             emitExpressionAsVoid(node, flags);
         }
@@ -1273,7 +1275,7 @@ final class LambdaCompiler {
         // If not null, call conversion.
         generator.markLabel(notNull);
 
-        final LambdaExpression lambda = b.getConversion();
+        final LambdaExpression<?> lambda = b.getConversion();
         final ParameterExpressionList conversionParameters = lambda.getParameters();
 
         assert (conversionParameters.size() == 1);
@@ -1347,8 +1349,8 @@ final class LambdaCompiler {
         final Expression left = b.getLeft();
         final Expression right = b.getRight();
 
-        final Type leftType = left.getType();
-        final Type rightType = right.getType();
+        final Type<?> leftType = left.getType();
+        final Type<?> rightType = right.getType();
 
         if (nodeType.isEqualityOperator() &&
             (b.getType() == PrimitiveTypes.Boolean || b.getType() == Types.Boolean)) {
@@ -1391,7 +1393,7 @@ final class LambdaCompiler {
         }
     }
 
-    private void emitBinaryOperator(final ExpressionType op, final Type<?> leftType, final Type<?> rightType, final Type resultType) {
+    private void emitBinaryOperator(final ExpressionType op, final Type<?> leftType, final Type<?> rightType, final Type<?> resultType) {
         final boolean leftIsNullable = TypeUtils.isAutoUnboxed(leftType);
         final boolean rightIsNullable = TypeUtils.isAutoUnboxed(rightType);
 
@@ -1424,11 +1426,11 @@ final class LambdaCompiler {
         }
     }
 
-    private void emitConvertArithmeticResult(final ExpressionType op, final Type sourceType, final Type resultType) {
+    private void emitConvertArithmeticResult(final ExpressionType op, final Type<?> sourceType, final Type<?> resultType) {
         generator.emitConversion(sourceType, resultType);
     }
 
-    private Type<?> emitPrimitiveBinaryOp(final ExpressionType op, final Type leftType, final Type rightType) {
+    private Type<?> emitPrimitiveBinaryOp(final ExpressionType op, final Type<?> leftType, final Type<?> rightType) {
         final Type<?> operandType;
 
         if (TypeUtils.isArithmetic(leftType)) {
@@ -1499,7 +1501,7 @@ final class LambdaCompiler {
         return operandType;
     }
 
-    private void emitUnboxingBinaryOp(final ExpressionType op, final Type leftType, final Type rightType, final Type resultType) {
+    private void emitUnboxingBinaryOp(final ExpressionType op, final Type<?> leftType, final Type<?> rightType, final Type<?> resultType) {
         assert TypeUtils.isAutoUnboxed(leftType) || TypeUtils.isAutoUnboxed(rightType);
 
         switch (op) {
@@ -1554,15 +1556,15 @@ final class LambdaCompiler {
 
     private void emitUnboxingBinaryArithmetic(
         final ExpressionType op,
-        final Type leftType,
-        final Type rightType,
-        final Type resultType) {
+        final Type<?> leftType,
+        final Type<?> rightType,
+        final Type<?> resultType) {
 
         final boolean leftIsBoxed = TypeUtils.isAutoUnboxed(leftType);
         final boolean rightIsBoxed = TypeUtils.isAutoUnboxed(rightType);
 
-        Type finalLeftType = leftType;
-        Type finalRightType = rightType;
+        Type<?> finalLeftType = leftType;
+        Type<?> finalRightType = rightType;
 
         if (leftIsBoxed) {
             finalLeftType = unboxLeftBinaryOperand(leftType, rightType);
@@ -1582,15 +1584,15 @@ final class LambdaCompiler {
 
     private void emitLiftedRelational(
         final ExpressionType op,
-        final Type leftType,
-        final Type rightType,
-        final Type resultType) {
+        final Type<?> leftType,
+        final Type<?> rightType,
+        final Type<?> resultType) {
 
         final boolean leftIsBoxed = TypeUtils.isAutoUnboxed(leftType);
         final boolean rightIsBoxed = TypeUtils.isAutoUnboxed(rightType);
 
-        Type finalLeftType = leftType;
-        Type finalRightType = rightType;
+        Type<?> finalLeftType = leftType;
+        Type<?> finalRightType = rightType;
 
         if (leftIsBoxed) {
             finalLeftType = unboxLeftBinaryOperand(leftType, rightType);
@@ -1608,14 +1610,14 @@ final class LambdaCompiler {
         );
     }
 
-    private Type unboxRightBinaryOperand(final Type rightType) {
-        final Type finalRightType = TypeUtils.getUnderlyingPrimitive(rightType);
+    private Type<?> unboxRightBinaryOperand(final Type<?> rightType) {
+        final Type<?> finalRightType = TypeUtils.getUnderlyingPrimitive(rightType);
         generator.emitUnbox(finalRightType);
         return finalRightType;
     }
 
-    private Type unboxLeftBinaryOperand(final Type leftType, final Type rightType) {
-        final Type finalLeftType = TypeUtils.getUnderlyingPrimitive(leftType);
+    private Type<?> unboxLeftBinaryOperand(final Type<?> leftType, final Type<?> rightType) {
+        final Type<?> finalLeftType = TypeUtils.getUnderlyingPrimitive(leftType);
         final LocalBuilder rightStorage = getLocal(rightType);
 
         generator.emitStore(rightStorage);
@@ -1627,8 +1629,8 @@ final class LambdaCompiler {
         return finalLeftType;
     }
 
-    private void emitLiftedBooleanAnd(final Type leftType, final Type rightType) {
-        final Type type = PrimitiveTypes.Boolean;
+    private void emitLiftedBooleanAnd(final Type<?> leftType, final Type<?> rightType) {
+        final Type<?> type = PrimitiveTypes.Boolean;
         final Label returnFalse = generator.defineLabel();
         final Label exit = generator.defineLabel();
 
@@ -1655,8 +1657,8 @@ final class LambdaCompiler {
         freeLocal(rightStorage);
     }
 
-    private void emitLiftedBooleanOr(final Type leftType, final Type rightType) {
-        final Type type = PrimitiveTypes.Boolean;
+    private void emitLiftedBooleanOr(final Type<?> leftType, final Type<?> rightType) {
+        final Type<?> type = PrimitiveTypes.Boolean;
         final Label returnTrue = generator.defineLabel();
         final Label exit = generator.defineLabel();
 
@@ -2041,7 +2043,7 @@ final class LambdaCompiler {
         int finalFlags = flags;
 
         if (node.getValue() != null) {
-            final Type targetType = node.getTarget().getType();
+            final Type<?> targetType = node.getTarget().getType();
 
             if (targetType == PrimitiveTypes.Void) {
                 emitExpressionAsVoid(node.getValue(), flags);
@@ -2753,11 +2755,11 @@ final class LambdaCompiler {
     // <editor-fold defaultstate="collapsed" desc="Lambda Expressions">
 
     private void emitLambdaExpression(final Expression expr) {
-        final LambdaExpression node = (LambdaExpression) expr;
+        final LambdaExpression<?> node = (LambdaExpression<?>) expr;
         emitDelegateConstruction(node);
     }
 
-    private void emitDelegateConstruction(final LambdaExpression lambda) {
+    private void emitDelegateConstruction(final LambdaExpression<?> lambda) {
         // 1. Create the new compiler
         final LambdaCompiler compiler;
 
@@ -2840,7 +2842,7 @@ final class LambdaCompiler {
 
         final Expression body = lambda.getBody();
         final Type<?> bodyType = body.getType();
-        final Type returnType = lambda.getReturnType();
+        final Type<?> returnType = lambda.getReturnType();
 
         if (returnType == PrimitiveTypes.Void) {
             emitExpressionAsVoid(body, flags);
@@ -3072,7 +3074,7 @@ final class LambdaCompiler {
         final int flags) {
 
         // Emit instance, if calling an instance method
-        Type targetType = null;
+        Type<?> targetType = null;
 
         if (!method.isStatic()) {
             targetType = target.getType();
@@ -3084,7 +3086,7 @@ final class LambdaCompiler {
 
     private void emitMethodCall(final Expression target, final MethodInfo method, final MethodCallExpression expr, final int flags) {
         // Emit instance, if calling an instance method
-        Type targetType = null;
+        Type<?> targetType = null;
 
         if (!method.isStatic()) {
             targetType = target.getType();
@@ -3117,7 +3119,7 @@ final class LambdaCompiler {
             generator.call(method);
         }
 
-        final Type returnType = method.getReturnType();
+        final Type<?> returnType = method.getReturnType();
 
         if (returnType != PrimitiveTypes.Void &&
             (method.isGenericMethod() || method.getDeclaringType().isGenericType())) {
@@ -3157,7 +3159,7 @@ final class LambdaCompiler {
 
             emitExpression(argument);
 
-            final Type argumentType = argument.getType();
+            final Type<?> argumentType = argument.getType();
 
             if (method instanceof DynamicMethod) {
                 if (argumentType != parameterType) {
@@ -3199,7 +3201,7 @@ final class LambdaCompiler {
     private void emitNewArrayExpression(final Expression expr) {
         final NewArrayExpression node = (NewArrayExpression) expr;
         final ExpressionList<? extends Expression> expressions = node.getExpressions();
-        final Type elementType = node.getType().getElementType();
+        final Type<?> elementType = node.getType().getElementType();
 
         if (node.getNodeType() == ExpressionType.NewArrayInit) {
             generator.emitArray(
@@ -3271,7 +3273,7 @@ final class LambdaCompiler {
             return;
         }
 
-        final Type type = node.getTypeOperand();
+        final Type<?> type = node.getTypeOperand();
 
         //
         // Try to determine the result statically
@@ -3338,7 +3340,7 @@ final class LambdaCompiler {
         }
     }
 
-    private void emitUnaryOperator(final ExpressionType op, final Type operandType, final Type resultType) {
+    private void emitUnaryOperator(final ExpressionType op, final Type<?> operandType, final Type<?> resultType) {
         final boolean operandIsBoxed = TypeUtils.isAutoUnboxed(operandType);
 
         switch (op) {
@@ -3378,7 +3380,7 @@ final class LambdaCompiler {
             }
         }
 
-        final Type unboxedType = TypeUtils.getUnderlyingPrimitiveOrSelf(operandType);
+        final Type<?> unboxedType = TypeUtils.getUnderlyingPrimitiveOrSelf(operandType);
 
         if (operandIsBoxed) {
             generator.emitUnbox(operandType);
@@ -3700,7 +3702,7 @@ final class LambdaCompiler {
         generator.endTryBlock();
 
         final Expression finallyBlock = node.getFinallyBlock();
-        final Type tryType = expr.getType();
+        final Type<?> tryType = expr.getType();
         final LocalBuilder value;
 
         if (tryType != PrimitiveTypes.Void) {
@@ -3954,7 +3956,7 @@ final class LambdaCompiler {
                         return;
                     }
 
-                    final Type nodeType = node.getType();
+                    final Type<?> nodeType = node.getType();
 
                     if (nodeType == PrimitiveTypes.Void) {
                         emitExpressionAsVoid(body, flags);
@@ -3974,7 +3976,7 @@ final class LambdaCompiler {
                         return;
                     }
 
-                    final Type nodeType = node.getType();
+                    final Type<?> nodeType = node.getType();
 
                     if (nodeType == PrimitiveTypes.Void) {
                         emitExpressionAsVoid(defaultBody, flags);
@@ -4078,7 +4080,7 @@ final class LambdaCompiler {
                         return;
                     }
 
-                    final Type nodeType = node.getType();
+                    final Type<?> nodeType = node.getType();
 
                     if (nodeType == PrimitiveTypes.Void) {
                         emitExpressionAsVoid(body, flags);
@@ -4098,7 +4100,7 @@ final class LambdaCompiler {
                         return;
                     }
 
-                    final Type nodeType = node.getType();
+                    final Type<?> nodeType = node.getType();
 
                     if (nodeType == PrimitiveTypes.Void) {
                         emitExpressionAsVoid(defaultBody, flags);

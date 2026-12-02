@@ -24,10 +24,10 @@ import com.strobel.reflection.Type;
  * @author Mike Strobel
  */
 public final class LabelTarget {
-    private final Type _type;
+    private final Type<?> _type;
     private final String _name;
 
-    LabelTarget(final Type type, final String name) {
+    LabelTarget(final Type<?> type, final String name) {
         _type = type;
         _name = name;
     }
@@ -36,7 +36,7 @@ public final class LabelTarget {
         return _name;
     }
 
-    public final Type getType() {
+    public final Type<?> getType() {
         return _type;
     }
 

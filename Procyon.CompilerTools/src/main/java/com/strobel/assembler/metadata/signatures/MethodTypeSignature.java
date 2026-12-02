@@ -67,7 +67,7 @@ public final class MethodTypeSignature implements Signature {
         return exceptionTypes;
     }
 
-    public void accept(final Visitor v) {
+    public void accept(final Visitor<?> v) {
         v.visitMethodTypeSignature(this);
     }
 }

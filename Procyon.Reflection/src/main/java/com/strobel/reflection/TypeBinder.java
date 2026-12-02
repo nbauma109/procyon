@@ -387,7 +387,7 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
 
             if (newUpperBound != upperBound) {
                 if (type.getDeclaringMethod() != null) {
-                    return new GenericParameter(
+                    return new GenericParameter<>(
                         type.getFullName(),
                         (MethodInfo) type.getDeclaringMethod(),
                         newUpperBound,
@@ -395,7 +395,7 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
                     );
                 }
 
-                return new GenericParameter(
+                return new GenericParameter<>(
                     type.getFullName(),
                     type.getDeclaringType(),
                     newUpperBound,

@@ -103,7 +103,7 @@ final class VariableBinder extends ExpressionVisitor {
         final Expression e = node.getExpression();
         // Optimization: inline code for literal lambdas directly.
         if (e instanceof LambdaExpression) {
-            final LambdaExpression lambda = (LambdaExpression) e;
+            final LambdaExpression<?> lambda = (LambdaExpression<?>) e;
             final CompilerScope scope = new CompilerScope(lambda, false);
 
             // Visit the lambda, but treat it more like a scope.

@@ -58,7 +58,7 @@ final class StackSpiller {
         _tm.verifyTemps();
     }
 
-    private ParameterExpression makeTemp(final Type type) {
+    private ParameterExpression makeTemp(final Type<?> type) {
         return _tm.temp(type);
     }
 
@@ -779,7 +779,7 @@ final class StackSpiller {
         cr.add(node.getExpressions());
 
         if (cr.didRewrite()) {
-            final Type element = node.getType().getElementType();
+            final Type<?> element = node.getType().getElementType();
             if (node.getNodeType() == ExpressionType.NewArrayInit) {
                 return cr.Finish(Expression.newArrayInit(element, cr.get(0, -1)));
             }
@@ -841,7 +841,7 @@ final class StackSpiller {
         final ChildRewriter cr;
 
         // See if the lambda will be inlined...
-        LambdaExpression lambda = node.getLambdaOperand();
+        LambdaExpression<?> lambda = node.getLambdaOperand();
 
         if (lambda != null) {
             // Arguments execute on current stack
@@ -1094,7 +1094,7 @@ final class StackSpiller {
             return new ParameterExpressionList(temps);
         }
 
-        ParameterExpression temp(final Type type) {
+        ParameterExpression temp(final Type<?> type) {
             ParameterExpression temp;
             if (_freeTemps != null) {
                 // Recycle from the free-list if possible.
@@ -1210,7 +1210,7 @@ final class StackSpiller {
             _expressions[_expressionsCount++] = exp.Node;
         }
 
-        void add(final ExpressionList expressions) {
+        void add(final ExpressionList<?> expressions) {
             for (int i = 0, count = expressions.size(); i < count; i++) {
                 add(expressions.get(i));
             }

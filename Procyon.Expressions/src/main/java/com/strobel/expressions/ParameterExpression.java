@@ -53,7 +53,7 @@ public class ParameterExpression extends Expression {
         return visitor.visitParameter(this);
     }
 
-    static ParameterExpression make(final Type type, final String name) {
+    static ParameterExpression make(final Type<?> type, final String name) {
         if (!type.isEnum()) {
             if (type.isPrimitive()) {
                 if (type == PrimitiveTypes.Boolean) {
@@ -106,9 +106,9 @@ public class ParameterExpression extends Expression {
 }
 
 final class TypedParameterExpression extends ParameterExpression {
-    private final Type _type;
+    private final Type<?> _type;
 
-    TypedParameterExpression(final Type type, final String name) {
+    TypedParameterExpression(final Type<?> type, final String name) {
         super(name);
         _type = type;
     }
@@ -120,9 +120,9 @@ final class TypedParameterExpression extends ParameterExpression {
 }
 
 final class PrimitiveParameterExpression extends ParameterExpression {
-    private final Type _type;
+    private final Type<?> _type;
 
-    PrimitiveParameterExpression(final Type type, final String name) {
+    PrimitiveParameterExpression(final Type<?> type, final String name) {
         super(name);
         _type = type;
     }

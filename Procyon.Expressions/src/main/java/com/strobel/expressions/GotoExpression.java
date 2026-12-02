@@ -25,9 +25,9 @@ public final class GotoExpression extends Expression {
     private final GotoExpressionKind _kind;
     private final Expression _value;
     private final LabelTarget _target;
-    private final Type _type;
+    private final Type<?> _type;
 
-    GotoExpression(final GotoExpressionKind kind, final LabelTarget target, final Expression value, final Type type) {
+    GotoExpression(final GotoExpressionKind kind, final LabelTarget target, final Expression value, final Type<?> type) {
         _kind = kind;
         _target = target;
         _value = value;

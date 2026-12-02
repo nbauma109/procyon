@@ -789,7 +789,7 @@ final class ExpressionStringBuilder extends ExpressionVisitor {
 
     @Override
     protected Expression visitInvocation(final InvocationExpression node) {
-        final ExpressionList arguments = node.getArguments();
+        final ExpressionList<?> arguments = node.getArguments();
 
         out("Invoke(");
         visit(node.getExpression());

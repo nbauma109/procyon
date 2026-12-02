@@ -57,7 +57,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     private TypeReference _baseType;
     private long _flags;
     private int _compilerVersion;
-    private List<Enum> _enumConstants;
+    private List<Enum<?>> _enumConstants;
     private TypeReference _rawType;
     private MethodReference _declaringMethod;
     private ConstantPool _constantPool;
@@ -208,15 +208,15 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         _baseType = baseType;
     }
 
-    public final List<Enum> getEnumConstants() {
+    public final List<Enum<?>> getEnumConstants() {
         if (isEnum()) {
             return _enumConstants != null ? _enumConstants
-                                          : Collections.<Enum>emptyList();
+                                          : Collections.<Enum<?>>emptyList();
         }
         throw Error.notEnumType(this);
     }
 
-    protected final void setEnumConstants(final Enum... values) {
+    protected final void setEnumConstants(final Enum<?>... values) {
         VerifyArgument.notNull(values, "values");
 
         _enumConstants = values.length == 0 ? null

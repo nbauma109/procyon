@@ -162,7 +162,7 @@ public final class AnnotationBuilder<A extends Annotation> {
             final Object value = values.get(i);
 
             if (value instanceof AnnotationBuilder) {
-                final AnnotationBuilder valueAnnotation = (AnnotationBuilder)value;
+                final AnnotationBuilder<?> valueAnnotation = (AnnotationBuilder<?>)value;
 
                 if (!propertyType.isAssignableFrom(valueAnnotation.getAnnotationType())) {
                     throw Error.attributeValueIncompatible(

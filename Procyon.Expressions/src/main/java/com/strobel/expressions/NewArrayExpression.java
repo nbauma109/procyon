@@ -23,9 +23,9 @@ import com.strobel.reflection.Type;
  */
 public class NewArrayExpression extends Expression {
     private final ExpressionList<? extends Expression> _expressions;
-    private final Type _type;
+    private final Type<?> _type;
 
-    public NewArrayExpression(final Type type, final ExpressionList<? extends Expression> expressions) {
+    public NewArrayExpression(final Type<?> type, final ExpressionList<? extends Expression> expressions) {
         _type = type;
         _expressions = expressions;
     }
@@ -54,7 +54,7 @@ public class NewArrayExpression extends Expression {
         return newArrayBounds(_type.getElementType(), expressions.get(0));
     }
 
-    static NewArrayExpression make(final ExpressionType nodeType, final Type type, final ExpressionList<? extends Expression> expressions) {
+    static NewArrayExpression make(final ExpressionType nodeType, final Type<?> type, final ExpressionList<? extends Expression> expressions) {
         if (nodeType == ExpressionType.NewArrayInit) {
             return new NewArrayInitExpression(type, expressions);
         }
@@ -65,7 +65,7 @@ public class NewArrayExpression extends Expression {
 }
 
 final class NewArrayBoundsExpression extends NewArrayExpression {
-    NewArrayBoundsExpression(final Type type, final ExpressionList<? extends Expression> expressions) {
+    NewArrayBoundsExpression(final Type<?> type, final ExpressionList<? extends Expression> expressions) {
         super(type, expressions);
     }
 
@@ -76,7 +76,7 @@ final class NewArrayBoundsExpression extends NewArrayExpression {
 }
 
 final class NewArrayInitExpression extends NewArrayExpression {
-    NewArrayInitExpression(final Type type, final ExpressionList<? extends Expression> expressions) {
+    NewArrayInitExpression(final Type<?> type, final ExpressionList<? extends Expression> expressions) {
         super(type, expressions);
     }
 

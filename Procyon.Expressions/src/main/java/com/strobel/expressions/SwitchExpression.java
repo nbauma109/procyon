@@ -32,7 +32,7 @@ import java.util.HashMap;
  * @author strobelm
  */
 public final class SwitchExpression extends Expression {
-    private final Type                     _type;
+    private final Type<?>                     _type;
     private final Expression               _switchValue;
     private final ReadOnlyList<SwitchCase> _cases;
     private final Expression               _defaultBody;
@@ -40,7 +40,7 @@ public final class SwitchExpression extends Expression {
     private final SwitchOptions            _options;
 
     public SwitchExpression(
-        final Type type,
+        final Type<?> type,
         final Expression switchValue,
         final Expression defaultBody,
         final MethodInfo comparison,

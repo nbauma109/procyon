@@ -37,7 +37,7 @@ public final class LambdaExpression<T> extends Expression {
     private final ParameterExpressionList _parameters;
     private final Type<T> _interfaceType;
     private final boolean _tailCall;
-    private final Type _returnType;
+    private final Type<?> _returnType;
     private Class<?> _creationContext;
 
     LambdaExpression(
@@ -93,7 +93,7 @@ public final class LambdaExpression<T> extends Expression {
         return _parameters;
     }
 
-    public final Type getReturnType() {
+    public final Type<?> getReturnType() {
         return _returnType;
     }
 

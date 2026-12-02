@@ -43,7 +43,10 @@ public final class Types {
     public static final Type<Object> Object;
     public static final Type<java.util.Objects> Objects;
 
+    // Class literals represent erased generic classes; retain the published type token signatures.
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Type> Type;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Enum> Enum;
     public static final Type<Number> Number;
     public static final Type<Boolean> Boolean;
@@ -61,6 +64,7 @@ public final class Types {
     public static final Type<Comparer> Comparer;
     
     public static final Type<Runnable> Runnable;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Callable> Callable;
 
     public static final Type<java.lang.Error> Error;
@@ -79,25 +83,37 @@ public final class Types {
     public static final Type<System> System;
 
     public static final Type<java.lang.annotation.Annotation> Annotation;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Class> Class;
     public static final Type<ClassLoader> ClassLoader;
 
     public static final Type<Serializable> Serializable;
     public static final Type<Cloneable> Cloneable;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Comparable> Comparable;
 
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Iterable> Iterable;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Iterator> Iterator;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Collection> Collection;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<List> List;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Set> Set;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<Map> Map;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<ArrayList> ArrayList;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<HashMap> HashMap;
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<HashSet> HashSet;
 
     public static final Type<MethodHandle> MethodHandle;
 
+    @SuppressWarnings({ "rawtypes", "java:S3740" })
     public static final Type<StrongBox> StrongBox;
     public static final Type<BooleanBox> BooleanBox;
     public static final Type<CharacterBox> CharacterBox;

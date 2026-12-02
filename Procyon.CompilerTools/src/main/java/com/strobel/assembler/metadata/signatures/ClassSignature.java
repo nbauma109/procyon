@@ -59,7 +59,7 @@ public final class ClassSignature implements Signature {
         return _interfaces;
     }
 
-    public void accept(final Visitor v) {
+    public void accept(final Visitor<?> v) {
         v.visitClassSignature(this);
     }
 }

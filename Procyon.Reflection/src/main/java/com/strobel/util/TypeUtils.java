@@ -499,7 +499,7 @@ public final class TypeUtils {
     }
 
     public static boolean isValidInvocationTargetType(final MethodInfo method, final Type<?> targetType) {
-        final Type declaringType = method.getDeclaringType();
+        final Type<?> declaringType = method.getDeclaringType();
 
         return areReferenceAssignable(declaringType, targetType) ||
                targetType.isSubTypeOf(declaringType);

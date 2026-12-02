@@ -24,13 +24,13 @@ import com.strobel.reflection.Type;
 public final class LocalBuilder extends LocalVariableInfo {
     private final int _localIndex;
     private final String _name;
-    private final Type _localType;
+    private final Type<?> _localType;
     private final MethodInfo _methodBuilder;
 
     int startOffset = -1;
     int endOffset = -1;
 
-    public LocalBuilder(final int localIndex, final String name, final Type localType, final MethodInfo methodBuilder) {
+    public LocalBuilder(final int localIndex, final String name, final Type<?> localType, final MethodInfo methodBuilder) {
         _localIndex = localIndex;
         _name = name != null ? name : "$" + localIndex;
         _localType = localType;

@@ -61,14 +61,14 @@ public class TypeList extends MemberList<Type<?>> {
         final ArrayList<Type<?>> types = new ArrayList<>();
 
         for (int i = 0, n = first.size(); i < n; i++) {
-            final Type type = first.get(i);
+            final Type<?> type = first.get(i);
             if (!merge || !types.contains(type)) {
                 types.add(type);
             }
         }
 
         for (int i = 0, n = second.size(); i < n; i++) {
-            final Type type = second.get(i);
+            final Type<?> type = second.get(i);
             if (!merge || !types.contains(type)) {
                 types.add(type);
             }

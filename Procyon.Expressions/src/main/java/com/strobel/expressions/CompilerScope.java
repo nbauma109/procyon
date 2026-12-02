@@ -141,7 +141,7 @@ final class CompilerScope {
             lc.generator.dup();
             lc.generator.emitInteger(i++);
 
-            final Type boxType = getBoxType(v.getType());
+            final Type<?> boxType = getBoxType(v.getType());
             final ConstructorInfo constructor = boxType.getConstructor(v.getType());
 
             if (isMethod && lc.getParameters().contains(v)) {

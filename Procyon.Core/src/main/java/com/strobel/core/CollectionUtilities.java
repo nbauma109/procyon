@@ -33,39 +33,39 @@ public final class CollectionUtilities {
     private static final String SECOND_ARGUMENT_NAME = "second";
     private static final String COLLECTION_ARGUMENT_NAME = "collection";
 
-    private static final Supplier IDENTITY_MAP_SUPPLIER = () -> new IdentityHashMap<>();
+    private static final Supplier<? extends Map<?, ?>> IDENTITY_MAP_SUPPLIER = () -> new IdentityHashMap<>();
 
-    private static final Supplier HASH_MAP_SUPPLIER = () -> new HashMap<>();
+    private static final Supplier<? extends Map<?, ?>> HASH_MAP_SUPPLIER = () -> new HashMap<>();
 
-    private static final Supplier LINKED_HASH_MAP_SUPPLIER = () -> new LinkedHashMap<>();
+    private static final Supplier<? extends Map<?, ?>> LINKED_HASH_MAP_SUPPLIER = () -> new LinkedHashMap<>();
 
-    private static final Supplier LIST_SUPPLIER = () -> new ArrayList<>();
+    private static final Supplier<? extends List<?>> LIST_SUPPLIER = () -> new ArrayList<>();
 
-    private static final Supplier SET_SUPPLIER = () -> new LinkedHashSet<>();
+    private static final Supplier<? extends Set<?>> SET_SUPPLIER = () -> new LinkedHashSet<>();
 
     @SuppressWarnings("unchecked")
     public static <T> Supplier<Set<T>> setFactory() {
-        return SET_SUPPLIER;
+        return (Supplier<Set<T>>) SET_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <T> Supplier<List<T>> listFactory() {
-        return LIST_SUPPLIER;
+        return (Supplier<List<T>>) LIST_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> Supplier<Map<K, V>> hashMapFactory() {
-        return HASH_MAP_SUPPLIER;
+        return (Supplier<Map<K, V>>) HASH_MAP_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> Supplier<Map<K, V>> linekdHashMapFactory() {
-        return LINKED_HASH_MAP_SUPPLIER;
+        return (Supplier<Map<K, V>>) LINKED_HASH_MAP_SUPPLIER;
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> Supplier<Map<K, V>> identityMapFactory() {
-        return IDENTITY_MAP_SUPPLIER;
+        return (Supplier<Map<K, V>>) IDENTITY_MAP_SUPPLIER;
     }
 
     public static <T> int indexOfByIdentity(final List<?> collection, final T item) {

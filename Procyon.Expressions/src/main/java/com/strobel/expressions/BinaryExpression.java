@@ -75,7 +75,7 @@ public class BinaryExpression extends Expression {
         final ExpressionType nodeType,
         final Expression left,
         final Expression right,
-        final Type type,
+        final Type<?> type,
         final MethodInfo method,
         final LambdaExpression<?> conversion) {
 
@@ -430,7 +430,7 @@ final class OpAssignMethodConversionBinaryExpression extends MethodBinaryExpress
         final ExpressionType nodeType,
         final Expression left,
         final Expression right,
-        final Type type,
+        final Type<?> type,
         final MethodInfo method,
         final LambdaExpression<?> conversion) {
 
@@ -447,13 +447,13 @@ final class OpAssignMethodConversionBinaryExpression extends MethodBinaryExpress
 
 class SimpleBinaryExpression extends BinaryExpression {
     private final ExpressionType _nodeType;
-    private final Type _type;
+    private final Type<?> _type;
 
     SimpleBinaryExpression(
         final ExpressionType nodeType,
         final Expression left,
         final Expression right,
-        final Type type) {
+        final Type<?> type) {
 
         super(left, right);
 
@@ -479,7 +479,7 @@ class MethodBinaryExpression extends SimpleBinaryExpression {
         final ExpressionType operator,
         final Expression left,
         final Expression right,
-        final Type type,
+        final Type<?> type,
         final MethodInfo method) {
 
         super(operator, left, right, type);
