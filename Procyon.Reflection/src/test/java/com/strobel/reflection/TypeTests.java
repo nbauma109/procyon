@@ -17,6 +17,7 @@ import org.junit.Test;
 
 import javax.lang.model.type.TypeKind;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.strobel.core.CollectionUtilities.first;
@@ -54,6 +55,31 @@ public final class TypeTests {
                 actual != null ? actual.getSignature() : null
             )
         );
+    }
+
+    @Test
+    public void testArgumentEquivalenceRequiresMutualContainment() {
+        final Type<?> concrete = Types.String;
+        final Type<?> wildcard = Type.makeExtendsWildcard(Type.of(CharSequence.class));
+
+        assertTrue(Helper.containsType(wildcard, concrete));
+        assertFalse(Helper.containsType(concrete, wildcard));
+
+        final TypeList concreteArguments = new TypeList(Collections.singletonList(concrete));
+        final TypeList wildcardArguments = new TypeList(Collections.singletonList(wildcard));
+
+        assertTrue(Helper.hasSameArgs(wildcardArguments, wildcardArguments));
+        assertFalse(Helper.hasSameArgs(wildcardArguments, concreteArguments));
+        assertFalse(Helper.hasSameArgs(concreteArguments, wildcardArguments));
+    }
+
+    @Test
+    public void testGreatestLowerBoundIsIndependentOfArgumentOrder() {
+        final Type<?> broader = Type.of(Number.class);
+        final Type<?> narrower = Type.of(Integer.class);
+
+        assertSame(narrower, Helper.glb(broader, narrower));
+        assertSame(narrower, Helper.glb(narrower, broader));
     }
 
     @Test

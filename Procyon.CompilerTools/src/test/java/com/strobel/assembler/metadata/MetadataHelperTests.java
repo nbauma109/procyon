@@ -79,6 +79,23 @@ public class MetadataHelperTests {
     }
 
     @Test
+    public void testTypeEquivalenceRequiresMutualContainment() {
+        final TypeReference concrete = string();
+        final TypeReference wildcard = WildcardType.makeExtends(charSequence());
+
+        assertTrue(MetadataHelper.containsType(wildcard, concrete));
+        assertFalse(MetadataHelper.containsType(concrete, wildcard));
+
+        final TypeReference concreteList = list().makeGenericType(concrete);
+        final TypeReference wildcardList = list().makeGenericType(wildcard);
+        final TypeReference equivalentWildcardList = list().makeGenericType(WildcardType.makeExtends(charSequence()));
+
+        assertTrue(MetadataHelper.isSameType(wildcardList, equivalentWildcardList));
+        assertFalse(MetadataHelper.isSameType(wildcardList, concreteList));
+        assertFalse(MetadataHelper.isSameType(concreteList, wildcardList));
+    }
+
+    @Test
     public void testIsAssignableBetweenPrimitives() throws Throwable {
         final JvmType[] jvmTypes = JvmType.values();
 
