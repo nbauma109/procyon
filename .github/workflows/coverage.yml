@@ -27,14 +27,30 @@ jobs:
           distribution: temurin
           java-version: "8"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - name: Restore shared Gradle dependencies
+        id: gradle-dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/libs.versions.toml', '**/gradle.lockfile', '**/gradle/dependency-locks/*.lockfile') }}
+          restore-keys: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
 
       - name: Run tests and generate merged JaCoCo report
         run: ./gradlew --no-daemon clean test jacocoRootReport
+
+      - name: Save shared Gradle dependencies
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.gradle-dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-dependencies.outputs.cache-primary-key }}
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
