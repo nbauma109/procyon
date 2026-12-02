@@ -28,7 +28,7 @@ import static org.junit.Assert.fail;
 public class VerifierTests {
     // <editor-fold defaultstate="collapsed" desc="Helpers">
 
-    static abstract class SuperClass<T> {
+    abstract static class SuperClass<T> {
 
     }
 
