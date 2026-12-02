@@ -29,7 +29,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "8"
-          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Test the pipeline
         run: python3 -m unittest discover -s roundtrip -v
