@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: nbauma109/static-analysis-maven-plugin
-          ref: a1bc6836ab4586e71e3c904fb87405537f4b7fdb
+          ref: c2e54c6edc41a0d470c0208d9bede2582aee92c3
           path: static-analysis-plugin
           persist-credentials: false
       - uses: actions/setup-java@v6
@@ -34,3 +34,138 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 --no-parallel \
             '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError' \
             --init-script gradle/static-analysis.gradle staticAnalysis staticAnalysisTests
+
+  sonar-parity:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check out master baseline for parity comparison
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: sonar-parity-baseline
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/static-analysis-maven-plugin
+          ref: c2e54c6edc41a0d470c0208d9bede2582aee92c3
+          path: static-analysis-plugin
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.2'
+      - name: Publish the pinned Gradle adapter locally
+        run: gradle -p static-analysis-plugin/gradle-plugin publishToMavenLocal
+      - name: Retrieve public SonarCloud inventories
+        continue-on-error: true
+        env:
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sonar-parity"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from urllib.parse import urlencode
+
+          directory = Path(os.environ["RUNNER_TEMP"]) / "sonar-parity"
+          project = "nbauma109_procyon"
+
+          def fetch(endpoint, parameters):
+              url = "https://sonarcloud.io/api/" + endpoint + "?" + urlencode(parameters)
+              return json.loads(subprocess.check_output(
+                  ["curl", "--fail", "--silent", "--show-error", "--location",
+                   "--retry", "2", "--max-time", "60", url], text=True))
+
+          def inventory(name, scope):
+              issues = []
+              page = 1
+              while True:
+                  result = fetch("issues/search", {
+                      "componentKeys": project, "ps": 500, "p": page, **scope
+                  })
+                  total = result.get("paging", {}).get("total", result.get("total"))
+                  if total is None:
+                      raise ValueError("SonarCloud did not return an issue count")
+                  batch = result["issues"]
+                  issues.extend(batch)
+                  if len(issues) >= total:
+                      break
+                  if not batch:
+                      raise ValueError("SonarCloud returned an incomplete inventory")
+                  page += 1
+              if len(issues) != total or len({issue["key"] for issue in issues}) != total:
+                  raise ValueError("SonarCloud inventory changed during pagination")
+              (directory / (name + ".json")).write_text(
+                  json.dumps({"total": total, "issues": issues}, indent=2), encoding="utf-8")
+              print(name + ": " + str(total) + " issues")
+              for issue in issues:
+                  print(json.dumps({key: issue.get(key) for key in (
+                      "rule", "component", "line", "textRange", "status", "resolution", "message"
+                  )}))
+
+          failures = []
+          for name, scope in (
+              ("cloud-master", {"branch": "master"}),
+              ("cloud-pull-request", {"pullRequest": os.environ["PULL_REQUEST_NUMBER"]}),
+          ):
+              try:
+                  inventory(name, scope)
+              except (ValueError, KeyError, subprocess.CalledProcessError) as error:
+                  failures.append(name + ": " + str(error))
+
+          try:
+              analyses = fetch("project_analyses/search", {
+                  "project": project, "branch": "master", "ps": 1
+              })
+              (directory / "cloud-master-analyses.json").write_text(
+                  json.dumps(analyses, indent=2), encoding="utf-8")
+              for analysis in analyses["analyses"]:
+                  print(json.dumps({key: analysis.get(key) for key in ("key", "date", "revision")}))
+          except (ValueError, KeyError, subprocess.CalledProcessError) as error:
+              failures.append("master revision: " + str(error))
+
+          if failures:
+              raise SystemExit("\n".join(failures))
+          PY
+
+
+      - name: Analyze unchanged master and pull request with the local plugin
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          directory="$RUNNER_TEMP/sonar-parity"
+          mkdir -p "$directory"
+          init_script="$GITHUB_WORKSPACE/gradle/static-analysis.gradle"
+          result=0
+          for scope in master pull-request; do
+            if [ "$scope" = master ]; then
+              checkout="$GITHUB_WORKSPACE/sonar-parity-baseline"
+            else
+              checkout="$GITHUB_WORKSPACE"
+            fi
+            git -C "$checkout" rev-parse HEAD > "$directory/local-$scope-revision.txt"
+            (
+              cd "$checkout"
+              ./gradlew --no-daemon --max-workers=2 --no-parallel \
+                '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError' \
+                -PstaticAnalysis.failOnViolation=false --continue \
+                --init-script "$init_script" staticAnalysis staticAnalysisTests
+            ) 2>&1 | tee "$directory/local-$scope.log" || result=1
+          done
+          exit "$result"
+      - name: Upload parity inventories
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonar-parity-baseline
+          path: ${{ runner.temp }}/sonar-parity/
