@@ -621,6 +621,7 @@ public class Flags {
     public static final long ExtendedMemberStaticClassFlags = MemberStaticClassFlags | SEALED | NON_SEALED;
     public static final long ExtendedClassFlags = ClassFlags | SEALED | NON_SEALED;
     public static final long ModifierFlags = ((long)StandardFlags & ~INTERFACE) | DEFAULT | SEALED | NON_SEALED;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long InterfaceMethodMask = ABSTRACT | PRIVATE | STATIC | PUBLIC | STRICTFP | DEFAULT;
     @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long AnnotationTypeElementMask = ABSTRACT | PUBLIC;
