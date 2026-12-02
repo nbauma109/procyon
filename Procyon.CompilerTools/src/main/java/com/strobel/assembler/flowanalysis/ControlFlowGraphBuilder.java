@@ -73,7 +73,7 @@ public final class ControlFlowGraphBuilder {
 
     private ControlFlowGraphBuilder(final List<Instruction> instructions, final List<ExceptionHandler> exceptionHandlers) {
         _instructions = VerifyArgument.notNull(instructions, "instructions");
-        _exceptionHandlers = coalesceExceptionHandlers(VerifyArgument.notNull(exceptionHandlers, "exceptionHandlers"));
+        _exceptionHandlers = new ArrayList<>(VerifyArgument.notNull(exceptionHandlers, "exceptionHandlers"));
 
         _offsets = new int[instructions.size()];
         _hasIncomingJumps = new boolean[_offsets.length];
@@ -889,54 +889,6 @@ public final class ControlFlowGraphBuilder {
         toNode.getIncoming().add(edge);
 
         return edge;
-    }
-
-    private static List<ExceptionHandler> coalesceExceptionHandlers(final List<ExceptionHandler> handlers) {
-//        final ArrayList<ExceptionHandler> copy = new ArrayList<>(handlers);
-//
-//        for (int i = 0; i < copy.size(); i++) {
-//            final ExceptionHandler handler = copy.get(i);
-//
-//            if (!handler.isCatch()) {
-//                if (handler.getTryBlock().equals(handler.getHandlerBlock())) {
-//                    copy.remove(i--);
-//                }
-//                else if (handler.getTryBlock().getFirstInstruction() == handler.getHandlerBlock().getFirstInstruction() &&
-//                         handler.getTryBlock().getLastInstruction() == handler.getTryBlock().getFirstInstruction()) {
-//                    copy.remove(i--);
-//                }
-//                continue;
-//            }
-//
-//            final InstructionBlock tryBlock = handler.getTryBlock();
-//            final InstructionBlock handlerBlock = handler.getHandlerBlock();
-//
-//            for (int j = i + 1; j < copy.size(); j++) {
-//                final ExceptionHandler other = copy.get(j);
-//
-//                if (!other.isCatch()) {
-//                    continue;
-//                }
-//
-//                final InstructionBlock otherTry = other.getTryBlock();
-//                final InstructionBlock otherHandler = other.getHandlerBlock();
-//
-//                if (otherTry.equals(tryBlock) && otherHandler.equals(handlerBlock)) {
-//                    copy.set(
-//                        i,
-//                        ExceptionHandler.createCatch(
-//                            tryBlock,
-//                            handlerBlock,
-//                            MetadataHelper.findCommonSuperType(handler.getCatchType(), other.getCatchType())
-//                        )
-//                    );
-//
-//                    copy.remove(j--);
-//                }
-//            }
-//        }
-
-        return new ArrayList<>(handlers);
     }
 
     private final class CopyFinallySubGraphLogic {
