@@ -94,7 +94,7 @@ public final class TypeBuilderTests {
         final TestAnnotation createdTypeAnnotation = createdType.getErasedClass().getAnnotation(TestAnnotation.class);
 
         assertNotNull(createdTypeAnnotation);
-        assertEquals(createdTypeAnnotation.value(), 42);
+        assertEquals(42, createdTypeAnnotation.value());
         assertEquals(bakedTypeAnnotation, createdTypeAnnotation);
         assertEquals(createdTypeAnnotation, bakedTypeAnnotation);
     }
