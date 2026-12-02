@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: nbauma109/static-analysis-maven-plugin
-          ref: f6f343a3160b0cccf596d90080327a6aa1fc1537
+          ref: a1bc6836ab4586e71e3c904fb87405537f4b7fdb
           path: static-analysis-plugin
           persist-credentials: false
       - uses: actions/setup-java@v6
