@@ -1,0 +1,20 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+gradle.projectsEvaluated {
+    rootProject.tasks.register('prepareDependencies') {
+        group = 'build setup'
+        description = 'Resolve external build and test dependencies without compiling sources.'
+        doLast {
+            rootProject.allprojects.each { project ->
+                project.configurations.findAll { configuration ->
+                    configuration.canBeResolved
+                }.each { configuration ->
+                    def artifacts = configuration.incoming.artifactView {
+                        componentFilter { identifier -> identifier instanceof ModuleComponentIdentifier }
+                    }.files.files
+                    logger.lifecycle("Resolved ${project.path}:${configuration.name}: ${artifacts.size()} external artifacts")
+                }
+            }
+        }
+    }
+}

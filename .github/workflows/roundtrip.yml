@@ -14,7 +14,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  prepare:
+    uses: ./.github/workflows/prepare-gradle.yml
+
   decompiler:
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -29,7 +33,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "8"
-          cache: gradle
+
+      - name: Restore prepared Gradle dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ needs.prepare.outputs.cache-key }}
+          fail-on-cache-miss: true
 
       - name: Test the pipeline
         run: python3 -m unittest discover -s roundtrip -v
@@ -41,7 +53,7 @@ jobs:
       - name: Build the decompiler
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :Procyon.Decompiler:jar
+          ./gradlew --no-daemon --offline :Procyon.Decompiler:jar
 
       - name: Share the decompiler
         uses: actions/upload-artifact@v7

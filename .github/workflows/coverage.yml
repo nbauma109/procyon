@@ -9,8 +9,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  prepare:
+    uses: ./.github/workflows/prepare-gradle.yml
+
   test-and-coverage:
+    needs: prepare
     runs-on: ubuntu-latest
 
     steps:
@@ -22,13 +30,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "8"
-          cache: gradle
+
+      - name: Restore prepared Gradle dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ needs.prepare.outputs.cache-key }}
+          fail-on-cache-miss: true
 
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
 
       - name: Run tests and generate merged JaCoCo report
-        run: ./gradlew --no-daemon clean test jacocoRootReport
+        run: ./gradlew --no-daemon --offline clean test jacocoRootReport
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
