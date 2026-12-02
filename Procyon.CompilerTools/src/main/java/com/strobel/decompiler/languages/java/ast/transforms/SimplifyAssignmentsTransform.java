@@ -66,8 +66,8 @@ public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode
 
             return condition.acceptVisitor(this, data);
         }
-        else if (TRUE_CONSTANT.matches(trueExpression) &&
-                 FALSE_CONSTANT.matches(falseExpression)) {
+        else if (FALSE_CONSTANT.matches(trueExpression) &&
+                 TRUE_CONSTANT.matches(falseExpression)) {
 
             condition.remove();
             trueExpression.remove();
