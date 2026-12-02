@@ -545,6 +545,7 @@ final class Helper {
         return ts;
     }
 
+    @SuppressWarnings("java:S2234") // Equivalence requires containment in both directions.
     private static boolean containsTypeEquivalent(final Type<?> t, final Type<?> p) {
         return isSameType(t, p) || // shortcut
                containsType(t, p) && containsType(p, t);
@@ -597,6 +598,7 @@ final class Helper {
                isSameType(p.getExtendsBound(), t.getExtendsBound());
     }
 
+    @SuppressWarnings("java:S2234") // The greatest lower bound must consider both subtype directions.
     public static Type<?> glb(final Type<?> t, final Type<?> p) {
         if (p == null) {
             return t;

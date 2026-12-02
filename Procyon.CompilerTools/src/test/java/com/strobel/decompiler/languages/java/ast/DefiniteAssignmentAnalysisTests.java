@@ -7,6 +7,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public final class DefiniteAssignmentAnalysisTests {
@@ -32,7 +33,7 @@ public final class DefiniteAssignmentAnalysisTests {
         assertSame(uses, analysis.getUnassignedVariableUses());
     }
 
-    @Test(expected = UnsupportedOperationException.class)
+    @Test
     public void testUnassignedVariableUsesViewRejectsModification() {
         final IdentifierExpression use = new IdentifierExpression("value");
         final DefiniteAssignmentAnalysis analysis = new DefiniteAssignmentAnalysis(
@@ -44,6 +45,6 @@ public final class DefiniteAssignmentAnalysisTests {
 
         final List<IdentifierExpression> uses = analysis.getUnassignedVariableUses();
         assertEquals(Collections.singletonList(use), uses);
-        uses.remove(0);
+        assertThrows(UnsupportedOperationException.class, () -> uses.remove(0));
     }
 }

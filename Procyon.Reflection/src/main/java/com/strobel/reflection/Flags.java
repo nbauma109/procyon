@@ -344,6 +344,7 @@ public class Flags {
     @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int ConstructorFlags = AccessFlags;
     public static final int InterfaceMethodFlags = ABSTRACT | PUBLIC;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int MethodFlags = AccessFlags | ABSTRACT | STATIC | NATIVE |
         SYNCHRONIZED | FINAL | STRICTFP;
 

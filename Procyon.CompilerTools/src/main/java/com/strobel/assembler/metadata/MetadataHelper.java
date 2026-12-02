@@ -1591,6 +1591,7 @@ public final class MetadataHelper {
         return true;
     }
 
+    @SuppressWarnings("java:S2234") // Equivalence requires containment in both directions.
     private static boolean containsTypeEquivalent(final TypeReference t, final TypeReference s) {
         return s == t ||
                containsType(t, s) && containsType(s, t);

@@ -607,6 +607,7 @@ public class Flags {
     @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int ConstructorFlags = AccessFlags;
     public static final int InterfaceMethodFlags = ABSTRACT | PUBLIC;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int MethodFlags = AccessFlags | ABSTRACT | STATIC | NATIVE |
         SYNCHRONIZED | FINAL | STRICTFP;
     @SuppressWarnings("java:S115") // Preserve the published constant name.
@@ -621,8 +622,11 @@ public class Flags {
     public static final long ExtendedClassFlags = ClassFlags | SEALED | NON_SEALED;
     public static final long ModifierFlags = ((long)StandardFlags & ~INTERFACE) | DEFAULT | SEALED | NON_SEALED;
     public static final long InterfaceMethodMask = ABSTRACT | PRIVATE | STATIC | PUBLIC | STRICTFP | DEFAULT;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long AnnotationTypeElementMask = ABSTRACT | PUBLIC;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long LocalVarFlags = FINAL | PARAMETER;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long ReceiverParamFlags = PARAMETER;
 
 
