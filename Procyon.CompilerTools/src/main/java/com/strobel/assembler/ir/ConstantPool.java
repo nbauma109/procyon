@@ -159,6 +159,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     public StringConstantEntry getStringConstant(final String value) {
         final Utf8StringConstantEntry utf8Constant = getUtf8StringConstant(value);
+        if (utf8Constant == null) {
+            return null;
+        }
         _lookupKey.set(Tag.StringConstant, utf8Constant.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -225,6 +228,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     public TypeInfoEntry getTypeInfo(final TypeReference type) {
         final Utf8StringConstantEntry name = getUtf8StringConstant(type.getInternalName());
+        if (name == null) {
+            return null;
+        }
         _lookupKey.set(Tag.TypeInfo, name.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -243,6 +249,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             field.getName(),
             field.getErasedSignature()
         );
+        if (typeInfo == null || nameAndDescriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.FieldReference, typeInfo.index, nameAndDescriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -261,6 +270,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             method.getName(),
             method.getErasedSignature()
         );
+        if (typeInfo == null || nameAndDescriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.MethodReference, typeInfo.index, nameAndDescriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -279,6 +291,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             method.getName(),
             method.getErasedSignature()
         );
+        if (typeInfo == null || nameAndDescriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.InterfaceMethodReference, typeInfo.index, nameAndDescriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -294,6 +309,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     NameAndTypeDescriptorEntry getNameAndTypeDescriptor(final String name, final String typeDescriptor) {
         final Utf8StringConstantEntry utf8Name = getUtf8StringConstant(name);
         final Utf8StringConstantEntry utf8Descriptor = getUtf8StringConstant(typeDescriptor);
+        if (utf8Name == null || utf8Descriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.NameAndTypeDescriptor, utf8Name.index, utf8Descriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
