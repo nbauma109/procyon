@@ -139,7 +139,7 @@ final class AnnotationType {
         }
 
         final Method[] methods =
-            AccessController.doPrivileged((PrivilegedAction<Method[]>) () -> annotationClass.getDeclaredMethods());
+            AccessController.doPrivileged((PrivilegedAction<Method[]>) annotationClass::getDeclaredMethods);
 
         memberTypes = new HashMap<>(methods.length + 1, 1.0f);
         memberDefaults = new HashMap<>(0);

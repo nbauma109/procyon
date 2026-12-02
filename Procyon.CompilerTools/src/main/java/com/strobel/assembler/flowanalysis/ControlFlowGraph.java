@@ -86,7 +86,7 @@ public final class ControlFlowGraph {
             }
 
             entryPoint.traversePreOrder(
-                input -> input.getSuccessors(),
+                ControlFlowNode::getSuccessors,
                 b -> {
                     if (b == entryPoint) {
                         return;
@@ -134,7 +134,7 @@ public final class ControlFlowGraph {
         resetVisited();
 
         getEntryPoint().traversePostOrder(
-            input -> input.getDominatorTreeChildren(),
+            ControlFlowNode::getDominatorTreeChildren,
             n -> {
                 final Set<ControlFlowNode> dominanceFrontier = n.getDominanceFrontier();
 

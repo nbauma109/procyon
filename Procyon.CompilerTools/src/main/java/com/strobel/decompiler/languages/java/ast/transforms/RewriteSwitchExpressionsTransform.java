@@ -449,7 +449,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         VariableDeclarationStatement rewrittenDeclaration;
 
         final Map<SwitchSection, CaseInfo> cases = new DefaultMap<>(
-            (Supplier<CaseInfo>) () -> new CaseInfo()
+            (Supplier<CaseInfo>) CaseInfo::new
         );
 
         boolean needClassicStyle;

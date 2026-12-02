@@ -2453,7 +2453,7 @@ public class CodeGenerator {
     private void emitStringHashSwitch(final String[] keys, final StringSwitchCallback callback, final SwitchOptions options) throws Exception {
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             Arrays.asList(keys),
-            s -> s.hashCode()
+            Object::hashCode
         );
 
         final Label defaultLabel = defineLabel();

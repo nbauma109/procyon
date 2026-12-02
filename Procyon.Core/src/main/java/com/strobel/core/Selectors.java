@@ -64,7 +64,7 @@ public final class Selectors {
     }
 
     public static <T, R> Selector<T, R> cast(final Class<R> destinationType) {
-        return source -> destinationType.cast(source);
+        return destinationType::cast;
     }
 
     public static <T, U, R> Selector<T, R> combine(

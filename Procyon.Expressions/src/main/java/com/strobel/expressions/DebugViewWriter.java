@@ -1185,7 +1185,7 @@ final class DebugViewWriter extends ExpressionVisitor {
 
         visit(
             node.getHandlers(),
-            node1 -> visitCatchBlock(node1)
+            this::visitCatchBlock
         );
 
         if (node.getFinallyBlock() != null) {
@@ -1242,7 +1242,7 @@ final class DebugViewWriter extends ExpressionVisitor {
 
         visit(
             node.getCases(),
-            node1 -> visitSwitchCase(node1)
+            this::visitSwitchCase
         );
 
         if (node.getDefaultBody() != null) {

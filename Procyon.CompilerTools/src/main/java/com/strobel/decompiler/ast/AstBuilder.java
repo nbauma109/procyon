@@ -4184,7 +4184,7 @@ public final class AstBuilder {
             _instructions = instructions;
             _exceptionHandlers = handlers;
             _removed = removedInstructions;
-            _previous = i -> previous(i);
+            _previous = this::previous;
 
             preProcess();
 

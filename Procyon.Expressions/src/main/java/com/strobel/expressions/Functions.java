@@ -20,9 +20,9 @@ import com.strobel.core.Selector;
 import com.strobel.reflection.Type;
 
 final class Functions {
-    private static final Selector<? super Expression, Type<?>> EXPRESSION_TYPE = expression -> expression.getType();
+    private static final Selector<? super Expression, Type<?>> EXPRESSION_TYPE = Expression::getType;
 
-    private static final Selector<Type<?>, String> TYPE_NAME = type -> type.getName();
+    private static final Selector<Type<?>, String> TYPE_NAME = Type::getName;
 
     static <E extends Expression> Selector<? super E, Type<?>> expressionType() {
         return EXPRESSION_TYPE;

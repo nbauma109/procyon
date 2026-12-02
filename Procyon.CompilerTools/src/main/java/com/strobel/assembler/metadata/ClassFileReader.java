@@ -922,7 +922,7 @@ public final class ClassFileReader extends MetadataReader {
         else if (!_typeDefinition.isFinal()) {
             final boolean unsealed = checkSealed0(_typeDefinition.getBaseType()) ||
                                      CollectionUtilities.any(_typeDefinition.getExplicitInterfaces(),
-                                                             type -> checkSealed0(type));
+                                                             this::checkSealed0);
             if (unsealed) {
                 _typeDefinition.setFlags(_typeDefinition.getFlags() | Flags.NON_SEALED);
             }

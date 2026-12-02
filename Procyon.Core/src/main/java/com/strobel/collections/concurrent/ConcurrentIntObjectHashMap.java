@@ -424,7 +424,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
 
     @NotNull
     public Iterable<V> elements() {
-        return () -> new ValueIterator();
+        return ValueIterator::new;
     }
 
     // </editor-fold>

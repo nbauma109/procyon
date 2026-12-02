@@ -375,7 +375,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         if (rewriteAsLoop && !loopData.preexistingContinueStatements.isEmpty()) {
             final AstNode existingLoop = firstOrDefault(
                 insertedStatement.getAncestors(),
-                node -> AstNode.isLoop(node)
+                AstNode::isLoop
             );
 
             if (existingLoop != null) {
@@ -514,7 +514,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
 
             loopEncountered = any(
                 path,
-                node -> AstNode.isLoop(node)
+                AstNode::isLoop
             );
 
             if (loopEncountered) {

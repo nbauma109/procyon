@@ -112,7 +112,7 @@ public final class Predicates {
      * tested is an instance of the provided class
      */
     public static <T> Predicate<T> instanceOf(final Class<?> clazz) {
-        return o -> clazz.isInstance(o);
+        return clazz::isInstance;
     }
 
     /**
@@ -137,7 +137,7 @@ public final class Predicates {
     public static <T> Predicate<T> isEqual(final T target) {
         if (null == target)
             return Predicates.isNull();
-            return t -> target.equals(t);
+            return target::equals;
     }
 
     /**
@@ -152,7 +152,7 @@ public final class Predicates {
      * copied, so changes to it will alter the behavior of the predicate.
      */
     public static <T> Predicate<T> contains(final Collection<? extends T> target) {
-        return t -> target.contains(t);
+        return target::contains;
     }
     /**
      * Creates a predicate that evaluates to {@code true} if the tested object
@@ -166,7 +166,7 @@ public final class Predicates {
      * to it will alter the behavior of the predicate.
      */
     public static <T> Predicate<T> containsKey(final Map<? extends T, ?> target) {
-        return t -> target.containsKey(t);
+        return target::containsKey;
     }
 
 

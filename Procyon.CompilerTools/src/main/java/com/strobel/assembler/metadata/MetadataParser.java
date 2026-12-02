@@ -75,7 +75,7 @@ public final class MetadataParser {
     public final SafeCloseable suppressTypeResolution() {
         _suppressResolveDepth.incrementAndGet();
 
-        return () -> _suppressResolveDepth.decrementAndGet();
+        return _suppressResolveDepth::decrementAndGet;
     }
 
     private final class StackBasedGenericContext implements IGenericContext {

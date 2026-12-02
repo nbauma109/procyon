@@ -19,7 +19,7 @@ import com.strobel.functions.Supplier;
  * @author strobelm
  */
 public final class MutableInteger {
-    public static final Supplier<MutableInteger> SUPPLIER = () -> new MutableInteger();
+    public static final Supplier<MutableInteger> SUPPLIER = MutableInteger::new;
 
     private int _value;
 

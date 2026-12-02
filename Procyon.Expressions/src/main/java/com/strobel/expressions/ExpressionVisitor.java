@@ -202,7 +202,7 @@ public abstract class ExpressionVisitor {
             visit(node.getBody()),
             visit(
                 node.getHandlers(),
-                node1 -> visitCatchBlock(node1)
+                this::visitCatchBlock
             ),
             visit(node.getFinallyBlock())
         );
@@ -230,7 +230,7 @@ public abstract class ExpressionVisitor {
                 visit(node.getSwitchValue()),
                 visit(
                     node.getCases(),
-                    node1 -> visitSwitchCase(node1)),
+                    this::visitSwitchCase),
                 visit(node.getDefaultBody()),
                 node.getOptions()
             )
