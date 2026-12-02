@@ -36,6 +36,8 @@ public final class LabelTarget {
         return _name;
     }
 
+    // The label can represent a value of any type.
+    @SuppressWarnings("java:S1452")
     public final Type<?> getType() {
         return _type;
     }

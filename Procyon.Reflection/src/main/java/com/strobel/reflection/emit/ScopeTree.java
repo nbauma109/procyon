@@ -93,9 +93,9 @@ final class ScopeTree {
     void ensureCapacity() {
         if (_count == 0) {
             // First time. Allocate the arrays.
-            _offsets = new int[InitialSize];
-            _scopeActions = new ScopeAction[InitialSize];
-            _localSymInfos = new LocalSymInfo[InitialSize];
+            _offsets = new int[INITIAL_SIZE];
+            _scopeActions = new ScopeAction[INITIAL_SIZE];
+            _localSymInfos = new LocalSymInfo[INITIAL_SIZE];
         }
         else if (_count == _offsets.length) {
             // the arrays are full. Enlarge the arrays
@@ -130,5 +130,5 @@ final class ScopeTree {
     int              _openScopeCount;   // keep track how many scopes are open
     LocalSymInfo[]   _localSymInfos;    // keep track debugging local information
 
-    static final int InitialSize = 16;
+    static final int INITIAL_SIZE = 16;
 }

@@ -39,6 +39,8 @@ public final class TypeBinaryExpression extends Expression {
         return _operand;
     }
 
+    // The operand describes an arbitrary runtime type.
+    @SuppressWarnings("java:S1452")
     public final Type<?> getTypeOperand() {
         return _typeOperand;
     }

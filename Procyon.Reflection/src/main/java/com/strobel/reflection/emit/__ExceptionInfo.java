@@ -43,7 +43,7 @@ final class __ExceptionInfo {
     int[]  _catchAddress;
     int[]  _catchEndAddress;
     int[]  _type;
-    Type<?>[] _catchClass;
+    Type<?>[] catchClasses;
     Label  _endLabel;
     Label  _finallyEndLabel;
     int    _endAddress;
@@ -73,7 +73,7 @@ final class __ExceptionInfo {
         _filterAddress = new int[4];
         _catchAddress = new int[4];
         _catchEndAddress = new int[4];
-        _catchClass = new Type<?>[4];
+        catchClasses = new Type<?>[4];
         _currentCatch = 0;
         _endLabel = endLabel;
         _type = new int[4];
@@ -96,7 +96,7 @@ final class __ExceptionInfo {
             _filterAddress = CodeGenerator.enlargeArray(_filterAddress);
             _catchAddress = CodeGenerator.enlargeArray(_catchAddress);
             _catchEndAddress = CodeGenerator.enlargeArray(_catchEndAddress);
-            _catchClass = __ExceptionInfo.enlargeArray(_catchClass);
+            catchClasses = __ExceptionInfo.enlargeArray(catchClasses);
             _type = CodeGenerator.enlargeArray(_type);
         }
 
@@ -114,7 +114,7 @@ final class __ExceptionInfo {
         }
         else {
             // catch or Fault clause
-            _catchClass[_currentCatch] = catchClass;
+            catchClasses[_currentCatch] = catchClass;
 
             if (_type[_currentCatch] != Filter) {
                 _type[_currentCatch] = type;
@@ -205,8 +205,10 @@ final class __ExceptionInfo {
         return _catchEndAddress;
     }
 
+    // The exception table can contain different runtime types.
+    @SuppressWarnings("java:S1452")
     Type<?>[] getCatchClass() {
-        return _catchClass;
+        return catchClasses;
     }
 
     int getNumberOfCatches() {

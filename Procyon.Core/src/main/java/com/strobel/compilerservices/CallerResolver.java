@@ -20,7 +20,9 @@ public final class CallerResolver extends SecurityManager {
     private static final CallerResolver CALLER_RESOLVER = new CallerResolver();
     private static final int CALL_CONTEXT_OFFSET = 3; // may need to change if this class is redesigned
 
+    // Preserve the stack frame accounted for by CALL_CONTEXT_OFFSET.
     @Override
+    @SuppressWarnings("java:S1185")
     protected Class<?>[] getClassContext() {
         return super.getClassContext();
     }

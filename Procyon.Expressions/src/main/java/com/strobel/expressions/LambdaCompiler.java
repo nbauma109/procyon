@@ -1275,20 +1275,20 @@ final class LambdaCompiler {
         // If not null, call conversion.
         generator.markLabel(notNull);
 
-        final LambdaExpression<?> lambda = b.getConversion();
-        final ParameterExpressionList conversionParameters = lambda.getParameters();
+        final LambdaExpression<?> conversionLambda = b.getConversion();
+        final ParameterExpressionList conversionParameters = conversionLambda.getParameters();
 
         assert (conversionParameters.size() == 1);
 
         // Emit the delegate instance.
-        emitLambdaExpression(lambda);
+        emitLambdaExpression(conversionLambda);
 
         // Emit argument.
         generator.emitLoad(operandStorage);
 
         freeLocal(operandStorage);
 
-        final MethodInfo method = Expression.getInvokeMethod(lambda);
+        final MethodInfo method = Expression.getInvokeMethod(conversionLambda);
 
         // Emit call to invoke.
         generator.call(method);
@@ -1422,11 +1422,11 @@ final class LambdaCompiler {
         }
         else {
             final Type<?> opResultType = emitPrimitiveBinaryOp(op, leftType, rightType);
-            emitConvertArithmeticResult(op, opResultType, resultType);
+            emitConvertArithmeticResult(opResultType, resultType);
         }
     }
 
-    private void emitConvertArithmeticResult(final ExpressionType op, final Type<?> sourceType, final Type<?> resultType) {
+    private void emitConvertArithmeticResult(final Type<?> sourceType, final Type<?> resultType) {
         generator.emitConversion(sourceType, resultType);
     }
 
@@ -3598,7 +3598,7 @@ final class LambdaCompiler {
             }
         }
 
-        emitConvertArithmeticResult(op, unboxedType, resultType);
+        emitConvertArithmeticResult(unboxedType, resultType);
     }
 
     private void emitUnaryMethod(final UnaryExpression node, final int flags) {

@@ -93,6 +93,8 @@ public final class LambdaExpression<T> extends Expression {
         return _parameters;
     }
 
+    // The return type is independent of the lambda's interface type parameter.
+    @SuppressWarnings("java:S1452")
     public final Type<?> getReturnType() {
         return _returnType;
     }

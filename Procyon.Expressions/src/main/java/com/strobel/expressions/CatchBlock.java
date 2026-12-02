@@ -34,6 +34,8 @@ public final class CatchBlock {
         _filter = filter;
     }
 
+    // The caught exception type is determined by the expression, not by the caller.
+    @SuppressWarnings("java:S1452")
     public final Type<?> getTest() {
         return _test;
     }

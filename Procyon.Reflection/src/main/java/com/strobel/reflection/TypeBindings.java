@@ -87,11 +87,15 @@ public final class TypeBindings {
         return _boundTypes;
     }
 
+    // The selected generic parameter has no statically known Java type.
+    @SuppressWarnings("java:S1452")
     public Type<?> getGenericParameter(final int index) {
         VerifyArgument.inRange(0, size(), index, "index");
         return _genericParameters.get(index);
     }
 
+    // The selected binding has no statically known Java type.
+    @SuppressWarnings("java:S1452")
     public Type<?> getBoundType(final int index) {
         VerifyArgument.inRange(0, size(), index, "index");
         return _boundTypes.get(index);
@@ -239,6 +243,8 @@ public final class TypeBindings {
         return new TypeBindings(Type.list(genericParameters), Type.list(boundTypes));
     }
 
+    // A name does not determine a statically known Java type.
+    @SuppressWarnings("java:S1452")
     public Type<?> findGenericParameter(final String genericParameterName) {
         for (int i = 0, n = _genericParameters.size(); i < n; i++) {
             final Type<?> parameter = _genericParameters.get(i);
@@ -249,6 +255,8 @@ public final class TypeBindings {
         return null;
     }
 
+    // A name does not determine a statically known bound type.
+    @SuppressWarnings("java:S1452")
     public Type<?> findBoundType(final String genericParameterName) {
         for (int i = 0, n = _genericParameters.size(); i < n; i++) {
             final Type<?> parameter = _genericParameters.get(i);
@@ -259,6 +267,8 @@ public final class TypeBindings {
         return null;
     }
 
+    // The bound type is resolved from metadata and is not known at compile time.
+    @SuppressWarnings("java:S1452")
     public Type<?> getBoundType(final Type<?> genericParameter) {
         final int index = _genericParameters.indexOf(genericParameter);
         if (index == -1) {

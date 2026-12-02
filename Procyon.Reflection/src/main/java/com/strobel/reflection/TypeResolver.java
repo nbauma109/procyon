@@ -23,6 +23,8 @@ abstract class RawMember {
         _declaringType = context;
     }
 
+    // The declaring type is obtained from runtime metadata.
+    @SuppressWarnings("java:S1452")
     public final Type<?> getDeclaringType() {
         return _declaringType;
     }
