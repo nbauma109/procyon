@@ -248,12 +248,10 @@ public abstract class MetadataResolver implements IMetadataResolver, IGenericCon
                 return candidate;
             }
 
-            if (reference.hasGenericParameters()) {
-                if (!candidate.hasGenericParameters() ||
-                    candidate.getGenericParameters().size() != reference.getGenericParameters().size()) {
+            if (reference.hasGenericParameters() &&
+                (!candidate.hasGenericParameters() || candidate.getGenericParameters().size() != reference.getGenericParameters().size())) {
 
-                    continue;
-                }
+                continue;
             }
 
             if (!StringComparator.Ordinal.equals(candidate.getErasedSignature(), erasedSignature)) {

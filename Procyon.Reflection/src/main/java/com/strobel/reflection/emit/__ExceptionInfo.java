@@ -120,13 +120,11 @@ final class __ExceptionInfo {
 
             _catchAddress[_currentCatch] = catchOrFilterAddress;
 
-            if (_currentCatch > 0) {
-                if (_type[_currentCatch] != Filter) {
-                    assert _catchEndAddress[_currentCatch - 1] == -1
-                        : "_catchEndAddress[_currentCatch - 1] == -1";
+            if (_currentCatch > 0 && _type[_currentCatch] != Filter) {
+                assert _catchEndAddress[_currentCatch - 1] == -1
+                    : "_catchEndAddress[_currentCatch - 1] == -1";
 
-                    _catchEndAddress[_currentCatch - 1] = catchEndAddress;
-                }
+                _catchEndAddress[_currentCatch - 1] = catchEndAddress;
             }
 
             _catchEndAddress[_currentCatch] = -1;

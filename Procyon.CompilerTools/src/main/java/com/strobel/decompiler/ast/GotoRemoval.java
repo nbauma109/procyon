@@ -818,12 +818,10 @@ final class GotoRemoval {
                 final List<Node> caseBody = caseBlock.getBody();
                 final int size = caseBody.size();
 
-                if (size >= 2) {
-                    if (caseBody.get(size - 2).isUnconditionalControlFlow() &&
-                        match(caseBody.get(size - 1), AstCode.LoopOrSwitchBreak)) {
+                if ((size >= 2) &&
+                    caseBody.get(size - 2).isUnconditionalControlFlow() && match(caseBody.get(size - 1), AstCode.LoopOrSwitchBreak)) {
 
-                        caseBody.remove(size - 1);
-                    }
+                    caseBody.remove(size - 1);
                 }
             }
 

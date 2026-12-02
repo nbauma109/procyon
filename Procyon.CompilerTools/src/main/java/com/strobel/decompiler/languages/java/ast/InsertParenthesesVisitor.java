@@ -200,12 +200,9 @@ public final class InsertParenthesesVisitor extends DepthFirstAstVisitor<Void, V
         if (child instanceof UnaryOperatorExpression) {
             final UnaryOperatorExpression childUnary = (UnaryOperatorExpression) child;
 
-            if (childUnary.getOperator() != UnaryOperatorType.BITWISE_NOT &&
-                childUnary.getOperator() != UnaryOperatorType.NOT) {
-
-                if (canTypeBeMisinterpretedAsExpression(node.getType())) {
-                    parenthesize(child);
-                }
+            if (childUnary.getOperator() != UnaryOperatorType.BITWISE_NOT && childUnary.getOperator() != UnaryOperatorType.NOT &&
+                canTypeBeMisinterpretedAsExpression(node.getType())) {
+                parenthesize(child);
             }
         }
 

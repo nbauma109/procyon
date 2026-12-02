@@ -430,13 +430,9 @@ public abstract class AbstractHelperClassTransform extends ContextTrackingVisito
                 return invocation;
             }
         }
-        else if (T_DESC_METHOD_TYPE.equals(typeName) ||
-                 T_DESC_T_DESCRIPTOR.equals(typeName) ||
-                 typeName.startsWith(T_DESC_T_DESCRIPTOR_INNER_PREFIX)) {
-
-            if (o instanceof IMethodSignature) {
-                return makeMethodType((IMethodSignature) o);
-            }
+        else if ((T_DESC_METHOD_TYPE.equals(typeName) || T_DESC_T_DESCRIPTOR.equals(typeName) || typeName.startsWith(T_DESC_T_DESCRIPTOR_INNER_PREFIX)) &&
+            o instanceof IMethodSignature) {
+            return makeMethodType((IMethodSignature) o);
         }
 
         return null;

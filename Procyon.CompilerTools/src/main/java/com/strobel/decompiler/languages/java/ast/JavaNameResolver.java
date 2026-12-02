@@ -661,13 +661,11 @@ public final class JavaNameResolver {
 
         @Override
         public Set<Object> visitFieldDeclaration(final FieldDeclaration node, final String name) {
-            if (_mode == NameResolveMode.EXPRESSION) {
-                if (StringUtilities.equals(node.getName(), name)) {
-                    final FieldDefinition f = node.getUserData(Keys.FIELD_DEFINITION);
+            if (_mode == NameResolveMode.EXPRESSION && StringUtilities.equals(node.getName(), name)) {
+                final FieldDefinition f = node.getUserData(Keys.FIELD_DEFINITION);
 
-                    if (f != null && (!_isStaticContext || f.isStatic())) {
-                        return Collections.<Object>singleton(f);
-                    }
+                if (f != null && (!_isStaticContext || f.isStatic())) {
+                    return Collections.<Object>singleton(f);
                 }
             }
             return Collections.emptySet();
@@ -937,13 +935,11 @@ public final class JavaNameResolver {
 
         @Override
         public Set<Object> visitForEachStatement(final ForEachStatement node, final String name) {
-            if (_mode == NameResolveMode.EXPRESSION) {
-                if (StringUtilities.equals(node.getVariableName(), name)) {
-                    final Variable v = node.getUserData(Keys.VARIABLE);
+            if (_mode == NameResolveMode.EXPRESSION && StringUtilities.equals(node.getVariableName(), name)) {
+                final Variable v = node.getUserData(Keys.VARIABLE);
 
-                    if (v != null) {
-                        return Collections.<Object>singleton(v);
-                    }
+                if (v != null) {
+                    return Collections.<Object>singleton(v);
                 }
             }
 

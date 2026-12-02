@@ -131,20 +131,16 @@ public abstract class Node {
             return;
         }
 
-        if (!childrenFirst) {
-            if (passed) {
-                list.add((T) this);
-            }
+        if (!childrenFirst && passed) {
+            list.add((T) this);
         }
 
         for (final Node child : getChildren()) {
             child.accumulateSelfAndChildrenRecursive(list, type, predicate, childrenFirst, skipChildrenOfFilteredNodes);
         }
 
-        if (childrenFirst) {
-            if (passed) {
-                list.add((T) this);
-            }
+        if (childrenFirst && passed) {
+            list.add((T) this);
         }
     }
 

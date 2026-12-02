@@ -327,10 +327,9 @@ public final class TypeUtilities {
         }
 
         if (parent instanceof VariableInitializer) {
-            if (checkSameExpression(expression, ((VariableInitializer) parent).getInitializer())) {
-                if (parent.getParent() instanceof VariableDeclarationStatement) {
-                    return getType(resolver, parent.getParent());
-                }
+            if (checkSameExpression(expression, ((VariableInitializer) parent).getInitializer()) &&
+                parent.getParent() instanceof VariableDeclarationStatement) {
+                return getType(resolver, parent.getParent());
             }
         }
         else if (parent instanceof ArrayCreationExpression &&

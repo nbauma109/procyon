@@ -132,11 +132,9 @@ public class RemoveHiddenMembersTransform extends ContextTrackingVisitor<Void> {
                 return null;
             }
 
-            if (method.isTypeInitializer()) {
-                if (node.getBody().getStatements().isEmpty()) {
-                    node.remove();
-                    return null;
-                }
+            if (method.isTypeInitializer() && node.getBody().getStatements().isEmpty()) {
+                node.remove();
+                return null;
             }
         }
 

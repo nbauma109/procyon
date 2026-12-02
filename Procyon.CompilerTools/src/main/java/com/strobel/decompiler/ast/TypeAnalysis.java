@@ -699,21 +699,18 @@ public final class TypeAnalysis {
                 }
             }
         }
-        else if (expression.getInferredType() == BuiltinTypes.Integer &&
-                 expression.getExpectedType() == BuiltinTypes.Character) {
+        else if (expression.getInferredType() == BuiltinTypes.Integer && expression.getExpectedType() == BuiltinTypes.Character &&
+            (expression.getCode() == AstCode.Load || expression.getCode() == AstCode.Store)) {
+            final Variable variable = (Variable) expression.getOperand();
 
-            if (expression.getCode() == AstCode.Load || expression.getCode() == AstCode.Store) {
-                final Variable variable = (Variable) expression.getOperand();
+            expression.setInferredType(BuiltinTypes.Character);
 
-                expression.setInferredType(BuiltinTypes.Character);
+            if (variable.getType() == BuiltinTypes.Integer &&
+                shouldInferVariableType(variable) &&
+                _singleLoadVariables.contains(variable)) {
 
-                if (variable.getType() == BuiltinTypes.Integer &&
-                    shouldInferVariableType(variable) &&
-                    _singleLoadVariables.contains(variable)) {
-
-                    variable.setType(BuiltinTypes.Character);
-                    changedVariable = variable;
-                }
+                variable.setType(BuiltinTypes.Character);
+                changedVariable = variable;
             }
         }
 
@@ -723,10 +720,8 @@ public final class TypeAnalysis {
             }
         }
 
-        if (changedVariable != null) {
-            if (_previouslyInferred.get(changedVariable).add(changedVariable.getType())) {
-                invalidateDependentExpressions(expression, changedVariable);
-            }
+        if (changedVariable != null && _previouslyInferred.get(changedVariable).add(changedVariable.getType())) {
+            invalidateDependentExpressions(expression, changedVariable);
         }
     }
 
@@ -982,10 +977,9 @@ public final class TypeAnalysis {
                             if (expectedType.isGenericDefinition() && !result.isGenericDefinition()) {
                                 result = result.getUnderlyingType();
                             }
-                            if (MetadataHelper.areGenericsSupported(thisType)) {
-                                if (MetadataHelper.getUnboundGenericParameterCount(result) > 0) {
-                                    result = MetadataHelper.substituteGenericArguments(result, inferredType);
-                                }
+                            if (MetadataHelper.areGenericsSupported(thisType) &&
+                                MetadataHelper.getUnboundGenericParameterCount(result) > 0) {
+                                result = MetadataHelper.substituteGenericArguments(result, inferredType);
                             }
                         }
 
@@ -2198,10 +2192,9 @@ public final class TypeAnalysis {
                 right.setExpectedType(BuiltinTypes.Character);
             }
         }
-        else if (right.getExpectedType() == BuiltinTypes.Character) {
-            if (left.getExpectedType() == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
-                left.setExpectedType(BuiltinTypes.Character);
-            }
+        else if (right.getExpectedType() == BuiltinTypes.Character &&
+            left.getExpectedType() == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
+            left.setExpectedType(BuiltinTypes.Character);
         }
 
         final TypeReference lType = isSameType(lInferred, left.getExpectedType())
@@ -2725,10 +2718,8 @@ public final class TypeAnalysis {
             }
         }
 
-        if (hasThis) {
-            if (boundMethod.isConstructor()) {
-                return boundMethod.getDeclaringType();
-            }
+        if (hasThis && boundMethod.isConstructor()) {
+            return boundMethod.getDeclaringType();
         }
 
         return boundMethod.getReturnType();
@@ -2852,10 +2843,9 @@ public final class TypeAnalysis {
                 actualLeftPreferred = actualRightPreferred;
             }
         }
-        else if (actualRightPreferred == BuiltinTypes.Null) {
-            if (actualLeftPreferred != null && !actualLeftPreferred.isPrimitive()) {
-                actualRightPreferred = actualLeftPreferred;
-            }
+        else if (actualRightPreferred == BuiltinTypes.Null &&
+            actualLeftPreferred != null && !actualLeftPreferred.isPrimitive()) {
+            actualRightPreferred = actualLeftPreferred;
         }
 
         if (actualLeftPreferred == BuiltinTypes.Character) {
@@ -2863,10 +2853,9 @@ public final class TypeAnalysis {
                 actualRightPreferred = BuiltinTypes.Character;
             }
         }
-        else if (actualRightPreferred == BuiltinTypes.Character) {
-            if (actualLeftPreferred == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
-                actualLeftPreferred = BuiltinTypes.Character;
-            }
+        else if (actualRightPreferred == BuiltinTypes.Character &&
+            actualLeftPreferred == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
+            actualLeftPreferred = BuiltinTypes.Character;
         }
 
         if (isSameType(actualLeftPreferred, actualRightPreferred)) {

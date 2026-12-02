@@ -201,13 +201,10 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             MemberReference memberReference = node.getUserData(Keys.MEMBER_REFERENCE);
 
             if (memberReference == null) {
-                if (StringUtilities.equals(node.getMemberName(), "length")) {
-                    if (targetResult != null &&
-                        targetResult.getType() != null &&
-                        targetResult.getType().isArray()) {
+                if (StringUtilities.equals(node.getMemberName(), "length") &&
+                    targetResult != null && targetResult.getType() != null && targetResult.getType().isArray()) {
 
-                        return new ResolveResult(BuiltinTypes.Integer);
-                    }
+                    return new ResolveResult(BuiltinTypes.Integer);
                 }
                 if (node.getParent() instanceof InvocationExpression) {
                     memberReference = node.getParent().getUserData(Keys.MEMBER_REFERENCE);
@@ -504,18 +501,17 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 }
             }
 
-            if (leftResult.isCompileTimeConstant() && rightResult.isCompileTimeConstant()) {
-                if (operandType.isPrimitive()) {
-                    final Object result = BinaryOperations.doBinary(
-                        node.getOperator(),
-                        operandType.getSimpleType(),
-                        leftResult.getConstantValue(),
-                        rightResult.getConstantValue()
-                    );
+            if (leftResult.isCompileTimeConstant() && rightResult.isCompileTimeConstant() &&
+                operandType.isPrimitive()) {
+                final Object result = BinaryOperations.doBinary(
+                    node.getOperator(),
+                    operandType.getSimpleType(),
+                    leftResult.getConstantValue(),
+                    rightResult.getConstantValue()
+                );
 
-                    if (result != null) {
-                        return new PrimitiveResolveResult(resultType, result);
-                    }
+                if (result != null) {
+                    return new PrimitiveResolveResult(resultType, result);
                 }
             }
 

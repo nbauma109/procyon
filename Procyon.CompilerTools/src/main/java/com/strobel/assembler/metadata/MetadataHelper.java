@@ -277,10 +277,8 @@ public final class MetadataHelper {
 
             current = getBaseType(current);
 
-            if (current != null) {
-                if (isAssignableFrom(current, d)) {
-                    return current;
-                }
+            if ((current != null) && isAssignableFrom(current, d)) {
+                return current;
             }
         }
 
@@ -656,10 +654,9 @@ public final class MetadataHelper {
             final ICompoundType c = (ICompoundType) upper;
             final TypeReference baseType = c.getBaseType();
 
-            if (baseType != null && (baseType != BuiltinTypes.Null || castType == BuiltinTypes.Null)) {
-                if (isSubType(erasedCast, baseType, true)) {
-                    return true;
-                }
+            if ((baseType != null && (baseType != BuiltinTypes.Null || castType == BuiltinTypes.Null)) &&
+                isSubType(erasedCast, baseType, true)) {
+                return true;
             }
 
             for (final TypeReference ifType : c.getInterfaces()) {

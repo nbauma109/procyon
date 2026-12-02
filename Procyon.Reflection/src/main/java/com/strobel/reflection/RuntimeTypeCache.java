@@ -424,10 +424,8 @@ final class RuntimeTypeCache<T> {
                             _caseSensitiveMembers = new HashMap<>(1);
                         }
                     }
-                    else if (listType == MemberListType.CaseInsensitive) {
-                        if (_caseInsensitiveMembers == null) {
-                            _caseInsensitiveMembers = new HashMap<>(1);
-                        }
+                    else if (listType == MemberListType.CaseInsensitive && _caseInsensitiveMembers == null) {
+                        _caseInsensitiveMembers = new HashMap<>(1);
                     }
 
                     if (_root == null) {

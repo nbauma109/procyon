@@ -154,10 +154,8 @@ public class EnumRewriterTransform implements IAstTransform {
             if (currentType != null && currentType.isEnum()) {
                 final FieldDefinition field = node.getUserData(Keys.FIELD_DEFINITION);
 
-                if (field != null) {
-                    if (field.isEnumConstant()) {
-                        _valueFields.put(field.getName(), node);
-                    }
+                if (field != null && field.isEnumConstant()) {
+                    _valueFields.put(field.getName(), node);
                 }
             }
 
