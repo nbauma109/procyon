@@ -31,6 +31,16 @@ import java.util.Set;
  */
 @SuppressWarnings("Duplicates")
 public final class TypeUtils {
+    private static final String VALUE_OF_METHOD_NAME = "valueOf";
+    private static final String INT_VALUE_METHOD_NAME = "intValue";
+    private static final String LONG_VALUE_METHOD_NAME = "longValue";
+    private static final String DOUBLE_VALUE_METHOD_NAME = "doubleValue";
+    private static final String FLOAT_VALUE_METHOD_NAME = "floatValue";
+    private static final String SHORT_VALUE_METHOD_NAME = "shortValue";
+    private static final String BYTE_VALUE_METHOD_NAME = "byteValue";
+    private static final String BOOLEAN_VALUE_METHOD_NAME = "booleanValue";
+    private static final String CHAR_VALUE_METHOD_NAME = "charValue";
+
     private TypeUtils() {
         throw ContractUtils.unreachable();
     }
@@ -269,7 +279,7 @@ public final class TypeUtils {
                                                : destination;
 
         if (destination == Types.String) {
-            return Types.String.getMethod("valueOf", source);
+            return Types.String.getMethod(VALUE_OF_METHOD_NAME, source);
         }
 
 /*
@@ -281,31 +291,31 @@ public final class TypeUtils {
         final MethodInfo method;
 
         if (destination == PrimitiveTypes.Integer) {
-            method = source.getMethod("intValue", BindingFlags.PublicInstance);
+            method = source.getMethod(INT_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Long) {
-            method = source.getMethod("longValue", BindingFlags.PublicInstance);
+            method = source.getMethod(LONG_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Double) {
-            method = source.getMethod("doubleValue", BindingFlags.PublicInstance);
+            method = source.getMethod(DOUBLE_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Float) {
-            method = source.getMethod("floatValue", BindingFlags.PublicInstance);
+            method = source.getMethod(FLOAT_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Short) {
-            method = source.getMethod("shortValue", BindingFlags.PublicInstance);
+            method = source.getMethod(SHORT_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Byte) {
-            method = source.getMethod("byteValue", BindingFlags.PublicInstance);
+            method = source.getMethod(BYTE_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Boolean) {
-            method = source.getMethod("booleanValue", BindingFlags.PublicInstance);
+            method = source.getMethod(BOOLEAN_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else if (destination == PrimitiveTypes.Character) {
-            method = source.getMethod("charValue", BindingFlags.PublicInstance);
+            method = source.getMethod(CHAR_VALUE_METHOD_NAME, BindingFlags.PublicInstance);
         }
         else {
-            method = destination.getMethod("valueOf", BindingFlags.PublicStatic, source);
+            method = destination.getMethod(VALUE_OF_METHOD_NAME, BindingFlags.PublicStatic, source);
         }
 
         if (method == null) {
@@ -328,7 +338,7 @@ public final class TypeUtils {
         }
 
         final MethodInfo boxMethod = boxedType.getMethod(
-            "valueOf",
+            VALUE_OF_METHOD_NAME,
             BindingFlags.PublicStatic,
             primitiveType
         );
@@ -354,35 +364,35 @@ public final class TypeUtils {
 
         switch (primitiveType.getKind()) {
             case BOOLEAN:
-                unboxMethod = boxedType.getMethod("booleanValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(BOOLEAN_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case BYTE:
-                unboxMethod = boxedType.getMethod("byteValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(BYTE_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case SHORT:
-                unboxMethod = boxedType.getMethod("shortValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(SHORT_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case INT:
-                unboxMethod = boxedType.getMethod("intValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(INT_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case LONG:
-                unboxMethod = boxedType.getMethod("longValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(LONG_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case CHAR:
-                unboxMethod = boxedType.getMethod("charValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(CHAR_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case FLOAT:
-                unboxMethod = boxedType.getMethod("floatValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(FLOAT_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case DOUBLE:
-                unboxMethod = boxedType.getMethod("doubleValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(DOUBLE_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             default:
@@ -403,35 +413,35 @@ public final class TypeUtils {
 
         switch (unboxedType.getKind()) {
             case BOOLEAN:
-                unboxMethod = boxedType.getMethod("booleanValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(BOOLEAN_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case BYTE:
-                unboxMethod = boxedType.getMethod("byteValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(BYTE_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case SHORT:
-                unboxMethod = boxedType.getMethod("shortValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(SHORT_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case INT:
-                unboxMethod = boxedType.getMethod("intValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(INT_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case LONG:
-                unboxMethod = boxedType.getMethod("longValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(LONG_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case CHAR:
-                unboxMethod = boxedType.getMethod("charValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(CHAR_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case FLOAT:
-                unboxMethod = boxedType.getMethod("floatValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(FLOAT_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             case DOUBLE:
-                unboxMethod = boxedType.getMethod("doubleValue", bindingFlags);
+                unboxMethod = boxedType.getMethod(DOUBLE_VALUE_METHOD_NAME, bindingFlags);
                 break;
 
             default:

@@ -22,6 +22,8 @@ import java.util.List;
  * @author Mike Strobel
  */
 public final class ParameterList extends ReadOnlyList<ParameterInfo> {
+    private static final String ELEMENTS_ARGUMENT_NAME = "elements";
+
     private static final ParameterList EMPTY = new ParameterList();
 
     public static ParameterList empty() {
@@ -46,14 +48,14 @@ public final class ParameterList extends ReadOnlyList<ParameterInfo> {
     }
 
     public ParameterList(final List<ParameterInfo> elements) {
-        super(ParameterInfo.class, VerifyArgument.noNullElements(elements, "elements"));
+        super(ParameterInfo.class, VerifyArgument.noNullElements(elements, ELEMENTS_ARGUMENT_NAME));
     }
 
     public ParameterList(final ParameterInfo... elements) {
-        super(VerifyArgument.noNullElements(elements, "elements"));
+        super(VerifyArgument.noNullElements(elements, ELEMENTS_ARGUMENT_NAME));
     }
 
     public ParameterList(final ParameterInfo[] elements, final int offset, final int length) {
-        super(VerifyArgument.noNullElements(elements, offset, length, "elements"), offset, length);
+        super(VerifyArgument.noNullElements(elements, offset, length, ELEMENTS_ARGUMENT_NAME), offset, length);
     }
 }

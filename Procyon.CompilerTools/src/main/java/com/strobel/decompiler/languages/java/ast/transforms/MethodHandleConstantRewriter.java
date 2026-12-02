@@ -14,6 +14,8 @@ import java.util.Map;
 import static java.lang.String.format;
 
 public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
+    private static final String HANDLE_ARGUMENT_NAME = "handle";
+
     private final Map<MethodHandle, LcdMHHelperBuilder> helpers = new HashMap<>();
 
     public MethodHandleConstantRewriter(final DecompilerContext context) {
@@ -112,7 +114,7 @@ public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
 
             this.parentDeclaration = VerifyArgument.notNull(parentDeclaration, "parentDeclaration");
             this.parentType = VerifyArgument.notNull(parentType, "parentType");
-            this.handle = VerifyArgument.notNull(handle, "handle");
+            this.handle = VerifyArgument.notNull(handle, HANDLE_ARGUMENT_NAME);
             this.generatedTypeId = nextUniqueId();
 
             final TypeReference helperType = parser.parseTypeDescriptor(format("%s_%x", "ProcyonConstantHelper", generatedTypeId));
@@ -122,7 +124,7 @@ public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
             this.methodHandleType = parser.parseTypeDescriptor(T_DESC_METHOD_HANDLE);
             this.methodHandlesType = parser.parseTypeDescriptor(T_DESC_METHOD_HANDLES);
             this.definition = new HelperTypeDefinition(helperType, parentType);
-            this.handleMethod = parser.parseMethod(definition, "handle", M_DESC_ENSURE_HANDLE);
+            this.handleMethod = parser.parseMethod(definition, HANDLE_ARGUMENT_NAME, M_DESC_ENSURE_HANDLE);
             this.ensureHandleMethod = parser.parseMethod(definition, "ensureHandle", M_DESC_ENSURE_HANDLE);
             this.lookupType = parser.parseTypeDescriptor(T_DESC_LOOKUP);
         }
@@ -179,10 +181,10 @@ public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
 
         VariableDeclarationStatement makeHandleVariableDeclaration() {
             final Variable v = new Variable();
-            final VariableDeclarationStatement vd = new VariableDeclarationStatement(makeType(methodHandleType), "handle");
+            final VariableDeclarationStatement vd = new VariableDeclarationStatement(makeType(methodHandleType), HANDLE_ARGUMENT_NAME);
 
             v.setGenerated(false);
-            v.setName("handle");
+            v.setName(HANDLE_ARGUMENT_NAME);
             v.setType(methodHandleType);
             vd.putUserData(Keys.VARIABLE, v);
 

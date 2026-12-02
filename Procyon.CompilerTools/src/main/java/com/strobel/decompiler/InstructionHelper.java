@@ -28,6 +28,8 @@ import com.strobel.util.ContractUtils;
 import java.util.List;
 
 public final class InstructionHelper {
+    private static final String INSTRUCTION_ARGUMENT_NAME = "instruction";
+
     public static int getLoadOrStoreSlot(final Instruction instruction) {
         final OpCode code = instruction.getOpCode();
 
@@ -45,7 +47,7 @@ public final class InstructionHelper {
     }
 
     public static int getPopDelta(final Instruction instruction, final MethodBody body) {
-        VerifyArgument.notNull(instruction, "instruction");
+        VerifyArgument.notNull(instruction, INSTRUCTION_ARGUMENT_NAME);
         VerifyArgument.notNull(body, "body");
 
         final OpCode code = instruction.getOpCode();
@@ -226,7 +228,7 @@ public final class InstructionHelper {
     }
 
     public static int getPushDelta(final Instruction instruction, final MethodBody body) {
-        VerifyArgument.notNull(instruction, "instruction");
+        VerifyArgument.notNull(instruction, INSTRUCTION_ARGUMENT_NAME);
         VerifyArgument.notNull(body, "body");
 
         final OpCode code = instruction.getOpCode();
@@ -320,7 +322,7 @@ public final class InstructionHelper {
     }
 
     public static Instruction reverseLoadOrStore(final Instruction instruction) {
-        VerifyArgument.notNull(instruction, "instruction");
+        VerifyArgument.notNull(instruction, INSTRUCTION_ARGUMENT_NAME);
 
         final OpCode oldCode = instruction.getOpCode();
         final OpCode newCode;

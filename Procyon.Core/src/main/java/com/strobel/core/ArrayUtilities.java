@@ -27,6 +27,14 @@ import java.util.List;
  */
 @SuppressWarnings("unchecked")
 public final class ArrayUtilities {
+    private static final String SOURCE_ARGUMENT_NAME = "source";
+    private static final String FIRST_ARGUMENT_NAME = "first";
+    private static final String SECOND_ARGUMENT_NAME = "second";
+    private static final String INDEX_ARGUMENT_NAME = "index";
+    private static final String MISSING_ARRAY_VALUES_MESSAGE = "At least one value must be specified if 'array' is null.";
+    private static final String TARGET_OFFSET_ARGUMENT_NAME = "targetOffset";
+    private static final String ARRAY_ARGUMENT_NAME = "array";
+
     private static final Cache<Class<?>, Class<?>> GLOBAL_ARRAY_TYPE_CACHE = Cache.createTopLevelCache();
     private static final Cache<Class<?>, Class<?>> ARRAY_TYPE_CACHE = Cache.createThreadLocalCache(GLOBAL_ARRAY_TYPE_CACHE);
 
@@ -64,7 +72,7 @@ public final class ArrayUtilities {
     }
 
     public static Object copyOf(final Object array, final int newLength) {
-        return copyOf(VerifyArgument.notNull(array, "array"), newLength, array.getClass());
+        return copyOf(VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME), newLength, array.getClass());
     }
 
     public static Object copyOf(final Object array, final int newLength, final Class<?> newType) {
@@ -79,7 +87,7 @@ public final class ArrayUtilities {
     }
 
     public static Object copyOfRange(final Object array, final int from, final int to) {
-        return copyOfRange(VerifyArgument.notNull(array, "array"), from, to, array.getClass());
+        return copyOfRange(VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME), from, to, array.getClass());
     }
 
     public static Object copyOfRange(final Object array, final int from, final int to, final Class<?> newType) {
@@ -118,12 +126,12 @@ public final class ArrayUtilities {
     }
 
     public static <T> T[] copy(final T[] source, final T[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static <T> T[] copy(final T[] source, final int offset, final T[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
 
         final T[] actualTarget;
@@ -153,8 +161,8 @@ public final class ArrayUtilities {
     }
 
     public static <T> boolean rangeEquals(final T[] first, final T[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -176,12 +184,12 @@ public final class ArrayUtilities {
     }
 
     public static <T> boolean contains(final T[] array, final T value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static <T> int indexOf(final T[] array, final T value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         if (value == null) {
             for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
                 if (array[i] == null) {
@@ -200,7 +208,7 @@ public final class ArrayUtilities {
     }
 
     public static <T> int lastIndexOf(final T[] array, final T value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         if (value == null) {
             for (int i = array.length - 1; i >= 0; i--) {
                 if (array[i] == null) {
@@ -219,8 +227,8 @@ public final class ArrayUtilities {
     }
 
     public static <T> T[] insert(final T[] array, final int index, final T value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final T[] newArray = (T[])Array.newInstance(
             array.getClass().getComponentType(),
@@ -242,8 +250,8 @@ public final class ArrayUtilities {
 
     @SafeVarargs
     public static <T> T[] insert(final T[] array, final int index, final T... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -274,32 +282,32 @@ public final class ArrayUtilities {
     public static <T> T[] append(final T[] array, final T value) {
         if (array == null) {
             if (value == null) {
-                throw new IllegalArgumentException("At least one value must be specified if 'array' is null.");
+                throw new IllegalArgumentException(MISSING_ARRAY_VALUES_MESSAGE);
             }
             final T[] newArray = (T[])Array.newInstance(value.getClass(), 1);
             newArray[0] = value;
             return newArray;
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     @SafeVarargs
     public static <T> T[] append(final T[] array, final T... values) {
         if (array == null) {
             if (values == null || values.length == 0) {
-                throw new IllegalArgumentException("At least one value must be specified if 'array' is null.");
+                throw new IllegalArgumentException(MISSING_ARRAY_VALUES_MESSAGE);
             }
             final T[] newArray = (T[])Array.newInstance(values.getClass().getComponentType(), values.length);
             System.arraycopy(values, 0, newArray, 0, values.length);
             return newArray;
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static <T> T[] prepend(final T[] array, final T value) {
         if (array == null) {
             if (value == null) {
-                throw new IllegalArgumentException("At least one value must be specified if 'array' is null.");
+                throw new IllegalArgumentException(MISSING_ARRAY_VALUES_MESSAGE);
             }
             final T[] newArray = (T[])Array.newInstance(value.getClass(), 1);
             newArray[0] = value;
@@ -312,7 +320,7 @@ public final class ArrayUtilities {
     public static <T> T[] prepend(final T[] array, final T... values) {
         if (array == null) {
             if (values == null || values.length == 0) {
-                throw new IllegalArgumentException("At least one value must be specified if 'array' is null.");
+                throw new IllegalArgumentException(MISSING_ARRAY_VALUES_MESSAGE);
             }
             final T[] newArray = (T[])Array.newInstance(values.getClass().getComponentType(), values.length);
             System.arraycopy(values, 0, newArray, 0, values.length);
@@ -322,8 +330,8 @@ public final class ArrayUtilities {
     }
 
     public static <T> T[] remove(final T[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.fromArrayType(array.getClass());
@@ -351,7 +359,7 @@ public final class ArrayUtilities {
 
     @SafeVarargs
     public static <T> T[] removeAll(final T[] array, final T... values) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
 
         if (isNullOrEmpty(array)) {
             return array;
@@ -411,7 +419,7 @@ public final class ArrayUtilities {
     }
 
     public static <T> T[] removeFirst(final T[] array, final T value) {
-        final int index = indexOf(VerifyArgument.notNull(array, "array"), value);
+        final int index = indexOf(VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME), value);
 
         if (index == -1) {
             return array;
@@ -421,7 +429,7 @@ public final class ArrayUtilities {
     }
 
     public static <T> T[] removeLast(final T[] array, final T value) {
-        final int index = lastIndexOf(VerifyArgument.notNull(array, "array"), value);
+        final int index = lastIndexOf(VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME), value);
 
         if (index == -1) {
             return array;
@@ -432,7 +440,7 @@ public final class ArrayUtilities {
 
     @SafeVarargs
     public static <T> T[] retainAll(final T[] array, final T... values) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
 
         if (isNullOrEmpty(values)) {
             return array;
@@ -483,7 +491,7 @@ public final class ArrayUtilities {
 
     @SafeVarargs
     public static <T> T[] union(final T[] array, final T... values) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
 
         if (isNullOrEmpty(values)) {
             return array;
@@ -534,14 +542,14 @@ public final class ArrayUtilities {
     }
 
     public static boolean[] copy(final boolean[] source, final boolean[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static boolean[] copy(final boolean[] source, final int offset, final boolean[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final boolean[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -568,8 +576,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final boolean[] first, final boolean[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -591,12 +599,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final boolean[] array, final boolean value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final boolean[] array, final boolean value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -606,7 +614,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final boolean[] array, final boolean value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -620,14 +628,14 @@ public final class ArrayUtilities {
     }
 
     public static char[] copy(final char[] source, final char[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static char[] copy(final char[] source, final int offset, final char[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final char[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -654,8 +662,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final char[] first, final char[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -677,12 +685,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final char[] array, final char value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final char[] array, final char value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -692,7 +700,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final char[] array, final char value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -706,14 +714,14 @@ public final class ArrayUtilities {
     }
 
     public static byte[] copy(final byte[] source, final byte[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static byte[] copy(final byte[] source, final int offset, final byte[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final byte[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -740,8 +748,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final byte[] first, final byte[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -763,12 +771,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final byte[] array, final byte value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final byte[] array, final byte value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -778,7 +786,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final byte[] array, final byte value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -792,14 +800,14 @@ public final class ArrayUtilities {
     }
 
     public static short[] copy(final short[] source, final short[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static short[] copy(final short[] source, final int offset, final short[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final short[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -826,8 +834,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final short[] first, final short[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -849,12 +857,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final short[] array, final short value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final short[] array, final short value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -864,7 +872,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final short[] array, final short value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -878,14 +886,14 @@ public final class ArrayUtilities {
     }
 
     public static int[] copy(final int[] source, final int[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static int[] copy(final int[] source, final int offset, final int[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final int[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -912,8 +920,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final int[] first, final int[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -935,12 +943,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final int[] array, final int value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final int[] array, final int value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -950,7 +958,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final int[] array, final int value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -964,14 +972,14 @@ public final class ArrayUtilities {
     }
 
     public static long[] copy(final long[] source, final long[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static long[] copy(final long[] source, final int offset, final long[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final long[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -998,8 +1006,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final long[] first, final long[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -1021,12 +1029,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final long[] array, final long value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final long[] array, final long value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -1036,7 +1044,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final long[] array, final long value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -1050,14 +1058,14 @@ public final class ArrayUtilities {
     }
 
     public static float[] copy(final float[] source, final float[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static float[] copy(final float[] source, final int offset, final float[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final float[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -1084,8 +1092,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final float[] first, final float[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -1107,12 +1115,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final float[] array, final float value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final float[] array, final float value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -1122,7 +1130,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final float[] array, final float value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -1136,14 +1144,14 @@ public final class ArrayUtilities {
     }
 
     public static double[] copy(final double[] source, final double[] target) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         return copy(source, 0, target, 0, source.length);
     }
 
     public static double[] copy(final double[] source, final int offset, final double[] target, final int targetOffset, final int length) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.validElementRange(source.length, offset, offset + length);
-        VerifyArgument.isNonNegative(targetOffset, "targetOffset");
+        VerifyArgument.isNonNegative(targetOffset, TARGET_OFFSET_ARGUMENT_NAME);
 
         final double[] actualTarget;
         final int requiredLength = targetOffset + length;
@@ -1170,8 +1178,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean rangeEquals(final double[] first, final double[] second, final int offset, final int length) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         final int end = offset + length;
 
@@ -1193,12 +1201,12 @@ public final class ArrayUtilities {
     }
 
     public static boolean contains(final double[] array, final double value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         return indexOf(array, value) != -1;
     }
 
     public static int indexOf(final double[] array, final double value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = 0, arrayLength = array.length; i < arrayLength; i++) {
             if (value == array[i]) {
                 return i;
@@ -1208,7 +1216,7 @@ public final class ArrayUtilities {
     }
 
     public static int lastIndexOf(final double[] array, final double value) {
-        VerifyArgument.notNull(array, "array");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         for (int i = array.length - 1; i >= 0; i--) {
             if (value == array[i]) {
                 return i;
@@ -1225,7 +1233,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new boolean[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static boolean[] append(final boolean[] array, final boolean... values) {
@@ -1235,7 +1243,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static boolean[] prepend(final boolean[] array, final boolean value) {
@@ -1256,8 +1264,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean[] remove(final boolean[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_BOOLEAN_ARRAY;
@@ -1277,8 +1285,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean[] insert(final boolean[] array, final int index, final boolean value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final boolean[] newArray = new boolean[array.length + 1];
 
@@ -1296,8 +1304,8 @@ public final class ArrayUtilities {
     }
 
     public static boolean[] insert(final boolean[] array, final int index, final boolean... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1323,7 +1331,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new char[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static char[] append(final char[] array, final char... values) {
@@ -1333,7 +1341,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static char[] prepend(final char[] array, final char value) {
@@ -1354,8 +1362,8 @@ public final class ArrayUtilities {
     }
 
     public static char[] remove(final char[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_CHAR_ARRAY;
@@ -1375,8 +1383,8 @@ public final class ArrayUtilities {
     }
 
     public static char[] insert(final char[] array, final int index, final char value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final char[] newArray = new char[array.length + 1];
 
@@ -1394,8 +1402,8 @@ public final class ArrayUtilities {
     }
 
     public static char[] insert(final char[] array, final int index, final char... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1421,7 +1429,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new byte[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static byte[] append(final byte[] array, final byte... values) {
@@ -1431,7 +1439,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static byte[] prepend(final byte[] array, final byte value) {
@@ -1452,8 +1460,8 @@ public final class ArrayUtilities {
     }
 
     public static byte[] remove(final byte[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_BYTE_ARRAY;
@@ -1473,8 +1481,8 @@ public final class ArrayUtilities {
     }
 
     public static byte[] insert(final byte[] array, final int index, final byte value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final byte[] newArray = new byte[array.length + 1];
 
@@ -1492,8 +1500,8 @@ public final class ArrayUtilities {
     }
 
     public static byte[] insert(final byte[] array, final int index, final byte... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1519,7 +1527,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new short[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static short[] append(final short[] array, final short... values) {
@@ -1529,7 +1537,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static short[] prepend(final short[] array, final short value) {
@@ -1550,8 +1558,8 @@ public final class ArrayUtilities {
     }
 
     public static short[] remove(final short[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_SHORT_ARRAY;
@@ -1571,8 +1579,8 @@ public final class ArrayUtilities {
     }
 
     public static short[] insert(final short[] array, final int index, final short value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final short[] newArray = new short[array.length + 1];
 
@@ -1590,8 +1598,8 @@ public final class ArrayUtilities {
     }
 
     public static short[] insert(final short[] array, final int index, final short... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1617,7 +1625,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new int[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static int[] append(final int[] array, final int... values) {
@@ -1627,7 +1635,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static int[] prepend(final int[] array, final int value) {
@@ -1648,8 +1656,8 @@ public final class ArrayUtilities {
     }
 
     public static int[] remove(final int[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_INT_ARRAY;
@@ -1669,8 +1677,8 @@ public final class ArrayUtilities {
     }
 
     public static int[] insert(final int[] array, final int index, final int value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final int[] newArray = new int[array.length + 1];
 
@@ -1688,8 +1696,8 @@ public final class ArrayUtilities {
     }
 
     public static int[] insert(final int[] array, final int index, final int... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1715,7 +1723,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new long[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static long[] append(final long[] array, final long... values) {
@@ -1725,7 +1733,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static long[] prepend(final long[] array, final long value) {
@@ -1746,8 +1754,8 @@ public final class ArrayUtilities {
     }
 
     public static long[] remove(final long[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_LONG_ARRAY;
@@ -1767,8 +1775,8 @@ public final class ArrayUtilities {
     }
 
     public static long[] insert(final long[] array, final int index, final long value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final long[] newArray = new long[array.length + 1];
 
@@ -1786,8 +1794,8 @@ public final class ArrayUtilities {
     }
 
     public static long[] insert(final long[] array, final int index, final long... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1813,7 +1821,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new float[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static float[] append(final float[] array, final float... values) {
@@ -1823,7 +1831,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static float[] prepend(final float[] array, final float value) {
@@ -1844,8 +1852,8 @@ public final class ArrayUtilities {
     }
 
     public static float[] remove(final float[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_FLOAT_ARRAY;
@@ -1865,8 +1873,8 @@ public final class ArrayUtilities {
     }
 
     public static float[] insert(final float[] array, final int index, final float value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final float[] newArray = new float[array.length + 1];
 
@@ -1884,8 +1892,8 @@ public final class ArrayUtilities {
     }
 
     public static float[] insert(final float[] array, final int index, final float... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -1911,7 +1919,7 @@ public final class ArrayUtilities {
         if (isNullOrEmpty(array)) {
             return new double[] { value };
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, value);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, value);
     }
 
     public static double[] append(final double[] array, final double... values) {
@@ -1921,7 +1929,7 @@ public final class ArrayUtilities {
             }
             return Arrays.copyOf(values, values.length);
         }
-        return insert(array, VerifyArgument.notNull(array, "array").length, values);
+        return insert(array, VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME).length, values);
     }
 
     public static double[] prepend(final double[] array, final double value) {
@@ -1942,8 +1950,8 @@ public final class ArrayUtilities {
     }
 
     public static double[] remove(final double[] array, final int index) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length - 1, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length - 1, index, INDEX_ARGUMENT_NAME);
 
         if (array.length == 1) {
             return EmptyArrayCache.EMPTY_DOUBLE_ARRAY;
@@ -1963,8 +1971,8 @@ public final class ArrayUtilities {
     }
 
     public static double[] insert(final double[] array, final int index, final double value) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         final double[] newArray = new double[array.length + 1];
 
@@ -1982,8 +1990,8 @@ public final class ArrayUtilities {
     }
 
     public static double[] insert(final double[] array, final int index, final double... values) {
-        VerifyArgument.notNull(array, "array");
-        VerifyArgument.inRange(0, array.length, index, "index");
+        VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, array.length, index, INDEX_ARGUMENT_NAME);
 
         if (values == null || values.length == 0) {
             return array;
@@ -2014,7 +2022,7 @@ public final class ArrayUtilities {
         private final T[] _array;
 
         private UnmodifiableArrayList(final T[] array) {
-            _array = VerifyArgument.notNull(array, "array");
+            _array = VerifyArgument.notNull(array, ARRAY_ARGUMENT_NAME);
         }
 
         @Override

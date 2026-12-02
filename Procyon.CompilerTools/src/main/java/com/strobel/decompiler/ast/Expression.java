@@ -41,6 +41,8 @@ import java.util.List;
 import static com.strobel.decompiler.DecompilerHelpers.writeType;
 
 public final class Expression extends Node implements Cloneable, UserDataStore {
+    private static final String EXPECTED_TYPE_PREFIX = "[expected:";
+
     public static final Object ANY_OPERAND = new Object();
     
     /** a constant to indicate that no bytecode offset is known for an expression */
@@ -211,7 +213,7 @@ public final class Expression extends Node implements Cloneable, UserDataStore {
                     if (expectedType != null &&
                         !Comparer.equals(expectedType.getInternalName(), inferredType.getInternalName())) {
 
-                        output.write("[expected:");
+                        output.write(EXPECTED_TYPE_PREFIX);
                         writeType(output, expectedType, NameSyntax.SHORT_TYPE_NAME);
                         output.write(']');
                     }
@@ -230,13 +232,13 @@ public final class Expression extends Node implements Cloneable, UserDataStore {
             if (expectedType != null &&
                 !Comparer.equals(expectedType.getInternalName(), inferredType.getInternalName())) {
 
-                output.write("[expected:");
+                output.write(EXPECTED_TYPE_PREFIX);
                 writeType(output, expectedType, NameSyntax.SHORT_TYPE_NAME);
                 output.write(']');
             }
         }
         else if (expectedType != null) {
-            output.write("[expected:");
+            output.write(EXPECTED_TYPE_PREFIX);
             writeType(output, expectedType, NameSyntax.SHORT_TYPE_NAME);
             output.write(']');
         }

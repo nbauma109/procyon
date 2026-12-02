@@ -41,6 +41,11 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 import static java.lang.String.format;
 
 public final class AstBuilder {
+    private static final String EXCEPTION_VARIABLE_FORMAT = "ex_%1$02X";
+    private static final String VALUE_ARGUMENT_NAME = "value";
+    private static final String DEFINITIONS_ARGUMENT_NAME = "definitions";
+    private static final String INSTRUCTION_OFFSET_FORMAT = "#%1$04d";
+
     private static final Logger LOG = Logger.getLogger(AstBuilder.class.getSimpleName());
     private static final AstCode[] CODES = AstCode.values();
     private static final StackSlot[] EMPTY_STACK = new StackSlot[0];
@@ -3592,7 +3597,7 @@ public final class AstBuilder {
 
                     final Variable exceptionTemp = new Variable();
 
-                    exceptionTemp.setName(format("ex_%1$02X", handlerStart));
+                    exceptionTemp.setName(format(EXCEPTION_VARIABLE_FORMAT, handlerStart));
                     exceptionTemp.setGenerated(true);
 
                     if (loadException == null || loadException.storeTo == null) {
@@ -3705,7 +3710,7 @@ public final class AstBuilder {
 
             final Variable exceptionTemp = new Variable();
 
-            exceptionTemp.setName(format("ex_%1$02X", handlerStart));
+            exceptionTemp.setName(format(EXCEPTION_VARIABLE_FORMAT, handlerStart));
             exceptionTemp.setGenerated(true);
             exceptionTemp.setType(catchBlock.getExceptionType());
 
@@ -3746,7 +3751,7 @@ public final class AstBuilder {
             //
             final Variable exceptionVariable = new Variable();
 
-            exceptionVariable.setName(format("ex_%1$02X", handlerStart));
+            exceptionVariable.setName(format(EXCEPTION_VARIABLE_FORMAT, handlerStart));
             exceptionVariable.setGenerated(true);
 
             catchBlock.setExceptionVariable(exceptionVariable);
@@ -3872,14 +3877,14 @@ public final class AstBuilder {
         final Variable loadFrom;
 
         public StackSlot(final FrameValue value, final ByteCode[] definitions) {
-            this.value = VerifyArgument.notNull(value, "value");
-            this.definitions = VerifyArgument.notNull(definitions, "definitions");
+            this.value = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+            this.definitions = VerifyArgument.notNull(definitions, DEFINITIONS_ARGUMENT_NAME);
             this.loadFrom = null;
         }
 
         public StackSlot(final FrameValue value, final ByteCode[] definitions, final Variable loadFrom) {
-            this.value = VerifyArgument.notNull(value, "value");
-            this.definitions = VerifyArgument.notNull(definitions, "definitions");
+            this.value = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+            this.definitions = VerifyArgument.notNull(definitions, DEFINITIONS_ARGUMENT_NAME);
             this.loadFrom = loadFrom;
         }
 
@@ -3927,8 +3932,8 @@ public final class AstBuilder {
         final FrameValue value;
 
         public VariableSlot(final FrameValue value, final ByteCode[] definitions) {
-            this.value = VerifyArgument.notNull(value, "value");
-            this.definitions = VerifyArgument.notNull(definitions, "definitions");
+            this.value = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+            this.definitions = VerifyArgument.notNull(definitions, DEFINITIONS_ARGUMENT_NAME);
         }
 
         public static VariableSlot[] cloneVariableState(final VariableSlot[] state) {
@@ -3980,7 +3985,7 @@ public final class AstBuilder {
 
         public final String name() {
             if (name == null) {
-                name = format("#%1$04d", offset);
+                name = format(INSTRUCTION_OFFSET_FORMAT, offset);
             }
             return name;
         }
@@ -4021,11 +4026,11 @@ public final class AstBuilder {
                 sb.append(' ');
 
                 if (operand instanceof Instruction) {
-                    sb.append(format("#%1$04d", ((Instruction) operand).getOffset()));
+                    sb.append(format(INSTRUCTION_OFFSET_FORMAT, ((Instruction) operand).getOffset()));
                 }
                 else if (operand instanceof Instruction[]) {
                     for (final Instruction instruction : (Instruction[]) operand) {
-                        sb.append(format("#%1$04d", instruction.getOffset()));
+                        sb.append(format(INSTRUCTION_OFFSET_FORMAT, instruction.getOffset()));
                         sb.append(' ');
                     }
                 }
@@ -4068,7 +4073,7 @@ public final class AstBuilder {
                         if (j != 0) {
                             sb.append('|');
                         }
-                        sb.append(format("#%1$04d", definitions[j].offset));
+                        sb.append(format(INSTRUCTION_OFFSET_FORMAT, definitions[j].offset));
                     }
                 }
 
@@ -4107,7 +4112,7 @@ public final class AstBuilder {
                             if (j != 0) {
                                 sb.append('|');
                             }
-                            sb.append(format("#%1$04d", definitions[j].offset));
+                            sb.append(format(INSTRUCTION_OFFSET_FORMAT, definitions[j].offset));
                         }
                     }
                 }

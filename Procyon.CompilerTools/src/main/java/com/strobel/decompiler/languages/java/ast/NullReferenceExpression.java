@@ -22,6 +22,8 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public final class NullReferenceExpression extends Expression {
+    private static final String START_LOCATION_ARGUMENT_NAME = "startLocation";
+
     private static final String NULL_TEXT = "null";
 
     private TextLocation _startLocation;
@@ -37,13 +39,13 @@ public final class NullReferenceExpression extends Expression {
 
     public NullReferenceExpression(final TextLocation startLocation) {
         super(MYSTERY_OFFSET);
-        _startLocation = VerifyArgument.notNull(startLocation, "startLocation");
+        _startLocation = VerifyArgument.notNull(startLocation, START_LOCATION_ARGUMENT_NAME);
         _endLocation = new TextLocation(startLocation.line(), startLocation.column() + NULL_TEXT.length());
     }
 
     public NullReferenceExpression(final int offset, final TextLocation startLocation) {
         super(offset);
-        _startLocation = VerifyArgument.notNull(startLocation, "startLocation");
+        _startLocation = VerifyArgument.notNull(startLocation, START_LOCATION_ARGUMENT_NAME);
         _endLocation = new TextLocation(startLocation.line(), startLocation.column() + NULL_TEXT.length());
     }
 
@@ -58,7 +60,7 @@ public final class NullReferenceExpression extends Expression {
     }
 
     public void setStartLocation(final TextLocation startLocation) {
-        _startLocation = VerifyArgument.notNull(startLocation, "startLocation");
+        _startLocation = VerifyArgument.notNull(startLocation, START_LOCATION_ARGUMENT_NAME);
         _endLocation = new TextLocation(startLocation.line(), startLocation.column() + NULL_TEXT.length());
     }
 

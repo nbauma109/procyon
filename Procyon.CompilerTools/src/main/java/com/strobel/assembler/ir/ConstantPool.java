@@ -34,6 +34,9 @@ import java.util.Iterator;
 
 @SuppressWarnings({ "PublicField", "ProtectedField" })
 public final class ConstantPool extends Freezable implements Iterable<ConstantPool.Entry> {
+    private static final String VALUE_SEPARATOR = ", value: ";
+    private static final String INDEX_ARGUMENT_NAME = "index";
+
     private final ArrayList<Entry> _pool = new ArrayList<>();
     private final HashMap<Key, Entry> _entryMap = new HashMap<>();
     private final Key _lookupKey = new Key();
@@ -63,7 +66,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     @SuppressWarnings("unchecked")
     public <T extends Entry> T getEntry(final int index) {
-        VerifyArgument.inRange(0, _size + 1, index, "index");
+        VerifyArgument.inRange(0, _size + 1, index, INDEX_ARGUMENT_NAME);
 
         final Entry info = _pool.get(index - 1);
 
@@ -75,7 +78,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     }
 
     public Entry get(final int index) {
-        VerifyArgument.inRange(0, _size + 1, index, "index");
+        VerifyArgument.inRange(0, _size + 1, index, INDEX_ARGUMENT_NAME);
 
         final Entry info = _pool.get(index - 1);
 
@@ -87,7 +90,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     }
 
     public Entry get(final int index, final Tag expectedType) {
-        VerifyArgument.inRange(0, _size + 1, index, "index");
+        VerifyArgument.inRange(0, _size + 1, index, INDEX_ARGUMENT_NAME);
 
         final Entry entry = get(index);
         final Tag actualType = entry.getTag();
@@ -1237,7 +1240,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "DoubleConstantEntry[index: " + index + ", value: " + value + "]";
+            return "DoubleConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1279,7 +1282,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "FloatConstantEntry[index: " + index + ", value: " + value + "]";
+            return "FloatConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1321,7 +1324,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "IntegerConstantEntry[index: " + index + ", value: " + value + "]";
+            return "IntegerConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1368,7 +1371,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "LongConstantEntry[index: " + index + ", value: " + value + "]";
+            return "LongConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1474,7 +1477,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "Utf8StringConstantEntry[index: " + index + ", value: " + value + "]";
+            return "Utf8StringConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override

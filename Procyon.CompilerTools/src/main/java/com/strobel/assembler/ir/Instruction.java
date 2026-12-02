@@ -31,6 +31,9 @@ import java.lang.reflect.Array;
  * Time: 1:31 AM
  */
 public final class Instruction implements Comparable<Instruction> {
+    private static final String OP_CODE_ARGUMENT_NAME = "opCode";
+    private static final String INVALID_OPERAND_MESSAGE = "Invalid operand for OpCode %s.";
+
     private int _offset = -1;
     private OpCode _opCode;
     private Object _operand;
@@ -242,156 +245,156 @@ public final class Instruction implements Comparable<Instruction> {
     // <editor-fold defaultstate="collapsed" desc="Factory Methods">
 
     public static Instruction create(final OpCode opCode) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (opCode.getOperandType() != OperandType.None) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode);
     }
 
     public static Instruction create(final OpCode opCode, final Instruction target) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
         VerifyArgument.notNull(target, "target");
 
         if (opCode.getOperandType() != OperandType.BranchTarget &&
             opCode.getOperandType() != OperandType.BranchTargetWide) {
 
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, target);
     }
 
     public static Instruction create(final OpCode opCode, final SwitchInfo switchInfo) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
         VerifyArgument.notNull(switchInfo, "switchInfo");
 
         if (opCode.getOperandType() != OperandType.Switch) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, switchInfo);
     }
 
     public static Instruction create(final OpCode opCode, final int value) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (!checkOperand(opCode.getOperandType(), value)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, value);
     }
 
     public static Instruction create(final OpCode opCode, final short value) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (!checkOperand(opCode.getOperandType(), value)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, value);
     }
 
     public static Instruction create(final OpCode opCode, final float value) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (opCode.getOperandType() != OperandType.Constant && opCode.getOperandType() != OperandType.WideConstant) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, value);
     }
 
     public static Instruction create(final OpCode opCode, final double value) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (opCode.getOperandType() != OperandType.WideConstant) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, value);
     }
 
     public static Instruction create(final OpCode opCode, final long value) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (opCode.getOperandType() != OperandType.I8 && opCode.getOperandType() != OperandType.WideConstant) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, value);
     }
 
     public static Instruction create(final OpCode opCode, final VariableReference variable) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (opCode.getOperandType() != OperandType.Local) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, variable);
     }
 
     public static Instruction create(final OpCode opCode, final VariableReference variable, final int operand) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
         VerifyArgument.notNull(variable, "variable");
 
         if (!checkOperand(opCode.getOperandType(), operand)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, variable, operand);
     }
 
     public static Instruction create(final OpCode opCode, final TypeReference type) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
         VerifyArgument.notNull(type, "type");
 
         if (!checkOperand(opCode.getOperandType(), type)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, type);
     }
 
     public static Instruction create(final OpCode opCode, final TypeReference type, final int operand) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (!checkOperand(opCode.getOperandType(), type) || !checkOperand(opCode.getOperandType(), operand)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, type, operand);
     }
 
     public static Instruction create(final OpCode opCode, final MethodReference method) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (!checkOperand(opCode.getOperandType(), method)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, method);
     }
 
     public static Instruction create(final OpCode opCode, final DynamicCallSite callSite) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (!checkOperand(opCode.getOperandType(), callSite)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, callSite);
     }
 
     public static Instruction create(final OpCode opCode, final FieldReference field) {
-        VerifyArgument.notNull(opCode, "opCode");
+        VerifyArgument.notNull(opCode, OP_CODE_ARGUMENT_NAME);
 
         if (!checkOperand(opCode.getOperandType(), field)) {
-            throw new IllegalArgumentException(String.format("Invalid operand for OpCode %s.", opCode));
+            throw new IllegalArgumentException(String.format(INVALID_OPERAND_MESSAGE, opCode));
         }
 
         return new Instruction(opCode, field);

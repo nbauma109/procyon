@@ -10,6 +10,9 @@ import com.strobel.decompiler.patterns.*;
 import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 public class RewriteLegacyClassConstantsTransform implements IAstTransform {
+    private static final String CATCH_NAME = "catch";
+    private static final String FIELD_ACCESS_NAME = "fieldAccess";
+
     private static final int CANDIDATE_MAX_CODE_SIZE = 32;
     private final DecompilerContext _context;
 
@@ -208,14 +211,14 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
                     new AstTypeMatch(noClassDefFoundError)
                         .toType()
                         .makeNew()
-                        .invoke("initCause", new IdentifierBackReference("catch").toExpression().cast(throwable))
+                        .invoke("initCause", new IdentifierBackReference(CATCH_NAME).toExpression().cast(throwable))
                         .makeThrow()
                 ),
                 // Java 1.2 Pattern: throw new NoClassDefFoundError(ex.getMessage());
                 new BlockStatement(
                     new AstTypeMatch(noClassDefFoundError)
                         .toType()
-                        .makeNew(new IdentifierBackReference("catch").toExpression().invoke("getMessage"))
+                        .makeNew(new IdentifierBackReference(CATCH_NAME).toExpression().invoke("getMessage"))
                         .makeThrow()
                 )
             ).toBlockStatement();
@@ -229,7 +232,7 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
             final TryCatchStatement tryCatch = new TryCatchStatement();
 
             tryCatch.setTryBlock(tryBlock);
-            tryCatch.getCatchClauses().add(new NamedNode("catch", catchClause).toCatchClause());
+            tryCatch.getCatchClauses().add(new NamedNode(CATCH_NAME, catchClause).toCatchClause());
 
             method.setBody(
                 new BlockStatement(
@@ -309,19 +312,19 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
             @SuppressWarnings("UnnecessaryLocalVariable")
             final ConditionalExpression pattern = new ConditionalExpression(
                 new BinaryOperatorExpression(
-                    access.withName("fieldAccess").toExpression(),
+                    access.withName(FIELD_ACCESS_NAME).toExpression(),
                     BinaryOperatorType.EQUALITY,
                     new NullReferenceExpression()
                 ),
                 new AssignmentExpression(
-                    new BackReference("fieldAccess").toExpression(),
+                    new BackReference(FIELD_ACCESS_NAME).toExpression(),
                     AssignmentOperatorType.ASSIGN,
                     target.clone()
                           .invoke(Pattern.ANY_STRING, new TypedLiteralNode("class", String.class).toExpression())
                           .withName("methodCall")
                           .toExpression()
                 ),
-                new BackReference("fieldAccess").toExpression()
+                new BackReference(FIELD_ACCESS_NAME).toExpression()
             );
 
             return pattern;

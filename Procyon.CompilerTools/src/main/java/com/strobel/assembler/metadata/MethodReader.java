@@ -38,6 +38,8 @@ import java.util.List;
 import static java.lang.String.format;
 
 public class MethodReader {
+    private static final String BAD_LOCAL_PREFIX = "!!! BAD LOCAL: ";
+
     private final MethodDefinition _methodDefinition;
     private final CodeAttribute _code;
     private final IMetadataScope _scope;
@@ -421,7 +423,7 @@ public class MethodReader {
                     final VariableReference variable = variables.reference(variableSlot, op, offset);
 
                     if (variableSlot < 0) {
-                        instruction = new Instruction(op, new ErrorOperand("!!! BAD LOCAL: " + variableSlot + " !!!"));
+                        instruction = new Instruction(op, new ErrorOperand(BAD_LOCAL_PREFIX + variableSlot + " !!!"));
                     }
                     else {
                         instruction = Instruction.create(op, variable);
@@ -448,7 +450,7 @@ public class MethodReader {
                     if (variableSlot < 0) {
                         instruction = new Instruction(
                             op,
-                            new ErrorOperand("!!! BAD LOCAL: " + variableSlot + " !!!"),
+                            new ErrorOperand(BAD_LOCAL_PREFIX + variableSlot + " !!!"),
                             operand
                         );
                     }
@@ -477,7 +479,7 @@ public class MethodReader {
                     if (variableSlot < 0) {
                         instruction = new Instruction(
                             op,
-                            new ErrorOperand("!!! BAD LOCAL: " + variableSlot + " !!!"),
+                            new ErrorOperand(BAD_LOCAL_PREFIX + variableSlot + " !!!"),
                             operand
                         );
                     }

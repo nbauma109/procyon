@@ -26,6 +26,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class ArrayTypeLoader implements ITypeLoader {
+    private static final String CLASS_HEADER_ERROR = "Error parsing classfile header.";
+
     private static final Logger LOG = Logger.getLogger(ArrayTypeLoader.class.getSimpleName());
 
     private final Buffer _buffer;
@@ -60,7 +62,7 @@ public final class ArrayTypeLoader implements ITypeLoader {
     private void ensureParsed(final boolean throwOnError) {
         if (_parsed) {
             if (throwOnError && _parseError != null) {
-                throw new IllegalStateException("Error parsing classfile header.", _parseError);
+                throw new IllegalStateException(CLASS_HEADER_ERROR, _parseError);
             }
             return;
         }
@@ -80,11 +82,11 @@ public final class ArrayTypeLoader implements ITypeLoader {
             _parseError = t;
 
             if (LOG.isLoggable(Level.FINE)) {
-                LOG.log(Level.FINE, "Error parsing classfile header.", t);
+                LOG.log(Level.FINE, CLASS_HEADER_ERROR, t);
             }
 
             if (throwOnError) {
-                throw new IllegalStateException("Error parsing classfile header.", t);
+                throw new IllegalStateException(CLASS_HEADER_ERROR, t);
             }
         }
         finally {

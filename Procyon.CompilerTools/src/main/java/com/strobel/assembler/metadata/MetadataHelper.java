@@ -33,6 +33,10 @@ import static com.strobel.core.Comparer.*;
 
 @SuppressWarnings({ "PointlessNullCheck", "ConstantConditions" })
 public final class MetadataHelper {
+    private static final String SOURCE_ARGUMENT_NAME = "source";
+    private static final String TARGET_ARGUMENT_NAME = "target";
+    private static final String BASE_TYPE_ARGUMENT_NAME = "baseType";
+
     public static boolean areGenericsSupported(final TypeDefinition t) {
         return t != null && t.getCompilerMajorVersion() >= 49;
     }
@@ -298,7 +302,7 @@ public final class MetadataHelper {
 
     public static ConversionType getConversionType(final ICompoundType targetType, final TypeReference source) {
         VerifyArgument.notNull(targetType, "targetType");
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
 
         ConversionType bestConversion = ConversionType.EXPLICIT;
 
@@ -325,7 +329,7 @@ public final class MetadataHelper {
 
     public static ConversionType getConversionType(final TypeReference targetType, final ICompoundType source) {
         VerifyArgument.notNull(targetType, "targetType");
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
 
         ConversionType bestConversion = ConversionType.EXPLICIT;
 
@@ -355,8 +359,8 @@ public final class MetadataHelper {
     }
 
     private static ConversionType conversionType0(final TypeReference target, final TypeReference source, final boolean processCompoundTypes) {
-        VerifyArgument.notNull(target, "target");
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
 
         final TypeReference underlyingTarget = getUnderlyingPrimitiveTypeOrSelf(target);
         final TypeReference underlyingSource = getUnderlyingPrimitiveTypeOrSelf(source);
@@ -426,8 +430,8 @@ public final class MetadataHelper {
 
     @NotNull
     public static ConversionType getNumericConversionType(final TypeReference target, final TypeReference source) {
-        VerifyArgument.notNull(source, "source");
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         if (isSameType(target, source)) {
             return ConversionType.IDENTITY;
@@ -526,8 +530,8 @@ public final class MetadataHelper {
     }
 
     public static boolean hasImplicitNumericConversion(final TypeReference target, final TypeReference source) {
-        VerifyArgument.notNull(source, "source");
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         if (target == source) {
             return true;
@@ -569,8 +573,8 @@ public final class MetadataHelper {
     }
 
     public static boolean isConvertible(final TypeReference source, final TypeReference target, final boolean allowUnchecked) {
-        VerifyArgument.notNull(source, "source");
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         final boolean tPrimitive = target.isPrimitive();
         final boolean sPrimitive = source.isPrimitive();
@@ -641,7 +645,7 @@ public final class MetadataHelper {
 
     public static boolean isSubType(final TypeReference type, final TypeReference baseType) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         return isSubType(type, baseType, true);
     }
@@ -808,7 +812,7 @@ public final class MetadataHelper {
 
     public static TypeReference asSubType(final TypeReference type, final TypeReference baseType) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         TypeReference effectiveType = type;
 
@@ -832,7 +836,7 @@ public final class MetadataHelper {
 
     public static Map<TypeReference, TypeReference> getGenericSubTypeMappings(final TypeReference type, final TypeReference baseType) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         if (type.isArray() && baseType.isArray()) {
             TypeReference elementType = type.getElementType();
@@ -920,7 +924,7 @@ public final class MetadataHelper {
 
     public static MethodReference asMemberOf(final MethodReference method, final TypeReference baseType) {
         VerifyArgument.notNull(method, "method");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         final MethodReference asMember;
 
@@ -1085,7 +1089,7 @@ public final class MetadataHelper {
 
     public static FieldReference asMemberOf(final FieldReference field, final TypeReference baseType) {
         VerifyArgument.notNull(field, "field");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         final Map<TypeReference, TypeReference> map = adapt(field.getDeclaringType(), baseType);
 
@@ -1094,7 +1098,7 @@ public final class MetadataHelper {
 
     public static TypeReference asMemberOf(final TypeReference innerType, final TypeReference baseType) {
         VerifyArgument.notNull(innerType, "innerType");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         final Map<TypeReference, TypeReference> map = adapt(innerType.getDeclaringType(), baseType);
 

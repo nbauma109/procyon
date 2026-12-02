@@ -20,32 +20,35 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.languages.java.ast.MemberReferenceExpression;
 
 public final class MemberReferenceExpressionRegexNode extends Pattern {
+    private static final String TARGET_ARGUMENT_NAME = "target";
+    private static final String PATTERN_ARGUMENT_NAME = "pattern";
+
     private final String _groupName;
     private final INode _target;
     private final java.util.regex.Pattern _pattern;
 
     public MemberReferenceExpressionRegexNode(final INode target, final String pattern) {
         _groupName = null;
-        _target = VerifyArgument.notNull(target, "target");
-        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, "pattern"));
+        _target = VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
+        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME));
     }
 
     public MemberReferenceExpressionRegexNode(final INode target, final java.util.regex.Pattern pattern) {
         _groupName = null;
-        _target = VerifyArgument.notNull(target, "target");
-        _pattern = VerifyArgument.notNull(pattern, "pattern");
+        _target = VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
+        _pattern = VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME);
     }
 
     public MemberReferenceExpressionRegexNode(final String groupName, final INode target, final String pattern) {
         _groupName = groupName;
-        _target = VerifyArgument.notNull(target, "target");
-        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, "pattern"));
+        _target = VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
+        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME));
     }
 
     public MemberReferenceExpressionRegexNode(final String groupName, final INode target, final java.util.regex.Pattern pattern) {
         _groupName = groupName;
-        _target = VerifyArgument.notNull(target, "target");
-        _pattern = VerifyArgument.notNull(pattern, "pattern");
+        _target = VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
+        _pattern = VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME);
     }
 
     @Override

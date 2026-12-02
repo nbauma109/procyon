@@ -33,6 +33,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author Mike Strobel
  */
 public final class MetadataParser {
+    private static final String SIGNATURE_ARGUMENT_NAME = "signature";
+    private static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
+
     private static final ThreadLocal<MetadataParser> THREAD_UNBOUND_PARSERS = ThreadLocal.withInitial(() -> new MetadataParser(IMetadataResolver.EMPTY));
 
     public static MetadataParser unbound() {
@@ -118,7 +121,7 @@ public final class MetadataParser {
     }
 
     public TypeReference parseTypeSignature(final String signature) {
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         final TypeSignature typeSignature = _signatureParser.parseTypeSignature(signature);
         final Reifier reifier = Reifier.make(_factory);
@@ -129,9 +132,9 @@ public final class MetadataParser {
     }
 
     public FieldReference parseField(final TypeReference declaringType, final String name, final String signature) {
-        VerifyArgument.notNull(declaringType, "declaringType");
+        VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
         VerifyArgument.notNull(name, "name");
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         pushGenericContext(declaringType);
 
@@ -148,7 +151,7 @@ public final class MetadataParser {
     }
 
     public MethodReference parseMethod(final TypeReference declaringType, final String name, final String descriptor) {
-        VerifyArgument.notNull(declaringType, "declaringType");
+        VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
         VerifyArgument.notNull(name, "name");
         VerifyArgument.notNull(descriptor, "descriptor");
 
@@ -221,7 +224,7 @@ public final class MetadataParser {
 
     @SuppressWarnings("DuplicatedCode")
     public IMethodSignature parseMethodSignature(final String signature) {
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         final MethodTypeSignature methodTypeSignature = _signatureParser.parseMethodSignature(signature);
         final Reifier reifier = Reifier.make(_factory);
@@ -326,7 +329,7 @@ public final class MetadataParser {
     }
 
     public IClassSignature parseClassSignature(final String signature) {
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         final ClassSignature classSignature = _signatureParser.parseClassSignature(signature);
         final Reifier reifier = Reifier.make(_factory);
@@ -474,9 +477,9 @@ public final class MetadataParser {
         private final List<GenericParameter> _genericParameters;
 
         UnresolvedMethod(final TypeReference declaringType, final String name, final IMethodSignature signature) {
-            _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
+            _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
             _name = VerifyArgument.notNull(name, "name");
-            _signature = VerifyArgument.notNull(signature, "signature");
+            _signature = VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
             if (_signature.hasGenericParameters()) {
                 final GenericParameterCollection genericParameters = new GenericParameterCollection(this);
@@ -532,7 +535,7 @@ public final class MetadataParser {
         private final TypeReference _fieldType;
 
         UnresolvedField(final TypeReference declaringType, final String name, final TypeReference fieldType) {
-            _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
+            _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
             _name = VerifyArgument.notNull(name, "name");
             _fieldType = VerifyArgument.notNull(fieldType, "fieldType");
         }

@@ -42,6 +42,17 @@ import static java.lang.String.format;
  * @author Mike Strobel
  */
 public abstract class Expression {
+    private static final String EXPRESSIONS_ARGUMENT_NAME = "expressions";
+    private static final String RIGHT_NAME = "right";
+    private static final String TARGET_ARGUMENT_NAME = "target";
+    private static final String PARAMETERS_ARGUMENT_NAME = "parameters";
+    private static final String VALUE_NAME = "value";
+    private static final String CASES_ARGUMENT_NAME = "cases";
+    private static final String VARIABLE_ARGUMENT_NAME = "variable";
+    private static final String FIRST_NAME = "first";
+    private static final String OPERANDS_ARGUMENT_NAME = "operands";
+    private static final String EXPRESSION_NAME = "expression";
+
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // INSTANCE MEMBERS                                                                                                   //
@@ -200,7 +211,7 @@ public abstract class Expression {
     }
 
     public static LabelExpression label(final LabelTarget target) {
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         if (target.getType() != PrimitiveTypes.Void) {
             return label(target, defaultValue(target.getType()));
@@ -275,7 +286,7 @@ public abstract class Expression {
     }
 
     public static GotoExpression makeGoto(final GotoExpressionKind kind, final LabelTarget target, final Expression value, final Type<?> type) {
-        validateGoto(target, value, "target", "value");
+        validateGoto(target, value, TARGET_ARGUMENT_NAME, VALUE_NAME);
         return new GotoExpression(kind, target, value, type);
     }
 
@@ -325,7 +336,7 @@ public abstract class Expression {
         final LabelTarget breakTarget,
         final LabelTarget continueTarget) {
 
-        VerifyArgument.notNull(variable, "variable");
+        VerifyArgument.notNull(variable, VARIABLE_ARGUMENT_NAME);
         verifyCanRead(sequence, "sequence");
         VerifyArgument.notNull(body, "body");
 
@@ -366,7 +377,7 @@ public abstract class Expression {
         final LabelTarget breakTarget,
         final LabelTarget continueTarget) {
 
-        VerifyArgument.notNull(variable, "variable");
+        VerifyArgument.notNull(variable, VARIABLE_ARGUMENT_NAME);
         verifyCanRead(initializer, "initializer");
         verifyCanRead(test, "test");
         VerifyArgument.notNull(step, "step");
@@ -491,18 +502,18 @@ public abstract class Expression {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public static ConcatExpression concat(final Expression first, final Expression second) {
-        verifyCanRead(first, "first");
+        verifyCanRead(first, FIRST_NAME);
         verifyCanRead(second, "second");
         return concat(new ExpressionList<>(first, second));
     }
 
     public static ConcatExpression concat(final Expression first, final Expression second, final Expression... operands) {
-        VerifyArgument.notEmpty(operands, "operands");
+        VerifyArgument.notEmpty(operands, OPERANDS_ARGUMENT_NAME);
         return concat(arrayToList(ArrayUtilities.prepend(operands, first, second)));
     }
 
     public static ConcatExpression concat(final ExpressionList<? extends Expression> operands) {
-        VerifyArgument.noNullElements(operands, "operands");
+        VerifyArgument.noNullElements(operands, OPERANDS_ARGUMENT_NAME);
 
         if (operands.size() < 2) {
             throw Error.concatRequiresAtLeastTwoOperands();
@@ -511,7 +522,7 @@ public abstract class Expression {
         for (int i = 0, n = operands.size(); i < n; i++) {
             final Expression item = operands.get(i);
 
-            verifyCanRead(item, "operands");
+            verifyCanRead(item, OPERANDS_ARGUMENT_NAME);
         }
 
         return new ConcatExpression(operands);
@@ -526,7 +537,7 @@ public abstract class Expression {
     }
 
     public static CatchBlock makeCatch(final ParameterExpression variable, final Expression body) {
-        VerifyArgument.notNull(variable, "variable");
+        VerifyArgument.notNull(variable, VARIABLE_ARGUMENT_NAME);
         return makeCatch(variable.getType(), variable, body, null);
     }
 
@@ -535,7 +546,7 @@ public abstract class Expression {
     }
 
     public static CatchBlock makeCatch(final ParameterExpression variable, final Expression body, final Expression filter) {
-        VerifyArgument.notNull(variable, "variable");
+        VerifyArgument.notNull(variable, VARIABLE_ARGUMENT_NAME);
         return makeCatch(variable.getType(), variable, body, filter);
     }
 
@@ -743,7 +754,7 @@ public abstract class Expression {
     }
 
     public static MemberExpression field(final Expression target, final String fieldName) {
-        verifyCanRead(target, "target");
+        verifyCanRead(target, TARGET_ARGUMENT_NAME);
         VerifyArgument.notNull(fieldName, "fieldName");
 
         final FieldInfo field = findField(
@@ -780,7 +791,7 @@ public abstract class Expression {
     }
 
     public static ConstantExpression classConstant(final Type<?> value) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_NAME);
         return ConstantExpression.make(value, Types.Class.makeGenericType(value));
     }
 
@@ -889,7 +900,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression negate(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isArithmetic(expression.getType())) {
@@ -906,7 +917,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression not(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isIntegralOrBoolean(expression.getType())) {
@@ -923,7 +934,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression isFalse(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isBoolean(expression.getType())) {
@@ -940,7 +951,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression isTrue(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isBoolean(expression.getType())) {
@@ -957,7 +968,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression onesComplement(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isIntegral(expression.getType())) {
@@ -984,7 +995,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression convert(final Expression expression, final Type<?> type, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.hasIdentityPrimitiveOrBoxingConversion(expression.getType(), type) ||
@@ -1001,7 +1012,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression isNull(final Expression expression) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (expression.getType().isPrimitive()) {
             throw Error.argumentMustBeReferenceType();
@@ -1011,7 +1022,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression isNotNull(final Expression expression) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (expression.getType().isPrimitive()) {
             throw Error.argumentMustBeReferenceType();
@@ -1028,7 +1039,7 @@ public abstract class Expression {
         VerifyArgument.notNull(type, "type");
 
         if (value != null) {
-            verifyCanRead(value, "value");
+            verifyCanRead(value, VALUE_NAME);
 
             if (!Types.Throwable.isAssignableFrom(value.getType())) {
                 throw Error.argumentMustBeThrowable();
@@ -1043,7 +1054,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression unaryPlus(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isArithmetic(expression.getType())) {
@@ -1056,7 +1067,7 @@ public abstract class Expression {
     }
 
     public static Expression box(final Expression expression) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         final Type<?> sourceType = expression.getType();
 
@@ -1069,13 +1080,13 @@ public abstract class Expression {
 
     public static UnaryExpression unbox(final Expression expression) {
         return unbox(
-            VerifyArgument.notNull(expression, "expression"),
+            VerifyArgument.notNull(expression, EXPRESSION_NAME),
             TypeUtils.getUnderlyingPrimitiveOrSelf(expression.getType())
         );
     }
 
     public static UnaryExpression unbox(final Expression expression, final Type<?> type) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
         VerifyArgument.notNull(type, "type");
 
         Type<?> sourceType = expression.getType();
@@ -1116,7 +1127,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression increment(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isArithmetic(expression.getType())) {
@@ -1133,7 +1144,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression decrement(final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         if (method == null) {
             if (TypeUtils.isArithmetic(expression.getType())) {
@@ -1227,8 +1238,8 @@ public abstract class Expression {
     }
 
     public static BlockExpression block(final Expression... expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
-        VerifyArgument.noNullElements(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
+        VerifyArgument.noNullElements(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         switch (expressions.length) {
             case 2:
@@ -1240,8 +1251,8 @@ public abstract class Expression {
             case 5:
                 return block(expressions[0], expressions[1], expressions[2], expressions[3], expressions[4]);
             default:
-                VerifyArgument.notEmpty(expressions, "expressions");
-                verifyCanRead(expressions, "expressions");
+                VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
+                verifyCanRead(expressions, EXPRESSIONS_ARGUMENT_NAME);
                 return new BlockN(arrayToList(expressions));
         }
     }
@@ -1251,22 +1262,22 @@ public abstract class Expression {
     }
 
     public static BlockExpression block(final ParameterExpression[] variables, final Expression... expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(arrayToList(variables), arrayToList(expressions));
     }
 
     public static BlockExpression block(final ParameterExpressionList variables, final Expression... expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(variables, arrayToList(expressions));
     }
 
     public static BlockExpression block(final ParameterExpressionList variables, final ExpressionList<? extends Expression> expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
-        VerifyArgument.noNullElements(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
+        VerifyArgument.noNullElements(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
-        verifyCanRead(expressions, "expressions");
+        verifyCanRead(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(
             expressions.get(expressions.size() - 1).getType(),
@@ -1276,36 +1287,36 @@ public abstract class Expression {
     }
 
     public static BlockExpression block(final Type<?> type, final Expression... expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(type, ParameterExpressionList.empty(), arrayToList(expressions));
     }
 
     public static BlockExpression block(final Type<?> type, final ExpressionList<? extends Expression> expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
-        VerifyArgument.noNullElements(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
+        VerifyArgument.noNullElements(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(type, ParameterExpressionList.empty(), expressions);
     }
 
     public static BlockExpression block(final Type<?> type, final ParameterExpression[] variables, final Expression... expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(type, arrayToList(variables), arrayToList(expressions));
     }
 
     public static BlockExpression block(final Type<?> type, final ParameterExpressionList variables, final Expression... expressions) {
-        VerifyArgument.notEmpty(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return block(type, variables, arrayToList(expressions));
     }
 
     public static BlockExpression block(final Type<?> type, final ParameterExpressionList variables, final ExpressionList<? extends Expression> expressions) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notEmpty(expressions, "expressions");
-        VerifyArgument.noNullElements(expressions, "expressions");
+        VerifyArgument.notEmpty(expressions, EXPRESSIONS_ARGUMENT_NAME);
+        VerifyArgument.noNullElements(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
-        verifyCanRead(expressions, "expressions");
+        verifyCanRead(expressions, EXPRESSIONS_ARGUMENT_NAME);
         validateVariables(variables, "variables");
 
         final Expression last = expressions.get(expressions.size() - 1);
@@ -1349,7 +1360,7 @@ public abstract class Expression {
         final Expression... rest) {
 
         VerifyArgument.notNull(binaryType, "binaryType");
-        verifyCanRead(first, "first");
+        verifyCanRead(first, FIRST_NAME);
         VerifyArgument.notEmpty(rest, "rest");
         verifyCanRead(rest, "rest");
 
@@ -1462,7 +1473,7 @@ public abstract class Expression {
 
     public static BinaryExpression add(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1484,7 +1495,7 @@ public abstract class Expression {
 
     public static BinaryExpression coalesce(final Expression left, final Expression right, final LambdaExpression<?> conversion) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (conversion == null) {
             final Type<?> resultType = validateCoalesceArgumentTypes(left.getType(), right.getType());
@@ -1535,7 +1546,7 @@ public abstract class Expression {
 
     public static BinaryExpression subtract(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1557,7 +1568,7 @@ public abstract class Expression {
 
     public static BinaryExpression multiply(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1583,7 +1594,7 @@ public abstract class Expression {
 
     public static BinaryExpression divide(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1605,7 +1616,7 @@ public abstract class Expression {
 
     public static BinaryExpression modulo(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1627,7 +1638,7 @@ public abstract class Expression {
 
     public static BinaryExpression leftShift(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1649,7 +1660,7 @@ public abstract class Expression {
 
     public static BinaryExpression rightShift(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1671,7 +1682,7 @@ public abstract class Expression {
 
     public static BinaryExpression unsignedRightShift(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1693,7 +1704,7 @@ public abstract class Expression {
 
     public static BinaryExpression and(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1715,7 +1726,7 @@ public abstract class Expression {
 
     public static BinaryExpression or(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1737,7 +1748,7 @@ public abstract class Expression {
 
     public static BinaryExpression exclusiveOr(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             final Type<?> leftType = left.getType();
@@ -1758,7 +1769,7 @@ public abstract class Expression {
     }
 
     public static BinaryExpression andAlso(final Expression first, final Expression... rest) {
-        verifyCanRead(first, "first");
+        verifyCanRead(first, FIRST_NAME);
         VerifyArgument.notEmpty(rest, "rest");
         verifyCanRead(rest, "rest");
 
@@ -1767,7 +1778,7 @@ public abstract class Expression {
 
     public static BinaryExpression andAlso(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -1790,7 +1801,7 @@ public abstract class Expression {
     }
 
     public static BinaryExpression orElse(final Expression first, final Expression... rest) {
-        verifyCanRead(first, "first");
+        verifyCanRead(first, FIRST_NAME);
         VerifyArgument.notEmpty(rest, "rest");
         verifyCanRead(rest, "rest");
 
@@ -1799,7 +1810,7 @@ public abstract class Expression {
 
     public static BinaryExpression orElse(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -1823,7 +1834,7 @@ public abstract class Expression {
 
     public static BinaryExpression lessThan(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             return getComparisonOperator(ExpressionType.LessThan, left, right);
@@ -1838,7 +1849,7 @@ public abstract class Expression {
 
     public static BinaryExpression lessThanOrEqual(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             return getComparisonOperator(ExpressionType.LessThanOrEqual, left, right);
@@ -1853,7 +1864,7 @@ public abstract class Expression {
 
     public static BinaryExpression greaterThan(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             return getComparisonOperator(ExpressionType.GreaterThan, left, right);
@@ -1868,7 +1879,7 @@ public abstract class Expression {
 
     public static BinaryExpression greaterThanOrEqual(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             return getComparisonOperator(ExpressionType.GreaterThanOrEqual, left, right);
@@ -1883,7 +1894,7 @@ public abstract class Expression {
 
     public static BinaryExpression equal(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             return getEqualityComparisonOperator(ExpressionType.Equal, "equals", left, right);
@@ -1898,7 +1909,7 @@ public abstract class Expression {
 
     public static BinaryExpression notEqual(final Expression left, final Expression right, final MethodInfo method) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (method == null) {
             return getEqualityComparisonOperator(ExpressionType.NotEqual, null, left, right);
@@ -1909,7 +1920,7 @@ public abstract class Expression {
 
     public static BinaryExpression referenceEqual(final Expression left, final Expression right) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (TypeUtils.hasReferenceEquality(left.getType(), right.getType())) {
             return new LogicalBinaryExpression(ExpressionType.ReferenceEqual, left, right);
@@ -1920,7 +1931,7 @@ public abstract class Expression {
 
     public static BinaryExpression referenceNotEqual(final Expression left, final Expression right) {
         verifyCanRead(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (TypeUtils.hasReferenceEquality(left.getType(), right.getType())) {
             return new LogicalBinaryExpression(ExpressionType.ReferenceNotEqual, left, right);
@@ -1948,7 +1959,7 @@ public abstract class Expression {
 
     public static BinaryExpression assign(final Expression left, final Expression right) {
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         if (!left.getType().isAssignableFrom(right.getType())) {
             throw Error.expressionTypeDoesNotMatchAssignment(left.getType(), right.getType());
@@ -1973,7 +1984,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2009,7 +2020,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2045,7 +2056,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2081,7 +2092,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2117,7 +2128,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2153,7 +2164,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2189,7 +2200,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2225,7 +2236,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2262,7 +2273,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2299,7 +2310,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2336,7 +2347,7 @@ public abstract class Expression {
 
         verifyCanRead(left, "left");
         verifyCanWrite(left, "left");
-        verifyCanRead(right, "right");
+        verifyCanRead(right, RIGHT_NAME);
 
         final Type<?> leftType = left.getType();
         final Type<?> rightType = right.getType();
@@ -2362,7 +2373,7 @@ public abstract class Expression {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public static TypeBinaryExpression instanceOf(final Expression expression, final Type<?> type) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
         VerifyArgument.notNull(type, "type");
 
         verifyTypeBinaryExpressionOperand(expression,  type);
@@ -2371,7 +2382,7 @@ public abstract class Expression {
     }
 
     public static TypeBinaryExpression typeEqual(final Expression expression, final Type<?> type) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
         VerifyArgument.notNull(type, "type");
 
         verifyTypeBinaryExpressionOperand(expression,  type);
@@ -2491,7 +2502,7 @@ public abstract class Expression {
         final ParameterExpressionList parameters) {
 
         VerifyArgument.notNull(body, "body");
-        VerifyArgument.noNullElements(parameters, "parameters");
+        VerifyArgument.noNullElements(parameters, PARAMETERS_ARGUMENT_NAME);
 
         if (interfaceType != null) {
             validateLambdaArgs(interfaceType, body, parameters);
@@ -2510,7 +2521,7 @@ public abstract class Expression {
     }
 
     public static InvocationExpression invoke(final Expression expression, final ExpressionList<? extends Expression> arguments) {
-        verifyCanRead(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
 
         final MethodInfo method = getInvokeMethod(expression);
 
@@ -2587,7 +2598,7 @@ public abstract class Expression {
         final TypeList typeArguments,
         final ExpressionList<? extends Expression> arguments) {
 
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
         VerifyArgument.notNull(methodName, "methodName");
 
         final MethodInfo resolvedMethod = findMethod(
@@ -2830,8 +2841,8 @@ public abstract class Expression {
             throw Error.argumentCannotBeOfTypeVoid();
         }
 
-        VerifyArgument.notEmpty(cases, "cases");
-        VerifyArgument.noNullElements(cases, "cases");
+        VerifyArgument.notEmpty(cases, CASES_ARGUMENT_NAME);
+        VerifyArgument.noNullElements(cases, CASES_ARGUMENT_NAME);
 
         final boolean customType = type != null;
         final Type<?> resultType = type != null ? type : cases.get(0).getBody().getType();
@@ -2851,7 +2862,7 @@ public abstract class Expression {
             for (int i = 0, n = cases.size(); i < n; i++) {
                 final SwitchCase c = cases.get(i);
 
-                validateSwitchCaseType(c.getBody(), customType, resultType, "cases");
+                validateSwitchCaseType(c.getBody(), customType, resultType, CASES_ARGUMENT_NAME);
 
                 final ExpressionList<? extends Expression> testValues = c.getTestValues();
 
@@ -2879,7 +2890,7 @@ public abstract class Expression {
             for (int i = 0, n = cases.size(); i < n; i++) {
                 final SwitchCase c = cases.get(i);
 
-                validateSwitchCaseType(c.getBody(), customType, resultType, "cases");
+                validateSwitchCaseType(c.getBody(), customType, resultType, CASES_ARGUMENT_NAME);
 
                 final ExpressionList<? extends Expression> testValues = c.getTestValues();
 
@@ -2944,7 +2955,7 @@ public abstract class Expression {
             return ExpressionList.empty();
         }
 
-        VerifyArgument.noNullElements(expressions, "expressions");
+        VerifyArgument.noNullElements(expressions, EXPRESSIONS_ARGUMENT_NAME);
 
         return new ExpressionList<>(expressions);
     }
@@ -2964,7 +2975,7 @@ public abstract class Expression {
             return ParameterExpressionList.empty();
         }
 
-        VerifyArgument.noNullElements(parameters, "parameters");
+        VerifyArgument.noNullElements(parameters, PARAMETERS_ARGUMENT_NAME);
 
         return new ParameterExpressionList(parameters);
     }
@@ -3004,7 +3015,7 @@ public abstract class Expression {
     }
 
     private static void verifyCanWrite(final Expression expression, final String parameterName) {
-        VerifyArgument.notNull(expression, "expression");
+        VerifyArgument.notNull(expression, EXPRESSION_NAME);
 
         boolean canWrite = false;
 
@@ -3199,8 +3210,8 @@ public abstract class Expression {
     }
 
     private static UnaryExpression makeOpAssignUnary(final ExpressionType kind, final Expression expression, final MethodInfo method) {
-        verifyCanRead(expression, "expression");
-        verifyCanWrite(expression, "expression");
+        verifyCanRead(expression, EXPRESSION_NAME);
+        verifyCanWrite(expression, EXPRESSION_NAME);
 
         final UnaryExpression result;
 
@@ -3888,7 +3899,7 @@ public abstract class Expression {
                 final ParameterExpression pex = parameters.get(i);
                 final ParameterInfo pi = methodParameters.get(i);
 
-                verifyCanRead(pex, "parameters");
+                verifyCanRead(pex, PARAMETERS_ARGUMENT_NAME);
 
                 final Type<?> pType = pi.getParameterType();
 

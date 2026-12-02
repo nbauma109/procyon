@@ -41,6 +41,12 @@ import java.util.Map;
         "ConstantConditions"
     })
 public class CodeGenerator {
+    private static final String INCOMING_ARGUMENT_NAME = "incoming";
+    private static final String METHOD_ARGUMENT_NAME = "method";
+    private static final String FIELD_ARGUMENT_NAME = "field";
+    private static final String ELEMENT_TYPE_ARGUMENT_NAME = "elementType";
+    private static final String LOCAL_ARGUMENT_NAME = "local";
+
 
     static final int DefaultSize = 64;
     static final int DefaultFixupArraySize = 64;
@@ -496,7 +502,7 @@ public class CodeGenerator {
     }
 
     public void emit(final OpCode opCode, final MethodInfo method) {
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         final MethodBuilder methodBuilder = this.methodBuilder;
 
@@ -542,7 +548,7 @@ public class CodeGenerator {
     }
 
     public void emit(final OpCode opCode, final FieldInfo field) {
-        VerifyArgument.notNull(field, "field");
+        VerifyArgument.notNull(field, FIELD_ARGUMENT_NAME);
 
         final MethodBuilder methodBuilder = this.methodBuilder;
 
@@ -608,7 +614,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void call(final MethodInfo method) {
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         final OpCode opCode;
 
@@ -631,7 +637,7 @@ public class CodeGenerator {
     }
 
     public void call(final OpCode opCode, final MethodInfo method) {
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         switch (opCode) {
             case INVOKEDYNAMIC:
@@ -827,7 +833,7 @@ public class CodeGenerator {
     }
 
     public final void emitArray(final Type<?> elementType, final int count, final EmitArrayElementCallback emit) {
-        VerifyArgument.notNull(elementType, "elementType");
+        VerifyArgument.notNull(elementType, ELEMENT_TYPE_ARGUMENT_NAME);
         VerifyArgument.notNull(emit, "emit");
         VerifyArgument.isNonNegative(count, "count");
 
@@ -851,7 +857,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void increment(final LocalBuilder local, final int delta) {
-        VerifyArgument.notNull(local, "local");
+        VerifyArgument.notNull(local, LOCAL_ARGUMENT_NAME);
 
         final int localIndex = translateLocal(local.getLocalIndex());
 
@@ -874,7 +880,7 @@ public class CodeGenerator {
     }
 
     public void emitLoad(final LocalBuilder local) {
-        VerifyArgument.notNull(local, "local");
+        VerifyArgument.notNull(local, LOCAL_ARGUMENT_NAME);
 
         if (local.getMethodBuilder() != methodBuilder) {
             throw Error.unmatchedLocal();
@@ -893,7 +899,7 @@ public class CodeGenerator {
     }
 
     public void emitStore(final LocalBuilder local) {
-        VerifyArgument.notNull(local, "local");
+        VerifyArgument.notNull(local, LOCAL_ARGUMENT_NAME);
 
         if (local.getMethodBuilder() != methodBuilder) {
             throw Error.unmatchedLocal();
@@ -1242,7 +1248,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void emitLoadElement(final Type<?> elementType) {
-        VerifyArgument.notNull(elementType, "elementType");
+        VerifyArgument.notNull(elementType, ELEMENT_TYPE_ARGUMENT_NAME);
 
         switch (elementType.getKind()) {
             case BOOLEAN:
@@ -1288,7 +1294,7 @@ public class CodeGenerator {
     }
 
     public void emitStoreElement(final Type<?> elementType) {
-        VerifyArgument.notNull(elementType, "elementType");
+        VerifyArgument.notNull(elementType, ELEMENT_TYPE_ARGUMENT_NAME);
 
         switch (elementType.getKind()) {
             case BOOLEAN:
@@ -1342,7 +1348,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void getField(final FieldInfo field) {
-        VerifyArgument.notNull(field, "field");
+        VerifyArgument.notNull(field, FIELD_ARGUMENT_NAME);
 
         if (field.isStatic()) {
             emit(OpCode.GETSTATIC, field);
@@ -1353,7 +1359,7 @@ public class CodeGenerator {
     }
 
     public void putField(final FieldInfo field) {
-        VerifyArgument.notNull(field, "field");
+        VerifyArgument.notNull(field, FIELD_ARGUMENT_NAME);
 
         if (field.isStatic()) {
             emit(OpCode.PUTSTATIC, field);
@@ -2767,7 +2773,7 @@ public class CodeGenerator {
 
     static int[] enlargeArray(final int[] incoming) {
         return Arrays.copyOf(
-            VerifyArgument.notNull(incoming, "incoming"),
+            VerifyArgument.notNull(incoming, INCOMING_ARGUMENT_NAME),
             incoming.length * 2
         );
     }
@@ -2781,14 +2787,14 @@ public class CodeGenerator {
 
     static byte[] enlargeArray(final byte[] incoming) {
         return Arrays.copyOf(
-            VerifyArgument.notNull(incoming, "incoming"),
+            VerifyArgument.notNull(incoming, INCOMING_ARGUMENT_NAME),
             incoming.length * 2
         );
     }
 
     static byte[] enlargeArray(final byte[] incoming, final int requiredSize) {
         return Arrays.copyOf(
-            VerifyArgument.notNull(incoming, "incoming"),
+            VerifyArgument.notNull(incoming, INCOMING_ARGUMENT_NAME),
             requiredSize
         );
     }

@@ -24,6 +24,9 @@ import java.util.Set;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Void> {
+    private static final String RESULT_INITIALIZER_NAME = "resultInitializer";
+    private static final String YIELDED_VALUE_NAME = "yieldedValue";
+
     private final ExpressionStatement resultAssignment;
     private final ExpressionStatement firstResultAssignment;
     private final VariableDeclarationStatement resultDeclaration;
@@ -37,7 +40,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         vd.setAnyModifiers(true);
 
         vd.getVariables().add(
-            new NamedNode("resultInitializer",
+            new NamedNode(RESULT_INITIALIZER_NAME,
                           new VariableInitializer(Pattern.ANY_STRING,
                                                   new NamedNode("initValue",
                                                                 new Choice(new TypedNode(PrimitiveExpression.class),
@@ -47,15 +50,15 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
 
         firstResultAssignment = new ExpressionStatement(
             new AssignmentExpression(
-                new NamedNode("resultInitializer", new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
-                new NamedNode("yieldedValue", new TypedNode(Expression.class)).toExpression()
+                new NamedNode(RESULT_INITIALIZER_NAME, new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
+                new NamedNode(YIELDED_VALUE_NAME, new TypedNode(Expression.class)).toExpression()
             )
         );
 
         resultAssignment = new ExpressionStatement(
             new AssignmentExpression(
-                new IdentifierBackReference("resultInitializer").toExpression(),
-                new NamedNode("yieldedValue", new TypedNode(Expression.class)).toExpression()
+                new IdentifierBackReference(RESULT_INITIALIZER_NAME).toExpression(),
+                new NamedNode(YIELDED_VALUE_NAME, new TypedNode(Expression.class)).toExpression()
             )
         );
     }
@@ -151,14 +154,14 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             final Statement bp = br.getPreviousStatement();
 
             if (firstAssignment != null) {
-                m.add("resultInitializer", firstAssignment);
+                m.add(RESULT_INITIALIZER_NAME, firstAssignment);
                 if (!resultAssignment.matches(bp, m)) {
                     // FAIL: No assignment prior to the break.
                     return null;
                 }
             }
             else if (firstResultAssignment.matches(bp, m)) {
-                firstAssignment = first(m.<IdentifierExpression>get("resultInitializer"));
+                firstAssignment = first(m.<IdentifierExpression>get(RESULT_INITIALIZER_NAME));
                 info.resultIdentifier = firstAssignment;
                 info.resultVariable = firstAssignment.getUserData(Keys.VARIABLE);
 
@@ -182,7 +185,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             final CaseInfo caseInfo = info.cases.get(ss);
 
             caseInfo.breaks.add(br);
-            caseInfo.yieldedValues.put(br, first(m.<Expression>get("yieldedValue")));
+            caseInfo.yieldedValues.put(br, first(m.<Expression>get(YIELDED_VALUE_NAME)));
 
             caseInfo.isDefault = ss.getCaseLabels().isEmpty() || ss.getCaseLabels().size() == 1 &&
                                                                  ss.getCaseLabels().firstOrNullObject().getExpression().isNull();
@@ -411,7 +414,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         final VariableInitializer vi;
 
         if (m.success() &&
-            info.resultVariable == (vi = first(m.<VariableInitializer>get("resultInitializer"))).getUserData(Keys.VARIABLE)) {
+            info.resultVariable == (vi = first(m.<VariableInitializer>get(RESULT_INITIALIZER_NAME))).getUserData(Keys.VARIABLE)) {
 
             info.rewrittenDeclaration = vi.getParent(VariableDeclarationStatement.class);
             vi.getInitializer().replaceWith(se);

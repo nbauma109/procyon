@@ -34,6 +34,9 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 
 @SuppressWarnings({ "ConstantConditions", "UnusedReturnValue" })
 public final class AstOptimizer {
+    private static final String CONTEXT_ARGUMENT_NAME = "context";
+    private static final String METHOD_ARGUMENT_NAME = "method";
+
     private static final Logger LOG = Logger.getLogger(AstOptimizer.class.getSimpleName());
 
     private int _nextLabelIndex;
@@ -43,8 +46,8 @@ public final class AstOptimizer {
     }
 
     public static void optimize(final DecompilerContext context, final Block method, final AstOptimizationStep abortBeforeStep) {
-        VerifyArgument.notNull(context, "context");
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(context, CONTEXT_ARGUMENT_NAME);
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         LOG.fine("Beginning bytecode AST optimization...");
 
@@ -3803,9 +3806,9 @@ public final class AstOptimizer {
         protected final Block method;
 
         protected AbstractBasicBlockOptimization(final DecompilerContext context, final Block method) {
-            this.context = VerifyArgument.notNull(context, "context");
+            this.context = VerifyArgument.notNull(context, CONTEXT_ARGUMENT_NAME);
             this.resolver = context.getCurrentType().getResolver();
-            this.method = VerifyArgument.notNull(method, "method");
+            this.method = VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
             for (final Expression e : method.getSelfAndChildrenRecursive(Expression.class)) {
                 if (e.isBranch()) {
@@ -3832,9 +3835,9 @@ public final class AstOptimizer {
         protected final Block method;
 
         protected AbstractExpressionOptimization(final DecompilerContext context, final Block method) {
-            this.context = VerifyArgument.notNull(context, "context");
+            this.context = VerifyArgument.notNull(context, CONTEXT_ARGUMENT_NAME);
             this.metadataSystem = MetadataSystem.instance();
-            this.method = VerifyArgument.notNull(method, "method");
+            this.method = VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
         }
     }
 

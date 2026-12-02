@@ -21,6 +21,8 @@ import javax.lang.model.type.TypeKind;
  * @author Mike Strobel
  */
 final class BottomType extends Type<Object> {
+    private static final String BOTTOM_TYPE_NAME = "<any>";
+
     static BottomType instance() {
         return BottomType.LazyInit.INSTANCE;
     }
@@ -76,21 +78,21 @@ final class BottomType extends Type<Object> {
 
     @Override
     protected StringBuilder _appendClassName(final StringBuilder sb, final boolean fullName, final boolean dottedName) {
-        return sb.append("<any>");
+        return sb.append(BOTTOM_TYPE_NAME);
     }
 
     @Override
     protected StringBuilder _appendClassDescription(final StringBuilder sb) {
-        return sb.append("<any>");
+        return sb.append(BOTTOM_TYPE_NAME);
     }
 
     @Override
     public StringBuilder appendBriefDescription(final StringBuilder sb) {
-        return sb.append("<any>");
+        return sb.append(BOTTOM_TYPE_NAME);
     }
 
     @Override
     public StringBuilder appendSimpleDescription(final StringBuilder sb) {
-        return sb.append("<any>");
+        return sb.append(BOTTOM_TYPE_NAME);
     }
 }

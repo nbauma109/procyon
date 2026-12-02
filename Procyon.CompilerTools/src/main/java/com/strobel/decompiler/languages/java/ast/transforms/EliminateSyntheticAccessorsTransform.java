@@ -34,6 +34,10 @@ import java.util.Set;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor<Void> {
+    private static final String RETURN_TYPE_NAME = "returnType";
+    private static final String VALUE_NAME = "value";
+    private static final String TEMP_VARIABLE_NAME = "tempVariable";
+
     private final List<AstNode> _nodesToRemove;
     private final Map<String, MethodDeclaration> _accessMethodDeclarations;
     private final Set<String> _visitedTypes;
@@ -282,11 +286,11 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
 
         getAccessor.setName(Pattern.ANY_STRING);
         getAccessor.getModifiers().add(new JavaModifierToken(Flags.Flag.STATIC));
-        getAccessor.setReturnType(new AnyNode("returnType").toType());
+        getAccessor.setReturnType(new AnyNode(RETURN_TYPE_NAME).toType());
 
         setAccessor.setName(Pattern.ANY_STRING);
         setAccessor.getModifiers().add(new JavaModifierToken(Flags.Flag.STATIC));
-        setAccessor.setReturnType(new AnyNode("returnType").toType());
+        setAccessor.setReturnType(new AnyNode(RETURN_TYPE_NAME).toType());
 
         final ParameterDeclaration getParameter = new ParameterDeclaration(
             Pattern.ANY_STRING,
@@ -347,15 +351,15 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                             ).toExpression(),
                             AssignmentOperatorType.ANY,
                             new Choice(
-                                new ParameterReferenceNode(1, "value"),
+                                new ParameterReferenceNode(1, VALUE_NAME),
                                 new CastExpression(
-                                    new BackReference("returnType").toType(),
-                                    new ParameterReferenceNode(1, "value").toExpression()
+                                    new BackReference(RETURN_TYPE_NAME).toType(),
+                                    new ParameterReferenceNode(1, VALUE_NAME).toExpression()
                                 )
                             ).toExpression()
                         )
                     ),
-                    new ReturnStatement(Expression.MYSTERY_OFFSET, new BackReference("value").toExpression())
+                    new ReturnStatement(Expression.MYSTERY_OFFSET, new BackReference(VALUE_NAME).toExpression())
                 ),
                 new BlockStatement(
                     new ReturnStatement(
@@ -371,10 +375,10 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                             ).toExpression(),
                             AssignmentOperatorType.ANY,
                             new Choice(
-                                new ParameterReferenceNode(1, "value"),
+                                new ParameterReferenceNode(1, VALUE_NAME),
                                 new CastExpression(
-                                    new BackReference("returnType").toType(),
-                                    new ParameterReferenceNode(1, "value").toExpression()
+                                    new BackReference(RETURN_TYPE_NAME).toType(),
+                                    new ParameterReferenceNode(1, VALUE_NAME).toExpression()
                                 )
                             ).toExpression()
                         )
@@ -386,14 +390,14 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
         final VariableDeclarationStatement tempVariable = new VariableDeclarationStatement(
             new AnyNode().toType(),
             Pattern.ANY_STRING,
-            new AnyNode("value").toExpression()
+            new AnyNode(VALUE_NAME).toExpression()
         );
 
         tempVariable.addModifier(Flags.Flag.FINAL);
 
         altSetAccessor.setBody(
             new BlockStatement(
-                new NamedNode("tempVariable", tempVariable).toStatement(),
+                new NamedNode(TEMP_VARIABLE_NAME, tempVariable).toStatement(),
                 new ExpressionStatement(
                     new AssignmentExpression(
                         new MemberReferenceTypeNode(
@@ -405,10 +409,10 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                             FieldReference.class
                         ).toExpression(),
                         AssignmentOperatorType.ANY,
-                        new SubtreeMatch(new DeclaredVariableBackReference("tempVariable")).toExpression()
+                        new SubtreeMatch(new DeclaredVariableBackReference(TEMP_VARIABLE_NAME)).toExpression()
                     )
                 ),
-                new ReturnStatement(Expression.MYSTERY_OFFSET, new DeclaredVariableBackReference("tempVariable").toExpression())
+                new ReturnStatement(Expression.MYSTERY_OFFSET, new DeclaredVariableBackReference(TEMP_VARIABLE_NAME).toExpression())
             )
         );
 
@@ -456,10 +460,10 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                                 FieldReference.class
                             ).toExpression(),
                             AssignmentOperatorType.ANY,
-                            new NamedNode("value", new SubtreeMatch(new ParameterReferenceNode(0))).toExpression()
+                            new NamedNode(VALUE_NAME, new SubtreeMatch(new ParameterReferenceNode(0))).toExpression()
                         )
                     ),
-                    new ReturnStatement(Expression.MYSTERY_OFFSET, new BackReference("value").toExpression())
+                    new ReturnStatement(Expression.MYSTERY_OFFSET, new BackReference(VALUE_NAME).toExpression())
                 ),
                 new BlockStatement(
                     new ReturnStatement(
@@ -474,7 +478,7 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                                 FieldReference.class
                             ).toExpression(),
                             AssignmentOperatorType.ANY,
-                            new NamedNode("value", new SubtreeMatch(new ParameterReferenceNode(0))).toExpression()
+                            new NamedNode(VALUE_NAME, new SubtreeMatch(new ParameterReferenceNode(0))).toExpression()
                         )
                     )
                 )
@@ -485,7 +489,7 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
 
         altStaticSetAccessor.setBody(
             new BlockStatement(
-                new NamedNode("tempVariable", tempVariable).toStatement(),
+                new NamedNode(TEMP_VARIABLE_NAME, tempVariable).toStatement(),
                 new ExpressionStatement(
                     new AssignmentExpression(
                         new MemberReferenceTypeNode(
@@ -497,10 +501,10 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                             FieldReference.class
                         ).toExpression(),
                         AssignmentOperatorType.ANY,
-                        new SubtreeMatch(new DeclaredVariableBackReference("tempVariable")).toExpression()
+                        new SubtreeMatch(new DeclaredVariableBackReference(TEMP_VARIABLE_NAME)).toExpression()
                     )
                 ),
-                new ReturnStatement(Expression.MYSTERY_OFFSET, new DeclaredVariableBackReference("tempVariable").toExpression())
+                new ReturnStatement(Expression.MYSTERY_OFFSET, new DeclaredVariableBackReference(TEMP_VARIABLE_NAME).toExpression())
             )
         );
 

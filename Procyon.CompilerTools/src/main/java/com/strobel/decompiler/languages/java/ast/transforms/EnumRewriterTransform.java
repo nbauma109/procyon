@@ -30,6 +30,8 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.first;
 
 public class EnumRewriterTransform implements IAstTransform {
+    private static final String VALUES_FIELD_NAME = "valuesField";
+
     private final DecompilerContext _context;
 
     public EnumRewriterTransform(final DecompilerContext context) {
@@ -106,7 +108,7 @@ public class EnumRewriterTransform implements IAstTransform {
                             new MemberReferenceExpression(
                                 Expression.MYSTERY_OFFSET,
                                 new NamedNode(
-                                    "valuesField",
+                                    VALUES_FIELD_NAME,
                                     new TypeReferenceExpression(
                                         Expression.MYSTERY_OFFSET,
                                         astBuilder.convertType(definition)
@@ -119,7 +121,7 @@ public class EnumRewriterTransform implements IAstTransform {
                                 new MemberReferenceExpression(
                                     Expression.MYSTERY_OFFSET,
                                     new NamedNode(
-                                        "valuesField",
+                                        VALUES_FIELD_NAME,
                                         new TypeReferenceExpression(
                                             Expression.MYSTERY_OFFSET,
                                             astBuilder.convertType(definition)
@@ -138,7 +140,7 @@ public class EnumRewriterTransform implements IAstTransform {
                     final Match match = pattern.match(d);
 
                     if (match.success()) {
-                        final MemberReferenceExpression reference = first(match.<MemberReferenceExpression>get("valuesField"));
+                        final MemberReferenceExpression reference = first(match.<MemberReferenceExpression>get(VALUES_FIELD_NAME));
                         return reference.getUserData(Keys.MEMBER_REFERENCE);
                     }
                 }

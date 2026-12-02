@@ -37,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 
 public class EnumSwitchRewriterTransform implements IAstTransform {
+    private static final String SWITCH_MAP_PREFIX = "$SwitchMap$";
+
     public EnumSwitchRewriterTransform(final DecompilerContext context) {
         _context = VerifyArgument.notNull(context, "context");
     }
@@ -247,7 +249,7 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
             final Expression arrayOwner = arrayAccess.getTarget();
             final String mapName = arrayAccess.getMemberName();
 
-            if (mapName == null || !mapName.startsWith("$SwitchMap$") || !(arrayOwner instanceof TypeReferenceExpression)) {
+            if (mapName == null || !mapName.startsWith(SWITCH_MAP_PREFIX) || !(arrayOwner instanceof TypeReferenceExpression)) {
                 return false;
             }
 
@@ -304,7 +306,7 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
                         mapName = ((IdentifierExpression) array).getIdentifier();
                     }
 
-                    if (mapName == null || !mapName.startsWith("$SwitchMap$")) {
+                    if (mapName == null || !mapName.startsWith(SWITCH_MAP_PREFIX)) {
                         return super.visitAssignmentExpression(node, data);
                     }
 
@@ -480,7 +482,7 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
             }
 
             for (final FieldDefinition field : definition.getDeclaredFields()) {
-                if (field.getName().startsWith("$SwitchMap$") &&
+                if (field.getName().startsWith(SWITCH_MAP_PREFIX) &&
                     BuiltinTypes.Integer.makeArrayType().equals(field.getFieldType())) {
 
                     return true;

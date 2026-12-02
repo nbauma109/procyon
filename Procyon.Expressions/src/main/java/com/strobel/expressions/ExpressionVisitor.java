@@ -23,6 +23,8 @@ import com.strobel.reflection.Type;
  * @author Mike Strobel
  */
 public abstract class ExpressionVisitor {
+    private static final String VISIT_BINARY_VISITOR_METHOD_NAME = "VisitBinary";
+
 
     public Expression visit(final Expression node) {
         if (node != null) {
@@ -387,11 +389,11 @@ public abstract class ExpressionVisitor {
     private static BinaryExpression validateBinary(final BinaryExpression before, final BinaryExpression after) {
         if (before != after && before.getMethod() == null) {
             if (after.getMethod() != null) {
-                throw Error.mustRewriteWithoutMethod(after.getMethod(), "VisitBinary");
+                throw Error.mustRewriteWithoutMethod(after.getMethod(), VISIT_BINARY_VISITOR_METHOD_NAME);
             }
 
-            validateChildType(before.getLeft().getType(), after.getLeft().getType(), "VisitBinary");
-            validateChildType(before.getRight().getType(), after.getRight().getType(), "VisitBinary");
+            validateChildType(before.getLeft().getType(), after.getLeft().getType(), VISIT_BINARY_VISITOR_METHOD_NAME);
+            validateChildType(before.getRight().getType(), after.getRight().getType(), VISIT_BINARY_VISITOR_METHOD_NAME);
         }
         return after;
     }

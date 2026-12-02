@@ -39,6 +39,11 @@ import static java.lang.String.format;
 
 @SuppressWarnings("DuplicatedCode")
 public class BytecodeLanguage extends Language {
+    private static final String COLUMN_FORMAT_FRAGMENT = "s  %2$-";
+    private static final String OFFSET_COLUMN_FORMAT = "%1$-5d";
+    private static final String DETAIL_INDENT = "            ";
+    private static final String FLAGS_LABEL = "Flags";
+
     @Override
     public String getName() {
         return "Bytecode";
@@ -699,7 +704,7 @@ public class BytecodeLanguage extends Language {
         }
 
         if (!flagStrings.isEmpty()) {
-            output.writeAttribute("Flags");
+            output.writeAttribute(FLAGS_LABEL);
             output.write(": ");
 
             for (int i = 0; i < flagStrings.size(); i++) {
@@ -753,7 +758,7 @@ public class BytecodeLanguage extends Language {
 
         try {
             if (formattingOptions.showFieldFlags) {
-                output.writeAttribute("Flags");
+                output.writeAttribute(FLAGS_LABEL);
                 output.writeDelimiter(": ");
 
                 for (int i = 0; i < flagStrings.size(); i++) {
@@ -952,7 +957,7 @@ public class BytecodeLanguage extends Language {
             output.indent();
 
             try {
-                output.writeAttribute("Flags");
+                output.writeAttribute(FLAGS_LABEL);
                 output.writeDelimiter(": ");
 
                 for (int i = 0; i < flagStrings.size(); i++) {
@@ -1065,7 +1070,7 @@ public class BytecodeLanguage extends Language {
                         output.writeLine();
 
                         output.write(
-                            "-----  ------  ----  %1$-" + longestName + "s  %2$-" + longestSignature + "s",
+                            "-----  ------  ----  %1$-" + longestName + COLUMN_FORMAT_FRAGMENT + longestSignature + "s",
                             StringUtilities.repeat('-', longestName),
                             StringUtilities.repeat('-', longestSignature)
                         );
@@ -1085,7 +1090,7 @@ public class BytecodeLanguage extends Language {
                                 nameSyntax = NameSyntax.ERASED_SIGNATURE;
                             }
 
-                            output.writeLiteral(format("%1$-5d", entry.getScopeOffset()));
+                            output.writeLiteral(format(OFFSET_COLUMN_FORMAT, entry.getScopeOffset()));
                             output.write("  ");
                             output.writeLiteral(format("%1$-6d", entry.getScopeLength()));
                             output.write("  ");
@@ -1122,7 +1127,7 @@ public class BytecodeLanguage extends Language {
                 final List<MethodParameterEntry> entries = parameters.getEntries();
 
                 int longestName = "Name".length();
-                int longestFlags = "Flags".length();
+                int longestFlags = FLAGS_LABEL.length();
 
                 for (final MethodParameterEntry entry : entries) {
                     final String name = entry.getName();
@@ -1146,11 +1151,11 @@ public class BytecodeLanguage extends Language {
                     output.indent();
 
                     try {
-                        output.write("%1$-" + longestName + "s  %2$-" + longestFlags + "s  ", "Name", "Flags");
+                        output.write("%1$-" + longestName + COLUMN_FORMAT_FRAGMENT + longestFlags + "s  ", "Name", FLAGS_LABEL);
                         output.writeLine();
 
                         output.write(
-                            "%1$-" + longestName + "s  %2$-" + longestFlags + "s",
+                            "%1$-" + longestName + COLUMN_FORMAT_FRAGMENT + longestFlags + "s",
                             StringUtilities.repeat('-', longestName),
                             StringUtilities.repeat('-', longestFlags)
                         );
@@ -1367,13 +1372,13 @@ public class BytecodeLanguage extends Language {
                             isFinally = true;
                         }
 
-                        output.writeLiteral(format("%1$-5d", handler.getTryBlock().getFirstInstruction().getOffset()));
+                        output.writeLiteral(format(OFFSET_COLUMN_FORMAT, handler.getTryBlock().getFirstInstruction().getOffset()));
                         output.write("  ");
-                        output.writeLiteral(format("%1$-5d", handler.getTryBlock().getLastInstruction().getEndOffset()));
+                        output.writeLiteral(format(OFFSET_COLUMN_FORMAT, handler.getTryBlock().getLastInstruction().getEndOffset()));
                         output.write("  ");
-                        output.writeLiteral(format("%1$-5d", handler.getHandlerBlock().getFirstInstruction().getOffset()));
+                        output.writeLiteral(format(OFFSET_COLUMN_FORMAT, handler.getHandlerBlock().getFirstInstruction().getOffset()));
                         output.write("  ");
-                        output.writeLiteral(format("%1$-5d", handler.getHandlerBlock().getLastInstruction().getEndOffset()));
+                        output.writeLiteral(format(OFFSET_COLUMN_FORMAT, handler.getHandlerBlock().getLastInstruction().getEndOffset()));
                         output.write("  ");
 
                         if (isFinally) {
@@ -1765,14 +1770,14 @@ public class BytecodeLanguage extends Language {
                     int caseValue = switchInfo.getLowValue();
 
                     for (final Instruction target : targets) {
-                        _output.write("            ");
+                        _output.write(DETAIL_INDENT);
                         _output.writeLiteral(format("%1$7d", switchInfo.getLowValue() + caseValue++));
                         _output.write(": ");
                         _output.writeLabel(String.valueOf(target.getOffset()));
                         _output.writeLine();
                     }
 
-                    _output.write("            ");
+                    _output.write(DETAIL_INDENT);
                     _output.writeKeyword("default");
                     _output.write(": ");
                     _output.writeLabel(String.valueOf(switchInfo.getDefaultTarget().getOffset()));
@@ -1789,14 +1794,14 @@ public class BytecodeLanguage extends Language {
                         final int key = keys[i];
                         final Instruction target = targets[i];
 
-                        _output.write("            ");
+                        _output.write(DETAIL_INDENT);
                         _output.writeLiteral(format("%1$7d", key));
                         _output.write(": ");
                         _output.writeLabel(String.valueOf(target.getOffset()));
                         _output.writeLine();
                     }
 
-                    _output.write("            ");
+                    _output.write(DETAIL_INDENT);
                     _output.writeKeyword("default");
                     _output.write(": ");
                     _output.writeLabel(String.valueOf(switchInfo.getDefaultTarget().getOffset()));

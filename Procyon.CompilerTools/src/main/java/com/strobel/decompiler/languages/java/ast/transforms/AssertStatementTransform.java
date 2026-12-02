@@ -30,6 +30,10 @@ import com.strobel.decompiler.patterns.*;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
+    private static final String ASSERTIONS_DISABLED_CHECK_NAME = "assertionsDisabledCheck";
+    private static final String ASSERTIONS_DISABLED_FIELD_NAME = "$assertionsDisabled";
+    private static final String MESSAGE_NAME = "message";
+
     public AssertStatementTransform(final DecompilerContext context) {
         super(context);
     }
@@ -47,8 +51,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                         new BinaryOperatorExpression(
                             new LeftmostBinaryOperandNode(
                                 new NamedNode(
-                                    "assertionsDisabledCheck",
-                                    new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member("$assertionsDisabled")
+                                    ASSERTIONS_DISABLED_CHECK_NAME,
+                                    new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME)
                                 ),
                                 BinaryOperatorType.LOGICAL_OR,
                                 true
@@ -56,7 +60,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                             BinaryOperatorType.LOGICAL_OR,
                             new AnyNode("condition").toExpression()
                         ),
-                        new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member("$assertionsDisabled")
+                        new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME)
                     ).toExpression()
                 ),
                 new BinaryOperatorExpression(
@@ -64,8 +68,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                         new UnaryOperatorExpression(
                             UnaryOperatorType.NOT,
                             new NamedNode(
-                                "assertionsDisabledCheck",
-                                new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member("$assertionsDisabled")
+                                ASSERTIONS_DISABLED_CHECK_NAME,
+                                new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME)
                             ).toExpression()
                         ),
                         BinaryOperatorType.LOGICAL_AND,
@@ -80,7 +84,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                     new ObjectCreationExpression(
                         Expression.MYSTERY_OFFSET,
                         new SimpleType("AssertionError"),
-                        new OptionalNode(new AnyNode("message")).toExpression()
+                        new OptionalNode(new AnyNode(MESSAGE_NAME)).toExpression()
                     )
                 )
             )
@@ -88,10 +92,10 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
         ASSERTIONS_DISABLED_PATTERN = new AssignmentExpression(
             new NamedNode(
-                "$assertionsDisabled",
+                ASSERTIONS_DISABLED_FIELD_NAME,
                 new Choice(
-                    new IdentifierExpression(Expression.MYSTERY_OFFSET, "$assertionsDisabled"),
-                    new TypedNode(TypeReferenceExpression.class).toExpression().member("$assertionsDisabled")
+                    new IdentifierExpression(Expression.MYSTERY_OFFSET, ASSERTIONS_DISABLED_FIELD_NAME),
+                    new TypedNode(TypeReferenceExpression.class).toExpression().member(ASSERTIONS_DISABLED_FIELD_NAME)
                 )
             ).toExpression(),
             new UnaryOperatorExpression(
@@ -159,7 +163,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             return;
         }
 
-        final Expression field = first(m.<IdentifierExpression>get("$assertionsDisabled"));
+        final Expression field = first(m.<IdentifierExpression>get(ASSERTIONS_DISABLED_FIELD_NAME));
         final ClassOfExpression type = m.<ClassOfExpression>get("type").iterator().next();
         final MemberReference reference = field.getUserData(Keys.MEMBER_REFERENCE);
 
@@ -194,7 +198,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             return null;
         }
 
-        final Expression assertionsDisabledCheck = firstOrDefault(m.<Expression>get("assertionsDisabledCheck"));
+        final Expression assertionsDisabledCheck = firstOrDefault(m.<Expression>get(ASSERTIONS_DISABLED_CHECK_NAME));
 
         Expression condition = firstOrDefault(m.<Expression>get("condition"));
 
@@ -235,8 +239,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             assertStatement.setCondition(new PrimitiveExpression(Expression.MYSTERY_OFFSET, false));
         }
 
-        if (m.has("message")) {
-            Expression message = firstOrDefault(m.<Expression>get("message"));
+        if (m.has(MESSAGE_NAME)) {
+            Expression message = firstOrDefault(m.<Expression>get(MESSAGE_NAME));
 
             while (message instanceof CastExpression) {
                 message = ((CastExpression) message).getExpression();

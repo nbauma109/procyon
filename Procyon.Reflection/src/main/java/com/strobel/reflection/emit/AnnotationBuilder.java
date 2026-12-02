@@ -27,6 +27,8 @@ import java.util.HashMap;
  * @author Mike Strobel
  */
 public final class AnnotationBuilder<A extends Annotation> {
+    private static final String ANNOTATION_TYPE_ARGUMENT_NAME = "annotationType";
+
     private final Type<A> _annotationType;
     private final MethodList _attributes;
     private final ReadOnlyList<Object> _values;
@@ -38,7 +40,7 @@ public final class AnnotationBuilder<A extends Annotation> {
         final MethodList attributes,
         final ReadOnlyList<Object> values) {
 
-        _annotationType = VerifyArgument.notNull(annotationType, "annotationType");
+        _annotationType = VerifyArgument.notNull(annotationType, ANNOTATION_TYPE_ARGUMENT_NAME);
         _attributes = VerifyArgument.notNull(attributes, "properties");
         _values = VerifyArgument.notNull(values, "values");
     }
@@ -72,7 +74,7 @@ public final class AnnotationBuilder<A extends Annotation> {
         final ReadOnlyList<Object> values) {
 
         checkProperties(
-            VerifyArgument.notNull(annotationType, "annotationType"),
+            VerifyArgument.notNull(annotationType, ANNOTATION_TYPE_ARGUMENT_NAME),
             properties,
             values
         );
@@ -86,7 +88,7 @@ public final class AnnotationBuilder<A extends Annotation> {
 
     public static <A extends Annotation> AnnotationBuilder<A> create(final Type<A> annotationType) {
         checkProperties(
-            VerifyArgument.notNull(annotationType, "annotationType"),
+            VerifyArgument.notNull(annotationType, ANNOTATION_TYPE_ARGUMENT_NAME),
             MethodList.empty(),
             ReadOnlyList.emptyList()
         );
@@ -95,7 +97,7 @@ public final class AnnotationBuilder<A extends Annotation> {
     }
 
     public static <A extends Annotation> AnnotationBuilder<A> create(final Type<A> annotationType, final Object value) {
-        VerifyArgument.notNull(annotationType, "annotationType");
+        VerifyArgument.notNull(annotationType, ANNOTATION_TYPE_ARGUMENT_NAME);
 
         final MethodInfo valueProperty = annotationType.getMethod("value");
 

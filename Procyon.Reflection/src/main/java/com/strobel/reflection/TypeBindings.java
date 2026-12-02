@@ -19,6 +19,8 @@ import com.strobel.core.VerifyArgument;
  * @author Mike Strobel
  */
 public final class TypeBindings {
+    private static final String GENERIC_PARAMETERS_ARGUMENT_NAME = "genericParameters";
+
     private static final TypeBindings EMPTY = new TypeBindings(TypeList.empty(), TypeList.empty());
 
     private final TypeList _genericParameters;
@@ -58,21 +60,21 @@ public final class TypeBindings {
 
     public static TypeBindings createUnbound(final TypeList genericParameters) {
         return new TypeBindings(
-            VerifyArgument.noNullElements(genericParameters, "genericParameters"),
+            VerifyArgument.noNullElements(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME),
             genericParameters
         );
     }
 
     public static TypeBindings create(final TypeList genericParameters, final Type... boundTypes) {
         return new TypeBindings(
-            VerifyArgument.noNullElements(genericParameters, "genericParameters"),
+            VerifyArgument.noNullElements(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME),
             Type.list(VerifyArgument.noNullElements(boundTypes, "boundTypes"))
         );
     }
 
     public static TypeBindings create(final TypeList genericParameters, final TypeList boundTypes) {
         return new TypeBindings(
-            VerifyArgument.noNullElements(genericParameters, "genericParameters"),
+            VerifyArgument.noNullElements(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME),
             VerifyArgument.noNullElements(boundTypes, "boundTypes")
         );
     }
@@ -104,7 +106,7 @@ public final class TypeBindings {
     }
 
     public TypeBindings bindingsFor(final TypeList genericParameters) {
-        if (VerifyArgument.notNull(genericParameters, "genericParameters").isEmpty()) {
+        if (VerifyArgument.notNull(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME).isEmpty()) {
             return empty();
         }
 

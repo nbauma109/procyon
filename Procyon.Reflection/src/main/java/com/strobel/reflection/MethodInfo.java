@@ -30,6 +30,8 @@ import java.lang.reflect.TypeVariable;
  * @author Mike Strobel
  */
 public abstract class MethodInfo extends MethodBase {
+    private static final String REFLECTED_TYPE_ARGUMENT_NAME = "reflectedType";
+
     private static final MethodInfo[] EMPTY_METHODS = new MethodInfo[0];
 
     public static MethodInfo[] emptyMethods() {
@@ -748,7 +750,7 @@ class ReflectedMethod extends MethodInfo {
         }
 
         _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _reflectedType = VerifyArgument.notNull(reflectedType, "reflectedType");
+        _reflectedType = VerifyArgument.notNull(reflectedType, REFLECTED_TYPE_ARGUMENT_NAME);
         _rawMethod = VerifyArgument.notNull(rawMethod, "rawMethod");
         _parameters = VerifyArgument.notNull(parameters, "parameters");
 
@@ -882,13 +884,13 @@ final class DelegatingMethodInfo extends MethodInfo {
     DelegatingMethodInfo(final MethodInfo method, final Type<?> reflectedType) {
         _methodInfo = unwrap(VerifyArgument.notNull(method, "method"));
         _declaringType = _methodInfo.getDeclaringType();
-        _reflectedType = VerifyArgument.notNull(reflectedType, "reflectedType");
+        _reflectedType = VerifyArgument.notNull(reflectedType, REFLECTED_TYPE_ARGUMENT_NAME);
     }
 
     DelegatingMethodInfo(final MethodInfo method, final Type<?> declaringType, final Type<?> reflectedType) {
         _methodInfo = unwrap(VerifyArgument.notNull(method, "method"));
         _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _reflectedType = VerifyArgument.notNull(reflectedType, "reflectedType");
+        _reflectedType = VerifyArgument.notNull(reflectedType, REFLECTED_TYPE_ARGUMENT_NAME);
     }
 
     private static MethodInfo unwrap(final MethodInfo method) {

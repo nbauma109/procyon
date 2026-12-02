@@ -26,6 +26,8 @@ import java.util.Arrays;
  * @author Mike Strobel
  */
 public class Buffer {
+    private static final String MALFORMED_INPUT_PREFIX = "malformed input around byte ";
+
     private static final int DEFAULT_SIZE = 64;
 
     private byte[] _data;
@@ -171,7 +173,7 @@ public class Buffer {
                     ch2 = byteBuffer[count - 1];
 
                     if ((ch2 & 0xC0) != 0x80) {
-                        throw new IllegalStateException("malformed input around byte " + count);
+                        throw new IllegalStateException(MALFORMED_INPUT_PREFIX + count);
                     }
 
                     charBuffer[charactersRead++] = (char) ((ch & 0x1F) << 6 | ch2 & 0x3F);
@@ -189,7 +191,7 @@ public class Buffer {
                     ch3 = byteBuffer[count - 1];
 
                     if ((ch2 & 0xC0) != 0x80 || (ch3 & 0xC0) != 0x80) {
-                        throw new IllegalStateException("malformed input around byte " + (count - 1));
+                        throw new IllegalStateException(MALFORMED_INPUT_PREFIX + (count - 1));
                     }
 
                     charBuffer[charactersRead++] = (char) ((ch & 0x0F) << 12 |
@@ -199,7 +201,7 @@ public class Buffer {
 
                 default:
                     /* 10xx xxxx,  1111 xxxx */
-                    throw new IllegalStateException("malformed input around byte " + count);
+                    throw new IllegalStateException(MALFORMED_INPUT_PREFIX + count);
             }
         }
 

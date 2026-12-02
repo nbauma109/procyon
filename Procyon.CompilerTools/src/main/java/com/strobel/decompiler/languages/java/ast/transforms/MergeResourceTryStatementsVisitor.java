@@ -16,6 +16,8 @@ import java.util.List;
 import static com.strobel.core.CollectionUtilities.first;
 
 public class MergeResourceTryStatementsVisitor extends ContextTrackingVisitor<Void> {
+    private static final String RESOURCE_DECLARATION_NAME = "resourceDeclaration";
+
     private final BlockStatement _emptyResource;
 
     public MergeResourceTryStatementsVisitor(final DecompilerContext context) {
@@ -29,10 +31,10 @@ public class MergeResourceTryStatementsVisitor extends ContextTrackingVisitor<Vo
 
         rv.addModifier(Flags.Flag.FINAL);
 
-        final Expression rr = new DeclaredVariableBackReference("resourceDeclaration").toExpression();
+        final Expression rr = new DeclaredVariableBackReference(RESOURCE_DECLARATION_NAME).toExpression();
 
         _emptyResource = new BlockStatement(
-            new NamedNode("resourceDeclaration", rv).toStatement(),
+            new NamedNode(RESOURCE_DECLARATION_NAME, rv).toStatement(),
             new NamedNode("resourceDisposal",
                           new Choice(new ExpressionStatement(rr.clone().invoke("close")),
                                      new IfElseStatement(Expression.MYSTERY_OFFSET,
@@ -61,7 +63,7 @@ public class MergeResourceTryStatementsVisitor extends ContextTrackingVisitor<Vo
             final Match m = _emptyResource.match(current.getTryBlock());
 
             if (m.success()) {
-                final VariableDeclarationStatement innerResource = first(m.<VariableDeclarationStatement>get("resourceDeclaration"));
+                final VariableDeclarationStatement innerResource = first(m.<VariableDeclarationStatement>get(RESOURCE_DECLARATION_NAME));
 
                 current.getTryBlock().getStatements().clear();
                 current.getDeclaredResources().add(innerResource);

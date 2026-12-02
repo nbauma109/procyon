@@ -45,6 +45,11 @@ enum MemberListType {
  */
 @SuppressWarnings("DoubleCheckedLocking")
 final class RuntimeTypeCache<T> {
+    private static final String REFLECTED_TYPE_CACHE_ARGUMENT_NAME = "reflectedTypeCache";
+    private static final String BINDING_FLAGS_ARGUMENT_NAME = "bindingFlags";
+    private static final String PARAMETERS_ARGUMENT_NAME = "parameters";
+    private static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
+
     private enum WhatsCached {
         Nothing,
         EnclosingType
@@ -877,10 +882,10 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
         final ParameterList parameters) {
 
         _rawConstructor = VerifyArgument.notNull(rawConstructor, "rawConstructor");
-        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, "reflectedTypeCache");
-        _bindingFlags = VerifyArgument.notNull(bindingFlags, "bindingFlags");
+        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
+        _bindingFlags = VerifyArgument.notNull(bindingFlags, BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
-        _parameters = VerifyArgument.notNull(parameters, "parameters");
+        _parameters = VerifyArgument.notNull(parameters, PARAMETERS_ARGUMENT_NAME);
         _signatureType = new SignatureType(PrimitiveTypes.Void, _parameters.getParameterTypes());
     }
 
@@ -969,11 +974,11 @@ final class RuntimeMethodInfo extends MethodInfo {
 
         _baseMethod = baseMethod;
         _rawMethod = VerifyArgument.notNull(rawMethod, "rawMethod");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, "reflectedTypeCache");
-        _bindingFlags = VerifyArgument.notNull(bindingFlags, "bindingFlags");
+        _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
+        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
+        _bindingFlags = VerifyArgument.notNull(bindingFlags, BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
-        _parameters = VerifyArgument.notNull(parameters, "parameters");
+        _parameters = VerifyArgument.notNull(parameters, PARAMETERS_ARGUMENT_NAME);
 
         final Type<?> actualReturnType;
 
@@ -1142,8 +1147,8 @@ final class ErasedMethod extends MethodInfo {
         final TypeBindings typeBindings) {
 
         _baseMethod = VerifyArgument.notNull(baseMethod, "baseMethod");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _parameters = VerifyArgument.notNull(parameters, "parameters");
+        _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
+        _parameters = VerifyArgument.notNull(parameters, PARAMETERS_ARGUMENT_NAME);
         _signatureType = new SignatureType(VerifyArgument.notNull(returnType, "returnType"), _parameters.getParameterTypes());
         _thrownTypes = VerifyArgument.notNull(thrownTypes, "thrownTypes");
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
@@ -1266,9 +1271,9 @@ final class RuntimeFieldInfo extends FieldInfo {
         final Type<?> fieldType) {
 
         _rawField = VerifyArgument.notNull(rawField, "rawConstructor");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, "reflectedTypeCache");
-        _bindingFlags = VerifyArgument.notNull(bindingFlags, "bindingFlags");
+        _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
+        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
+        _bindingFlags = VerifyArgument.notNull(bindingFlags, BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
         _fieldType = VerifyArgument.notNull(fieldType, "fieldType");
     }
@@ -1364,7 +1369,7 @@ final class ErasedField extends FieldInfo {
         final Type<?> fieldType) {
 
         _baseField = VerifyArgument.notNull(baseField, "baseField");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
+        _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
         _fieldType = VerifyArgument.notNull(fieldType, "fieldType");
     }
 

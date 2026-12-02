@@ -32,6 +32,8 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
+    private static final String FIELD_ACCESS_NAME = "fieldAccess";
+
     private final DecompilerContext _context;
 
     public EclipseEnumSwitchRewriterTransform(final DecompilerContext context) {
@@ -143,7 +145,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                 final Match m = SWITCH_TABLE_METHOD_BODY.match(node.getBody());
 
                 if (m.success()) {
-                    final MemberReferenceExpression fieldAccess = first(m.<MemberReferenceExpression>get("fieldAccess"));
+                    final MemberReferenceExpression fieldAccess = first(m.<MemberReferenceExpression>get(FIELD_ACCESS_NAME));
                     final FieldReference field = (FieldReference) fieldAccess.getUserData(Keys.MEMBER_REFERENCE);
                     final List<MemberReferenceExpression> enumValues = toList(m.<MemberReferenceExpression>get("enumValue"));
                     final List<PrimitiveExpression> tableValues = toList(m.<PrimitiveExpression>get("tableValue"));
@@ -336,7 +338,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                     new AssignmentExpression(
                         new DeclaredVariableBackReference("v1").toExpression(),
                         new MemberReferenceExpressionRegexNode(
-                            "fieldAccess",
+                            FIELD_ACCESS_NAME,
                             new TypedNode(TypeReferenceExpression.class),
                             "\\$SWITCH_TABLE\\$.*"
                         ).toExpression()
@@ -426,7 +428,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                     new BlockStatement(
                         new ExpressionStatement(
                             new AssignmentExpression(
-                                new BackReference("fieldAccess").toExpression(),
+                                new BackReference(FIELD_ACCESS_NAME).toExpression(),
                                 new DeclaredVariableBackReference("v2").toExpression()
                             )
                         ),
@@ -435,7 +437,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                     new ReturnStatement(
                         Expression.MYSTERY_OFFSET,
                         new AssignmentExpression(
-                            new BackReference("fieldAccess").toExpression(),
+                            new BackReference(FIELD_ACCESS_NAME).toExpression(),
                             new DeclaredVariableBackReference("v2").toExpression()
                         )
                     )

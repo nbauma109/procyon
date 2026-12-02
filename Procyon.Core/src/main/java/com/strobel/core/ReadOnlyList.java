@@ -23,6 +23,8 @@ import java.util.*;
  * @author Mike Strobel
  */
 public class ReadOnlyList<T> implements IReadOnlyList<T>, List<T>, RandomAccess {
+    private static final String ELEMENTS_ARGUMENT_NAME = "elements";
+
     private static final ReadOnlyList<?> EMPTY = new ReadOnlyList<>();
     private static final ReadOnlyCollectionIterator<?> EMPTY_ITERATOR = new ReadOnlyCollectionIterator<>(EMPTY);
 
@@ -38,7 +40,7 @@ public class ReadOnlyList<T> implements IReadOnlyList<T>, List<T>, RandomAccess 
     @SafeVarargs
     @SuppressWarnings("unchecked")
     public ReadOnlyList(final T... elements) {
-        VerifyArgument.notNull(elements, "elements");
+        VerifyArgument.notNull(elements, ELEMENTS_ARGUMENT_NAME);
 
         _offset = 0;
         _length = elements.length;
@@ -48,7 +50,7 @@ public class ReadOnlyList<T> implements IReadOnlyList<T>, List<T>, RandomAccess 
     @SuppressWarnings("unchecked")
     public ReadOnlyList(final Class<? extends T> elementType, final Collection<? extends T> elements) {
         VerifyArgument.notNull(elementType, "elementType");
-        VerifyArgument.notNull(elements, "elements");
+        VerifyArgument.notNull(elements, ELEMENTS_ARGUMENT_NAME);
 
         _offset = 0;
         _length = elements.size();
@@ -57,7 +59,7 @@ public class ReadOnlyList<T> implements IReadOnlyList<T>, List<T>, RandomAccess 
 
     @SuppressWarnings("unchecked")
     public ReadOnlyList(final T[] elements, final int offset, final int length) {
-        VerifyArgument.notNull(elements, "elements");
+        VerifyArgument.notNull(elements, ELEMENTS_ARGUMENT_NAME);
 
         _elements = (T[])Arrays.copyOf(elements, elements.length, elements.getClass());
 

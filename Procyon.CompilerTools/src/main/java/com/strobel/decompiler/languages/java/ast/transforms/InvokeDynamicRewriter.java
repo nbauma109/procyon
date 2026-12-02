@@ -13,6 +13,9 @@ import java.util.Collections;
 import java.util.List;
 
 public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
+    private static final String HANDLE_NAME = "handle";
+    private static final String LOOKUP_NAME = "lookup";
+
     private static final String T_DESC_THROWABLE = "java/lang/Throwable";
     private static final String T_DESC_THROWABLE_WRAPPER = "java/lang/reflect/UndeclaredThrowableException";
     private static final String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
@@ -129,14 +132,14 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
             this.methodHandleType = parser.parseTypeDescriptor(T_DESC_METHOD_HANDLE);
             this.methodHandlesType = parser.parseTypeDescriptor(T_DESC_METHOD_HANDLES);
             this.definition = new HelperTypeDefinition(helperType, parentType);
-            this.handleMethod = parser.parseMethod(definition, "handle", M_DESC_ENSURE_HANDLE);
+            this.handleMethod = parser.parseMethod(definition, HANDLE_NAME, M_DESC_ENSURE_HANDLE);
             this.ensureHandleMethod = parser.parseMethod(definition, "ensureHandle", M_DESC_ENSURE_HANDLE);
             this.lookupType = parser.parseTypeDescriptor(T_DESC_LOOKUP);
 
             final Variable vLookup = new Variable();
 
             vLookup.setGenerated(true);
-            vLookup.setName("lookup");
+            vLookup.setName(LOOKUP_NAME);
             vLookup.setType(lookupType);
 
             this.lookupVariable = vLookup;
@@ -182,16 +185,16 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
         }
 
         FieldDeclaration buildLookupField() {
-            final MethodReference lookup = parser.parseMethod(methodHandlesType, "lookup", T_SIGNATURE_LOOKUP);
+            final MethodReference lookup = parser.parseMethod(methodHandlesType, LOOKUP_NAME, T_SIGNATURE_LOOKUP);
             return declareField(definition.fdLookup, makeType(methodHandlesType).invoke(lookup), Flags.FINAL);
         }
 
         VariableDeclarationStatement makeHandleVariableDeclaration() {
             final Variable v = new Variable();
-            final VariableDeclarationStatement vd = new VariableDeclarationStatement(makeType(methodHandleType), "handle", makeReference(definition.fdHandle));
+            final VariableDeclarationStatement vd = new VariableDeclarationStatement(makeType(methodHandleType), HANDLE_NAME, makeReference(definition.fdHandle));
 
             v.setGenerated(false);
-            v.setName("handle");
+            v.setName(HANDLE_NAME);
             v.setType(methodHandleType);
             vd.putUserData(Keys.VARIABLE, v);
 
@@ -261,7 +264,7 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
             final MethodDeclaration declaration = newMethod(definition.mdEnsureHandle);
             final VariableDeclarationStatement vd = makeHandleVariableDeclaration();
             final MethodReference dynamicInvoker = parser.parseMethod(callSiteType, "dynamicInvoker", M_DESC_DYNAMIC_INVOKER);
-            final VariableDeclarationStatement vdLookup = new VariableDeclarationStatement(makeType(lookupType), "lookup", makeReference(definition.fdLookup));
+            final VariableDeclarationStatement vdLookup = new VariableDeclarationStatement(makeType(lookupType), LOOKUP_NAME, makeReference(definition.fdLookup));
 
             final TryCatchStatement tryCatch = new TryCatchStatement(Expression.MYSTERY_OFFSET);
             final CatchClause cc = new CatchClause();
@@ -376,7 +379,7 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
                 final TypeDefinition self = this;
 
                 fdHandle = new FieldDefinition(methodHandleType) {{
-                    this.setName("handle");
+                    this.setName(HANDLE_NAME);
                     this.setDeclaringType(self);
                     this.setFlags((Flags.AccessFlags | Flags.VarFlags) & (Flags.PRIVATE | Flags.STATIC));
                 }};
@@ -394,7 +397,7 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
                 }};
 
                 mdHandle = new MethodDefinition() {{
-                    this.setName("handle");
+                    this.setName(HANDLE_NAME);
                     this.setDeclaringType(self);
                     this.setFlags((Flags.AccessFlags | Flags.MethodFlags) & (Flags.PRIVATE | Flags.STATIC));
                     this.setReturnType(methodHandleType);

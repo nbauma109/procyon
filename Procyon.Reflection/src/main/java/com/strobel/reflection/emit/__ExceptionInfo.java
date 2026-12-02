@@ -23,6 +23,8 @@ import java.util.Arrays;
  */
 @SuppressWarnings("PackageVisibleField")
 final class __ExceptionInfo {
+    private static final String UNSET_CATCH_END_MESSAGE = "_catchEndAddress[_currentCatch - 1] == -1";
+
 
     static final int None             = 0x0000;
     static final int Filter           = 0x0001;
@@ -105,7 +107,7 @@ final class __ExceptionInfo {
 
             if (_currentCatch > 0) {
                 assert _catchEndAddress[_currentCatch - 1] == -1
-                    : "_catchEndAddress[_currentCatch - 1] == -1";
+                    : UNSET_CATCH_END_MESSAGE;
 
                 _catchEndAddress[_currentCatch - 1] = catchOrFilterAddress;
             }
@@ -122,7 +124,7 @@ final class __ExceptionInfo {
 
             if (_currentCatch > 0 && _type[_currentCatch] != Filter) {
                 assert _catchEndAddress[_currentCatch - 1] == -1
-                    : "_catchEndAddress[_currentCatch - 1] == -1";
+                    : UNSET_CATCH_END_MESSAGE;
 
                 _catchEndAddress[_currentCatch - 1] = catchEndAddress;
             }
@@ -169,7 +171,7 @@ final class __ExceptionInfo {
             : "_catchAddress[_currentCatch - 1] > 0";
 
         assert _catchEndAddress[_currentCatch - 1] == -1
-            : "_catchEndAddress[_currentCatch - 1] == -1";
+            : UNSET_CATCH_END_MESSAGE;
 
         _catchEndAddress[_currentCatch - 1] = endAddress;
         _currentState = State_Done;

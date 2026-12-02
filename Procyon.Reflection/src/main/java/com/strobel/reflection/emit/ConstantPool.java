@@ -34,6 +34,8 @@ import java.util.LinkedHashSet;
  */
 @SuppressWarnings({"PublicField", "ProtectedField"})
 final class ConstantPool {
+    private static final String VALUE_SEPARATOR = ", value: ";
+
     private static final Writer WRITER = new Writer();
 
     private final ArrayList<Entry> _pool = new ArrayList<>();
@@ -804,7 +806,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "DoubleConstant[index: " + index + ", value: " + value + "]";
+            return "DoubleConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -836,7 +838,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "FloatConstant[index: " + index + ", value: " + value + "]";
+            return "FloatConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -868,7 +870,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "IntegerConstant[index: " + index + ", value: " + value + "]";
+            return "IntegerConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -905,7 +907,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "LongConstant[index: " + index + ", value: " + value + "]";
+            return "LongConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -991,7 +993,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "Utf8StringConstant[index: " + index + ", value: " + value + "]";
+            return "Utf8StringConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 

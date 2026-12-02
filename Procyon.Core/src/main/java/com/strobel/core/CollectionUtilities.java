@@ -26,6 +26,13 @@ import java.util.*;
  * @author Mike Strobel
  */
 public final class CollectionUtilities {
+    private static final String PREDICATE_ARGUMENT_NAME = "predicate";
+    private static final String SOURCE_ARGUMENT_NAME = "source";
+    private static final String SEQUENCE_ARGUMENT_NAME = "sequence";
+    private static final String FIRST_ARGUMENT_NAME = "first";
+    private static final String SECOND_ARGUMENT_NAME = "second";
+    private static final String COLLECTION_ARGUMENT_NAME = "collection";
+
     private static final Supplier IDENTITY_MAP_SUPPLIER = () -> new IdentityHashMap<>();
 
     private static final Supplier HASH_MAP_SUPPLIER = () -> new HashMap<>();
@@ -71,7 +78,7 @@ public final class CollectionUtilities {
     }
 
     public static <T> int indexOfByIdentity(final Iterable<?> collection, final T item) {
-        VerifyArgument.notNull(collection, "collection");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
 
         if (collection instanceof List<?>) {
             return indexOfByIdentity((List<?>) collection, item);
@@ -91,7 +98,7 @@ public final class CollectionUtilities {
     }
 
     public static <T> int indexOf(final Iterable<? super T> collection, final T item) {
-        VerifyArgument.notNull(collection, "collection");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
 
         if (collection instanceof List<?>) {
             return ((List<?>) collection).indexOf(item);
@@ -147,14 +154,14 @@ public final class CollectionUtilities {
     }
 
     public static <T> T getOrDefault(final List<T> collection, final int index) {
-        if (index >= VerifyArgument.notNull(collection, "collection").size() || index < 0) {
+        if (index >= VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME).size() || index < 0) {
             return null;
         }
         return collection.get(index);
     }
 
     public static <T> T get(final Iterable<T> collection, final int index) {
-        if (VerifyArgument.notNull(collection, "collection") instanceof List<?>) {
+        if (VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME) instanceof List<?>) {
             return get((List<T>) collection, index);
         }
 
@@ -203,7 +210,7 @@ public final class CollectionUtilities {
             return single((List<T>) collection);
         }
 
-        final Iterator<T> it = VerifyArgument.notNull(collection, "collection").iterator();
+        final Iterator<T> it = VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME).iterator();
 
         if (it.hasNext()) {
             final T result = it.next();
@@ -230,7 +237,7 @@ public final class CollectionUtilities {
             return first((List<T>) collection);
         }
 
-        final Iterator<T> it = VerifyArgument.notNull(collection, "collection").iterator();
+        final Iterator<T> it = VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME).iterator();
 
         if (it.hasNext()) {
             return it.next();
@@ -244,7 +251,7 @@ public final class CollectionUtilities {
             return singleOrDefault((List<T>) collection);
         }
 
-        final Iterator<T> it = VerifyArgument.notNull(collection, "collection").iterator();
+        final Iterator<T> it = VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME).iterator();
 
         if (it.hasNext()) {
             final T result = it.next();
@@ -260,18 +267,18 @@ public final class CollectionUtilities {
     }
 
     public static <T, R> Iterable<R> ofType(final Iterable<T> collection, final Class<R> type) {
-        return new OfTypeIterator<>(VerifyArgument.notNull(collection, "collection"), type);
+        return new OfTypeIterator<>(VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME), type);
     }
 
     public static <T> T firstOrDefault(final Iterable<T> collection) {
-        final Iterator<T> it = VerifyArgument.notNull(collection, "collection").iterator();
+        final Iterator<T> it = VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME).iterator();
         return it.hasNext() ? it.next() : null;
     }
 
     public static <T> T first(final Iterable<T> collection, final Predicate<T> predicate) {
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
-        for (final T item : VerifyArgument.notNull(collection, "collection")) {
+        for (final T item : VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME)) {
             if (predicate.test(item)) {
                 return item;
             }
@@ -281,9 +288,9 @@ public final class CollectionUtilities {
     }
 
     public static <T> T firstOrDefault(final Iterable<T> collection, final Predicate<T> predicate) {
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
-        for (final T item : VerifyArgument.notNull(collection, "collection")) {
+        for (final T item : VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME)) {
             if (predicate.test(item)) {
                 return item;
             }
@@ -301,7 +308,7 @@ public final class CollectionUtilities {
     }
 
     public static <T> T last(final Iterable<T> collection) {
-        VerifyArgument.notNull(collection, "collection");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
 
         if (collection instanceof List<?>) {
             return last((List<T>) collection);
@@ -325,7 +332,7 @@ public final class CollectionUtilities {
     }
 
     public static <T> T lastOrDefault(final Iterable<T> collection) {
-        VerifyArgument.notNull(collection, "collection");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
 
         if (collection instanceof List<?>) {
             final List<T> list = (List<T>) collection;
@@ -342,12 +349,12 @@ public final class CollectionUtilities {
     }
 
     public static <T> int firstIndexWhere(final Iterable<T> collection, final Predicate<T> predicate) {
-        VerifyArgument.notNull(collection, "collection");
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
         int index = 0;
 
-        for (final T item : VerifyArgument.notNull(collection, "collection")) {
+        for (final T item : VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME)) {
             if (predicate.test(item)) {
                 return index;
             }
@@ -358,13 +365,13 @@ public final class CollectionUtilities {
     }
 
     public static <T> int lastIndexWhere(final Iterable<T> collection, final Predicate<T> predicate) {
-        VerifyArgument.notNull(collection, "collection");
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
         int index = 0;
         int lastMatch = -1;
 
-        for (final T item : VerifyArgument.notNull(collection, "collection")) {
+        for (final T item : VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME)) {
             if (predicate.test(item)) {
                 lastMatch = index;
             }
@@ -375,13 +382,13 @@ public final class CollectionUtilities {
     }
 
     public static <T> T last(final Iterable<T> collection, final Predicate<T> predicate) {
-        VerifyArgument.notNull(collection, "collection");
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
         T lastMatch = null;
         boolean matchFound = false;
 
-        for (final T item : VerifyArgument.notNull(collection, "collection")) {
+        for (final T item : VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME)) {
             if (predicate.test(item)) {
                 lastMatch = item;
                 matchFound = true;
@@ -396,12 +403,12 @@ public final class CollectionUtilities {
     }
 
     public static <T> T lastOrDefault(final Iterable<T> collection, final Predicate<T> predicate) {
-        VerifyArgument.notNull(collection, "collection");
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
         T lastMatch = null;
 
-        for (final T item : VerifyArgument.notNull(collection, "collection")) {
+        for (final T item : VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME)) {
             if (predicate.test(item)) {
                 lastMatch = item;
             }
@@ -447,8 +454,8 @@ public final class CollectionUtilities {
     }
 
     public static <T> boolean any(final Iterable<T> collection, final Predicate<? super T> predicate) {
-        VerifyArgument.notNull(collection, "collection");
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
         for (final T t : collection) {
             if (predicate.test(t)) {
@@ -460,8 +467,8 @@ public final class CollectionUtilities {
     }
 
     public static <T> boolean all(final Iterable<T> collection, final Predicate<? super T> predicate) {
-        VerifyArgument.notNull(collection, "collection");
-        VerifyArgument.notNull(predicate, "predicate");
+        VerifyArgument.notNull(collection, COLLECTION_ARGUMENT_NAME);
+        VerifyArgument.notNull(predicate, PREDICATE_ARGUMENT_NAME);
 
         for (final T t : collection) {
             if (!predicate.test(t)) {
@@ -473,7 +480,7 @@ public final class CollectionUtilities {
     }
 
     public static <T> Iterable<T> where(final Iterable<T> source, final Predicate<? super T> filter) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.notNull(filter, "filter");
 
         if (source instanceof WhereSelectIterableIterator<?, ?>) {
@@ -484,7 +491,7 @@ public final class CollectionUtilities {
     }
 
     public static <T, R> Iterable<R> select(final Iterable<T> source, final Selector<? super T, ? extends R> selector) {
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
         VerifyArgument.notNull(selector, "selector");
 
         if (source instanceof WhereSelectIterableIterator<?, ?>) {
@@ -495,7 +502,7 @@ public final class CollectionUtilities {
     }
 
     public static int hashCode(final List<?> sequence) {
-        VerifyArgument.notNull(sequence, "sequence");
+        VerifyArgument.notNull(sequence, SEQUENCE_ARGUMENT_NAME);
 
         int hashCode = HashUtilities.NullHashCode;
 
@@ -526,7 +533,7 @@ public final class CollectionUtilities {
             return hashCode((List<?>) sequence);
         }
 
-        VerifyArgument.notNull(sequence, "sequence");
+        VerifyArgument.notNull(sequence, SEQUENCE_ARGUMENT_NAME);
 
         int hashCode = HashUtilities.NullHashCode;
 
@@ -551,8 +558,8 @@ public final class CollectionUtilities {
     }
 
     public static <T> boolean sequenceEquals(final List<? extends T> first, final List<? extends T> second) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         if (first == second) {
             return true;
@@ -576,8 +583,8 @@ public final class CollectionUtilities {
     }
 
     public static <T> boolean sequenceEquals(final Iterable<? extends T> first, final Iterable<? extends T> second) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         if (first == second) {
             return true;
@@ -604,8 +611,8 @@ public final class CollectionUtilities {
     }
 
     public static <T> boolean sequenceDeepEquals(final List<? extends T> first, final List<? extends T> second) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         if (first == second) {
             return true;
@@ -629,8 +636,8 @@ public final class CollectionUtilities {
     }
 
     public static <T> boolean sequenceDeepEquals(final Iterable<? extends T> first, final Iterable<? extends T> second) {
-        VerifyArgument.notNull(first, "first");
-        VerifyArgument.notNull(second, "second");
+        VerifyArgument.notNull(first, FIRST_ARGUMENT_NAME);
+        VerifyArgument.notNull(second, SECOND_ARGUMENT_NAME);
 
         if (first == second) {
             return true;
@@ -666,7 +673,7 @@ public final class CollectionUtilities {
 
     public static <E> E[] toArray(final Class<E> elementType, final Iterable<? extends E> sequence) {
         VerifyArgument.notNull(elementType, "elementType");
-        VerifyArgument.notNull(sequence, "sequence");
+        VerifyArgument.notNull(sequence, SEQUENCE_ARGUMENT_NAME);
 
         return new Buffer<>(elementType, sequence.iterator()).toArray();
     }
@@ -796,14 +803,14 @@ public final class CollectionUtilities {
         Iterator<T> iterator;
 
         SkipIterator(final Iterable<T> source, final int skipCount) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.skipCount = skipCount;
             this.skipFilter = null;
             this.skipsRemaining = skipCount;
         }
 
         SkipIterator(final Iterable<T> source, final Predicate<? super T> skipFilter) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.skipCount = 0;
             this.skipFilter = VerifyArgument.notNull(skipFilter, "skipFilter");
         }
@@ -882,21 +889,21 @@ public final class CollectionUtilities {
         int takesRemaining;
 
         TakeIterator(final Iterable<T> source, final int takeCount) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.takeCount = takeCount;
             this.takeFilter = null;
             this.takesRemaining = takeCount;
         }
 
         TakeIterator(final Iterable<T> source, final Predicate<? super T> takeFilter) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.takeCount = Integer.MAX_VALUE;
             this.takeFilter = VerifyArgument.notNull(takeFilter, "takeFilter");
             this.takesRemaining = Integer.MAX_VALUE;
         }
 
         TakeIterator(final Iterable<T> source, final int takeCount, final Predicate<? super T> takeFilter) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.takeCount = takeCount;
             this.takeFilter = takeFilter;
             this.takesRemaining = takeCount;
@@ -946,7 +953,7 @@ public final class CollectionUtilities {
         Iterator<T> iterator;
 
         OfTypeIterator(final Iterable<T> source, final Class<R> type) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.type = VerifyArgument.notNull(type, "type");
         }
 
@@ -995,7 +1002,7 @@ public final class CollectionUtilities {
         Iterator<T> iterator;
 
         WhereSelectIterableIterator(final Iterable<T> source, final Predicate<? super T> filter, final Selector<? super T, ? extends R> selector) {
-            this.source = VerifyArgument.notNull(source, "source");
+            this.source = VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
             this.filter = filter;
             this.selector = selector;
         }

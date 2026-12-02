@@ -25,6 +25,8 @@ import java.util.List;
  * @author Mike Strobel
  */
 public class MemberList<T extends MemberInfo> extends ReadOnlyList<T> {
+    private static final String MEMBERS_ARGUMENT_NAME = "members";
+
     @SuppressWarnings("unchecked")
     private static final MemberList<?> EMPTY = new MemberList(MemberInfo.class);
     private final Class<T> _memberType;
@@ -36,17 +38,17 @@ public class MemberList<T extends MemberInfo> extends ReadOnlyList<T> {
 
     @SafeVarargs
     public MemberList(final Class<T> memberType, final T... members) {
-        super(VerifyArgument.noNullElements(members, "members"));
+        super(VerifyArgument.noNullElements(members, MEMBERS_ARGUMENT_NAME));
         _memberType = VerifyArgument.notNull(memberType, "memberType");
     }
 
     public MemberList(final Class<T> memberType, final List<? extends T> members) {
-        super(memberType, VerifyArgument.noNullElements(members, "members"));
+        super(memberType, VerifyArgument.noNullElements(members, MEMBERS_ARGUMENT_NAME));
         _memberType = memberType;
     }
 
     public MemberList(final Class<T> memberType, final T[] members, final int offset, final int length) {
-        super(VerifyArgument.noNullElements(members, offset, length, "members"), offset, length);
+        super(VerifyArgument.noNullElements(members, offset, length, MEMBERS_ARGUMENT_NAME), offset, length);
         _memberType = VerifyArgument.notNull(memberType, "memberType");
     }
 

@@ -28,6 +28,11 @@ import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 
 public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Void> {
+    private static final String POSITIVE_INFINITY_FIELD_NAME = "POSITIVE_INFINITY";
+    private static final String NEGATIVE_INFINITY_FIELD_NAME = "NEGATIVE_INFINITY";
+    private static final String MIN_VALUE_FIELD_NAME = "MIN_VALUE";
+    private static final String MAX_VALUE_FIELD_NAME = "MAX_VALUE";
+
     public InsertConstantReferencesTransform(final DecompilerContext context) {
         super(context);
     }
@@ -53,19 +58,19 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
             jvmType = JvmType.Double;
 
             if (d == Double.POSITIVE_INFINITY) {
-                fieldName = "POSITIVE_INFINITY";
+                fieldName = POSITIVE_INFINITY_FIELD_NAME;
             }
             else if (d == Double.NEGATIVE_INFINITY) {
-                fieldName = "NEGATIVE_INFINITY";
+                fieldName = NEGATIVE_INFINITY_FIELD_NAME;
             }
             else if (Double.isNaN(d)) {
                 fieldName = "NaN";
             }
             else if (d == Double.MIN_VALUE) {
-                fieldName = "MIN_VALUE";
+                fieldName = MIN_VALUE_FIELD_NAME;
             }
             else if (d == Double.MAX_VALUE) {
-                fieldName = "MAX_VALUE";
+                fieldName = MAX_VALUE_FIELD_NAME;
             }
             else if (d == Double.MIN_NORMAL) {
                 fieldName = "MIN_NORMAL";
@@ -80,19 +85,19 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
             jvmType = JvmType.Float;
 
             if (f == Float.POSITIVE_INFINITY) {
-                fieldName = "POSITIVE_INFINITY";
+                fieldName = POSITIVE_INFINITY_FIELD_NAME;
             }
             else if (f == Float.NEGATIVE_INFINITY) {
-                fieldName = "NEGATIVE_INFINITY";
+                fieldName = NEGATIVE_INFINITY_FIELD_NAME;
             }
             else if (Float.isNaN(f)) {
                 fieldName = "NaN";
             }
             else if (f == Float.MIN_VALUE) {
-                fieldName = "MIN_VALUE";
+                fieldName = MIN_VALUE_FIELD_NAME;
             }
             else if (f == Float.MAX_VALUE) {
-                fieldName = "MAX_VALUE";
+                fieldName = MAX_VALUE_FIELD_NAME;
             }
             else if (f == Float.MIN_NORMAL) {
                 fieldName = "MIN_NORMAL";
@@ -107,10 +112,10 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
             jvmType = JvmType.Long;
 
             if (l == Long.MIN_VALUE) {
-                fieldName = "MIN_VALUE";
+                fieldName = MIN_VALUE_FIELD_NAME;
             }
             else if (l == Long.MAX_VALUE) {
-                fieldName = "MAX_VALUE";
+                fieldName = MAX_VALUE_FIELD_NAME;
             }
             else {
                 return;
@@ -122,10 +127,10 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
             jvmType = JvmType.Integer;
 
             if (i == Integer.MIN_VALUE) {
-                fieldName = "MIN_VALUE";
+                fieldName = MIN_VALUE_FIELD_NAME;
             }
             else if (i == Integer.MAX_VALUE) {
-                fieldName = "MAX_VALUE";
+                fieldName = MAX_VALUE_FIELD_NAME;
             }
             else {
                 return;
@@ -137,10 +142,10 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
             jvmType = JvmType.Short;
 
             if (s == Short.MIN_VALUE) {
-                fieldName = "MIN_VALUE";
+                fieldName = MIN_VALUE_FIELD_NAME;
             }
             else if (s == Short.MAX_VALUE) {
-                fieldName = "MAX_VALUE";
+                fieldName = MAX_VALUE_FIELD_NAME;
             }
             else {
                 return;
@@ -152,10 +157,10 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
             jvmType = JvmType.Byte;
 
             if (b == Byte.MIN_VALUE) {
-                fieldName = "MIN_VALUE";
+                fieldName = MIN_VALUE_FIELD_NAME;
             }
             else if (b == Byte.MAX_VALUE) {
-                fieldName = "MAX_VALUE";
+                fieldName = MAX_VALUE_FIELD_NAME;
             }
             else {
                 return;
@@ -188,7 +193,7 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
 
             if (actualField == null || StringUtilities.equals(actualField.getName(), fieldName)) {
                 switch (fieldName) {
-                    case "POSITIVE_INFINITY": {
+                    case POSITIVE_INFINITY_FIELD_NAME: {
                         node.replaceWith(
                             new BinaryOperatorExpression(
                                 new PrimitiveExpression(node.getOffset(), jvmType == JvmType.Double ? (Object) 1d : 1f),
@@ -199,7 +204,7 @@ public class InsertConstantReferencesTransform extends ContextTrackingVisitor<Vo
                         return;
                     }
 
-                    case "NEGATIVE_INFINITY": {
+                    case NEGATIVE_INFINITY_FIELD_NAME: {
                         node.replaceWith(
                             new BinaryOperatorExpression(
                                 new PrimitiveExpression(node.getOffset(), jvmType == JvmType.Double ? (Object) (-1d) : -1f),

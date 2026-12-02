@@ -29,6 +29,8 @@ import java.util.Objects;
  */
 @SuppressWarnings({ "unchecked", "DuplicatedCode" })
 public final class Predicates {
+    private static final String NO_PREDICATES_MESSAGE = "no predicates";
+
 
     /**
      * a predicate that evaluates to {@code true} if the reference
@@ -219,7 +221,7 @@ public final class Predicates {
         final List<Predicate<? super T>> predicates = safeCopyOf(components);
 
         if(predicates.isEmpty()) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
         return t -> {
@@ -273,7 +275,7 @@ public final class Predicates {
         final Predicate<? super T>[] predicates = safeCopyOf(components);
 
         if(0 == predicates.length) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
         return t -> {
@@ -304,7 +306,7 @@ public final class Predicates {
         final Predicate<? super T>[] predicates = safeCopyOf(first, components);
 
         if(0 == predicates.length) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
         return t -> {
@@ -356,7 +358,7 @@ public final class Predicates {
         final List<Predicate<? super T>> predicates = safeCopyOf(components);
 
         if(predicates.isEmpty()) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
         return t -> {
@@ -411,7 +413,7 @@ public final class Predicates {
         final Predicate<? super T>[] predicates = safeCopyOf(components);
 
         if(0 == predicates.length) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
         return t -> {

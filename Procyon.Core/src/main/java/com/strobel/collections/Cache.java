@@ -23,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author strobelm
  */
 public abstract class Cache<K, V> {
+    private static final String PARENT_ARGUMENT_NAME = "parent";
+
     protected Cache() {
     }
 
@@ -139,7 +141,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createSatelliteCache(final Cache<K, V> parent) {
-        return new SatelliteCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new SatelliteCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 
     /**
@@ -171,7 +173,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createSatelliteIdentityCache(final Cache<K, V> parent) {
-        return new SatelliteCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new SatelliteCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 
     /**
@@ -217,7 +219,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createThreadLocalCache(final Cache<K, V> parent) {
-        return new ThreadLocalCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new ThreadLocalCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 
     /**
@@ -234,7 +236,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createThreadLocalIdentityCache(final Cache<K, V> parent) {
-        return new ThreadLocalIdentityCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new ThreadLocalIdentityCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 }
 

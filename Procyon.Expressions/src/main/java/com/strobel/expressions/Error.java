@@ -33,6 +33,8 @@ import static java.lang.String.format;
  * @author Mike Strobel
  */
 final class Error {
+    private static final String METHOD_REFERENCE_FORMAT = "method '%s.%s'.";
+
     private Error() {
     }
 
@@ -363,7 +365,7 @@ final class Error {
         return new IllegalStateException(
             format(
                 "An invocation target expression is required for a call to non-static " +
-                "method '%s.%s'.",
+                METHOD_REFERENCE_FORMAT,
                 method.getDeclaringType().getBriefDescription(),
                 method.getName()
             )
@@ -395,7 +397,7 @@ final class Error {
         return new IllegalStateException(
             format(
                 "An invocation target expression cannot be used to call static " +
-                "method '%s.%s'.",
+                METHOD_REFERENCE_FORMAT,
                 method.getDeclaringType().getBriefDescription(),
                 method.getName()
             )
@@ -406,7 +408,7 @@ final class Error {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' is not a valid invocation target for instance " +
-                "method '%s.%s'.",
+                METHOD_REFERENCE_FORMAT,
                 targetType.getBriefDescription(),
                 method.getDeclaringType().getBriefDescription(),
                 method.getName()
