@@ -72,7 +72,7 @@ four configuration-level causes, not engine bugs:
    quality profile or running the parity comparison without the overrides.
 2. **Profile content.** Rules the plugin's `sonar-way` activates but the SonarCloud Java profile
    ("Sonar way comprehensive", 671 rules) does not: S1104 (147), S1149 (40), S9412 (19), S1874, S3008.
-   Rules active only on SonarCloud and newer than the pinned SonarJava 8.6.0: S9439 (48), S9435,
+   Rules active only on SonarCloud and newer than the pinned SonarJava 8.6.0 (the last LGPL release; later releases have different terms, so the pin is a licensing decision, not an oversight): S9439 (48), S9435,
    S9362, S9434, S7158, S6539 (beta locally).
 3. **Rule replacement.** SonarCloud's newer analyzer reports S3599 where the pinned SonarJava reports
    the deprecated S1171, on identical lines (CompilationUnit and InvokeDynamicRewriter initializers).
@@ -80,5 +80,7 @@ four configuration-level causes, not engine bugs:
    S2095) were not investigated and may be further replacements or version differences.
 4. **Engine.** S2259 (above); small S125 and S1452 differences (classifier versions) are not analysed.
 
-Next steps: align the quality-profile parameters, then bump the adapter's pinned SonarJava, and
-re-run this table; remaining rows should be only the rules marked `*`.
+Next steps: do not bump SonarJava (licensing). Align the quality-profile parameters, then close the
+version gap with supplemental checks in the adapter, as it already does for S3398, S9438 and S8786.
+Rules replaced upstream (S1171 by S3599) can be mapped by rule alias in the comparison instead of
+re-implemented. Re-run this table; remaining rows should be only those marked `*`.
