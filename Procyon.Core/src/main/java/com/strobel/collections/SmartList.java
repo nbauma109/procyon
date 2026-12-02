@@ -28,6 +28,9 @@ import java.util.NoSuchElementException;
  */
 @SuppressWarnings({ "unchecked" })
 public class SmartList<E> extends AbstractList<E> {
+    private static final String SIZE_PREFIX = ", Size: ";
+    private static final String INDEX_PREFIX = "Index: ";
+
     //
     // Backing data for the list contents.  May be:
     //   1. `null` if _size == 0
@@ -72,7 +75,7 @@ public class SmartList<E> extends AbstractList<E> {
     @Override
     public E get(final int index) {
         if (index < 0 || index >= _size) {
-            throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + _size);
+            throw new IndexOutOfBoundsException(INDEX_PREFIX + index + SIZE_PREFIX + _size);
         }
 
         if (_size == 1) {
@@ -136,7 +139,7 @@ public class SmartList<E> extends AbstractList<E> {
     @Override
     public void add(final int index, final E e) {
         if (index < 0 || index > _size) {
-            throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + _size);
+            throw new IndexOutOfBoundsException(INDEX_PREFIX + index + SIZE_PREFIX + _size);
         }
 
         switch (_size) {
@@ -196,7 +199,7 @@ public class SmartList<E> extends AbstractList<E> {
     @Override
     public E set(final int index, final E element) {
         if (index < 0 || index >= _size) {
-            throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + _size);
+            throw new IndexOutOfBoundsException(INDEX_PREFIX + index + SIZE_PREFIX + _size);
         }
 
         final E oldValue;
@@ -217,7 +220,7 @@ public class SmartList<E> extends AbstractList<E> {
     @Override
     public E remove(final int index) {
         if (index < 0 || index >= _size) {
-            throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + _size);
+            throw new IndexOutOfBoundsException(INDEX_PREFIX + index + SIZE_PREFIX + _size);
         }
 
         final E oldValue;
@@ -301,6 +304,7 @@ public class SmartList<E> extends AbstractList<E> {
         }
     }
 
+    @Override
     public void sort(@NotNull final java.util.Comparator<? super E> comparator) {
         if (_size >= 2) {
             Arrays.sort((E[]) _data, 0, _size, comparator);

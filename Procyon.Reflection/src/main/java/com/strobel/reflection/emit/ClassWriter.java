@@ -36,17 +36,17 @@ import static com.strobel.reflection.Flags.*;
  */
 @SuppressWarnings("MismatchedReadAndWriteOfArray")
 final class ClassWriter {
-    private final static int JAVA_MAGIC = 0xCAFEBABE;
+    private static final int JAVA_MAGIC = 0xCAFEBABE;
 
-    private final static int DATA_BUFFER_SIZE = 0x0fff0;
-    private final static int POOL_BUFFER_SIZE = 0x1fff0;
+    private static final int DATA_BUFFER_SIZE = 0x0fff0;
+    private static final int POOL_BUFFER_SIZE = 0x1fff0;
 
 /*
-    private final static int SAME_FRAME_SIZE = 64;
-    private final static int SAME_LOCALS_1_STACK_ITEM_EXTENDED = 247;
-    private final static int SAME_FRAME_EXTENDED = 251;
-    private final static int FULL_FRAME = 255;
-    private final static int MAX_LOCAL_LENGTH_DIFF = 4;
+    private static final int SAME_FRAME_SIZE = 64;
+    private static final int SAME_LOCALS_1_STACK_ITEM_EXTENDED = 247;
+    private static final int SAME_FRAME_EXTENDED = 251;
+    private static final int FULL_FRAME = 255;
+    private static final int MAX_LOCAL_LENGTH_DIFF = 4;
 */
 
     private final CodeStream _dataBuffer;
@@ -111,7 +111,7 @@ final class ClassWriter {
 
         _dataBuffer.putShort(interfaceTypes.size());
 
-        for (final Type interfaceType : interfaceTypes) {
+        for (final Type<?> interfaceType : interfaceTypes) {
             _dataBuffer.putShort(t.getTypeToken(interfaceType));
         }
 
@@ -133,7 +133,7 @@ final class ClassWriter {
                                     baseType != null && baseType.isGenericType();
 
         if (!signatureRequired) {
-            for (final Type interfaceType : interfaceTypes) {
+            for (final Type<?> interfaceType : interfaceTypes) {
                 signatureRequired |= interfaceType.isGenericType();
             }
         }
@@ -171,7 +171,7 @@ final class ClassWriter {
         }
 
         final int enclosingMethodStart = writeAttribute("EnclosingMethod");
-        final Type declaringType = method.getDeclaringType();
+        final Type<?> declaringType = method.getDeclaringType();
 
         _dataBuffer.putShort(declaringType != null ? t.getTypeToken(declaringType) : 0);
         _dataBuffer.putShort(t.getMethodToken(method));
@@ -203,7 +203,7 @@ final class ClassWriter {
     }
 
     private void writeInnerTypeInfo(final Type<?> type) {
-        final Type declaringType = type.getDeclaringType();
+        final Type<?> declaringType = type.getDeclaringType();
         final MethodBase declaringMethod = type.getDeclaringMethod();
 
         _dataBuffer.putShort(_typeBuilder.getTypeToken(type));
@@ -212,7 +212,7 @@ final class ClassWriter {
             _dataBuffer.putShort(_typeBuilder.getTypeToken(declaringType));
         }
         else if (declaringMethod != null) {
-            final Type methodDeclaringType = declaringMethod.getDeclaringType();
+            final Type<?> methodDeclaringType = declaringMethod.getDeclaringType();
 
             if (methodDeclaringType != null) {
                 _dataBuffer.putShort(_typeBuilder.getTypeToken(methodDeclaringType));
@@ -241,7 +241,7 @@ final class ClassWriter {
     }
 
     private void writeField(final FieldBuilder field) {
-        final TypeBuilder t = field.getDeclaringType();
+        final TypeBuilder<?> t = field.getDeclaringType();
 
         _dataBuffer.putShort(field.getModifiers());
         _dataBuffer.putShort(t.getUtf8StringToken(field.getName()));
@@ -253,7 +253,7 @@ final class ClassWriter {
         int attributeCount = 0;
 
         if (constantValue != null) {
-            final Type constantType = TypeUtils.getUnderlyingPrimitiveOrSelf(
+            final Type<?> constantType = TypeUtils.getUnderlyingPrimitiveOrSelf(
                 Type.of(constantValue.getClass())
             );
 
@@ -275,7 +275,7 @@ final class ClassWriter {
                     break;
 
                 case CHAR:
-                    _dataBuffer.putShort(t.getConstantToken((int) ((Character) constantValue).charValue()));
+                    _dataBuffer.putShort(t.getConstantToken(((Character) constantValue).charValue()));
                     break;
 
                 case FLOAT:
@@ -330,7 +330,7 @@ final class ClassWriter {
 
             _dataBuffer.putShort(exceptions.size());
 
-            for (final Type exceptionType : exceptions) {
+            for (final Type<?> exceptionType : exceptions) {
                 _dataBuffer.putShort(t.getTypeToken(exceptionType));
             }
 
@@ -926,7 +926,7 @@ final class ClassWriter {
     // <editor-fold defaultstate="collapsed" desc="LocalInfo Class">
 
     @SuppressWarnings("PackageVisibleField")
-    private final static class LocalInfo {
+    private static final class LocalInfo {
         final String name;
         final Type<?> type;
         final int position;

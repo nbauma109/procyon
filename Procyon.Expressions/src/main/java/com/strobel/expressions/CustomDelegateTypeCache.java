@@ -34,7 +34,7 @@ import java.util.Arrays;
 final class CustomDelegateTypeCache {
     // <editor-fold defaultstate="collapsed" desc="CacheKey Class">
 
-    private final static class CacheKey {
+    private static final class CacheKey {
         private final TypeKind[] _types;
 
         CacheKey(final Type<?> returnType, final TypeList parameterTypes) {
@@ -68,7 +68,7 @@ final class CustomDelegateTypeCache {
 
     // </editor-fold>
     
-    private final static Cache<CacheKey, Type<?>> TypeCache = Cache.createSatelliteCache();
+    private static final Cache<CacheKey, Type<?>> TypeCache = Cache.createSatelliteCache();
     
     static synchronized Type<?> get(final Type<?> returnType, final TypeList parameterTypes) {
         final CacheKey key = new CacheKey(returnType, parameterTypes);

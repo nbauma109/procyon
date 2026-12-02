@@ -53,7 +53,7 @@ enum CompilationTarget {
     private static final CompilationTarget MAX;
     public static CompilationTarget MAX() { return MAX; }
 
-    private static final Map<String,CompilationTarget> tab = new HashMap<String,CompilationTarget>();
+    private static final Map<String,CompilationTarget> tab = new HashMap<>();
     static {
         CompilationTarget max = null;
         for (final CompilationTarget t : values()) {

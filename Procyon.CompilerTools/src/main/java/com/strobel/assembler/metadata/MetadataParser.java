@@ -33,12 +33,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author Mike Strobel
  */
 public final class MetadataParser {
-    private final static ThreadLocal<MetadataParser> THREAD_UNBOUND_PARSERS = new ThreadLocal<MetadataParser>() {
-        @Override
-        protected MetadataParser initialValue() {
-            return new MetadataParser(IMetadataResolver.EMPTY);
-        }
-    };
+    private static final String SIGNATURE_ARGUMENT_NAME = "signature";
+    private static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
+
+    private static final ThreadLocal<MetadataParser> THREAD_UNBOUND_PARSERS = ThreadLocal.withInitial(() -> new MetadataParser(IMetadataResolver.EMPTY));
 
     public static MetadataParser unbound() {
         return THREAD_UNBOUND_PARSERS.get();
@@ -77,12 +75,7 @@ public final class MetadataParser {
     public final SafeCloseable suppressTypeResolution() {
         _suppressResolveDepth.incrementAndGet();
 
-        return new SafeCloseable() {
-            @Override
-            public void close() {
-                _suppressResolveDepth.decrementAndGet();
-            }
-        };
+        return _suppressResolveDepth::decrementAndGet;
     }
 
     private final class StackBasedGenericContext implements IGenericContext {
@@ -128,7 +121,7 @@ public final class MetadataParser {
     }
 
     public TypeReference parseTypeSignature(final String signature) {
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         final TypeSignature typeSignature = _signatureParser.parseTypeSignature(signature);
         final Reifier reifier = Reifier.make(_factory);
@@ -139,9 +132,9 @@ public final class MetadataParser {
     }
 
     public FieldReference parseField(final TypeReference declaringType, final String name, final String signature) {
-        VerifyArgument.notNull(declaringType, "declaringType");
+        VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
         VerifyArgument.notNull(name, "name");
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         pushGenericContext(declaringType);
 
@@ -158,7 +151,7 @@ public final class MetadataParser {
     }
 
     public MethodReference parseMethod(final TypeReference declaringType, final String name, final String descriptor) {
-        VerifyArgument.notNull(declaringType, "declaringType");
+        VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
         VerifyArgument.notNull(name, "name");
         VerifyArgument.notNull(descriptor, "descriptor");
 
@@ -231,7 +224,7 @@ public final class MetadataParser {
 
     @SuppressWarnings("DuplicatedCode")
     public IMethodSignature parseMethodSignature(final String signature) {
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         final MethodTypeSignature methodTypeSignature = _signatureParser.parseMethodSignature(signature);
         final Reifier reifier = Reifier.make(_factory);
@@ -256,20 +249,17 @@ public final class MetadataParser {
                 final GenericParameter[] gp = new GenericParameter[genericParameterSignatures.length];
 
                 pushGenericContext(
-                    new IGenericContext() {
-                        @Override
-                        public GenericParameter findTypeVariable(final String name) {
-                            for (final GenericParameter g : gp) {
-                                if (g == null) {
-                                    break;
-                                }
-
-                                if (StringUtilities.equals(g.getName(), name)) {
-                                    return g;
-                                }
+                    name -> {
+                        for (final GenericParameter g : gp) {
+                            if (g == null) {
+                                break;
                             }
-                            return null;
+
+                            if (StringUtilities.equals(g.getName(), name)) {
+                                return g;
+                            }
                         }
+                        return null;
                     }
                 );
 
@@ -339,7 +329,7 @@ public final class MetadataParser {
     }
 
     public IClassSignature parseClassSignature(final String signature) {
-        VerifyArgument.notNull(signature, "signature");
+        VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
         final ClassSignature classSignature = _signatureParser.parseClassSignature(signature);
         final Reifier reifier = Reifier.make(_factory);
@@ -362,20 +352,17 @@ public final class MetadataParser {
                 final GenericParameter[] gp = new GenericParameter[genericParameterSignatures.length];
 
                 pushGenericContext(
-                    new IGenericContext() {
-                        @Override
-                        public GenericParameter findTypeVariable(final String name) {
-                            for (final GenericParameter g : gp) {
-                                if (g == null) {
-                                    break;
-                                }
-
-                                if (StringUtilities.equals(g.getName(), name)) {
-                                    return g;
-                                }
+                    name -> {
+                        for (final GenericParameter g : gp) {
+                            if (g == null) {
+                                break;
                             }
-                            return null;
+
+                            if (StringUtilities.equals(g.getName(), name)) {
+                                return g;
+                            }
                         }
+                        return null;
                     }
                 );
 
@@ -450,7 +437,7 @@ public final class MetadataParser {
     // <editor-fold defaultstate="collapsed" desc="Primitive Lookup">
 
     @SuppressWarnings("MismatchedReadAndWriteOfArray")
-    private final static TypeReference[] PRIMITIVE_TYPES = new TypeReference[16];
+    private static final TypeReference[] PRIMITIVE_TYPES = new TypeReference[16];
 
     static {
         RuntimeHelpers.ensureClassInitialized(MetadataSystem.class);
@@ -483,16 +470,16 @@ public final class MetadataParser {
 
     // <editor-fold defaultstate="collapsed" desc="UnresolvedMethod Class">
 
-    private final static class UnresolvedMethod extends MethodReference {
+    private static final class UnresolvedMethod extends MethodReference {
         private final TypeReference _declaringType;
         private final String _name;
         private final IMethodSignature _signature;
         private final List<GenericParameter> _genericParameters;
 
         UnresolvedMethod(final TypeReference declaringType, final String name, final IMethodSignature signature) {
-            _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
+            _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
             _name = VerifyArgument.notNull(name, "name");
-            _signature = VerifyArgument.notNull(signature, "signature");
+            _signature = VerifyArgument.notNull(signature, SIGNATURE_ARGUMENT_NAME);
 
             if (_signature.hasGenericParameters()) {
                 final GenericParameterCollection genericParameters = new GenericParameterCollection(this);
@@ -542,13 +529,13 @@ public final class MetadataParser {
 
     // <editor-fold defaultstate="collapsed" desc="UnresolvedField Class">
 
-    private final static class UnresolvedField extends FieldReference {
+    private static final class UnresolvedField extends FieldReference {
         private final TypeReference _declaringType;
         private final String _name;
         private final TypeReference _fieldType;
 
         UnresolvedField(final TypeReference declaringType, final String name, final TypeReference fieldType) {
-            _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
+            _declaringType = VerifyArgument.notNull(declaringType, DECLARING_TYPE_ARGUMENT_NAME);
             _name = VerifyArgument.notNull(name, "name");
             _fieldType = VerifyArgument.notNull(fieldType, "fieldType");
         }

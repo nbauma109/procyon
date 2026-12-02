@@ -19,29 +19,29 @@ import static java.util.Objects.requireNonNull;
 public abstract class AbstractHelperClassTransform extends ContextTrackingVisitor<Void> {
     protected final int BOOTSTRAP_ARG_OFFSET = 3;
 
-    protected final static String T_DESC_STRING = "java/lang/String";
-    protected final static String T_DESC_CLASS = "java/lang/Class";
-    protected final static String T_DESC_METHOD_TYPE = "java/lang/invoke/MethodType";
-    protected final static String T_DESC_T_DESCRIPTOR = "java/lang/invoke/TypeDescriptor";
-    protected final static String T_DESC_T_DESCRIPTOR_INNER_PREFIX = "java/lang/invoke/TypeDescriptor$";
-    protected final static String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
-    protected final static String T_DESC_METHOD_HANDLES = "java/lang/invoke/MethodHandles";
-    protected final static String T_DESC_LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
-    protected final static String M_SIGNATURE_LOOKUP = "()L" + T_DESC_LOOKUP + ';';
-    protected final static String M_SIGNATURE_PRIVATE_LOOKUP = "(Ljava/lang/Class;Ljava/lang/invoke/MethodHandles$Lookup;)Ljava/lang/invoke/MethodHandles$Lookup;";
-    protected final static String M_DESC_METHOD_TYPE = "(Ljava/lang/Class;[Ljava/lang/Class;)Ljava/lang/invoke/MethodType;";
-    protected final static String T_DESC_THROWABLE = "java/lang/Throwable";
-    protected final static String T_DESC_THROWABLE_WRAPPER = "java/lang/reflect/UndeclaredThrowableException";
-    protected final static String T_DESC_REFLECTION_EXCEPTION = "java/lang/ReflectiveOperationException";
-    protected final static String T_DESC_CALL_SITE = "java/lang/invoke/CallSite";
-    protected final static String M_DESC_INVOKE_EXACT = "([Ljava/lang/Object;)Ljava/lang/Object;";
-    protected final static String M_DESC_THROW_EXCEPTION = "(Ljava/lang/Class;Ljava/lang/Class;)Ljava/lang/invoke/MethodHandle;";
-    protected final static String M_DESC_INSERT_ARGUMENTS = "(Ljava/lang/invoke/MethodHandle;I[Ljava/lang/Object;)Ljava/lang/invoke/MethodHandle;";
-    protected final static String M_DESC_PERMUTE_ARGUMENTS = "(Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;[I)Ljava/lang/invoke/MethodHandle;";
-    protected final static String M_DESC_AS_TYPE = "(Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;";
-    protected final static String M_DESC_RETURN_TYPE = "()Ljava/lang/Class;";
-    protected final static String M_DESC_GET_CLASS = "()Ljava/lang/Class;";
-    protected final static String M_DESC_DYNAMIC_INVOKER = "()L" + T_DESC_METHOD_HANDLE + ";";
+    protected static final String T_DESC_STRING = "java/lang/String";
+    protected static final String T_DESC_CLASS = "java/lang/Class";
+    protected static final String T_DESC_METHOD_TYPE = "java/lang/invoke/MethodType";
+    protected static final String T_DESC_T_DESCRIPTOR = "java/lang/invoke/TypeDescriptor";
+    protected static final String T_DESC_T_DESCRIPTOR_INNER_PREFIX = "java/lang/invoke/TypeDescriptor$";
+    protected static final String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
+    protected static final String T_DESC_METHOD_HANDLES = "java/lang/invoke/MethodHandles";
+    protected static final String T_DESC_LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
+    protected static final String M_SIGNATURE_LOOKUP = "()L" + T_DESC_LOOKUP + ';';
+    protected static final String M_SIGNATURE_PRIVATE_LOOKUP = "(Ljava/lang/Class;Ljava/lang/invoke/MethodHandles$Lookup;)Ljava/lang/invoke/MethodHandles$Lookup;";
+    protected static final String M_DESC_METHOD_TYPE = "(Ljava/lang/Class;[Ljava/lang/Class;)Ljava/lang/invoke/MethodType;";
+    protected static final String T_DESC_THROWABLE = "java/lang/Throwable";
+    protected static final String T_DESC_THROWABLE_WRAPPER = "java/lang/reflect/UndeclaredThrowableException";
+    protected static final String T_DESC_REFLECTION_EXCEPTION = "java/lang/ReflectiveOperationException";
+    protected static final String T_DESC_CALL_SITE = "java/lang/invoke/CallSite";
+    protected static final String M_DESC_INVOKE_EXACT = "([Ljava/lang/Object;)Ljava/lang/Object;";
+    protected static final String M_DESC_THROW_EXCEPTION = "(Ljava/lang/Class;Ljava/lang/Class;)Ljava/lang/invoke/MethodHandle;";
+    protected static final String M_DESC_INSERT_ARGUMENTS = "(Ljava/lang/invoke/MethodHandle;I[Ljava/lang/Object;)Ljava/lang/invoke/MethodHandle;";
+    protected static final String M_DESC_PERMUTE_ARGUMENTS = "(Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;[I)Ljava/lang/invoke/MethodHandle;";
+    protected static final String M_DESC_AS_TYPE = "(Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;";
+    protected static final String M_DESC_RETURN_TYPE = "()Ljava/lang/Class;";
+    protected static final String M_DESC_GET_CLASS = "()Ljava/lang/Class;";
+    protected static final String M_DESC_DYNAMIC_INVOKER = "()L" + T_DESC_METHOD_HANDLE + ";";
 
     protected final MetadataParser parser = new MetadataParser();
 
@@ -430,13 +430,9 @@ public abstract class AbstractHelperClassTransform extends ContextTrackingVisito
                 return invocation;
             }
         }
-        else if (T_DESC_METHOD_TYPE.equals(typeName) ||
-                 T_DESC_T_DESCRIPTOR.equals(typeName) ||
-                 typeName.startsWith(T_DESC_T_DESCRIPTOR_INNER_PREFIX)) {
-
-            if (o instanceof IMethodSignature) {
-                return makeMethodType((IMethodSignature) o);
-            }
+        else if ((T_DESC_METHOD_TYPE.equals(typeName) || T_DESC_T_DESCRIPTOR.equals(typeName) || typeName.startsWith(T_DESC_T_DESCRIPTOR_INNER_PREFIX)) &&
+            o instanceof IMethodSignature) {
+            return makeMethodType((IMethodSignature) o);
         }
 
         return null;

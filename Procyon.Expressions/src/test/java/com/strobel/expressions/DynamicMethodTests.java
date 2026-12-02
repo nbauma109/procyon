@@ -17,7 +17,6 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.DynamicMethod;
 import com.strobel.reflection.Type;
 import com.strobel.reflection.Types;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -98,7 +97,7 @@ public final class DynamicMethodTests extends AbstractExpressionTest {
         );
     }
 
-    private final static class MetaProperty {
+    private static final class MetaProperty {
         final String name;
         final Class<?> type;
 

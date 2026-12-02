@@ -27,6 +27,7 @@ public abstract class DebugInfoGenerator {
     private static final DebugInfoGenerator EMPTY = new DebugInfoGenerator() {
         @Override
         public void markSequencePoint(final LambdaExpression<?> method, final int bytecodeOffset, final Expression sequencePoint) {
+            // The empty generator intentionally discards sequence points.
         }
     };
     

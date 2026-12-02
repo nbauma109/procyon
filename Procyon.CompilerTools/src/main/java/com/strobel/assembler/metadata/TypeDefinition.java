@@ -57,7 +57,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     private TypeReference _baseType;
     private long _flags;
     private int _compilerVersion;
-    private List<Enum> _enumConstants;
+    private List<Enum<?>> _enumConstants;
     private TypeReference _rawType;
     private MethodReference _declaringMethod;
     private ConstantPool _constantPool;
@@ -127,6 +127,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         _resolver = resolver;
     }
 
+    @Override
     public String getPackageName() {
         final TypeReference declaringType = getDeclaringType();
 
@@ -154,6 +155,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         _internalName = null;
     }
 
+    @Override
     public String getFullName() {
         if (_fullName == null) {
             _fullName = super.getFullName();
@@ -177,6 +179,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         return _signature;
     }
 
+    @Override
     public String getInternalName() {
         if (_internalName == null) {
             _internalName = super.getInternalName();
@@ -205,15 +208,15 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         _baseType = baseType;
     }
 
-    public final List<Enum> getEnumConstants() {
+    public final List<Enum<?>> getEnumConstants() {
         if (isEnum()) {
             return _enumConstants != null ? _enumConstants
-                                          : Collections.<Enum>emptyList();
+                                          : Collections.<Enum<?>>emptyList();
         }
         throw Error.notEnumType(this);
     }
 
-    protected final void setEnumConstants(final Enum... values) {
+    protected final void setEnumConstants(final Enum<?>... values) {
         VerifyArgument.notNull(values, "values");
 
         _enumConstants = values.length == 0 ? null
@@ -395,6 +398,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         return !Flags.testAny(getFlags(), Flags.PUBLIC | Flags.PROTECTED | Flags.PRIVATE);
     }
 
+    @Override
     public JvmType getSimpleType() {
         return JvmType.Object;
     }
@@ -436,14 +440,17 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
         return getDeclaringMethod() != null;
     }
 
+    @Override
     public boolean isNested() {
         return isInnerClass() || isLocalClass();
     }
 
+    @Override
     public boolean isArray() {
         return getSimpleType() == JvmType.Array;
     }
 
+    @Override
     public boolean isPrimitive() {
         return false;
     }

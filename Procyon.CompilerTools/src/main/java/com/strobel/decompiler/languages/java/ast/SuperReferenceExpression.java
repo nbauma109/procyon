@@ -22,7 +22,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public final class SuperReferenceExpression extends Expression {
-    private final static String SUPER_TEXT = "super";
+    private static final String SUPER_TEXT = "super";
 
     private TextLocation _startLocation;
     private TextLocation _endLocation;

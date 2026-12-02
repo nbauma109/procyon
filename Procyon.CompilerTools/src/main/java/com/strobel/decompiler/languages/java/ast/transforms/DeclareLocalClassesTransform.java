@@ -542,7 +542,7 @@ public class DeclareLocalClassesTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="VariableToDeclare Class">
 
-    protected final static class TypeToDeclare {
+    protected static final class TypeToDeclare {
         private final TypeDeclaration _declaration;
         private final TypeDefinition _typeDefinition;
         private final Statement _insertionPoint;

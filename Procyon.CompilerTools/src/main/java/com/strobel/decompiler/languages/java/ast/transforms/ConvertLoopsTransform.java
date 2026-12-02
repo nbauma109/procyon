@@ -28,7 +28,6 @@ import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.CollectionUtilities;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.StrongBox;
 import com.strobel.decompiler.DecompilerContext;
@@ -49,7 +48,14 @@ import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.analysis.Correlator.areCorrelated;
 
 public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode> {
-    private final static Statement[] EMPTY_STATEMENTS = new Statement[0];
+    private static final String ARRAY_NAME = "array";
+    private static final String LENGTH_NAME = "length";
+    private static final String INDEX_NAME = "index";
+    private static final String STATEMENT_NAME = "statement";
+    private static final String COLLECTION_NAME = "collection";
+    private static final String ITERATOR_NAME = "iterator";
+
+    private static final Statement[] EMPTY_STATEMENTS = new Statement[0];
 
     public ConvertLoopsTransform(final DecompilerContext context) {
         super(context);
@@ -144,12 +150,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         final ControlFlowNode conditionNode = firstOrDefault(
             nodes,
-            new Predicate<ControlFlowNode>() {
-                @Override
-                public boolean test(final ControlFlowNode n) {
-                    return n.getType() == ControlFlowNodeType.LoopCondition;
-                }
-            }
+            n -> n.getType() == ControlFlowNodeType.LoopCondition
         );
 
         if (conditionNode == null) {
@@ -307,14 +308,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                 (areCorrelated(condition, s) ||
                  any(
                      iterators,
-                     new Predicate<Statement>() {
-                         @Override
-                         public boolean test(final Statement i) {
-                             return (i instanceof ExpressionStatement &&
-                                     areCorrelated(((ExpressionStatement) i).getExpression(), fs)) ||
-                                    areCorrelated(left, i);
-                         }
-                     }
+                     i -> (i instanceof ExpressionStatement &&
+                             areCorrelated(((ExpressionStatement) i).getExpression(), fs)) ||
+                            areCorrelated(left, i)
                  ));
 
             if (canExtract) {
@@ -516,15 +512,15 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="For Each Loop Transform (Arrays)">
 
-    private final static ExpressionStatement ARRAY_INIT_PATTERN;
-    private final static ForStatement FOR_ARRAY_PATTERN_1;
-    private final static ForStatement FOR_ARRAY_PATTERN_2;
-    private final static ForStatement FOR_ARRAY_PATTERN_3;
+    private static final ExpressionStatement ARRAY_INIT_PATTERN;
+    private static final ForStatement FOR_ARRAY_PATTERN_1;
+    private static final ForStatement FOR_ARRAY_PATTERN_2;
+    private static final ForStatement FOR_ARRAY_PATTERN_3;
 
     static {
         ARRAY_INIT_PATTERN = new ExpressionStatement(
             new AssignmentExpression(
-                new NamedNode("array", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                new NamedNode(ARRAY_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                 new AnyNode("initializer").toExpression()
             )
         );
@@ -540,7 +536,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         declaration1.getVariables().add(
             new VariableInitializer(
                 Pattern.ANY_STRING,
-                new NamedNode("array", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression().member("length")
+                new NamedNode(ARRAY_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression().member(LENGTH_NAME)
             )
         );
 
@@ -557,9 +553,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         forArrayPattern1.setCondition(
             new BinaryOperatorExpression(
-                new NamedNode("index", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                new NamedNode(INDEX_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                 BinaryOperatorType.LESS_THAN,
-                new NamedNode("length", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
+                new NamedNode(LENGTH_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
             )
         );
 
@@ -567,7 +563,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             new ExpressionStatement(
                 new UnaryOperatorExpression(
                     UnaryOperatorType.INCREMENT,
-                    new BackReference("index").toExpression()
+                    new BackReference(INDEX_NAME).toExpression()
                 )
             )
         );
@@ -580,8 +576,8 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                     new NamedNode("item", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     new IndexerExpression(
                         Expression.MYSTERY_OFFSET,
-                        new BackReference("array").toExpression(),
-                        new BackReference("index").toExpression()
+                        new BackReference(ARRAY_NAME).toExpression(),
+                        new BackReference(INDEX_NAME).toExpression()
                     )
                 ).toExpression()
             )
@@ -589,7 +585,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         embeddedStatement1.add(
             new Repeat(
-                new AnyNode("statement")
+                new AnyNode(STATEMENT_NAME)
             ).toStatement()
         );
 
@@ -618,9 +614,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         forArrayPattern2.setCondition(
             new BinaryOperatorExpression(
-                new NamedNode("index", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                new NamedNode(INDEX_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                 BinaryOperatorType.LESS_THAN,
-                new NamedNode("length", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
+                new NamedNode(LENGTH_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
             )
         );
 
@@ -628,7 +624,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             new ExpressionStatement(
                 new UnaryOperatorExpression(
                     UnaryOperatorType.INCREMENT,
-                    new BackReference("index").toExpression()
+                    new BackReference(INDEX_NAME).toExpression()
                 )
             )
         );
@@ -641,8 +637,8 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                     new NamedNode("item", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     new IndexerExpression(
                         Expression.MYSTERY_OFFSET,
-                        new NamedNode("array", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
-                        new BackReference("index").toExpression()
+                        new NamedNode(ARRAY_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                        new BackReference(INDEX_NAME).toExpression()
                     )
                 ).toExpression()
             )
@@ -650,7 +646,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         embeddedStatement2.add(
             new Repeat(
-                new AnyNode("statement")
+                new AnyNode(STATEMENT_NAME)
             ).toStatement()
         );
 
@@ -663,9 +659,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         altForArrayPattern.getInitializers().add(
             new ExpressionStatement(
                 new AssignmentExpression(
-                    new NamedNode("length", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                    new NamedNode(LENGTH_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     AssignmentOperatorType.ASSIGN,
-                    new NamedNode("array", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression().member("length")
+                    new NamedNode(ARRAY_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression().member(LENGTH_NAME)
                 )
             )
         );
@@ -673,7 +669,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         altForArrayPattern.getInitializers().add(
             new ExpressionStatement(
                 new AssignmentExpression(
-                    new NamedNode("index", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                    new NamedNode(INDEX_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     AssignmentOperatorType.ASSIGN,
                     new PrimitiveExpression(Expression.MYSTERY_OFFSET, 0)
                 )
@@ -682,9 +678,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         altForArrayPattern.setCondition(
             new BinaryOperatorExpression(
-                new BackReference("index").toExpression(),
+                new BackReference(INDEX_NAME).toExpression(),
                 BinaryOperatorType.LESS_THAN,
-                new BackReference("length").toExpression()
+                new BackReference(LENGTH_NAME).toExpression()
             )
         );
 
@@ -692,7 +688,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             new ExpressionStatement(
                 new UnaryOperatorExpression(
                     UnaryOperatorType.INCREMENT,
-                    new BackReference("index").toExpression()
+                    new BackReference(INDEX_NAME).toExpression()
                 )
             )
         );
@@ -705,8 +701,8 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                     new NamedNode("item", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     new IndexerExpression(
                         Expression.MYSTERY_OFFSET,
-                        new BackReference("array").toExpression(),
-                        new BackReference("index").toExpression()
+                        new BackReference(ARRAY_NAME).toExpression(),
+                        new BackReference(INDEX_NAME).toExpression()
                     )
                 ).toExpression()
             )
@@ -714,7 +710,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         altEmbeddedStatement.add(
             new Repeat(
-                new AnyNode("statement")
+                new AnyNode(STATEMENT_NAME)
             ).toStatement()
         );
 
@@ -738,9 +734,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             }
         }
 
-        final IdentifierExpression array = first(m.<IdentifierExpression>get("array"));
+        final IdentifierExpression array = first(m.<IdentifierExpression>get(ARRAY_NAME));
         final IdentifierExpression item = last(m.<IdentifierExpression>get("item"));
-        final IdentifierExpression index = first(m.<IdentifierExpression>get("index"));
+        final IdentifierExpression index = first(m.<IdentifierExpression>get(INDEX_NAME));
 
         //
         // Find the declaration of the item variable.  Because we look only outside the loop,
@@ -851,7 +847,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             }
         }
 
-        for (final Statement statement : m.<Statement>get("statement")) {
+        for (final Statement statement : m.<Statement>get(STATEMENT_NAME)) {
             statement.remove();
             bodyStatements.add(statement);
         }
@@ -867,7 +863,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
             if (m2.success()) {
                 final Expression initializer = m2.<Expression>get("initializer").iterator().next();
-                final IdentifierExpression array2 = m2.<IdentifierExpression>get("array").iterator().next();
+                final IdentifierExpression array2 = m2.<IdentifierExpression>get(ARRAY_NAME).iterator().next();
 
                 if (StringUtilities.equals(array2.getIdentifier(), array.getIdentifier())) {
                     final BlockStatement tempOuter = new BlockStatement();
@@ -933,19 +929,19 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="For Each Loop Transform (Iterables)">
 
-    private final static ExpressionStatement GET_ITERATOR_PATTERN;
-    private final static WhileStatement FOR_EACH_PATTERN;
-    private final static WhileStatement EMPTY_FOR_EACH_PATTERN;
+    private static final ExpressionStatement GET_ITERATOR_PATTERN;
+    private static final WhileStatement FOR_EACH_PATTERN;
+    private static final WhileStatement EMPTY_FOR_EACH_PATTERN;
 
     static {
         GET_ITERATOR_PATTERN = new ExpressionStatement(
             new AssignmentExpression(
                 new NamedNode("left", new AnyNode()).toExpression(),
                 new Choice(
-                    new AnyNode("collection").toExpression().invoke("iterator"),
+                    new AnyNode(COLLECTION_NAME).toExpression().invoke(ITERATOR_NAME),
                     new CastExpression(
                         new AnyNode().toType(),
-                        new AnyNode("collection").toExpression().invoke("iterator")
+                        new AnyNode(COLLECTION_NAME).toExpression().invoke(ITERATOR_NAME)
                     )
                 ).toExpression()
             )
@@ -958,7 +954,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                 Expression.MYSTERY_OFFSET,
                 new MemberReferenceExpression(
                     Expression.MYSTERY_OFFSET,
-                    new NamedNode("iterator", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                    new NamedNode(ITERATOR_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     "hasNext"
                 )
             )
@@ -977,7 +973,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                                 Expression.MYSTERY_OFFSET,
                                 new MemberReferenceExpression(
                                     Expression.MYSTERY_OFFSET,
-                                    new BackReference("iterator").toExpression(),
+                                    new BackReference(ITERATOR_NAME).toExpression(),
                                     "next"
                                 )
                             ),
@@ -987,7 +983,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                                     Expression.MYSTERY_OFFSET,
                                     new MemberReferenceExpression(
                                         Expression.MYSTERY_OFFSET,
-                                        new BackReference("iterator").toExpression(),
+                                        new BackReference(ITERATOR_NAME).toExpression(),
                                         "next"
                                     )
                                 )
@@ -1025,7 +1021,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         embeddedStatement.add(
             new Repeat(
-                new AnyNode("statement")
+                new AnyNode(STATEMENT_NAME)
             ).toStatement()
         );
 
@@ -1037,7 +1033,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         emptyPattern.setEmbeddedStatement(
             new BlockStatement(
-                new ExpressionStatement(new IdentifierBackReference("iterator").toExpression().invoke("next"))
+                new ExpressionStatement(new IdentifierBackReference(ITERATOR_NAME).toExpression().invoke("next"))
             )
         );
 
@@ -1153,7 +1149,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             return null;
         }
 
-        final IdentifierExpression iterator = m2.<IdentifierExpression>get("iterator").iterator().next();
+        final IdentifierExpression iterator = m2.<IdentifierExpression>get(ITERATOR_NAME).iterator().next();
         final IdentifierExpression item = lastOrDefault(m2.<IdentifierExpression>get("item"));
         final WhileStatement loop = (WhileStatement) next;
 
@@ -1252,7 +1248,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         }
 
         // The collection itself only yields items of the widened type.
-        if (erasedResult && !acceptsWidenedItems(itemType, m1.<Expression>get("collection").iterator().next())) {
+        if (erasedResult && !acceptsWidenedItems(itemType, m1.<Expression>get(COLLECTION_NAME).iterator().next())) {
             return null;
         }
 
@@ -1296,7 +1292,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         // Now create the correct body for the foreach statement.
         //
 
-        final Expression collection = m1.<Expression>get("collection").iterator().next();
+        final Expression collection = m1.<Expression>get(COLLECTION_NAME).iterator().next();
 
         collection.remove();
 
@@ -1331,7 +1327,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             }
         }
 
-        for (final Statement statement : m2.<Statement>get("statement")) {
+        for (final Statement statement : m2.<Statement>get(STATEMENT_NAME)) {
             statement.remove();
             bodyStatements.add(statement);
         }
@@ -1365,7 +1361,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="Do While Loop Transform">
 
-    private final static WhileStatement DO_WHILE_PATTERN;
+    private static final WhileStatement DO_WHILE_PATTERN;
 
     static {
         final WhileStatement doWhile = new WhileStatement(Expression.MYSTERY_OFFSET);
@@ -1375,7 +1371,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         doWhile.setEmbeddedStatement(
             new Choice(
                 new BlockStatement(
-                    new Repeat(new AnyNode("statement")).toStatement(),
+                    new Repeat(new AnyNode(STATEMENT_NAME)).toStatement(),
                     new IfElseStatement(
                         Expression.MYSTERY_OFFSET,
                         new AnyNode("breakCondition").toExpression(),
@@ -1383,7 +1379,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                     )
                 ),
                 new BlockStatement(
-                    new Repeat(new AnyNode("statement")).toStatement(),
+                    new Repeat(new AnyNode(STATEMENT_NAME)).toStatement(),
                     new IfElseStatement(
                         Expression.MYSTERY_OFFSET,
                         new AnyNode("continueCondition").toExpression(),
@@ -1536,7 +1532,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     // <editor-fold defaultstate="collapsed" desc="Continue Outer Loop Transforms">
 
-    private final static WhileStatement CONTINUE_OUTER_PATTERN;
+    private static final WhileStatement CONTINUE_OUTER_PATTERN;
 
     static {
         final WhileStatement continueOuter = new WhileStatement(Expression.MYSTERY_OFFSET);
@@ -1546,7 +1542,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         continueOuter.setEmbeddedStatement(
             new BlockStatement(
                 new NamedNode("label", new LabelStatement(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toStatement(),
-                new Repeat(new AnyNode("statement")).toStatement()
+                new Repeat(new AnyNode(STATEMENT_NAME)).toStatement()
             )
         );
 

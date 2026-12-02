@@ -22,20 +22,20 @@ import com.strobel.util.ContractUtils;
  * @author Mike Strobel
  */
 public final class BuiltinTypes {
-    public final static TypeDefinition Boolean;
-    public final static TypeDefinition Byte;
-    public final static TypeDefinition Character;
-    public final static TypeDefinition Short;
-    public final static TypeDefinition Integer;
-    public final static TypeDefinition Long;
-    public final static TypeDefinition Float;
-    public final static TypeDefinition Double;
-    public final static TypeDefinition Void;
-    public final static TypeDefinition Object;
-    public final static TypeDefinition Bottom;
-    public final static TypeDefinition Null;
-    public final static TypeDefinition Class;
-    public final static TypeDefinition Record;
+    public static final TypeDefinition Boolean;
+    public static final TypeDefinition Byte;
+    public static final TypeDefinition Character;
+    public static final TypeDefinition Short;
+    public static final TypeDefinition Integer;
+    public static final TypeDefinition Long;
+    public static final TypeDefinition Float;
+    public static final TypeDefinition Double;
+    public static final TypeDefinition Void;
+    public static final TypeDefinition Object;
+    public static final TypeDefinition Bottom;
+    public static final TypeDefinition Null;
+    public static final TypeDefinition Class;
+    public static final TypeDefinition Record;
 
     static {
         Boolean = new PrimitiveType(JvmType.Boolean);

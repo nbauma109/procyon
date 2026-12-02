@@ -1,0 +1,9 @@
+static class RewriteInit3 {
+    private int _a;
+    private int _b;
+    public RewriteInit3(final int a) {
+        /*SL:161*/this._a = a;
+        final double b = /*EL:162*/Math.random();
+        /*SL:163*/this._b = ((b < 0.5) ? 1 : 0);
+    }
+}

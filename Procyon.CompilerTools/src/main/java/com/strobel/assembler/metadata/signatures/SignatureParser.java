@@ -31,12 +31,12 @@ import java.util.Collection;
 import java.util.List;
 
 public final class SignatureParser {
-    private final static boolean DEBUG = Boolean.getBoolean("DEBUG");
-    private final static TypeArgument[] EMPTY_TYPE_ARGUMENTS = new TypeArgument[0];
-    private final static TypeSignature[] EMPTY_TYPE_SIGNATURES = new TypeSignature[0];
-    private final static FieldTypeSignature[] EMPTY_FIELD_TYPE_SIGNATURES = new FieldTypeSignature[0];
-    private final static FormalTypeParameter[] EMPTY_FORMAL_TYPE_PARAMETERS = new FormalTypeParameter[0];
-    private final static char EOI = ':';
+    private static final boolean DEBUG = Boolean.getBoolean("DEBUG");
+    private static final TypeArgument[] EMPTY_TYPE_ARGUMENTS = new TypeArgument[0];
+    private static final TypeSignature[] EMPTY_TYPE_SIGNATURES = new TypeSignature[0];
+    private static final FieldTypeSignature[] EMPTY_FIELD_TYPE_SIGNATURES = new FieldTypeSignature[0];
+    private static final FormalTypeParameter[] EMPTY_FORMAL_TYPE_PARAMETERS = new FormalTypeParameter[0];
+    private static final char EOI = ':';
 
     private char[] input; // the input signature
     private int index = 0; // index into the input
@@ -56,6 +56,7 @@ public final class SignatureParser {
             }
         }
         catch (final ArrayIndexOutOfBoundsException ignored) {
+            // Treat an out-of-bounds position as the end of input.
         }
 
         return EOI;

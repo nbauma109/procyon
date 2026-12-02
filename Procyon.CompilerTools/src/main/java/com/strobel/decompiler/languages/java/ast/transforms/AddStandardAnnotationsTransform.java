@@ -11,25 +11,19 @@ import java.util.List;
 import static com.strobel.core.CollectionUtilities.any;
 
 public final class AddStandardAnnotationsTransform extends ContextTrackingVisitor<Void> {
-    private final static String OVERRIDE_ANNOTATION_NAME = "java/lang/Override";
-    private final static String DEPRECATED_ANNOTATION_NAME = "java/lang/Deprecated";
+    private static final String OVERRIDE_ANNOTATION_NAME = "java/lang/Override";
+    private static final String DEPRECATED_ANNOTATION_NAME = "java/lang/Deprecated";
 
-    private final static Predicate<Annotation> IS_OVERRIDE_ANNOTATION = new Predicate<Annotation>() {
-        @Override
-        public boolean test(final Annotation a) {
-            final TypeReference t = a.getType().getUserData(Keys.TYPE_REFERENCE);
-            return t != null &&
-                   StringUtilities.equals(t.getInternalName(), OVERRIDE_ANNOTATION_NAME);
-        }
+    private static final Predicate<Annotation> IS_OVERRIDE_ANNOTATION = a -> {
+        final TypeReference t = a.getType().getUserData(Keys.TYPE_REFERENCE);
+        return t != null &&
+               StringUtilities.equals(t.getInternalName(), OVERRIDE_ANNOTATION_NAME);
     };
 
-    private final static Predicate<Annotation> IS_DEPRECATED_ANNOTATION = new Predicate<Annotation>() {
-        @Deprecated
-        public boolean test(final Annotation a) {
-            final TypeReference t = a.getType().getUserData(Keys.TYPE_REFERENCE);
-            return t != null &&
-                   StringUtilities.equals(t.getInternalName(), DEPRECATED_ANNOTATION_NAME);
-        }
+    private static final Predicate<Annotation> IS_DEPRECATED_ANNOTATION = a -> {
+        final TypeReference t = a.getType().getUserData(Keys.TYPE_REFERENCE);
+        return t != null &&
+               StringUtilities.equals(t.getInternalName(), DEPRECATED_ANNOTATION_NAME);
     };
 
     private final AstBuilder _astBuilder;
@@ -91,12 +85,7 @@ public final class AddStandardAnnotationsTransform extends ContextTrackingVisito
 
         final List<MethodReference> candidates = MetadataHelper.findMethods(
             declaringType,
-            new Predicate<MethodReference>() {
-                @Override
-                public boolean test(final MethodReference reference) {
-                    return StringUtilities.equals(reference.getName(), method.getName());
-                }
-            },
+            reference -> StringUtilities.equals(reference.getName(), method.getName()),
             false,
             true
         );

@@ -22,7 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public interface FrugalKeyMap {
-    public final static FrugalKeyMap EMPTY = new EmptyKeyMap();
+    public static final FrugalKeyMap EMPTY = new EmptyKeyMap();
 
     @NotNull
     <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value);
@@ -44,7 +44,7 @@ final class EmptyKeyMap implements FrugalKeyMap {
     @Override
     public <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value) {
         VerifyArgument.notNull(key, "key");
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, FrugalKeyMapConstants.VALUE_ARGUMENT_NAME);
 
         return new SingleKeyMap<>(key.hashCode(), value);
     }
@@ -80,7 +80,7 @@ final class SingleKeyMap<V> implements FrugalKeyMap {
     @Override
     public final <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value) {
         VerifyArgument.notNull(key, "key");
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, FrugalKeyMapConstants.VALUE_ARGUMENT_NAME);
 
         if (key.hashCode() == _keyIndex) {
             return new SingleKeyMap<>(key.hashCode(), value);
@@ -141,7 +141,7 @@ final class PairKeyMap implements FrugalKeyMap {
     @Override
     public final <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value) {
         VerifyArgument.notNull(key, "key");
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, FrugalKeyMapConstants.VALUE_ARGUMENT_NAME);
 
         final int keyIndex = key.hashCode();
 
@@ -200,7 +200,7 @@ final class PairKeyMap implements FrugalKeyMap {
 }
 
 final class ArrayKeyMap implements FrugalKeyMap {
-    final static int ARRAY_THRESHOLD = 8;
+    static final int ARRAY_THRESHOLD = 8;
 
     private final int[] _keyIndexes;
     private final Object[] _values;
@@ -214,7 +214,7 @@ final class ArrayKeyMap implements FrugalKeyMap {
     @Override
     public final <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value) {
         VerifyArgument.notNull(key, "key");
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, FrugalKeyMapConstants.VALUE_ARGUMENT_NAME);
 
         final Object[] newValues;
         final int keyIndex = key.hashCode();
@@ -346,7 +346,7 @@ final class DictionaryKeyMap implements FrugalKeyMap {
     @SuppressWarnings("unchecked")
     public final <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value) {
         VerifyArgument.notNull(key, "key");
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, FrugalKeyMapConstants.VALUE_ARGUMENT_NAME);
 
         final int keyIndex = key.hashCode();
         final V oldValue = (V)_map.get(keyIndex);
@@ -407,5 +407,13 @@ final class DictionaryKeyMap implements FrugalKeyMap {
     @Override
     public final boolean isEmpty() {
         return false;
+    }
+}
+
+final class FrugalKeyMapConstants {
+    static final String VALUE_ARGUMENT_NAME = "value";
+
+    private FrugalKeyMapConstants() {
+        throw new AssertionError();
     }
 }

@@ -16,7 +16,7 @@ package com.strobel.decompiler;
 import org.junit.Test;
 
 public class InliningTests extends DecompilerTest {
-    private final static class A {
+    private static final class A {
         int x;
 
         public int test(final A a) {

@@ -20,7 +20,6 @@ import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.LanguageFeature;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeReference;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
@@ -33,6 +32,12 @@ import static com.strobel.core.Comparer.coalesce;
 import static com.strobel.decompiler.languages.java.ast.transforms.ConvertLoopsTransform.*;
 
 public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
+    private static final String RESOURCE_TO_DISPOSE_NAME = "resourceToDispose";
+    private static final String ERROR_NAME = "error";
+    private static final String RESOURCE_NAME = "resource";
+    private static final String RESOURCE_DISPOSAL_NAME = "resourceDisposal";
+    private static final String CLOSE_NAME = "close";
+
     private final Statement _resourceDeclaration;
     private final TryCatchStatement _tryPattern;
     private final JavaResolver _resolver;
@@ -52,10 +57,10 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
         rv.setAnyModifiers(true);
 
-        _resourceDeclaration = new Choice(new NamedNode("resource", rv),
+        _resourceDeclaration = new Choice(new NamedNode(RESOURCE_NAME, rv),
                                           new NamedNode("assignment",
                                                         new ExpressionStatement(
-                                                            new AssignmentExpression(new NamedNode("resource",
+                                                            new AssignmentExpression(new NamedNode(RESOURCE_NAME,
                                                                                                    new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
                                                                                      new NamedNode("resourceInitializer", new AnyNode()).toExpression())
                                                         ))).toStatement();
@@ -67,22 +72,22 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         nestedTryWithResourceDisposal.setTryBlock(new AnyNode().toBlockStatement());
         nestedTryWithResourceDisposal.getCatchClauses().add(new Repeat(new AnyNode()).toCatchClause());
 
-        final Expression resourceReference = new Choice(new DeclaredVariableBackReference("resource"),
-                                                        new IdentifierBackReference("resource")).toExpression();
+        final Expression resourceReference = new Choice(new DeclaredVariableBackReference(RESOURCE_NAME),
+                                                        new IdentifierBackReference(RESOURCE_NAME)).toExpression();
 
         nestedTryWithResourceDisposal.setFinallyBlock(
             new BlockStatement(
                 new Repeat(new AnyNode()).toStatement(),
                 new NamedNode(
-                    "resourceDisposal",
+                    RESOURCE_DISPOSAL_NAME,
                     new Choice(
-                        new ExpressionStatement(resourceReference.invoke("close")),
+                        new ExpressionStatement(resourceReference.invoke(CLOSE_NAME)),
                         new IfElseStatement(
                             Expression.MYSTERY_OFFSET,
                             new BinaryOperatorExpression(resourceReference.clone(),
                                                          BinaryOperatorType.INEQUALITY,
                                                          new NullReferenceExpression()),
-                            new BlockStatement(new ExpressionStatement(resourceReference.clone().invoke("close")))
+                            new BlockStatement(new ExpressionStatement(resourceReference.clone().invoke(CLOSE_NAME)))
                         )
                     )
                 ).toStatement()
@@ -95,15 +100,15 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 new Repeat(new AnyNode()).toStatement(),
                 new Choice(
                     new NamedNode(
-                        "resourceDisposal",
+                        RESOURCE_DISPOSAL_NAME,
                         new Choice(
-                            new ExpressionStatement(resourceReference.clone().invoke("close")),
+                            new ExpressionStatement(resourceReference.clone().invoke(CLOSE_NAME)),
                             new IfElseStatement(
                                 Expression.MYSTERY_OFFSET,
                                 new BinaryOperatorExpression(resourceReference.clone(),
                                                              BinaryOperatorType.INEQUALITY,
                                                              new NullReferenceExpression()),
-                                new BlockStatement(new ExpressionStatement(resourceReference.clone().invoke("close")))
+                                new BlockStatement(new ExpressionStatement(resourceReference.clone().invoke(CLOSE_NAME)))
                             )
                         )
                     ),
@@ -119,9 +124,9 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                                                                            new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
                                                              BinaryOperatorType.INEQUALITY,
                                                              new NullReferenceExpression()),
-                                new BlockStatement(new ExpressionStatement(new IdentifierBackReference("otherId").toExpression().invoke("close")))
+                                new BlockStatement(new ExpressionStatement(new IdentifierBackReference("otherId").toExpression().invoke(CLOSE_NAME)))
                             ),
-                            new ExpressionStatement(new IdentifierExpression(Pattern.ANY_STRING).invoke("close"))
+                            new ExpressionStatement(new IdentifierExpression(Pattern.ANY_STRING).invoke(CLOSE_NAME))
                         ).toStatement()
                     )
                 ).toStatement(),
@@ -135,11 +140,11 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
         disposeTry.setTryBlock(
             new BlockStatement(
-                new ExpressionStatement(new NamedNode("resourceToDispose", resourceReference.clone()).toExpression().invoke("close"))
+                new ExpressionStatement(new NamedNode(RESOURCE_TO_DISPOSE_NAME, resourceReference.clone()).toExpression().invoke(CLOSE_NAME))
             )
         );
 
-        final Expression outerException = new NamedNode("error", new IdentifierExpression(Pattern.ANY_STRING)).toExpression();
+        final Expression outerException = new NamedNode(ERROR_NAME, new IdentifierExpression(Pattern.ANY_STRING)).toExpression();
 
         final CatchClause disposeCatch = new CatchClause(
             new BlockStatement(
@@ -159,11 +164,11 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             new BlockStatement(
                 new Choice(new NamedNode("disposeTry", disposeTry),
                            new IfElseStatement(Expression.MYSTERY_OFFSET,
-                                               new BinaryOperatorExpression(new NamedNode("resourceToDispose", resourceReference.clone()).toExpression(),
+                                               new BinaryOperatorExpression(new NamedNode(RESOURCE_TO_DISPOSE_NAME, resourceReference.clone()).toExpression(),
                                                                             BinaryOperatorType.INEQUALITY,
                                                                             new NullReferenceExpression()),
                                                new BlockStatement(new NamedNode("disposeTry", disposeTry).toStatement()))).toStatement(),
-                new ThrowStatement(new BackReference("error").toExpression())
+                new ThrowStatement(new BackReference(ERROR_NAME).toExpression())
             )
         );
 
@@ -212,27 +217,27 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
         Match m = Match.createNew();
 
-        m.add("resource", new IdentifierExpression(Pattern.ANY_STRING));
+        m.add(RESOURCE_NAME, new IdentifierExpression(Pattern.ANY_STRING));
 
         if (_tryPattern.getCatchClauses().firstOrNullObject().matches(node.getCatchClauses().firstOrNullObject(), m)) {
             final AstNode declaration;
             final boolean isParameter;
 
-            final IdentifierExpression resource = firstOrDefault(m.<IdentifierExpression>get("resourceToDispose"));
+            final IdentifierExpression resource = firstOrDefault(m.<IdentifierExpression>get(RESOURCE_TO_DISPOSE_NAME));
 
             if (resource == null) {
                 return null;
             }
 
             m = Match.createNew();
-            m.add("resource", resource);
+            m.add(RESOURCE_NAME, resource);
 
             if (!_tryPattern.matches(node, m)) {
                 return null;
             }
 
             if (initResource != null && _resourceDeclaration.matches(initResource, m)) {
-                declaration = firstOrDefault(skip(m.<AstNode>get("resource"), 1));
+                declaration = firstOrDefault(skip(m.<AstNode>get(RESOURCE_NAME), 1));
                 isParameter = false;
             }
             else {
@@ -281,24 +286,14 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             }
 
             final BlockStatement tryContent = first(m.<BlockStatement>get("tryContent"));
-            final IdentifierExpression caughtException = first(m.<IdentifierExpression>get("error"));
+            final IdentifierExpression caughtException = first(m.<IdentifierExpression>get(ERROR_NAME));
             final IdentifierExpression innerError = first(m.<IdentifierExpression>get("innerError"));
 
             final CatchClause caughtParent = firstOrDefault(caughtException.getAncestors(CatchClause.class),
-                                                            new Predicate<CatchClause>() {
-                                                                @Override
-                                                                public boolean test(final CatchClause clause) {
-                                                                    return StringUtilities.equals(caughtException.getIdentifier(), clause.getVariableName());
-                                                                }
-                                                            });
+                                                            clause -> StringUtilities.equals(caughtException.getIdentifier(), clause.getVariableName()));
 
             final CatchClause innerErrorParent = firstOrDefault(innerError.getAncestors(CatchClause.class),
-                                                                new Predicate<CatchClause>() {
-                                                                    @Override
-                                                                    public boolean test(final CatchClause clause) {
-                                                                        return StringUtilities.equals(innerError.getIdentifier(), clause.getVariableName());
-                                                                    }
-                                                                });
+                                                                clause -> StringUtilities.equals(innerError.getIdentifier(), clause.getVariableName()));
 
             if (caughtParent == null || innerErrorParent == null || !caughtParent.isAncestorOf(innerErrorParent)) {
                 return null;
@@ -350,7 +345,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
             caughtParent.remove();
 
-            final AstNode resourceDisposal = firstOrDefault(m.<AstNode>get("resourceDisposal"));
+            final AstNode resourceDisposal = firstOrDefault(m.<AstNode>get(RESOURCE_DISPOSAL_NAME));
 
             if (resourceDisposal != null) {
                 resourceDisposal.remove();
@@ -453,11 +448,11 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
     protected final class EmptyTryWithResourcesRewriter extends ContextTrackingVisitor<Void> {
         private final IfElseStatement _emptyPattern = new IfElseStatement(
-            new BinaryOperatorExpression(new NamedNode("resource", new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
+            new BinaryOperatorExpression(new NamedNode(RESOURCE_NAME, new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
                                          BinaryOperatorType.INEQUALITY,
                                          new NullReferenceExpression()),
             new BlockStatement(
-                new ExpressionStatement(new IdentifierBackReference("resource").toExpression().invoke("close"))
+                new ExpressionStatement(new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke(CLOSE_NAME))
             )
         );
 
@@ -475,7 +470,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 return null;
             }
 
-            final IdentifierExpression resource = first(m.<IdentifierExpression>get("resource"));
+            final IdentifierExpression resource = first(m.<IdentifierExpression>get(RESOURCE_NAME));
             final String resourceId = resource.getIdentifier();
 
             final MethodDeclaration md = node.getParent(MethodDeclaration.class);
@@ -496,7 +491,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 final Match m2 = Match.createNew();
 
                 if (_resourceDeclaration.matches(prev, m2)) {
-                    declaration = coalesce(firstOrDefault(m2.<Statement>get("assignment")), firstOrDefault(m2.<Statement>get("resource")));
+                    declaration = coalesce(firstOrDefault(m2.<Statement>get("assignment")), firstOrDefault(m2.<Statement>get(RESOURCE_NAME)));
                     initializer = firstOrDefault(m2.<Expression>get("resourceInitializer"));
                 }
                 else {

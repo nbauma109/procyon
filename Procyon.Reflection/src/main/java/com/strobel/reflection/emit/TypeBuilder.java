@@ -51,9 +51,9 @@ public final class TypeBuilder<T> extends Type<T> {
         return generated.PackageAccess.defaultPackage();
     }
 
-    private final static String DumpGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.DumpGeneratedClasses";
-    private final static String GeneratedClassOutputPathProperty = "com.strobel.reflection.emit.TypeBuilder.GeneratedClassOutputPath";
-    private final static String VerifyGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.VerifyGeneratedClasses";
+    private static final String DumpGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.DumpGeneratedClasses";
+    private static final String GeneratedClassOutputPathProperty = "com.strobel.reflection.emit.TypeBuilder.GeneratedClassOutputPath";
+    private static final String VerifyGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.VerifyGeneratedClasses";
 
     final ConstantPool constantPool;
     final ArrayList<ConstructorBuilder> constructorBuilders;
@@ -86,7 +86,7 @@ public final class TypeBuilder<T> extends Type<T> {
     private ReadOnlyList<AnnotationBuilder<? extends Annotation>> _annotations;
     private Map<Class<? extends Annotation>, AnnotationBuilder<? extends Annotation>> _annotationMap;
     private final ProtectionDomain _protectionDomain;
-    private final Class<T> _declarationSite;
+    private final Class<?> _declarationSite;
     private MethodHandles.Lookup _packageAccess;
 
     // <editor-fold defaultstate="collapsed" desc="Constructors and Initializers">
@@ -320,7 +320,7 @@ public final class TypeBuilder<T> extends Type<T> {
             return lookup;
         }
 
-        final Type<?> callerType = Type.of((Class<?>) _declarationSite);
+        final Type<?> callerType = Type.of(_declarationSite);
 
         lookup = tryResolvePackageAccessForClass(callerType);
 
@@ -334,12 +334,7 @@ public final class TypeBuilder<T> extends Type<T> {
     public static MethodHandles.Lookup tryResolvePackageAccessForClass(final Type<?> type) {
         MemberInfo m = findPackageAccessDeclaration(
             type,
-            new Function<Type<?>, Type<?>>() {
-                @Override
-                public Type<?> apply(final Type<?> input) {
-                    return input != null && !Types.Object.isEquivalentTo(input) ? input.getBaseType() : null;
-                }
-            }
+            input -> input != null && !Types.Object.isEquivalentTo(input) ? input.getBaseType() : null
         );
 
         MethodHandles.Lookup lookup;
@@ -350,12 +345,7 @@ public final class TypeBuilder<T> extends Type<T> {
 
         m = findPackageAccessDeclaration(
             type,
-            new Function<Type<?>, Type<?>>() {
-                @Override
-                public Type<?> apply(final Type<?> input) {
-                    return input != null ? input.getDeclaringType() : null;
-                }
-            }
+            input -> input != null ? input.getDeclaringType() : null
         );
 
         if (m != null && (lookup = extractPackageAccess(m)) != null) {
@@ -383,10 +373,9 @@ public final class TypeBuilder<T> extends Type<T> {
         while (current != null) {
             if (current.isPublic()) {
                 for (final FieldInfo field : current.getFields(BindingFlags.PublicStaticDeclared)) {
-                    if (LazyTypes.LOOKUP.isEquivalentTo(field.getFieldType())) {
-                        if ("PACKAGE_ACCESS".equals(field.getName()) || "packageAccess".equals(field.getName())) {
-                            return field;
-                        }
+                    if (LazyTypes.LOOKUP.isEquivalentTo(field.getFieldType()) &&
+                        ("PACKAGE_ACCESS".equals(field.getName()) || "packageAccess".equals(field.getName()))) {
+                        return field;
                     }
                 }
 
@@ -402,8 +391,8 @@ public final class TypeBuilder<T> extends Type<T> {
         return null;
     }
 
-    private final static class LazyTypes {
-        final static Type<MethodHandles.Lookup> LOOKUP = of(MethodHandles.Lookup.class);
+    private static final class LazyTypes {
+        static final Type<MethodHandles.Lookup> LOOKUP = of(MethodHandles.Lookup.class);
     }
 
     public void setInterfaces(final TypeList interfaces) {
@@ -1058,12 +1047,7 @@ public final class TypeBuilder<T> extends Type<T> {
         methodOverrides.add(new MethodOverride(overrideBuilder, base));
     }
 
-    private static final MemberFilter RawMethodMatcher = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            return ((MethodInfo) m).getRawMethod() == filterCriteria;
-        }
-    };
+    private static final MemberFilter RawMethodMatcher = (m, filterCriteria) -> ((MethodInfo) m).getRawMethod() == filterCriteria;
 
     public MethodBuilder defineMethod(
         final String name,
@@ -1358,7 +1342,7 @@ public final class TypeBuilder<T> extends Type<T> {
             }
         }
 
-        if (_constructors.size() == 0 && !isInterface()) {
+        if (_constructors.isEmpty() && !isInterface()) {
             defineDefaultConstructor();
         }
 
@@ -1416,14 +1400,14 @@ public final class TypeBuilder<T> extends Type<T> {
             final Object unsafe = UnsafeAccess.unsafe();
             final MethodHandle defineClass = defineClass();
 
-            _generatedClass = (Class<T>) defineClass.invokeExact((Object) unsafe,
-                                                                 (MethodHandles.Lookup) _packageAccess,
-                                                                 (String) fullName,
-                                                                 (byte[]) classBytes,
-                                                                 (int) 0,
-                                                                 (int) classBytes.length,
-                                                                 (ClassLoader) Thread.currentThread().getContextClassLoader(),
-                                                                 (ProtectionDomain) _protectionDomain);
+            _generatedClass = (Class<T>) defineClass.invokeExact(unsafe,
+                                                                 _packageAccess,
+                                                                 fullName,
+                                                                 classBytes,
+                                                                 0,
+                                                                 classBytes.length,
+                                                                 Thread.currentThread().getContextClassLoader(),
+                                                                 _protectionDomain);
 
             RuntimeHelpers.ensureClassInitialized(_generatedClass);
 
@@ -1650,7 +1634,7 @@ public final class TypeBuilder<T> extends Type<T> {
 
     // <editor-fold defaultstate="collapsed" desc="MethodOverride Class">
 
-    private final static class MethodOverride {
+    private static final class MethodOverride {
         final MethodBuilder override;
         final MethodInfo baseMethod;
 

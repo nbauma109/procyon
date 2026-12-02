@@ -20,27 +20,29 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 
 public final class IdentifierExpressionRegexNode extends Pattern {
+    private static final String PATTERN_ARGUMENT_NAME = "pattern";
+
     private final String _groupName;
     private final java.util.regex.Pattern _pattern;
 
     public IdentifierExpressionRegexNode(final String pattern) {
         _groupName = null;
-        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, "pattern"));
+        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME));
     }
 
     public IdentifierExpressionRegexNode(final java.util.regex.Pattern pattern) {
         _groupName = null;
-        _pattern = VerifyArgument.notNull(pattern, "pattern");
+        _pattern = VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME);
     }
 
     public IdentifierExpressionRegexNode(final String groupName, final String pattern) {
         _groupName = groupName;
-        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, "pattern"));
+        _pattern = java.util.regex.Pattern.compile(VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME));
     }
 
     public IdentifierExpressionRegexNode(final String groupName, final java.util.regex.Pattern pattern) {
         _groupName = groupName;
-        _pattern = VerifyArgument.notNull(pattern, "pattern");
+        _pattern = VerifyArgument.notNull(pattern, PATTERN_ARGUMENT_NAME);
     }
 
     @Override

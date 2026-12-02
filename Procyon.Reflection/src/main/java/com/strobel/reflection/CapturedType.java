@@ -21,7 +21,7 @@ import javax.lang.model.type.TypeKind;
  * @author Mike Strobel
  */
 final class CapturedType<T> extends Type<T> implements ICapturedType {
-    final static String CapturedName = "<captured wildcard>";
+    static final String CapturedName = "<captured wildcard>";
 
     private final Type<?> _wildcard;
     private final Type<?> _declaringType;

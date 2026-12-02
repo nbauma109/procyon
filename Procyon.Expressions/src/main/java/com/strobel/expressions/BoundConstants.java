@@ -89,7 +89,7 @@ final class BoundConstants {
         lc.generator.getField(Type.of(Closure.class).getField("constants"));
     }
 
-    private void emitConstantFromArray(final LambdaCompiler lc, final Object value, final Type type) {
+    private void emitConstantFromArray(final LambdaCompiler lc, final Object value, final Type<?> type) {
         MutableInteger index = _indexes.get(value);
         
         if (index == null) {
@@ -163,7 +163,7 @@ final class BoundConstants {
     }
 
     @SuppressWarnings("PackageVisibleField")
-    private final static class TypedConstant {
+    private static final class TypedConstant {
         final Object value;
         final Type<?> type;
 

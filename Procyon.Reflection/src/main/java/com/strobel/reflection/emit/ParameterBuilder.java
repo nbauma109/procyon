@@ -49,7 +49,7 @@ public final class ParameterBuilder {
         final AnnotationBuilder[] newAnnotations = new AnnotationBuilder[this._annotations.size() + 1];
         _annotations.toArray(newAnnotations);
         newAnnotations[this._annotations.size()] = annotation;
-        _annotations = new ReadOnlyList<AnnotationBuilder<? extends Annotation>>(newAnnotations);
+        _annotations = new ReadOnlyList<>(newAnnotations);
     }
 
     public ReadOnlyList<AnnotationBuilder<? extends Annotation>> getCustomAnnotations() {

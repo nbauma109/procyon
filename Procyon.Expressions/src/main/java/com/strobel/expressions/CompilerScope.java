@@ -37,7 +37,7 @@ import java.util.Set;
  */
 @SuppressWarnings("PackageVisibleField")
 final class CompilerScope {
-    private final static FieldInfo ClosureLocalsField = Type.of(Closure.class).getField("locals");
+    private static final FieldInfo ClosureLocalsField = Type.of(Closure.class).getField("locals");
 
     private final Map<ParameterExpression, Storage> _locals = new LinkedHashMap<>();
 
@@ -141,7 +141,7 @@ final class CompilerScope {
             lc.generator.dup();
             lc.generator.emitInteger(i++);
 
-            final Type boxType = getBoxType(v.getType());
+            final Type<?> boxType = getBoxType(v.getType());
             final ConstructorInfo constructor = boxType.getConstructor(v.getType());
 
             if (isMethod && lc.getParameters().contains(v)) {

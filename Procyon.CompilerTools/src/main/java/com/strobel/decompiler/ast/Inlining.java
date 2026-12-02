@@ -145,18 +145,12 @@ final class Inlining {
             final CatchBlock catchBlock = (CatchBlock) block;
             final Variable v = catchBlock.getExceptionVariable();
 
-            if (v != null &&
-                v.isGenerated() &&
-                count(storeCounts, v) == 1 &&
-                count(loadCounts, v) <= 1) {
+            if ((v != null && v.isGenerated() && count(storeCounts, v) == 1 && count(loadCounts, v) <= 1) &&
+                matchGetArgument(body.get(0), AstCode.Store, tempVariable, tempExpression) && matchLoad(tempExpression.get(), v)) {
 
-                if (matchGetArgument(body.get(0), AstCode.Store, tempVariable, tempExpression) &&
-                    matchLoad(tempExpression.get(), v)) {
-
-                    body.remove(0);
-                    catchBlock.setExceptionVariable(tempVariable.get());
-                    modified = true;
-                }
+                body.remove(0);
+                catchBlock.setExceptionVariable(tempVariable.get());
+                modified = true;
             }
         }
 
@@ -310,12 +304,7 @@ final class Inlining {
 
             final List<Expression> nestedAssignments = inlinedExpression.getSelfAndChildrenRecursive(
                 Expression.class,
-                new Predicate<Expression>() {
-                    @Override
-                    public boolean test(final Expression node) {
-                        return node.getCode() == AstCode.Store;
-                    }
-                }
+                node -> node.getCode() == AstCode.Store
             );
 
             //
@@ -884,12 +873,7 @@ final class Inlining {
 
     // <editor-fold defaultstate="collapsed" desc="Function Objects">
 
-    private static final Predicate<Variable> IS_FLOAT_VARIABLE = new Predicate<Variable>() {
-        @Override
-        public boolean test(final Variable variable) {
-            return variable.getType().getSimpleType().isFloating();
-        }
-    };
+    private static final Predicate<Variable> IS_FLOAT_VARIABLE = variable -> variable.getType().getSimpleType().isFloating();
 
     // </editor-fold>
 }

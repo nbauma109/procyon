@@ -410,7 +410,7 @@ final class ReceiverSpecialization {
      * were widened.
      */
     List<TypeReference> originalTypes(final Expression value) {
-        return originalTypes(value, new HashSet<Variable>());
+        return originalTypes(value, new HashSet<>());
     }
 
     private List<TypeReference> originalTypes(final Expression value, final Set<Variable> visited) {

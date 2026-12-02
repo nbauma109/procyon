@@ -170,7 +170,7 @@ public class DeclareVariablesTransform implements IAstTransform {
         return new AnalysisResult(isSingleAssignmentVisitor.isAssigned(), isSingleAssignmentVisitor.isSingleAssignment(), needsInitializer);
     }
 
-    private final static class AnalysisResult {
+    private static final class AnalysisResult {
         final boolean isAssigned;
         final boolean isSingleAssignment;
         final boolean needsInitializer;
@@ -620,10 +620,9 @@ public class DeclareVariablesTransform implements IAstTransform {
             return false;
         }
 
-        if (node instanceof IdentifierExpression) {
-            if (StringUtilities.equals(((IdentifierExpression) node).getIdentifier(), variableName)) {
-                return true;
-            }
+        if (node instanceof IdentifierExpression &&
+            StringUtilities.equals(((IdentifierExpression) node).getIdentifier(), variableName)) {
+            return true;
         }
 
         if (node instanceof ForStatement) {
@@ -658,22 +657,20 @@ public class DeclareVariablesTransform implements IAstTransform {
             }
         }
 
-        if (node instanceof ForEachStatement) {
-            if (StringUtilities.equals(((ForEachStatement) node).getVariableName(), variableName)) {
-                //
-                // No need to introduce the variable here.
-                //
-                return false;
-            }
+        if (node instanceof ForEachStatement &&
+            StringUtilities.equals(((ForEachStatement) node).getVariableName(), variableName)) {
+            //
+            // No need to introduce the variable here.
+            //
+            return false;
         }
 
-        if (node instanceof CatchClause) {
-            if (StringUtilities.equals(((CatchClause) node).getVariableName(), variableName)) {
-                //
-                // No need to introduce the variable here.
-                //
-                return false;
-            }
+        if (node instanceof CatchClause &&
+            StringUtilities.equals(((CatchClause) node).getVariableName(), variableName)) {
+            //
+            // No need to introduce the variable here.
+            //
+            return false;
         }
 
         for (AstNode child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
@@ -721,10 +718,9 @@ public class DeclareVariablesTransform implements IAstTransform {
             }
         }
 
-        if (node instanceof ForEachStatement) {
-            if (StringUtilities.equals(((ForEachStatement) node).getVariableName(), variableName)) {
-                return true;
-            }
+        if (node instanceof ForEachStatement &&
+            StringUtilities.equals(((ForEachStatement) node).getVariableName(), variableName)) {
+            return true;
         }
 
         if (node instanceof TryCatchStatement) {
@@ -788,23 +784,22 @@ public class DeclareVariablesTransform implements IAstTransform {
         if (expression instanceof AssignmentExpression) {
             final AssignmentExpression assignment = (AssignmentExpression) expression;
 
-            if (assignment.getOperator() == AssignmentOperatorType.ASSIGN) {
-                if (assignment.getLeft() instanceof IdentifierExpression) {
-                    final IdentifierExpression identifier = (IdentifierExpression) assignment.getLeft();
+            if (assignment.getOperator() == AssignmentOperatorType.ASSIGN &&
+                assignment.getLeft() instanceof IdentifierExpression) {
+                final IdentifierExpression identifier = (IdentifierExpression) assignment.getLeft();
 
-                    if (StringUtilities.equals(identifier.getIdentifier(), variableName)) {
-                        variablesToDeclare.add(
-                            new VariableToDeclare(
-                                type,
-                                variableName,
-                                identifier.getUserData(Keys.VARIABLE),
-                                assignment,
-                                block
-                            )
-                        );
+                if (StringUtilities.equals(identifier.getIdentifier(), variableName)) {
+                    variablesToDeclare.add(
+                        new VariableToDeclare(
+                            type,
+                            variableName,
+                            identifier.getUserData(Keys.VARIABLE),
+                            assignment,
+                            block
+                        )
+                    );
 
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
@@ -814,7 +809,7 @@ public class DeclareVariablesTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="VariableToDeclare Class">
 
-    protected final static class VariableToDeclare {
+    protected static final class VariableToDeclare {
         private final AstType _type;
         private final String _name;
         private final Variable _variable;

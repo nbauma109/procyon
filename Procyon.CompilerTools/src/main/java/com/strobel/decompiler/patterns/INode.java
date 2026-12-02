@@ -33,40 +33,30 @@ public interface INode {
     Match match(INode other);
     boolean matches(INode other);
 
-    Function<INode, Iterable<INode>> CHILD_ITERATOR = new Function<INode, Iterable<INode>>() {
+    Function<INode, Iterable<INode>> CHILD_ITERATOR = input -> () -> new Iterator<INode>() {
+        INode next = input.getFirstChild();
+
         @Override
-        public Iterable<INode> apply(final INode input) {
-            return new Iterable<INode>() {
-                @Override
-                public final Iterator<INode> iterator() {
-                    return new Iterator<INode>() {
-                        INode next = input.getFirstChild();
+        public final boolean hasNext() {
+            return next != null;
+        }
 
-                        @Override
-                        public final boolean hasNext() {
-                            return next != null;
-                        }
+        @Override
+        public final INode next() {
+            final INode result = next;
 
-                        @Override
-                        public final INode next() {
-                            final INode result = next;
+            if (result == null) {
+                throw new NoSuchElementException();
+            }
 
-                            if (result == null) {
-                                throw new NoSuchElementException();
-                            }
+            next = result.getNextSibling();
 
-                            next = result.getNextSibling();
+            return result;
+        }
 
-                            return result;
-                        }
-
-                        @Override
-                        public final void remove() {
-                            throw ContractUtils.unsupported();
-                        }
-                    };
-                }
-            };
+        @Override
+        public final void remove() {
+            throw ContractUtils.unsupported();
         }
     };
 }

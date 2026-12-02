@@ -27,7 +27,7 @@ import java.util.List;
  */
 @SuppressWarnings("unchecked")
 public class TypeList extends MemberList<Type<?>> {
-    private final static TypeList EMPTY = new TypeList();
+    private static final TypeList EMPTY = new TypeList();
 
     @SuppressWarnings("unchecked")
     public static TypeList empty() {
@@ -61,14 +61,14 @@ public class TypeList extends MemberList<Type<?>> {
         final ArrayList<Type<?>> types = new ArrayList<>();
 
         for (int i = 0, n = first.size(); i < n; i++) {
-            final Type type = first.get(i);
+            final Type<?> type = first.get(i);
             if (!merge || !types.contains(type)) {
                 types.add(type);
             }
         }
 
         for (int i = 0, n = second.size(); i < n; i++) {
-            final Type type = second.get(i);
+            final Type<?> type = second.get(i);
             if (!merge || !types.contains(type)) {
                 types.add(type);
             }
@@ -78,15 +78,15 @@ public class TypeList extends MemberList<Type<?>> {
     }
 
     public TypeList(final Type... elements) {
-        super((Class<Type<?>>) (Class) Type.class, elements);
+        super((Class<Type<?>>) (Class<?>) Type.class, elements);
     }
 
     public TypeList(final List<? extends Type<?>> elements) {
-        super((Class<Type<?>>) (Class) Type.class, elements);
+        super((Class<Type<?>>) (Class<?>) Type.class, elements);
     }
 
     public TypeList(final Type[] elements, final int offset, final int length) {
-        super((Class<Type<?>>) (Class) Type.class, elements, offset, length);
+        super((Class<Type<?>>) (Class<?>) Type.class, elements, offset, length);
     }
 
     @NotNull

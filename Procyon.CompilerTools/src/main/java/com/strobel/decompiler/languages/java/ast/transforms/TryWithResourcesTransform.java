@@ -32,17 +32,21 @@ import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.ast.transforms.ConvertLoopsTransform.*;
 
 public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
-    private final static INode J7_RESOURCE_INIT_PATTERN;
-    private final static INode J7_CLEAR_SAVED_EXCEPTION_PATTERN;
+    private static final String RESOURCE_NAME = "resource";
+    private static final String SAVED_EXCEPTION_NAME = "savedException";
+    private static final String CAUGHT_EXCEPTION_NAME = "caughtException";
+
+    private static final INode J7_RESOURCE_INIT_PATTERN;
+    private static final INode J7_CLEAR_SAVED_EXCEPTION_PATTERN;
 
     static {
         final Expression resource = new NamedNode(
-            "resource",
+            RESOURCE_NAME,
             new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)
         ).toExpression();
 
         final Expression savedException = new NamedNode(
-            "savedException",
+            SAVED_EXCEPTION_NAME,
             new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)
         ).toExpression();
 
@@ -89,11 +93,11 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             new BlockStatement(
                 new ExpressionStatement(
                     new AssignmentExpression(
-                        new IdentifierBackReference("savedException").toExpression(),
-                        new NamedNode("caughtException", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
+                        new IdentifierBackReference(SAVED_EXCEPTION_NAME).toExpression(),
+                        new NamedNode(CAUGHT_EXCEPTION_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
                     )
                 ),
-                new ThrowStatement(new IdentifierBackReference("caughtException").toExpression())
+                new ThrowStatement(new IdentifierBackReference(CAUGHT_EXCEPTION_NAME).toExpression())
             )
         );
 
@@ -107,7 +111,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         disposeTry.setTryBlock(
             new BlockStatement(
                 new ExpressionStatement(
-                    new IdentifierBackReference("resource").toExpression().invoke("close")
+                    new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke("close")
                 )
             )
         );
@@ -115,7 +119,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         final CatchClause disposeCatch = new CatchClause(
             new BlockStatement(
                 new ExpressionStatement(
-                    new IdentifierBackReference("savedException").toExpression().invoke(
+                    new IdentifierBackReference(SAVED_EXCEPTION_NAME).toExpression().invoke(
                         "addSuppressed",
                         new NamedNode("caughtOnClose", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
                     )
@@ -132,14 +136,14 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             new BlockStatement(
                 new IfElseStatement( Expression.MYSTERY_OFFSET,
                     new BinaryOperatorExpression(
-                        new IdentifierBackReference("resource").toExpression(),
+                        new IdentifierBackReference(RESOURCE_NAME).toExpression(),
                         BinaryOperatorType.INEQUALITY,
                         new NullReferenceExpression(Expression.MYSTERY_OFFSET)
                     ),
                     new BlockStatement(
                         new IfElseStatement( Expression.MYSTERY_OFFSET,
                             new BinaryOperatorExpression(
-                                new IdentifierBackReference("savedException").toExpression(),
+                                new IdentifierBackReference(SAVED_EXCEPTION_NAME).toExpression(),
                                 BinaryOperatorType.INEQUALITY,
                                 new NullReferenceExpression(Expression.MYSTERY_OFFSET)
                             ),
@@ -148,7 +152,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                             ),
                             new BlockStatement(
                                 new ExpressionStatement(
-                                    new IdentifierBackReference("resource").toExpression().invoke("close")
+                                    new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke("close")
                                 )
                             )
                         )
@@ -192,7 +196,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             J7_CLEAR_SAVED_EXCEPTION_PATTERN.matches(clearCaughtException, m) &&
             _tryPattern.matches(node, m)) {
 
-            final IdentifierExpression resource = first(m.<IdentifierExpression>get("resource"));
+            final IdentifierExpression resource = first(m.<IdentifierExpression>get(RESOURCE_NAME));
 
             @SuppressWarnings("DuplicatedCode")
             final ResolveResult resourceResult = _resolver.apply(resource);
@@ -203,7 +207,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
             final BlockStatement tryContent = first(m.<BlockStatement>get("tryContent"));
             final Expression resourceInitializer = first(m.<Expression>get("resourceInitializer"));
-            final IdentifierExpression caughtException = first(m.<IdentifierExpression>get("caughtException"));
+            final IdentifierExpression caughtException = first(m.<IdentifierExpression>get(CAUGHT_EXCEPTION_NAME));
             final IdentifierExpression caughtOnClose = first(m.<IdentifierExpression>get("caughtOnClose"));
             final CatchClause caughtParent = first(caughtException.getAncestors(CatchClause.class));
             final CatchClause caughtOnCloseParent = first(caughtOnClose.getAncestors(CatchClause.class));

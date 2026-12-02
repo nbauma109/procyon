@@ -30,6 +30,8 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.first;
 
 public class EnumRewriterTransform implements IAstTransform {
+    private static final String VALUES_FIELD_NAME = "valuesField";
+
     private final DecompilerContext _context;
 
     public EnumRewriterTransform(final DecompilerContext context) {
@@ -43,7 +45,7 @@ public class EnumRewriterTransform implements IAstTransform {
         }
     }
 
-    private final static class Visitor extends ContextTrackingVisitor<Void> {
+    private static final class Visitor extends ContextTrackingVisitor<Void> {
         private Map<String, FieldDeclaration> _valueFields = new LinkedHashMap<>();
         private Map<String, ObjectCreationExpression> _valueInitializers = new LinkedHashMap<>();
         private MemberReference _valuesField;
@@ -106,7 +108,7 @@ public class EnumRewriterTransform implements IAstTransform {
                             new MemberReferenceExpression(
                                 Expression.MYSTERY_OFFSET,
                                 new NamedNode(
-                                    "valuesField",
+                                    VALUES_FIELD_NAME,
                                     new TypeReferenceExpression(
                                         Expression.MYSTERY_OFFSET,
                                         astBuilder.convertType(definition)
@@ -119,7 +121,7 @@ public class EnumRewriterTransform implements IAstTransform {
                                 new MemberReferenceExpression(
                                     Expression.MYSTERY_OFFSET,
                                     new NamedNode(
-                                        "valuesField",
+                                        VALUES_FIELD_NAME,
                                         new TypeReferenceExpression(
                                             Expression.MYSTERY_OFFSET,
                                             astBuilder.convertType(definition)
@@ -138,7 +140,7 @@ public class EnumRewriterTransform implements IAstTransform {
                     final Match match = pattern.match(d);
 
                     if (match.success()) {
-                        final MemberReferenceExpression reference = first(match.<MemberReferenceExpression>get("valuesField"));
+                        final MemberReferenceExpression reference = first(match.<MemberReferenceExpression>get(VALUES_FIELD_NAME));
                         return reference.getUserData(Keys.MEMBER_REFERENCE);
                     }
                 }
@@ -154,10 +156,8 @@ public class EnumRewriterTransform implements IAstTransform {
             if (currentType != null && currentType.isEnum()) {
                 final FieldDefinition field = node.getUserData(Keys.FIELD_DEFINITION);
 
-                if (field != null) {
-                    if (field.isEnumConstant()) {
-                        _valueFields.put(field.getName(), node);
-                    }
+                if (field != null && field.isEnumConstant()) {
+                    _valueFields.put(field.getName(), node);
                 }
             }
 
@@ -212,7 +212,7 @@ public class EnumRewriterTransform implements IAstTransform {
             return super.visitAssignmentExpression(node, data);
         }
 
-        private final static INode SUPER_PATTERN = new SubtreeMatch(
+        private static final INode SUPER_PATTERN = new SubtreeMatch(
             new BlockStatement(
                 new Repeat(new TypedNode(VariableDeclarationStatement.class)).toStatement(),
                 new NamedNode(

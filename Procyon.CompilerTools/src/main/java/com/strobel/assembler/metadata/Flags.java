@@ -314,7 +314,7 @@ public class Flags {
         return flags;
     }
 
-    public static enum Kind {
+    public enum Kind {
         Class,
         InnerClass,
         Field,
@@ -591,36 +591,44 @@ public class Flags {
     /**
      * Modifier masks.
      */
-    public static final int
-        ModuleFlags                       = ACC_OPEN | ACC_SYNTHETIC | ACC_MANDATED,
-        RequiresFlags                     = ACC_TRANSITIVE | ACC_STATIC_PHASE | ACC_SYNTHETIC | ACC_MANDATED,
-        ExportsOpensFlags                 = ACC_SYNTHETIC | ACC_MANDATED,
-        AccessFlags                       = PUBLIC | PROTECTED | PRIVATE,
-        LocalClassFlags                   = FINAL | ABSTRACT | STRICTFP | ENUM | SYNTHETIC,
-        StaticLocalFlags                  = LocalClassFlags | STATIC | INTERFACE,
-        MemberClassFlags                  = LocalClassFlags | INTERFACE | AccessFlags,
-        MemberStaticClassFlags            = MemberClassFlags | STATIC,
-        ClassFlags                        = LocalClassFlags | INTERFACE | PUBLIC | ANNOTATION,
-        InterfaceVarFlags                 = FINAL | STATIC | PUBLIC,
-        VarFlags                          = AccessFlags | FINAL | STATIC |
-                                            VOLATILE | TRANSIENT | ENUM,
-        ConstructorFlags                  = AccessFlags,
-        InterfaceMethodFlags              = ABSTRACT | PUBLIC,
-        MethodFlags                       = AccessFlags | ABSTRACT | STATIC | NATIVE |
-                                            SYNCHRONIZED | FINAL | STRICTFP,
-        RecordMethodFlags                 = AccessFlags | ABSTRACT | STATIC |
-                                            SYNCHRONIZED | FINAL | STRICTFP;
-    public static final long
-        ExtendedInterfaceFlags            = SEALED | NON_SEALED,
-        ExtendedStandardFlags             = (long)StandardFlags | DEFAULT | SEALED | NON_SEALED,
-        ExtendedMemberClassFlags          = (long)MemberClassFlags | SEALED | NON_SEALED,
-        ExtendedMemberStaticClassFlags    = (long)MemberStaticClassFlags | SEALED | NON_SEALED,
-        ExtendedClassFlags                = (long)ClassFlags | SEALED | NON_SEALED,
-        ModifierFlags                     = ((long)StandardFlags & ~INTERFACE) | DEFAULT | SEALED | NON_SEALED,
-        InterfaceMethodMask               = ABSTRACT | PRIVATE | STATIC | PUBLIC | STRICTFP | DEFAULT,
-        AnnotationTypeElementMask         = ABSTRACT | PUBLIC,
-        LocalVarFlags                     = FINAL | PARAMETER,
-        ReceiverParamFlags                = PARAMETER;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final int ModuleFlags = ACC_OPEN | ACC_SYNTHETIC | ACC_MANDATED;
+    public static final int RequiresFlags = ACC_TRANSITIVE | ACC_STATIC_PHASE | ACC_SYNTHETIC | ACC_MANDATED;
+    public static final int ExportsOpensFlags = ACC_SYNTHETIC | ACC_MANDATED;
+    public static final int AccessFlags = PUBLIC | PROTECTED | PRIVATE;
+    public static final int LocalClassFlags = FINAL | ABSTRACT | STRICTFP | ENUM | SYNTHETIC;
+    public static final int StaticLocalFlags = LocalClassFlags | STATIC | INTERFACE;
+    public static final int MemberClassFlags = LocalClassFlags | INTERFACE | AccessFlags;
+    public static final int MemberStaticClassFlags = MemberClassFlags | STATIC;
+    public static final int ClassFlags = LocalClassFlags | INTERFACE | PUBLIC | ANNOTATION;
+    public static final int InterfaceVarFlags = FINAL | STATIC | PUBLIC;
+    public static final int VarFlags = AccessFlags | FINAL | STATIC |
+        VOLATILE | TRANSIENT | ENUM;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final int ConstructorFlags = AccessFlags;
+    public static final int InterfaceMethodFlags = ABSTRACT | PUBLIC;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final int MethodFlags = AccessFlags | ABSTRACT | STATIC | NATIVE |
+        SYNCHRONIZED | FINAL | STRICTFP;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final int RecordMethodFlags = AccessFlags | ABSTRACT | STATIC |
+        SYNCHRONIZED | FINAL | STRICTFP;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final long ExtendedInterfaceFlags = SEALED | NON_SEALED;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final long ExtendedStandardFlags = StandardFlags | DEFAULT | SEALED | NON_SEALED;
+    public static final long ExtendedMemberClassFlags = MemberClassFlags | SEALED | NON_SEALED;
+    public static final long ExtendedMemberStaticClassFlags = MemberStaticClassFlags | SEALED | NON_SEALED;
+    public static final long ExtendedClassFlags = ClassFlags | SEALED | NON_SEALED;
+    public static final long ModifierFlags = ((long)StandardFlags & ~INTERFACE) | DEFAULT | SEALED | NON_SEALED;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final long InterfaceMethodMask = ABSTRACT | PRIVATE | STATIC | PUBLIC | STRICTFP | DEFAULT;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final long AnnotationTypeElementMask = ABSTRACT | PUBLIC;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final long LocalVarFlags = FINAL | PARAMETER;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
+    public static final long ReceiverParamFlags = PARAMETER;
 
 
     public static Set<Modifier> asModifierSet(final long flags) {
@@ -798,6 +806,7 @@ public class Flags {
             this.name = name;
         }
 
+        @Override
         public String toString() {
             return name;
         }

@@ -26,9 +26,9 @@ import java.util.NoSuchElementException;
 import java.util.Stack;
 
 public class CompilationUnit extends AstNode {
-    public final static Role<TypeDeclaration> TYPE_ROLE = Roles.TOP_LEVEL_TYPE_ROLE;
-    public final static Role<ModuleDeclaration> MODULE_ROLE = Roles.MODULE;
-    public final static Role<ImportDeclaration> IMPORT_ROLE = new Role<>("Import", ImportDeclaration.class, ImportDeclaration.NULL);
+    public static final Role<TypeDeclaration> TYPE_ROLE = Roles.TOP_LEVEL_TYPE_ROLE;
+    public static final Role<ModuleDeclaration> MODULE_ROLE = Roles.MODULE;
+    public static final Role<ImportDeclaration> IMPORT_ROLE = new Role<>("Import", ImportDeclaration.class, ImportDeclaration.NULL);
 
     private AstNode _topExpression;
     private String _fileName;
@@ -90,65 +90,60 @@ public class CompilationUnit extends AstNode {
     }
 
     public Iterable<TypeDeclaration> getTypes(final boolean includeInnerTypes) {
-        return new Iterable<TypeDeclaration>() {
+        return () -> new Iterator<TypeDeclaration>() {
+            final Stack<AstNode> nodeStack = new Stack<>();
+
+            TypeDeclaration next = null;
+
+            {
+                nodeStack.push(CompilationUnit.this);
+            }
+
+            private TypeDeclaration selectNext() {
+                if (next != null) {
+                    return next;
+                }
+
+                while (!nodeStack.isEmpty()) {
+                    final AstNode current = nodeStack.pop();
+
+                    if (current instanceof TypeDeclaration) {
+                        next = (TypeDeclaration) current;
+                        break;
+                    }
+
+                    for (final AstNode child : current.getChildren()) {
+                        if (!(child instanceof Statement || child instanceof Expression) &&
+                            (child.getRole() != Roles.TYPE_MEMBER || (child instanceof TypeDeclaration && includeInnerTypes))) {
+
+                            nodeStack.push(child);
+                        }
+                    }
+                }
+
+                return null;
+            }
+
             @Override
-            public final Iterator<TypeDeclaration> iterator() {
-                return new Iterator<TypeDeclaration>() {
-                    final Stack<AstNode> nodeStack = new Stack<>();
+            public final boolean hasNext() {
+                return selectNext() != null;
+            }
 
-                    TypeDeclaration next = null;
+            @Override
+            public final TypeDeclaration next() {
+                final TypeDeclaration next = selectNext();
 
-                    {
-                        nodeStack.push(CompilationUnit.this);
-                    }
+                if (next == null) {
+                    throw new NoSuchElementException();
+                }
 
-                    private TypeDeclaration selectNext() {
-                        if (next != null) {
-                            return next;
-                        }
+                this.next = null;
+                return next;
+            }
 
-                        while (!nodeStack.isEmpty()) {
-                            final AstNode current = nodeStack.pop();
-
-                            if (current instanceof TypeDeclaration) {
-                                next = (TypeDeclaration) current;
-                                break;
-                            }
-
-                            for (final AstNode child : current.getChildren()) {
-                                if (!(child instanceof Statement || child instanceof Expression) &&
-                                    (child.getRole() != Roles.TYPE_MEMBER || (child instanceof TypeDeclaration && includeInnerTypes))) {
-
-                                    nodeStack.push(child);
-                                }
-                            }
-                        }
-
-                        return null;
-                    }
-
-                    @Override
-                    public final boolean hasNext() {
-                        return selectNext() != null;
-                    }
-
-                    @Override
-                    public final TypeDeclaration next() {
-                        final TypeDeclaration next = selectNext();
-
-                        if (next == null) {
-                            throw new NoSuchElementException();
-                        }
-
-                        this.next = null;
-                        return next;
-                    }
-
-                    @Override
-                    public final void remove() {
-                        throw ContractUtils.unsupported();
-                    }
-                };
+            @Override
+            public final void remove() {
+                throw ContractUtils.unsupported();
             }
         };
     }

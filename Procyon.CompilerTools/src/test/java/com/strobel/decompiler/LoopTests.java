@@ -157,7 +157,7 @@ public class LoopTests extends DecompilerTest {
     }
 
     @SuppressWarnings("WhileLoopReplaceableByForEach")
-    private final static class J {
+    private static final class J {
         public void itemVariableCanBeFinal(final List<Integer> list) {
             final Iterator<Integer> iterator = list.iterator();
 
@@ -193,7 +193,7 @@ public class LoopTests extends DecompilerTest {
         }
     }
 
-    private final static class K {
+    private static final class K {
         public void cannotBeForLoop1() {
             int i = 0;
 
@@ -312,7 +312,7 @@ public class LoopTests extends DecompilerTest {
     }
 
     @SuppressWarnings("ParameterCanBeLocal")
-    private final static class L {
+    private static final class L {
         public void f(int size) {
             size = 10;
             for (int i = 0; i < size; ++i) {

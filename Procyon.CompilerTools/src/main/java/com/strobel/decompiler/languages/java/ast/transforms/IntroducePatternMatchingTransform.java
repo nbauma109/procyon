@@ -14,6 +14,10 @@ import java.util.List;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Void> {
+    private static final String EXPRESSION_NAME = "expression";
+    private static final String VARIABLE_DECLARATION_NAME = "variableDeclaration";
+    private static final String USAGE_VIA_CAST_NAME = "usageViaCast";
+
 
     private final IfElseStatement simplePattern;
 
@@ -23,20 +27,20 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
         final VariableDeclarationStatement v = new VariableDeclarationStatement(
             new BackReference("type").toType(),
             Pattern.ANY_STRING,
-            new CastExpression(new BackReference("type").toType(), new BackReference("expression").toExpression())
+            new CastExpression(new BackReference("type").toType(), new BackReference(EXPRESSION_NAME).toExpression())
         );
 
         v.setAnyModifiers(true);
 
         simplePattern = new IfElseStatement(
             new NamedNode("instanceOf",
-                          new InstanceOfExpression(new NamedNode("expression", new AnyNode()).toExpression(),
+                          new InstanceOfExpression(new NamedNode(EXPRESSION_NAME, new AnyNode()).toExpression(),
                                                    new NamedNode("type", new AnyNode()).toType())).toExpression(),
             new BlockStatement(
-                new Choice(new NamedNode("variableDeclaration", v),
+                new Choice(new NamedNode(VARIABLE_DECLARATION_NAME, v),
                            new SubtreeMatch(new CastExpression(new BackReference("type").toType(),
-                                                               new BackReference("expression").toExpression()),
-                                            "usageViaCast",
+                                                               new BackReference(EXPRESSION_NAME).toExpression()),
+                                            USAGE_VIA_CAST_NAME,
                                             true)).toStatement(),
                 new Repeat(new AnyNode()).toStatement()
             ),
@@ -76,8 +80,8 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
 
         final Identifier nameToken;
 
-        if (m.has("variableDeclaration")) {
-            final VariableDeclarationStatement v = first(m.<VariableDeclarationStatement>get("variableDeclaration"));
+        if (m.has(VARIABLE_DECLARATION_NAME)) {
+            final VariableDeclarationStatement v = first(m.<VariableDeclarationStatement>get(VARIABLE_DECLARATION_NAME));
             final VariableInitializer vi = first(v.getVariables());
             nameToken = vi.getNameToken();
 
@@ -91,7 +95,7 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
                 io.putUserData(Keys.VARIABLE, variable);
             }
         }
-        else if (m.has("usageViaCast")) {
+        else if (m.has(USAGE_VIA_CAST_NAME)) {
             final NameVariables nv;
             final MethodDeclaration md = node.getParent(MethodDeclaration.class);
 
@@ -101,7 +105,7 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
 
             final AstType astType = first(m.<AstType>get("type"));
             final TypeReference type = astType.toTypeReference();
-            final List<CastExpression> casts = toList(m.<CastExpression>get("usageViaCast"));
+            final List<CastExpression> casts = toList(m.<CastExpression>get(USAGE_VIA_CAST_NAME));
 
             if (type == null) {
                 return false;

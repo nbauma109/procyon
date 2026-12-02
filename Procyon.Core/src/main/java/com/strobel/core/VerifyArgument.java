@@ -24,6 +24,10 @@ import static java.lang.String.format;
  * @author Mike Strobel
  */
 public final class VerifyArgument {
+    private static final String NON_EMPTY_STRING_MESSAGE = "Argument '%s' must be a non-null, non-empty string.";
+    private static final String NON_EMPTY_COLLECTION_MESSAGE = "Argument '%s' must be a non-empty collection.";
+    private static final String NULL_COLLECTION_ELEMENT_MESSAGE = "Argument '%s' must not have any null elements.";
+
     private VerifyArgument() {}
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -48,7 +52,7 @@ public final class VerifyArgument {
 
         if (array.length == 0) {
             throw new IllegalArgumentException(
-                format("Argument '%s' must be a non-empty collection.", parameterName)
+                format(NON_EMPTY_COLLECTION_MESSAGE, parameterName)
             );
         }
 
@@ -71,7 +75,7 @@ public final class VerifyArgument {
         }
 
         throw new IllegalArgumentException(
-            format("Argument '%s' must be a non-empty collection.", parameterName)
+            format(NON_EMPTY_COLLECTION_MESSAGE, parameterName)
         );
     }
 
@@ -81,7 +85,7 @@ public final class VerifyArgument {
         for (final T item : array) {
             if (item == null) {
                 throw new IllegalArgumentException(
-                    format("Argument '%s' must not have any null elements.", parameterName)
+                    format(NULL_COLLECTION_ELEMENT_MESSAGE, parameterName)
                 );
             }
         }
@@ -118,7 +122,7 @@ public final class VerifyArgument {
             for (int i = 0, n = list.size(); i < n; i++) {
                 if (list.get(i) == null) {
                     throw new IllegalArgumentException(
-                        format("Argument '%s' must not have any null elements.", parameterName)
+                        format(NULL_COLLECTION_ELEMENT_MESSAGE, parameterName)
                     );
                 }
             }
@@ -129,7 +133,7 @@ public final class VerifyArgument {
         for (final Object item : collection) {
             if (item == null) {
                 throw new IllegalArgumentException(
-                    format("Argument '%s' must not have any null elements.", parameterName)
+                    format(NULL_COLLECTION_ELEMENT_MESSAGE, parameterName)
                 );
             }
         }
@@ -143,7 +147,7 @@ public final class VerifyArgument {
         for (final T item : array) {
             if (item == null) {
                 throw new IllegalArgumentException(
-                    format("Argument '%s' must not have any null elements.", parameterName)
+                    format(NULL_COLLECTION_ELEMENT_MESSAGE, parameterName)
                 );
             }
         }
@@ -179,7 +183,7 @@ public final class VerifyArgument {
 
             if (list.isEmpty()) {
                 throw new IllegalArgumentException(
-                    format("Argument '%s' must be a non-empty collection.", parameterName)
+                    format(NON_EMPTY_COLLECTION_MESSAGE, parameterName)
                 );
             }
 
@@ -187,7 +191,7 @@ public final class VerifyArgument {
             for (int i = 0, n = list.size(); i < n; i++) {
                 if (list.get(i) == null) {
                     throw new IllegalArgumentException(
-                        format("Argument '%s' must not have any null elements.", parameterName)
+                        format(NULL_COLLECTION_ELEMENT_MESSAGE, parameterName)
                     );
                 }
             }
@@ -195,11 +199,11 @@ public final class VerifyArgument {
             return collection;
         }
 
-        final Iterator iterator = collection.iterator();
+        final Iterator<?> iterator = collection.iterator();
 
         if (!iterator.hasNext()) {
             throw new IllegalArgumentException(
-                format("Argument '%s' must be a non-empty collection.", parameterName)
+                format(NON_EMPTY_COLLECTION_MESSAGE, parameterName)
             );
         }
 
@@ -208,7 +212,7 @@ public final class VerifyArgument {
 
             if (item == null) {
                 throw new IllegalArgumentException(
-                    format("Argument '%s' must not have any null elements.", parameterName)
+                    format(NULL_COLLECTION_ELEMENT_MESSAGE, parameterName)
                 );
             }
         }
@@ -279,7 +283,7 @@ public final class VerifyArgument {
             return value;
         }
         throw new IllegalArgumentException(
-            format("Argument '%s' must be a non-null, non-empty string.", parameterName)
+            format(NON_EMPTY_STRING_MESSAGE, parameterName)
         );
     }
 
@@ -288,7 +292,7 @@ public final class VerifyArgument {
             return value;
         }
         throw new IllegalArgumentException(
-            format("Argument '%s' must be a non-null, non-empty string.", parameterName)
+            format(NON_EMPTY_STRING_MESSAGE, parameterName)
         );
     }
 
@@ -297,7 +301,7 @@ public final class VerifyArgument {
             return value;
         }
         throw new IllegalArgumentException(
-            format("Argument '%s' must be a non-null, non-empty string.", parameterName)
+            format(NON_EMPTY_STRING_MESSAGE, parameterName)
         );
     }
 

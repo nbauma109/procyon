@@ -34,6 +34,9 @@ import java.util.Iterator;
 
 @SuppressWarnings({ "PublicField", "ProtectedField" })
 public final class ConstantPool extends Freezable implements Iterable<ConstantPool.Entry> {
+    private static final String VALUE_SEPARATOR = ", value: ";
+    private static final String INDEX_ARGUMENT_NAME = "index";
+
     private final ArrayList<Entry> _pool = new ArrayList<>();
     private final HashMap<Key, Entry> _entryMap = new HashMap<>();
     private final Key _lookupKey = new Key();
@@ -63,7 +66,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     @SuppressWarnings("unchecked")
     public <T extends Entry> T getEntry(final int index) {
-        VerifyArgument.inRange(0, _size + 1, index, "index");
+        VerifyArgument.inRange(0, _size + 1, index, INDEX_ARGUMENT_NAME);
 
         final Entry info = _pool.get(index - 1);
 
@@ -75,7 +78,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     }
 
     public Entry get(final int index) {
-        VerifyArgument.inRange(0, _size + 1, index, "index");
+        VerifyArgument.inRange(0, _size + 1, index, INDEX_ARGUMENT_NAME);
 
         final Entry info = _pool.get(index - 1);
 
@@ -87,7 +90,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     }
 
     public Entry get(final int index, final Tag expectedType) {
-        VerifyArgument.inRange(0, _size + 1, index, "index");
+        VerifyArgument.inRange(0, _size + 1, index, INDEX_ARGUMENT_NAME);
 
         final Entry entry = get(index);
         final Tag actualType = entry.getTag();
@@ -156,6 +159,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     public StringConstantEntry getStringConstant(final String value) {
         final Utf8StringConstantEntry utf8Constant = getUtf8StringConstant(value);
+        if (utf8Constant == null) {
+            return null;
+        }
         _lookupKey.set(Tag.StringConstant, utf8Constant.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -222,6 +228,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     public TypeInfoEntry getTypeInfo(final TypeReference type) {
         final Utf8StringConstantEntry name = getUtf8StringConstant(type.getInternalName());
+        if (name == null) {
+            return null;
+        }
         _lookupKey.set(Tag.TypeInfo, name.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -240,6 +249,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             field.getName(),
             field.getErasedSignature()
         );
+        if (typeInfo == null || nameAndDescriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.FieldReference, typeInfo.index, nameAndDescriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -258,6 +270,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             method.getName(),
             method.getErasedSignature()
         );
+        if (typeInfo == null || nameAndDescriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.MethodReference, typeInfo.index, nameAndDescriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -276,6 +291,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             method.getName(),
             method.getErasedSignature()
         );
+        if (typeInfo == null || nameAndDescriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.InterfaceMethodReference, typeInfo.index, nameAndDescriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -291,6 +309,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     NameAndTypeDescriptorEntry getNameAndTypeDescriptor(final String name, final String typeDescriptor) {
         final Utf8StringConstantEntry utf8Name = getUtf8StringConstant(name);
         final Utf8StringConstantEntry utf8Descriptor = getUtf8StringConstant(typeDescriptor);
+        if (utf8Name == null || utf8Descriptor == null) {
+            return null;
+        }
         _lookupKey.set(Tag.NameAndTypeDescriptor, utf8Name.index, utf8Descriptor.index);
         Entry entry = _entryMap.get(_lookupKey);
         if (entry == null) {
@@ -421,7 +442,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="Entry Base Class">
 
-    public static abstract class Entry {
+    public abstract static class Entry {
         public final int index;
 
         protected final ConstantPool owner;
@@ -452,7 +473,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         public abstract void accept(final Visitor visitor);
     }
 
-    public static abstract class ConstantEntry extends Entry {
+    public abstract static class ConstantEntry extends Entry {
         ConstantEntry(final ConstantPool owner) {
             super(owner);
         }
@@ -464,7 +485,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="ReferenceKind Enum">
 
-    public static enum ReferenceKind {
+    public enum ReferenceKind {
         GetField(1, "getfield"),
         GetStatic(2, "getstatic"),
         PutField(3, "putfield"),
@@ -513,7 +534,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="Tag Enum">
 
-    public static enum Tag {
+    public enum Tag {
         Utf8StringConstant(1),
         IntegerConstant(3),
         FloatConstant(4),
@@ -543,9 +564,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             return lookup[value];
         }
 
-        private final static Tag minTag;
-        private final static Tag maxTag;
-        private final static Tag[] lookup;
+        private static final Tag minTag;
+        private static final Tag maxTag;
+        private static final Tag[] lookup;
 
         static {
             final Tag[] values = Tag.values();
@@ -589,74 +610,92 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         public static final Visitor EMPTY = new Visitor() {
             @Override
             public void visit(final Entry entry) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitTypeInfo(final TypeInfoEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitDoubleConstant(final DoubleConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitFieldReference(final FieldReferenceEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitFloatConstant(final FloatConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitIntegerConstant(final IntegerConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitInterfaceMethodReference(final InterfaceMethodReferenceEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitInvokeDynamicInfo(final InvokeDynamicInfoEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitLongConstant(final LongConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitNameAndTypeDescriptor(final NameAndTypeDescriptorEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitMethodReference(final MethodReferenceEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitMethodHandle(final MethodHandleEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitMethodType(final MethodTypeEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitStringConstant(final StringConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitUtf8StringConstant(final Utf8StringConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitModule(final ModuleEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitPackage(final PackageEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitEnd() {
+                // The empty visitor retains no state to finalize.
             }
         };
 
@@ -667,7 +706,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="Writer Class">
 
-    private final static class Writer implements Visitor {
+    private static final class Writer implements Visitor {
         private final Buffer codeStream;
 
         private Writer(final Buffer codeStream) {
@@ -783,6 +822,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public void visitEnd() {
+            // All entries are written during visitation; no final bytes are needed.
         }
     }
 
@@ -872,7 +912,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
     }
 
-    public static abstract class ReferenceEntry extends Entry {
+    public abstract static class ReferenceEntry extends Entry {
         public final Tag tag;
         public final int typeInfoIndex;
         public final int nameAndTypeDescriptorIndex;
@@ -1237,7 +1277,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "DoubleConstantEntry[index: " + index + ", value: " + value + "]";
+            return "DoubleConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1279,7 +1319,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "FloatConstantEntry[index: " + index + ", value: " + value + "]";
+            return "FloatConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1321,7 +1361,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "IntegerConstantEntry[index: " + index + ", value: " + value + "]";
+            return "IntegerConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1368,7 +1408,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "LongConstantEntry[index: " + index + ", value: " + value + "]";
+            return "LongConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override
@@ -1462,6 +1502,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
                 out.writeUTF(value);
             }
             catch (IOException ignore) {
+                // Retain the size counted so far if UTF encoding fails.
             }
 
             return 1 + sizeOut.size;
@@ -1474,7 +1515,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public String toString() {
-            return "Utf8StringConstantEntry[index: " + index + ", value: " + value + "]";
+            return "Utf8StringConstantEntry[index: " + index + VALUE_SEPARATOR + value + "]";
         }
 
         @Override

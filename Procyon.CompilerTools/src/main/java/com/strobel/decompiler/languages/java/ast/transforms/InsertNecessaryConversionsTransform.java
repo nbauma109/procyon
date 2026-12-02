@@ -30,16 +30,15 @@ import com.strobel.decompiler.languages.java.utilities.RedundantCastUtility;
 import com.strobel.decompiler.languages.java.utilities.TypeUtilities;
 import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.semantics.ResolveResult;
-import com.strobel.functions.Function;
 
 import java.util.ArrayDeque;
 
 import static com.strobel.core.CollectionUtilities.*;
 
 public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<Void> {
-    private final static ConvertTypeOptions NO_IMPORT_OPTIONS;
-    private final static INode TRUE_NODE;
-    private final static INode FALSE_NODE;
+    private static final ConvertTypeOptions NO_IMPORT_OPTIONS;
+    private static final INode TRUE_NODE;
+    private static final INode FALSE_NODE;
 
     static {
         NO_IMPORT_OPTIONS = new ConvertTypeOptions();
@@ -119,12 +118,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                 final TypeReference finalDeclaringType = adjustDeclaringType(valueResult, declaringType);
 
                 target.replaceWith(
-                    new Function<AstNode, AstNode>() {
-                        @Override
-                        public AstNode apply(final AstNode input) {
-                            return new CastExpression(astBuilder.convertType(finalDeclaringType), target);
-                        }
-                    }
+                    input -> new CastExpression(astBuilder.convertType(finalDeclaringType), target)
                 );
 
                 recurse(node);
@@ -284,12 +278,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             final AstType castToType = astBuilder.convertType(targetResult.getType(), convertTypeOptions);
 
             replacement = right.replaceWith(
-                new Function<AstNode, Expression>() {
-                    @Override
-                    public Expression apply(final AstNode e) {
-                        return new CastExpression(castToType, right);
-                    }
-                }
+                e -> new CastExpression(castToType, right)
             );
         }
         else if (conversionType == ConversionType.NONE) {
@@ -304,12 +293,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
                     if (astBuilder != null) {
                         replacement = replacement.replaceWith(
-                            new Function<AstNode, AstNode>() {
-                                @Override
-                                public AstNode apply(final AstNode input) {
-                                    return new CastExpression(astBuilder.convertType(targetResult.getType()), (Expression) input);
-                                }
-                            }
+                            input -> new CastExpression(astBuilder.convertType(targetResult.getType()), (Expression) input)
                         );
                     }
                 }
@@ -325,12 +309,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
                 if (astBuilder != null) {
                     replacement = right.replaceWith(
-                        new Function<AstNode, AstNode>() {
-                            @Override
-                            public AstNode apply(final AstNode input) {
-                                return new CastExpression(astBuilder.convertType(BuiltinTypes.Object), right);
-                            }
-                        }
+                        input -> new CastExpression(astBuilder.convertType(BuiltinTypes.Object), right)
                     );
                 }
             }
@@ -361,16 +340,11 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                     final TypeReference comparandType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(result.getType());
 
                     operand.replaceWith(
-                        new Function<AstNode, AstNode>() {
-                            @Override
-                            public AstNode apply(final AstNode input) {
-                                return new BinaryOperatorExpression(
-                                    operand,
-                                    BinaryOperatorType.INEQUALITY,
-                                    new PrimitiveExpression(Expression.MYSTERY_OFFSET, JavaPrimitiveCast.cast(comparandType.getSimpleType(), 0))
-                                );
-                            }
-                        }
+                        input -> new BinaryOperatorExpression(
+                            operand,
+                            BinaryOperatorType.INEQUALITY,
+                            new PrimitiveExpression(Expression.MYSTERY_OFFSET, JavaPrimitiveCast.cast(comparandType.getSimpleType(), 0))
+                        )
                     );
                 }
 
@@ -520,23 +494,18 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
     private Expression convertNumericToBoolean(final Expression node, final TypeReference type) {
         return node.replaceWith(
-            new Function<AstNode, Expression>() {
-                @Override
-                public Expression apply(final AstNode input) {
-                    return new BinaryOperatorExpression(
-                        node,
-                        BinaryOperatorType.INEQUALITY,
-                        new PrimitiveExpression(
-                            Expression.MYSTERY_OFFSET,
-                            JavaPrimitiveCast.cast(
-                                MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(type)
-                                              .getSimpleType(),
-                                0
-                            )
-                        )
-                    );
-                }
-            }
+            input -> new BinaryOperatorExpression(
+                node,
+                BinaryOperatorType.INEQUALITY,
+                new PrimitiveExpression(
+                    Expression.MYSTERY_OFFSET,
+                    JavaPrimitiveCast.cast(
+                        MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(type)
+                                      .getSimpleType(),
+                        0
+                    )
+                )
+            )
         );
     }
 
@@ -559,17 +528,12 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             invert = false;
         }
 
-        return (Expression) e.replaceWith(
-            new Function<AstNode, AstNode>() {
-                @Override
-                public AstNode apply(final AstNode input) {
-                    return new ConditionalExpression(
-                        (Expression) input,
-                        new PrimitiveExpression(Expression.MYSTERY_OFFSET, invert ? 0 : 1),
-                        new PrimitiveExpression(Expression.MYSTERY_OFFSET, invert ? 1 : 0)
-                    );
-                }
-            }
+        return e.replaceWith(
+            input -> new ConditionalExpression(
+                (Expression) input,
+                new PrimitiveExpression(Expression.MYSTERY_OFFSET, invert ? 0 : 1),
+                new PrimitiveExpression(Expression.MYSTERY_OFFSET, invert ? 1 : 0)
+            )
         );
     }
 

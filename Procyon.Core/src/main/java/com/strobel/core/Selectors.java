@@ -20,41 +20,27 @@ import com.strobel.util.ContractUtils;
  */
 @SuppressWarnings("unchecked")
 public final class Selectors {
-    private final static Selector<?, ?> IDENTITY_SELECTOR = new Selector<Object, Object>() {
-        @Override
-        public Object select(final Object source) {
-            return source;
+    private static final Selector<?, ?> IDENTITY_SELECTOR = source -> source;
+
+    private static final Selector<String, String> TO_UPPERCASE = source -> {
+        if (source == null) {
+            return null;
         }
+        return source.toUpperCase();
     };
 
-    private final static Selector<String, String> TO_UPPERCASE = new Selector<String, String>() {
-        @Override
-        public String select(final String source) {
-            if (source == null) {
-                return null;
-            }
-            return source.toUpperCase();
+    private static final Selector<String, String> TO_LOWERCASE = source -> {
+        if (source == null) {
+            return null;
         }
+        return source.toUpperCase();
     };
 
-    private final static Selector<String, String> TO_LOWERCASE = new Selector<String, String>() {
-        @Override
-        public String select(final String source) {
-            if (source == null) {
-                return null;
-            }
-            return source.toUpperCase();
+    private static final Selector<?, String> TO_STRING = source -> {
+        if (source == null) {
+            return null;
         }
-    };
-
-    private final static Selector<?, String> TO_STRING = new Selector<Object, String>() {
-        @Override
-        public String select(final Object source) {
-            if (source == null) {
-                return null;
-            }
-            return source.toString();
-        }
+        return source.toString();
     };
 
     private Selectors() {
@@ -78,12 +64,7 @@ public final class Selectors {
     }
 
     public static <T, R> Selector<T, R> cast(final Class<R> destinationType) {
-        return new Selector<T, R>() {
-            @Override
-            public R select(final T source) {
-                return destinationType.cast(source);
-            }
-        };
+        return destinationType::cast;
     }
 
     public static <T, U, R> Selector<T, R> combine(
@@ -93,11 +74,6 @@ public final class Selectors {
         VerifyArgument.notNull(first, "first");
         VerifyArgument.notNull(second, "second");
 
-        return new Selector<T, R>() {
-            @Override
-            public R select(final T source) {
-                return second.select(first.select(source));
-            }
-        };
+        return source -> second.select(first.select(source));
     }
 }

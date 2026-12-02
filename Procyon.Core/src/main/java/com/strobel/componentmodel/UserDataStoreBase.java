@@ -22,15 +22,16 @@ import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 public class UserDataStoreBase implements UserDataStore, Cloneable {
     public static final Key<FrugalKeyMap> COPYABLE_USER_MAP_KEY = Key.create("COPYABLE_USER_MAP_KEY");
 
-    private final static AtomicReferenceFieldUpdater<UserDataStoreBase, FrugalKeyMap> UPDATER =
+    private static final AtomicReferenceFieldUpdater<UserDataStoreBase, FrugalKeyMap> UPDATER =
         AtomicReferenceFieldUpdater.newUpdater(
             UserDataStoreBase.class,
             FrugalKeyMap.class,
             "_map"
         );
 
+    // Updated atomically by UPDATER; the field must remain non-final.
     @NotNull
-    @SuppressWarnings("FieldMayBeFinal")
+    @SuppressWarnings({ "FieldMayBeFinal", "java:S9438" })
     private volatile FrugalKeyMap _map = FrugalKeyMap.EMPTY;
 
     @Override

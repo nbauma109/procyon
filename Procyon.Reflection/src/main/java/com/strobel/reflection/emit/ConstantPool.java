@@ -34,7 +34,9 @@ import java.util.LinkedHashSet;
  */
 @SuppressWarnings({"PublicField", "ProtectedField"})
 final class ConstantPool {
-    private final static Writer WRITER = new Writer();
+    private static final String VALUE_SEPARATOR = ", value: ";
+
+    private static final Writer WRITER = new Writer();
 
     private final ArrayList<Entry> _pool = new ArrayList<>();
     private final HashMap<Key, Entry> _entryMap = new HashMap<>();
@@ -153,7 +155,7 @@ final class ConstantPool {
         if (type.isNested()) {
             referencedInnerTypes.add(type);
 
-            final Type declaringType = type.getDeclaringType();
+            final Type<?> declaringType = type.getDeclaringType();
             final MethodBase declaringMethod = type.getDeclaringMethod();
             final String shortName = type.getShortName();
 
@@ -272,7 +274,7 @@ final class ConstantPool {
         return (InvokeDynamicInfo)entry;
     }
 
-    public static abstract class Entry {
+    public abstract static class Entry {
         protected final int index;
         protected final ConstantPool owner;
 
@@ -301,7 +303,7 @@ final class ConstantPool {
         public abstract <R, D> R accept(Visitor<R, D> visitor, D data);
     }
 
-    public static enum ReferenceKind {
+    public enum ReferenceKind {
         GetField(1, "getfield"),
         GetStatic(2, "getstatic"),
         PutField(3, "putfield"),
@@ -346,7 +348,7 @@ final class ConstantPool {
         }
     }
 
-    public static enum Tag {
+    public enum Tag {
         Utf8StringConstant(1),
         IntegerConstant(3),
         FloatConstant(4),
@@ -386,7 +388,7 @@ final class ConstantPool {
         R visitUtf8StringConstant(Utf8StringConstant info, P p);
     }
 
-    private final static class Writer implements Visitor<Void, CodeStream> {
+    private static final class Writer implements Visitor<Void, CodeStream> {
 
         @Override
         public Void visitTypeInfo(final TypeInfo info, final CodeStream codeStream) {
@@ -565,7 +567,7 @@ final class ConstantPool {
         }
     }
 
-    public static abstract class ReferenceEntry extends Entry {
+    public abstract static class ReferenceEntry extends Entry {
         public final Tag tag;
         public final int typeInfoIndex;
         public final int nameAndTypeDescriptorIndex;
@@ -804,7 +806,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "DoubleConstant[index: " + index + ", value: " + value + "]";
+            return "DoubleConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -836,7 +838,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "FloatConstant[index: " + index + ", value: " + value + "]";
+            return "FloatConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -868,7 +870,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "IntegerConstant[index: " + index + ", value: " + value + "]";
+            return "IntegerConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -905,7 +907,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "LongConstant[index: " + index + ", value: " + value + "]";
+            return "LongConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 
@@ -979,6 +981,7 @@ final class ConstantPool {
                 out.writeUTF(value);
             }
             catch (IOException ignore) {
+                // Retain the size counted so far if UTF encoding fails.
             }
 
             return 1 + sizeOut.size;
@@ -991,7 +994,7 @@ final class ConstantPool {
 
         @Override
         public String toString() {
-            return "Utf8StringConstant[index: " + index + ", value: " + value + "]";
+            return "Utf8StringConstant[index: " + index + VALUE_SEPARATOR + value + "]";
         }
     }
 

@@ -20,7 +20,6 @@ import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.CommonTypeReferences;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MethodReference;
-import com.strobel.core.Predicate;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.AnyNode;
@@ -39,15 +38,19 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> {
+    private static final String STRING_VALUE_NAME = "stringValue";
+    private static final String TABLE_SWITCH_INPUT_NAME = "tableSwitchInput";
+    private static final String TABLE_SWITCH_CASE_VALUE_NAME = "tableSwitchCaseValue";
+
     public StringSwitchRewriterTransform(final DecompilerContext context) {
         super(context);
     }
 
     // <editor-fold defaultstate="collapsed" desc="Patterns">
 
-    private final static VariableDeclarationStatement TABLE_SWITCH_INPUT;
-    private final static Pattern HASH_CODE_PATTERN;
-    private final static BlockStatement CASE_BODY_PATTERN;
+    private static final VariableDeclarationStatement TABLE_SWITCH_INPUT;
+    private static final Pattern HASH_CODE_PATTERN;
+    private static final BlockStatement CASE_BODY_PATTERN;
 
     static {
         final SimpleType intType = new SimpleType("int");
@@ -82,13 +85,13 @@ public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> 
                     new NamedNode("input", new IdentifierExpression( Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
                     "equals"
                 ),
-                new NamedNode("stringValue", new PrimitiveExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
+                new NamedNode(STRING_VALUE_NAME, new PrimitiveExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
             ),
             new BlockStatement(
                 new ExpressionStatement(
                     new AssignmentExpression(
-                        new NamedNode("tableSwitchInput", new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
-                        new NamedNode("tableSwitchCaseValue", new PrimitiveExpression(Expression.MYSTERY_OFFSET, PrimitiveExpression.ANY_VALUE)).toExpression()
+                        new NamedNode(TABLE_SWITCH_INPUT_NAME, new IdentifierExpression(Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression(),
+                        new NamedNode(TABLE_SWITCH_CASE_VALUE_NAME, new PrimitiveExpression(Expression.MYSTERY_OFFSET, PrimitiveExpression.ANY_VALUE)).toExpression()
                     )
                 ),
                 new OptionalNode(new BreakStatement(Expression.MYSTERY_OFFSET)).toStatement()
@@ -103,13 +106,13 @@ public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> 
                     new IdentifierBackReference("input").toExpression(),
                     "equals"
                 ),
-                new NamedNode("stringValue", new PrimitiveExpression( Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
+                new NamedNode(STRING_VALUE_NAME, new PrimitiveExpression( Expression.MYSTERY_OFFSET, Pattern.ANY_STRING)).toExpression()
             ),
             new BlockStatement(
                 new ExpressionStatement(
                     new AssignmentExpression(
-                        new IdentifierBackReference("tableSwitchInput").toExpression(),
-                        new NamedNode("tableSwitchCaseValue", new PrimitiveExpression( Expression.MYSTERY_OFFSET, PrimitiveExpression.ANY_VALUE)).toExpression()
+                        new IdentifierBackReference(TABLE_SWITCH_INPUT_NAME).toExpression(),
+                        new NamedNode(TABLE_SWITCH_CASE_VALUE_NAME, new PrimitiveExpression( Expression.MYSTERY_OFFSET, PrimitiveExpression.ANY_VALUE)).toExpression()
                     )
                 ),
                 new OptionalNode(new BreakStatement(Expression.MYSTERY_OFFSET)).toStatement()
@@ -196,12 +199,12 @@ public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> 
             }
 
             if (tableSwitchInput == null) {
-                tableSwitchInput = first(m3.<IdentifierExpression>get("tableSwitchInput"));
+                tableSwitchInput = first(m3.<IdentifierExpression>get(TABLE_SWITCH_INPUT_NAME));
                 assert tableSwitchInput != null;
             }
 
-            final List<PrimitiveExpression> stringValues = toList(m3.<PrimitiveExpression>get("stringValue"));
-            final List<PrimitiveExpression> tableSwitchCaseValues = toList(m3.<PrimitiveExpression>get("tableSwitchCaseValue"));
+            final List<PrimitiveExpression> stringValues = toList(m3.<PrimitiveExpression>get(STRING_VALUE_NAME));
+            final List<PrimitiveExpression> tableSwitchCaseValues = toList(m3.<PrimitiveExpression>get(TABLE_SWITCH_CASE_VALUE_NAME));
 
             if (stringValues.isEmpty() || stringValues.size() != tableSwitchCaseValues.size()) {
                 return null;
@@ -240,25 +243,17 @@ public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> 
 
         final boolean allCasesFound = all(
             tableSwitch.getSwitchSections(),
-            new Predicate<SwitchSection>() {
-                @Override
-                public boolean test(final SwitchSection s) {
-                    return !s.getCaseLabels().isEmpty() &&
-                           all(
-                               s.getCaseLabels(),
-                               new Predicate<CaseLabel>() {
-                                   @Override
-                                   public boolean test(final CaseLabel c) {
-                                       final Object constantValue;
-                                       return c.getExpression().isNull() ||
-                                              (c.getExpression() instanceof PrimitiveExpression &&
-                                               (constantValue = ((PrimitiveExpression) c.getExpression()).getValue()) instanceof Integer &&
-                                               tableInputMap.containsKey(constantValue));
-                                   }
-                               }
-                           );
-                }
-            }
+            s -> !s.getCaseLabels().isEmpty() &&
+                   all(
+                       s.getCaseLabels(),
+                       c -> {
+                           final Object constantValue;
+                           return c.getExpression().isNull() ||
+                                  (c.getExpression() instanceof PrimitiveExpression &&
+                                   (constantValue = ((PrimitiveExpression) c.getExpression()).getValue()) instanceof Integer &&
+                                   tableInputMap.containsKey(constantValue));
+                       }
+                   )
         );
 
         if (!allCasesFound) {

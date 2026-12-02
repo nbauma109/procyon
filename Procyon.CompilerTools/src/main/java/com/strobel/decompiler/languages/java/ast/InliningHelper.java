@@ -65,6 +65,7 @@ public final class InliningHelper {
             return _result;
         }
 
+        @Override
         public void run(final AstNode root) {
             if (!(root instanceof MethodDeclaration)) {
                 throw new IllegalArgumentException("InliningVisitor must be run against a MethodDeclaration.");

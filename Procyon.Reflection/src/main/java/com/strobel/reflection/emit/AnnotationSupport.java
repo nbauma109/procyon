@@ -50,16 +50,14 @@ final class AnnotationSupport {
         final Class<A> annotationClass,
         final Map<String, Object> memberValues) {
 
-        return AccessController.doPrivileged(new PrivilegedAction<A>() {
-            public A run() {
-                @SuppressWarnings("unchecked")
-                final A annotationProxy = (A) Proxy.newProxyInstance(
-                    annotationClass.getClassLoader(), new Class<?>[] { annotationClass },
-                    new AnnotationInvocationHandler(annotationClass, memberValues)
-                );
+        return AccessController.doPrivileged((PrivilegedAction<A>) () -> {
+            @SuppressWarnings("unchecked")
+            final A annotationProxy = (A) Proxy.newProxyInstance(
+                annotationClass.getClassLoader(), new Class<?>[] { annotationClass },
+                new AnnotationInvocationHandler(annotationClass, memberValues)
+            );
 
-                return annotationProxy;
-            }
+            return annotationProxy;
         });
     }
 }
@@ -73,7 +71,7 @@ final class AnnotationSupport {
  */
 @SuppressWarnings({ "WeakerAccess", "unused" })
 final class AnnotationType {
-    private final static ClassValue<AnnotationType> ANNOTATION_TYPES = new ClassValue<AnnotationType>() {
+    private static final ClassValue<AnnotationType> ANNOTATION_TYPES = new ClassValue<AnnotationType>() {
         @Override
         protected AnnotationType computeValue(final Class<?> clazz) {
             if (clazz.isAnnotation()) {
@@ -141,12 +139,7 @@ final class AnnotationType {
         }
 
         final Method[] methods =
-            AccessController.doPrivileged(new PrivilegedAction<Method[]>() {
-                public Method[] run() {
-                    // Initialize memberTypes and defaultValues
-                    return annotationClass.getDeclaredMethods();
-                }
-            });
+            AccessController.doPrivileged((PrivilegedAction<Method[]>) annotationClass::getDeclaredMethods);
 
         memberTypes = new HashMap<>(methods.length + 1, 1.0f);
         memberDefaults = new HashMap<>(0);

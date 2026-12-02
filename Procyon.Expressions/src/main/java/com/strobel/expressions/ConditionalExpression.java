@@ -63,7 +63,7 @@ public class ConditionalExpression extends Expression {
         final Expression test,
         final Expression ifTrue,
         final Expression ifFalse,
-        final Type type) {
+        final Type<?> type) {
 
         if (!TypeUtils.areEquivalent(ifTrue.getType(), type) || !TypeUtils.areEquivalent(ifFalse.getType(), type)) {
             return new FullConditionalExpressionWithType(test, ifTrue, ifFalse, type);
@@ -97,13 +97,13 @@ class FullConditionalExpression extends ConditionalExpression {
 }
 
 class FullConditionalExpressionWithType extends FullConditionalExpression {
-    private final Type _type;
+    private final Type<?> _type;
 
     FullConditionalExpressionWithType(
         final Expression test,
         final Expression ifTrue,
         final Expression ifFalse,
-        final Type type) {
+        final Type<?> type) {
 
         super(test, ifTrue, ifFalse);
         _type = type;

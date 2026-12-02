@@ -17,7 +17,7 @@
 package com.strobel.assembler.metadata;
 
 public class MethodBodyParseException extends IllegalStateException {
-    private final static String DEFAULT_MESSAGE = "An error occurred while parsing a method body.";
+    private static final String DEFAULT_MESSAGE = "An error occurred while parsing a method body.";
 
     public MethodBodyParseException() {
         this(DEFAULT_MESSAGE);

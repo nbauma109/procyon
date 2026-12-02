@@ -27,7 +27,7 @@ import java.lang.reflect.UndeclaredThrowableException;
 import static com.strobel.core.Comparer.coalesce;
 
 public class PlainTextOutput implements ITextOutput {
-    private final static String NULL_TEXT = String.valueOf((Object) null);
+    private static final String NULL_TEXT = String.valueOf((Object) null);
 
     private final Writer _writer;
     private String _indentToken = "    ";
@@ -278,10 +278,12 @@ public class PlainTextOutput implements ITextOutput {
 
     @Override
     public void markFoldStart(final String collapsedText, final boolean defaultCollapsed) {
+        // Plain text output does not support folding metadata.
     }
 
     @Override
     public void markFoldEnd() {
+        // Plain text output does not support folding metadata.
     }
 
     @Override

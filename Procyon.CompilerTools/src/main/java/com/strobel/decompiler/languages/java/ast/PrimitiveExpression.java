@@ -25,8 +25,8 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Pattern;
 
 public class PrimitiveExpression extends Expression {
-    public final static Object ANY_VALUE = new Object();
-    public final static String ANY_STRING = Pattern.ANY_STRING;
+    public static final Object ANY_VALUE = new Object();
+    public static final String ANY_STRING = Pattern.ANY_STRING;
 
     private TextLocation _startLocation;
     private TextLocation _endLocation;

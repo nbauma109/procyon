@@ -25,13 +25,17 @@ import static java.lang.String.format;
  * @author Mike Strobel
  */
 public final class StringUtilities {
-    public final static String EMPTY = "";
+    private static final String LENGTH_ARGUMENT_NAME = "length";
+    private static final String UNICODE_ESCAPE_FORMAT = "\\u%1$04x";
+    private static final String VALUE_ARGUMENT_NAME = "value";
+
+    public static final String EMPTY = "";
 
     private StringUtilities() {
         throw ContractUtils.unreachable();
     }
 
-    private final static StringComparator[] _comparators = new StringComparator[] { StringComparator.Ordinal, StringComparator.OrdinalIgnoreCase };
+    private static final StringComparator[] _comparators = { StringComparator.Ordinal, StringComparator.OrdinalIgnoreCase };
 
     public static boolean isNullOrEmpty(final String s) {
         return s == null || s.length() == 0;
@@ -89,7 +93,7 @@ public final class StringUtilities {
 
     public static boolean startsWith(final CharSequence value, final CharSequence prefix) {
         return substringEquals(
-            VerifyArgument.notNull(value, "value"),
+            VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME),
             0,
             VerifyArgument.notNull(prefix, "prefix"),
             0,
@@ -100,7 +104,7 @@ public final class StringUtilities {
 
     public static boolean startsWithIgnoreCase(final CharSequence value, final String prefix) {
         return substringEquals(
-            VerifyArgument.notNull(value, "value"),
+            VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME),
             0,
             VerifyArgument.notNull(prefix, "prefix"),
             0,
@@ -110,7 +114,7 @@ public final class StringUtilities {
     }
 
     public static boolean endsWith(final CharSequence value, final CharSequence suffix) {
-        final int valueLength = VerifyArgument.notNull(value, "value").length();
+        final int valueLength = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME).length();
         final int suffixLength = VerifyArgument.notNull(suffix, "suffix").length();
         final int testOffset = valueLength - suffixLength;
 
@@ -126,7 +130,7 @@ public final class StringUtilities {
     }
 
     public static boolean endsWithIgnoreCase(final CharSequence value, final String suffix) {
-        final int valueLength = VerifyArgument.notNull(value, "value").length();
+        final int valueLength = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME).length();
         final int suffixLength = VerifyArgument.notNull(suffix, "suffix").length();
         final int testOffset = valueLength - suffixLength;
 
@@ -222,7 +226,7 @@ public final class StringUtilities {
         final int substringLength,
         final StringComparison comparison) {
 
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
         VerifyArgument.notNull(comparand, "comparand");
 
         VerifyArgument.isNonNegative(offset, "offset");
@@ -295,7 +299,7 @@ public final class StringUtilities {
     }
 
     public static String removeLeft(final String value, final String prefix, final boolean ignoreCase) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         if (isNullOrEmpty(prefix)) {
             return value;
@@ -327,7 +331,7 @@ public final class StringUtilities {
     }
 
     public static String removeLeft(final String value, final char[] removeChars) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
         VerifyArgument.notNull(removeChars, "removeChars");
 
         final int totalLength = value.length();
@@ -345,7 +349,7 @@ public final class StringUtilities {
     }
 
     public static String removeRight(final String value, final String suffix, final boolean ignoreCase) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         if (isNullOrEmpty(suffix)) {
             return value;
@@ -378,7 +382,7 @@ public final class StringUtilities {
     }
 
     public static String removeRight(final String value, final char[] removeChars) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
         VerifyArgument.notNull(removeChars, "removeChars");
 
         final int totalLength = value.length();
@@ -392,8 +396,8 @@ public final class StringUtilities {
     }
 
     public static String padLeft(final String value, final int length) {
-        VerifyArgument.notNull(value, "value");
-        VerifyArgument.isNonNegative(length, "length");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+        VerifyArgument.isNonNegative(length, LENGTH_ARGUMENT_NAME);
 
         if (length == 0) {
             return value;
@@ -403,8 +407,8 @@ public final class StringUtilities {
     }
 
     public static String padRight(final String value, final int length) {
-        VerifyArgument.notNull(value, "value");
-        VerifyArgument.isNonNegative(length, "length");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+        VerifyArgument.isNonNegative(length, LENGTH_ARGUMENT_NAME);
 
         if (length == 0) {
             return value;
@@ -414,7 +418,7 @@ public final class StringUtilities {
     }
 
     public static String trimLeft(final String value) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final int totalLength = value.length();
         int start = 0;
@@ -427,7 +431,7 @@ public final class StringUtilities {
     }
 
     public static String trimRight(final String value) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final int totalLength = value.length();
         int length = totalLength;
@@ -444,7 +448,7 @@ public final class StringUtilities {
     }
 
     public static String trimAndRemoveLeft(final String value, final String prefix, final boolean ignoreCase) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final String trimmedValue = value.trim();
         final String result = removeLeft(trimmedValue, prefix, ignoreCase);
@@ -458,7 +462,7 @@ public final class StringUtilities {
     }
 
     public static String trimAndRemoveLeft(final String value, final char[] removeChars) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final String trimmedValue = value.trim();
         final String result = removeLeft(trimmedValue, removeChars);
@@ -476,7 +480,7 @@ public final class StringUtilities {
     }
 
     public static String trimAndRemoveRight(final String value, final String suffix, final boolean ignoreCase) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final String trimmedValue = value.trim();
         final String result = removeRight(trimmedValue, suffix, ignoreCase);
@@ -490,7 +494,7 @@ public final class StringUtilities {
     }
 
     public static String trimAndRemoveRight(final String value, final char[] removeChars) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final String trimmedValue = value.trim();
         final String result = removeRight(trimmedValue, removeChars);
@@ -504,7 +508,7 @@ public final class StringUtilities {
     }
 
     public static int getUtf8ByteCount(final String value) {
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         if (value.isEmpty()) {
             return 0;
@@ -544,7 +548,7 @@ public final class StringUtilities {
                 case '\f':
                     return "\\f";
                 default:
-                    return format("\\u%1$04x", (int) ch);
+                    return format(UNICODE_ESCAPE_FORMAT, (int) ch);
             }
         }
 
@@ -659,7 +663,7 @@ public final class StringUtilities {
                         sb.append('\\');
                         continue;
                     default:
-                        sb.append(format("\\u%1$04x", (int) ch));
+                        sb.append(format(UNICODE_ESCAPE_FORMAT, (int) ch));
                         continue;
                 }
             }
@@ -711,7 +715,7 @@ public final class StringUtilities {
                 sb.append(ch);
             }
             else {
-                sb.append(format("\\u%1$04x", (int) ch));
+                sb.append(format(UNICODE_ESCAPE_FORMAT, (int) ch));
             }
         }
 
@@ -755,7 +759,7 @@ public final class StringUtilities {
         if (length == 0) {
             return "";
         }
-        VerifyArgument.isNonNegative(length, "length");
+        VerifyArgument.isNonNegative(length, LENGTH_ARGUMENT_NAME);
         final char[] c = new char[length];
         Arrays.fill(c, 0, length, ch);
         return new String(c);
@@ -775,7 +779,7 @@ public final class StringUtilities {
         final char firstDelimiter,
         final char... additionalDelimiters) {
 
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
 
         final int end = value.length();
         final ArrayList<String> parts = new ArrayList<>();
@@ -821,7 +825,7 @@ public final class StringUtilities {
         final boolean removeEmptyEntries,
         final char[] delimiters) {
 
-        VerifyArgument.notNull(value, "value");
+        VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
         VerifyArgument.notNull(delimiters, "delimiters");
 
         final int end = value.length();

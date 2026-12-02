@@ -23,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author strobelm
  */
 public abstract class Cache<K, V> {
+    private static final String PARENT_ARGUMENT_NAME = "parent";
+
     protected Cache() {
     }
 
@@ -139,7 +141,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createSatelliteCache(final Cache<K, V> parent) {
-        return new SatelliteCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new SatelliteCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 
     /**
@@ -171,7 +173,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createSatelliteIdentityCache(final Cache<K, V> parent) {
-        return new SatelliteCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new SatelliteCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 
     /**
@@ -217,7 +219,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createThreadLocalCache(final Cache<K, V> parent) {
-        return new ThreadLocalCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new ThreadLocalCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 
     /**
@@ -234,7 +236,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createThreadLocalIdentityCache(final Cache<K, V> parent) {
-        return new ThreadLocalIdentityCache<>(VerifyArgument.notNull(parent, "parent"));
+        return new ThreadLocalIdentityCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
     }
 }
 
@@ -336,39 +338,36 @@ final class ThreadLocalCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
 
     @SuppressWarnings("ThreadLocalNotStaticFinal")
-    private final ThreadLocal<SatelliteCache<K, V>> _threadCaches = new ThreadLocal<SatelliteCache<K, V>>() {
-        @Override
-        protected SatelliteCache<K, V> initialValue() {
-            return new SatelliteCache<>(_parent);
-        }
-    };
+    private final ThreadLocal<SatelliteCache<K, V>> threadCaches;
 
     public ThreadLocalCache() {
         _parent = null;
+        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
     public Cache<K, V> getSatelliteCache() {
-        return _threadCaches.get();
+        return threadCaches.get();
     }
 
     @Override
     public boolean replace(final K key, final V expectedValue, final V updatedValue) {
-        return _threadCaches.get().replace(key, expectedValue, updatedValue);
+        return threadCaches.get().replace(key, expectedValue, updatedValue);
     }
 
     public ThreadLocalCache(final Cache<K, V> parent) {
         _parent = parent;
+        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
     public V cache(final K key, final V value) {
-        return _threadCaches.get().cache(key, value);
+        return threadCaches.get().cache(key, value);
     }
 
     @Override
     public V get(final K key) {
-        return _threadCaches.get().get(key);
+        return threadCaches.get().get(key);
     }
 }
 
@@ -376,38 +375,35 @@ final class ThreadLocalIdentityCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
 
     @SuppressWarnings("ThreadLocalNotStaticFinal")
-    private final ThreadLocal<SatelliteCache<K, V>> _threadCaches = new ThreadLocal<SatelliteCache<K, V>>() {
-        @Override
-        protected SatelliteCache<K, V> initialValue() {
-            return new SatelliteCache<>(_parent);
-        }
-    };
+    private final ThreadLocal<SatelliteCache<K, V>> threadCaches;
 
     public ThreadLocalIdentityCache() {
         _parent = null;
+        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
     public Cache<K, V> getSatelliteCache() {
-        return _threadCaches.get();
+        return threadCaches.get();
     }
 
     @Override
     public boolean replace(final K key, final V expectedValue, final V updatedValue) {
-        return _threadCaches.get().replace(key, expectedValue, updatedValue);
+        return threadCaches.get().replace(key, expectedValue, updatedValue);
     }
 
     public ThreadLocalIdentityCache(final Cache<K, V> parent) {
         _parent = parent;
+        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
     }
 
     @Override
     public V cache(final K key, final V value) {
-        return _threadCaches.get().cache(key, value);
+        return threadCaches.get().cache(key, value);
     }
 
     @Override
     public V get(final K key) {
-        return _threadCaches.get().get(key);
+        return threadCaches.get().get(key);
     }
 }

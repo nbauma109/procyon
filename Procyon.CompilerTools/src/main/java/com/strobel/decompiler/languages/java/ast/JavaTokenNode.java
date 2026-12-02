@@ -30,6 +30,7 @@ public class JavaTokenNode extends AstNode {
         _startLocation = VerifyArgument.notNull(startLocation, "startLocation");
     }
 
+    @Override
     public TextLocation getStartLocation() {
         return _startLocation;
     }
@@ -38,13 +39,14 @@ public class JavaTokenNode extends AstNode {
         _startLocation = startLocation;
     }
 
+    @Override
     public TextLocation getEndLocation() {
         return new TextLocation(_startLocation.line(), _startLocation.column() + getTokenLength());
     }
 
     @Override
     public String getText(final JavaFormattingOptions options) {
-        final Role role = getRole();
+        final Role<?> role = getRole();
 
         if (role instanceof TokenRole) {
             return ((TokenRole) role).getToken();
@@ -65,7 +67,7 @@ public class JavaTokenNode extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null JavaTokenNode">
 
-    public final static JavaTokenNode NULL = new NullJavaTokenNode();
+    public static final JavaTokenNode NULL = new NullJavaTokenNode();
 
     private static final class NullJavaTokenNode extends JavaTokenNode {
         public NullJavaTokenNode() {

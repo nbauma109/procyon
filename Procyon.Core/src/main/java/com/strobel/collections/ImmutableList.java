@@ -72,10 +72,12 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
     }
 
     private static final ImmutableList<?> EMPTY_LIST = new ImmutableList<Object>(null, null) {
+        @Override
         public ImmutableList<Object> setTail(final ImmutableList<Object> tail) {
             throw new UnsupportedOperationException();
         }
 
+        @Override
         public boolean isEmpty() {
             return true;
         }
@@ -136,6 +138,7 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
      * Construct a list consisting of a given number of identical elements.
      * @param len  The number of elements in the list.
      * @param init The value of each element.
+     * @deprecated Use {@link Collections#nCopies(int, Object)} when a standard immutable list is sufficient.
      */
     @Deprecated
     public static <A> ImmutableList<A> fill(final int len, final A init) {
@@ -296,6 +299,7 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
     }
 
     @NotNull
+    @Override
     public Object[] toArray() {
         return toArray(new Object[size()]);
     }
@@ -441,6 +445,7 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
             throw new java.util.NoSuchElementException();
         }
 
+        @Override
         public void remove() {
             throw new UnsupportedOperationException();
         }
@@ -473,6 +478,7 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
                 return result;
             }
 
+            @Override
             public void remove() {
                 throw new UnsupportedOperationException();
             }

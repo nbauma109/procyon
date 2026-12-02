@@ -127,7 +127,7 @@ public final class LocalClassHelper {
         }
     }
 
-    private final static class ClosureRewriterPhaseOneVisitor extends ContextTrackingVisitor<Void> {
+    private static final class ClosureRewriterPhaseOneVisitor extends ContextTrackingVisitor<Void> {
         private final Map<String, Expression> _replacements;
         private final List<Expression> _originalArguments;
         private final List<ParameterDefinition> _parametersToRemove;
@@ -381,7 +381,7 @@ public final class LocalClassHelper {
                  e instanceof ClassOfExpression);
     }
 
-    private final static class ClosureRewriterPhaseTwoVisitor extends ContextTrackingVisitor<Void> {
+    private static final class ClosureRewriterPhaseTwoVisitor extends ContextTrackingVisitor<Void> {
         private final Map<String, Expression> _replacements;
         private final Map<String, Expression> _initializers;
 
@@ -488,7 +488,7 @@ public final class LocalClassHelper {
         }
     }
 
-    private final static class IntroduceInitializersVisitor extends ContextTrackingVisitor<Void> {
+    private static final class IntroduceInitializersVisitor extends ContextTrackingVisitor<Void> {
         public IntroduceInitializersVisitor(final DecompilerContext context) {
             super(context);
         }

@@ -10,7 +10,10 @@ import com.strobel.decompiler.patterns.*;
 import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 public class RewriteLegacyClassConstantsTransform implements IAstTransform {
-    private final static int CANDIDATE_MAX_CODE_SIZE = 32;
+    private static final String CATCH_NAME = "catch";
+    private static final String FIELD_ACCESS_NAME = "fieldAccess";
+
+    private static final int CANDIDATE_MAX_CODE_SIZE = 32;
     private final DecompilerContext _context;
 
     public RewriteLegacyClassConstantsTransform(final DecompilerContext context) {
@@ -81,8 +84,8 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="ClassMethodLocator Class">
 
-    private final static class ClassMethodLocator extends ContextTrackingVisitor<Void> {
-        final static MethodDeclaration PATTERN = createPattern();
+    private static final class ClassMethodLocator extends ContextTrackingVisitor<Void> {
+        static final MethodDeclaration PATTERN = createPattern();
 
         private TypeDeclaration _currentType;
 
@@ -208,14 +211,14 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
                     new AstTypeMatch(noClassDefFoundError)
                         .toType()
                         .makeNew()
-                        .invoke("initCause", new IdentifierBackReference("catch").toExpression().cast(throwable))
+                        .invoke("initCause", new IdentifierBackReference(CATCH_NAME).toExpression().cast(throwable))
                         .makeThrow()
                 ),
                 // Java 1.2 Pattern: throw new NoClassDefFoundError(ex.getMessage());
                 new BlockStatement(
                     new AstTypeMatch(noClassDefFoundError)
                         .toType()
-                        .makeNew(new IdentifierBackReference("catch").toExpression().invoke("getMessage"))
+                        .makeNew(new IdentifierBackReference(CATCH_NAME).toExpression().invoke("getMessage"))
                         .makeThrow()
                 )
             ).toBlockStatement();
@@ -229,7 +232,7 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
             final TryCatchStatement tryCatch = new TryCatchStatement();
 
             tryCatch.setTryBlock(tryBlock);
-            tryCatch.getCatchClauses().add(new NamedNode("catch", catchClause).toCatchClause());
+            tryCatch.getCatchClauses().add(new NamedNode(CATCH_NAME, catchClause).toCatchClause());
 
             method.setBody(
                 new BlockStatement(
@@ -252,8 +255,8 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="Rewriter Class">
 
-    private final static class Rewriter extends ContextTrackingVisitor<Void> {
-        private final static ConditionalExpression PATTERN = createPattern();
+    private static final class Rewriter extends ContextTrackingVisitor<Void> {
+        private static final ConditionalExpression PATTERN = createPattern();
 
         private final MethodDefinition _method;
         private final MetadataParser _parser;
@@ -309,19 +312,19 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
             @SuppressWarnings("UnnecessaryLocalVariable")
             final ConditionalExpression pattern = new ConditionalExpression(
                 new BinaryOperatorExpression(
-                    access.withName("fieldAccess").toExpression(),
+                    access.withName(FIELD_ACCESS_NAME).toExpression(),
                     BinaryOperatorType.EQUALITY,
                     new NullReferenceExpression()
                 ),
                 new AssignmentExpression(
-                    new BackReference("fieldAccess").toExpression(),
+                    new BackReference(FIELD_ACCESS_NAME).toExpression(),
                     AssignmentOperatorType.ASSIGN,
                     target.clone()
                           .invoke(Pattern.ANY_STRING, new TypedLiteralNode("class", String.class).toExpression())
                           .withName("methodCall")
                           .toExpression()
                 ),
-                new BackReference("fieldAccess").toExpression()
+                new BackReference(FIELD_ACCESS_NAME).toExpression()
             );
 
             return pattern;

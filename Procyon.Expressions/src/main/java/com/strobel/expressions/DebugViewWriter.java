@@ -17,13 +17,13 @@ import java.util.Map;
 import static java.lang.String.format;
 
 final class DebugViewWriter extends ExpressionVisitor {
-    private final static int FLOW_NONE = 0x0000;
-    private final static int FLOW_SPACE = 0x0001;
-    private final static int FLOW_NEW_LINE = 0x0002;
-    private final static int FLOW_BREAK = 0x8000;
+    private static final int FLOW_NONE = 0x0000;
+    private static final int FLOW_SPACE = 0x0001;
+    private static final int FLOW_NEW_LINE = 0x0002;
+    private static final int FLOW_BREAK = 0x8000;
 
-    private final static int TAB_SIZE = 4;
-    private final static int MAX_COLUMN = 160;
+    private static final int TAB_SIZE = 4;
+    private static final int MAX_COLUMN = 160;
 
     private final StringBuilder _out;
 
@@ -37,12 +37,12 @@ final class DebugViewWriter extends ExpressionVisitor {
 
     // All the unique lambda expressions in the ET, will be used for displaying all
     // the lambda definitions.
-    private final Deque<LambdaExpression> _lambdas = new ArrayDeque<>();
+    private final Deque<LambdaExpression<?>> _lambdas = new ArrayDeque<>();
 
     // Associate every unique anonymous LambdaExpression in the tree with an integer.
     // The id is used to create a name for the anonymous lambda.
     //
-    private final Map<LambdaExpression, Integer> _lambdaIds = new IdentityHashMap<>();
+    private final Map<LambdaExpression<?>, Integer> _lambdaIds = new IdentityHashMap<>();
 
     // Associate every unique anonymous parameter or variable in the tree with an integer.
     // The id is used to create a name for the anonymous parameter or variable.
@@ -54,12 +54,7 @@ final class DebugViewWriter extends ExpressionVisitor {
     //
     private final Map<LabelTarget, Integer> _labelIds = new IdentityHashMap<>();
 
-    private final Consumer<? extends Expression> VISITOR_BLOCK = new Consumer<Expression>() {
-        @Override
-        public void accept(final Expression input) {
-            visit(input);
-        }
-    };
+    private final Consumer<? extends Expression> VISITOR_BLOCK = input -> visit(input);
 
     @SuppressWarnings("unchecked")
     private <T extends Expression> Consumer<T> visitorBlock() {
@@ -102,7 +97,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         return id;
     }
 
-    private int getLambdaId(final LambdaExpression le) {
+    private int getLambdaId(final LambdaExpression<?> le) {
         assert StringUtilities.isNullOrEmpty(le.getName());
         return getId(le, _lambdaIds);
     }
@@ -253,7 +248,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         }
     }
 
-    private void writeLambda(final LambdaExpression lambda) {
+    private void writeLambda(final LambdaExpression<?> lambda) {
         out(
             format(
                 ".Lambda %s<%s>",
@@ -283,13 +278,10 @@ final class DebugViewWriter extends ExpressionVisitor {
         visitExpressions(
             '(', ',',
             expressions,
-            new Consumer<ParameterExpression>() {
-                @Override
-                public void accept(final ParameterExpression variable) {
-                    out(variable.getType().toString());
-                    out(" ");
-                    visitParameter(variable);
-                }
+            variable -> {
+                out(variable.getType().toString());
+                out(" ");
+                visitParameter(variable);
             }
         );
     }
@@ -406,7 +398,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         }
     }
 
-    private String getLambdaName(final LambdaExpression lambda) {
+    private String getLambdaName(final LambdaExpression<?> lambda) {
         if (StringUtilities.isNullOrEmpty(lambda.getName())) {
             return "#Lambda" + getLambdaId(lambda);
         }
@@ -1093,7 +1085,6 @@ final class DebugViewWriter extends ExpressionVisitor {
         final String op;
         int beforeOp = FLOW_SPACE;
         boolean trailing = false;
-        Type<?> secondOp = null;
 
         switch (node.getNodeType()) {
             case Negate:
@@ -1101,9 +1092,6 @@ final class DebugViewWriter extends ExpressionVisitor {
                 break;
 
             case Convert:
-                secondOp = node.getType();
-                // fall through...
-
             case Not:
             case IsFalse:
             case IsTrue:
@@ -1193,12 +1181,7 @@ final class DebugViewWriter extends ExpressionVisitor {
 
         visit(
             node.getHandlers(),
-            new ElementVisitor<CatchBlock>() {
-                @Override
-                public CatchBlock visit(final CatchBlock node) {
-                    return visitCatchBlock(node);
-                }
-            }
+            this::visitCatchBlock
         );
 
         if (node.getFinallyBlock() != null) {
@@ -1255,12 +1238,7 @@ final class DebugViewWriter extends ExpressionVisitor {
 
         visit(
             node.getCases(),
-            new ElementVisitor<SwitchCase>() {
-                @Override
-                public SwitchCase visit(final SwitchCase node) {
-                    return visitSwitchCase(node);
-                }
-            }
+            this::visitSwitchCase
         );
 
         if (node.getDefaultBody() != null) {

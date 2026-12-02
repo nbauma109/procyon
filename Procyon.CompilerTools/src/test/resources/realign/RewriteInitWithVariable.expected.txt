@@ -1,0 +1,8 @@
+static class RewriteInitWithVariable {
+    static final Object VALUE;
+    static {
+        final Object value = "value";
+        System.out.println(value);
+        VALUE = value;
+    }
+}

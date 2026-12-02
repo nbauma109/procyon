@@ -22,7 +22,7 @@ final class Error {
     private Error() {
     }
 
-    public static RuntimeException notGenericParameter(final Type type) {
+    public static RuntimeException notGenericParameter(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Type '%s' is not a generic parameter.",
@@ -31,7 +31,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException notWildcard(final Type type) {
+    public static RuntimeException notWildcard(final Type<?> type) {
         throw new UnsupportedOperationException(
             format(
                 "Type '%s' is not a wildcard or captured type.",
@@ -40,7 +40,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException notBoundedType(final Type type) {
+    public static RuntimeException notBoundedType(final Type<?> type) {
         throw new UnsupportedOperationException(
             format(
                 "Type '%s' is not a bounded type.",
@@ -49,7 +49,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException notGenericType(final Type type) {
+    public static RuntimeException notGenericType(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Type '%s' is not a generic type.",
@@ -76,7 +76,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException noElementType(final Type type) {
+    public static RuntimeException noElementType(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Type '%s' does not have an element type.",
@@ -85,7 +85,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException notEnumType(final Type type) {
+    public static RuntimeException notEnumType(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Type '%s' is not an enum type.",
@@ -94,7 +94,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException notArrayType(final Type type) {
+    public static RuntimeException notArrayType(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Type '%s' is not an array type.",
@@ -113,7 +113,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException incorrectNumberOfTypeArguments(final Type type) {
+    public static RuntimeException incorrectNumberOfTypeArguments(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Incorrect number of type arguments provided for generic type '%s'.",
@@ -122,7 +122,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException notGenericTypeDefinition(final Type type) {
+    public static RuntimeException notGenericTypeDefinition(final Type<?> type) {
         return new UnsupportedOperationException(
             format(
                 "Type '%s' is not a generic type definition.",
@@ -140,7 +140,7 @@ final class Error {
         );
     }
 
-    public static RuntimeException typeParameterNotDefined(final Type typeParameter) {
+    public static RuntimeException typeParameterNotDefined(final Type<?> typeParameter) {
         return new UnsupportedOperationException(
             format(
                 "Generic parameter '%s' is not defined on this type.",

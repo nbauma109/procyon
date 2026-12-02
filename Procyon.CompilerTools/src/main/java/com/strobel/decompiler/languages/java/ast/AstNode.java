@@ -49,12 +49,14 @@ import java.util.NoSuchElementException;
 import static com.strobel.core.CollectionUtilities.ofType;
 
 public abstract class AstNode extends Freezable implements INode, UserDataStore, Cloneable {
-    final static Role<AstNode> ROOT_ROLE = new Role<>("Root", AstNode.class);
+    private static final String FOREIGN_TREE_MESSAGE = "Node belongs to another tree.";
 
-    final static int ROLE_INDEX_MASK = (1 << Role.ROLE_INDEX_BITS) - 1;
-    final static int FROZEN_BIT = 1 << Role.ROLE_INDEX_BITS;
+    static final Role<AstNode> ROOT_ROLE = new Role<>("Root", AstNode.class);
 
-    protected final static int AST_NODE_USED_FLAGS = Role.ROLE_INDEX_BITS + 1;
+    static final int ROLE_INDEX_MASK = (1 << Role.ROLE_INDEX_BITS) - 1;
+    static final int FROZEN_BIT = 1 << Role.ROLE_INDEX_BITS;
+
+    protected static final int AST_NODE_USED_FLAGS = Role.ROLE_INDEX_BITS + 1;
 
     @SuppressWarnings("ProtectedField")
     protected int flags = ROOT_ROLE.getIndex();
@@ -350,24 +352,14 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
     public final Iterable<AstNode> getDescendants() {
         return TreeTraversal.preOrder(
             getChildren(),
-            new Function<AstNode, Iterable<AstNode>>() {
-                @Override
-                public Iterable<AstNode> apply(final AstNode n) {
-                    return n.getChildren();
-                }
-            }
+            (Function<AstNode, Iterable<AstNode>>) AstNode::getChildren
         );
     }
 
     public final Iterable<AstNode> getDescendantsAndSelf() {
         return TreeTraversal.preOrder(
             this,
-            new Function<AstNode, Iterable<AstNode>>() {
-                @Override
-                public Iterable<AstNode> apply(final AstNode n) {
-                    return n.getChildren();
-                }
-            }
+            (Function<AstNode, Iterable<AstNode>>) AstNode::getChildren
         );
     }
 
@@ -426,7 +418,7 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
         verifyNotFrozen();
 
         if (((AstNode)child)._parent != null) {
-            throw new IllegalArgumentException("Node belongs to another tree.");
+            throw new IllegalArgumentException(FOREIGN_TREE_MESSAGE);
         }
 
         if (child.isFrozen()) {
@@ -474,7 +466,7 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
         verifyNotFrozen();
 
         if (((AstNode)child)._parent != null) {
-            throw new IllegalArgumentException("Node belongs to another tree.");
+            throw new IllegalArgumentException(FOREIGN_TREE_MESSAGE);
         }
 
         if (child.isFrozen()) {
@@ -585,12 +577,12 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
                 newNode.remove();
             }
             else {
-                throw new IllegalArgumentException("Node belongs to another tree.");
+                throw new IllegalArgumentException(FOREIGN_TREE_MESSAGE);
             }
         }
 
         if (newNode.isFrozen()) {
-            throw new IllegalArgumentException("Node belongs to another tree.");
+            throw new IllegalArgumentException(FOREIGN_TREE_MESSAGE);
         }
 
         newNode._parent = _parent;
@@ -688,7 +680,7 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
 
     // <editor-fold defaultstate="collapsed" desc="Null Node">
 
-    public final static AstNode NULL = new NullAstNode();
+    public static final AstNode NULL = new NullAstNode();
 
     private static final class NullAstNode extends AstNode {
         @Override
@@ -771,7 +763,7 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends AstNode {
+    private static final class PatternPlaceholder extends AstNode {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

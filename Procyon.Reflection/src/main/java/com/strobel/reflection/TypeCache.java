@@ -127,7 +127,7 @@ final class TypeCache {
         put(key(coreType, typeArguments), coreType);
     }
 
-    final static class Key {
+    static final class Key {
         private final String descriptor;
         private final TypeList typeArguments;
         private final int hashCode;

@@ -26,7 +26,7 @@ import java.util.logging.Logger;
  * @author Mike Strobel
  */
 public final class ClasspathTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(ClasspathTypeLoader.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(ClasspathTypeLoader.class.getSimpleName());
 
     private final ClassLoader _loader;
 
@@ -34,14 +34,12 @@ public final class ClasspathTypeLoader implements ITypeLoader {
         _loader = ClassLoader.getSystemClassLoader();
     }
 
-    //
-    // Temporarily removing this constructor to get a Java 9 compatibility fix out quickly.
-    // Hopefully nobody is using it.  Will restore once ClasspathTypeLoader can be fleshed
-    // out to support arbitrary paths.
-    //
-//    public ClasspathTypeLoader(final String classPath) {
-//        throw new UnsupportedOperationException("Custom classpaths are temporarily unsupported.");
-//    }
+    // Explicit classpath support requires a constructor using public Java file and archive APIs.
+    // Search directories and Java archives in the supplied path order without implicit
+    // system classpath delegation. Define empty entries, manifest classpaths and multi-release
+    // archive handling explicitly, and close streams and archives after each lookup.
+    // Keep the default loader for runtime classes and test precedence, missing classes,
+    // resource cleanup and compatibility with Java 8 and later.
 
     @Override
     public boolean tryLoadType(final String internalName, final Buffer buffer) {

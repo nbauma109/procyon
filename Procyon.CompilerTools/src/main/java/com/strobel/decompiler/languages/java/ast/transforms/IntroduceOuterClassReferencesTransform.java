@@ -304,62 +304,60 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             final Expression left = node.getLeft();
             final Expression right = node.getRight();
 
-            if (left instanceof MemberReferenceExpression) {
-                if (right instanceof IdentifierExpression) {
-                    final Variable variable = right.getUserData(Keys.VARIABLE);
+            if (left instanceof MemberReferenceExpression && right instanceof IdentifierExpression) {
+                final Variable variable = right.getUserData(Keys.VARIABLE);
 
-                    if (variable == null || !variable.isParameter()) {
-                        return null;
-                    }
+                if (variable == null || !variable.isParameter()) {
+                    return null;
+                }
 
-                    final MemberReferenceExpression memberReference = (MemberReferenceExpression) left;
-                    final MemberReference member = memberReference.getUserData(Keys.MEMBER_REFERENCE);
+                final MemberReferenceExpression memberReference = (MemberReferenceExpression) left;
+                final MemberReference member = memberReference.getUserData(Keys.MEMBER_REFERENCE);
 
-                    if (member instanceof FieldReference &&
-                        memberReference.getTarget() instanceof ThisReferenceExpression) {
+                if (member instanceof FieldReference &&
+                    memberReference.getTarget() instanceof ThisReferenceExpression) {
 
-                        final FieldDefinition resolvedField = ((FieldReference) member).resolve();
+                    final FieldDefinition resolvedField = ((FieldReference) member).resolve();
 
-                        if (resolvedField != null &&
-                            resolvedField.isSynthetic() &&
-                            MetadataResolver.areEquivalent(resolvedField.getFieldType(), currentType.getDeclaringType())) {
+                    if (resolvedField != null &&
+                        resolvedField.isSynthetic() &&
+                        MetadataResolver.areEquivalent(resolvedField.getFieldType(), currentType.getDeclaringType())) {
 
-                            final ParameterDefinition parameter = variable.getOriginalParameter();
+                        final ParameterDefinition parameter = variable.getOriginalParameter();
 
-                            assert parameter != null;
+                        assert parameter != null;
 
-                            _outerClassFields.add(resolvedField.getFullName());
-                            _parametersToRemove.add(parameter);
+                        _outerClassFields.add(resolvedField.getFullName());
+                        _parametersToRemove.add(parameter);
 
-                            final ConstructorDeclaration constructorDeclaration = (ConstructorDeclaration) firstOrDefault(
-                                node.getAncestorsAndSelf(),
-                                Predicates.<AstNode>instanceOf(ConstructorDeclaration.class)
+                        final ConstructorDeclaration constructorDeclaration = (ConstructorDeclaration) firstOrDefault(
+                            node.getAncestorsAndSelf(),
+                            Predicates.<AstNode>instanceOf(ConstructorDeclaration.class)
+                        );
+
+                        if (constructorDeclaration != null && !constructorDeclaration.isNull()) {
+                            final ParameterDeclaration parameterToRemove = getOrDefault(
+                                constructorDeclaration.getParameters(),
+                                parameter.getPosition()
                             );
 
-                            if (constructorDeclaration != null && !constructorDeclaration.isNull()) {
-                                final ParameterDeclaration parameterToRemove = getOrDefault(
-                                    constructorDeclaration.getParameters(),
-                                    parameter.getPosition()
-                                );
-
-                                if (parameterToRemove != null) {
-                                    _nodesToRemove.add(parameterToRemove);
-                                }
+                            if (parameterToRemove != null) {
+                                _nodesToRemove.add(parameterToRemove);
                             }
+                        }
 
-                            if (node.getParent() instanceof ExpressionStatement) {
-                                _nodesToRemove.add(node.getParent());
-                            }
-                            else {
-                                final TypeReference fieldType = resolvedField.getFieldType();
-                                final ThisReferenceExpression replacement = new ThisReferenceExpression(left.getOffset());
-                                final SimpleType type = new SimpleType(fieldType.getSimpleName());
+                        if (node.getParent() instanceof ExpressionStatement) {
+                            _nodesToRemove.add(node.getParent());
+                        }
+                        else {
+                            final TypeReference fieldType = resolvedField.getFieldType();
+                            final ThisReferenceExpression replacement = new ThisReferenceExpression(left.getOffset());
+                            final SimpleType type = new SimpleType(fieldType.getSimpleName());
 
-                                type.putUserData(Keys.TYPE_REFERENCE, fieldType);
-                                replacement.putUserData(Keys.TYPE_REFERENCE, fieldType);
-                                replacement.setTarget(new TypeReferenceExpression(left.getOffset(), type));
-                                right.replaceWith(replacement);
-                            }
+                            type.putUserData(Keys.TYPE_REFERENCE, fieldType);
+                            replacement.putUserData(Keys.TYPE_REFERENCE, fieldType);
+                            replacement.setTarget(new TypeReferenceExpression(left.getOffset(), type));
+                            right.replaceWith(replacement);
                         }
                     }
                 }

@@ -19,12 +19,14 @@ import javax.lang.model.type.TypeKind;
  * @author Mike Strobel
  */
 final class NullType extends Type<Object> {
+    private static final String NULL_TYPE_NAME = "<nulltype>";
+
     static NullType instance() {
         return LazyInit.INSTANCE;
     }
 
-    private final static class LazyInit {
-        final static NullType INSTANCE = new NullType();
+    private static final class LazyInit {
+        static final NullType INSTANCE = new NullType();
     }
 
     @Override
@@ -64,22 +66,22 @@ final class NullType extends Type<Object> {
 
     @Override
     protected StringBuilder _appendClassName(final StringBuilder sb, final boolean fullName, final boolean dottedName) {
-        return sb.append("<nulltype>");
+        return sb.append(NULL_TYPE_NAME);
     }
 
     @Override
     protected StringBuilder _appendClassDescription(final StringBuilder sb) {
-        return sb.append("<nulltype>");
+        return sb.append(NULL_TYPE_NAME);
     }
 
     @Override
     public StringBuilder appendBriefDescription(final StringBuilder sb) {
-        return sb.append("<nulltype>");
+        return sb.append(NULL_TYPE_NAME);
     }
 
     @Override
     public StringBuilder appendSimpleDescription(final StringBuilder sb) {
-        return sb.append("<nulltype>");
+        return sb.append(NULL_TYPE_NAME);
     }
 }
 

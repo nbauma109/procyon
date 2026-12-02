@@ -23,25 +23,27 @@ import java.util.Arrays;
  */
 @SuppressWarnings("PackageVisibleField")
 final class __ExceptionInfo {
+    private static final String UNSET_CATCH_END_MESSAGE = "_catchEndAddress[_currentCatch - 1] == -1";
 
-    final static int None             = 0x0000;
-    final static int Filter           = 0x0001;
-    final static int Finally          = 0x0002;
-    final static int PreserveStack    = 0x0004;
 
-    final static int State_Try = 0;
-    final static int State_Filter =1;
-    final static int State_Catch = 2;
-    final static int State_Finally = 3;
-    final static int State_Fault = 4;
-    final static int State_Done = 5;
+    static final int None             = 0x0000;
+    static final int Filter           = 0x0001;
+    static final int FINALLY          = 0x0002;
+    static final int PreserveStack    = 0x0004;
+
+    static final int State_Try = 0;
+    static final int State_Filter =1;
+    static final int State_Catch = 2;
+    static final int State_Finally = 3;
+    static final int STATE_FAULT = 4;
+    static final int STATE_DONE = 5;
 
     int    _startAddress;
     int[]  _filterAddress;
     int[]  _catchAddress;
     int[]  _catchEndAddress;
     int[]  _type;
-    Type[] _catchClass;
+    Type<?>[] catchClasses;
     Label  _endLabel;
     Label  _finallyEndLabel;
     int    _endAddress;
@@ -71,7 +73,7 @@ final class __ExceptionInfo {
         _filterAddress = new int[4];
         _catchAddress = new int[4];
         _catchEndAddress = new int[4];
-        _catchClass = new Type[4];
+        catchClasses = new Type<?>[4];
         _currentCatch = 0;
         _endLabel = endLabel;
         _type = new int[4];
@@ -79,7 +81,7 @@ final class __ExceptionInfo {
         _currentState = State_Try;
     }
 
-    private static Type[] enlargeArray(final Type[] incoming)
+    private static Type<?>[] enlargeArray(final Type<?>[] incoming)
     {
         return Arrays.copyOf(incoming, incoming.length * 2);
     }
@@ -87,14 +89,14 @@ final class __ExceptionInfo {
     private void markHelper(
         final int catchOrFilterAddress,      // the starting address of a clause
         final int catchEndAddress,           // the end address of a previous catch clause. Only use when finally is following a catch
-        final Type catchClass,             // catch exception type
+        final Type<?> catchClass,             // catch exception type
         final int type)                   // kind of clause
     {
         if (_currentCatch >= _catchAddress.length) {
             _filterAddress = CodeGenerator.enlargeArray(_filterAddress);
             _catchAddress = CodeGenerator.enlargeArray(_catchAddress);
             _catchEndAddress = CodeGenerator.enlargeArray(_catchEndAddress);
-            _catchClass = __ExceptionInfo.enlargeArray(_catchClass);
+            catchClasses = __ExceptionInfo.enlargeArray(catchClasses);
             _type = CodeGenerator.enlargeArray(_type);
         }
 
@@ -105,14 +107,14 @@ final class __ExceptionInfo {
 
             if (_currentCatch > 0) {
                 assert _catchEndAddress[_currentCatch - 1] == -1
-                    : "_catchEndAddress[_currentCatch - 1] == -1";
+                    : UNSET_CATCH_END_MESSAGE;
 
                 _catchEndAddress[_currentCatch - 1] = catchOrFilterAddress;
             }
         }
         else {
             // catch or Fault clause
-            _catchClass[_currentCatch] = catchClass;
+            catchClasses[_currentCatch] = catchClass;
 
             if (_type[_currentCatch] != Filter) {
                 _type[_currentCatch] = type;
@@ -120,13 +122,11 @@ final class __ExceptionInfo {
 
             _catchAddress[_currentCatch] = catchOrFilterAddress;
 
-            if (_currentCatch > 0) {
-                if (_type[_currentCatch] != Filter) {
-                    assert _catchEndAddress[_currentCatch - 1] == -1
-                        : "_catchEndAddress[_currentCatch - 1] == -1";
+            if (_currentCatch > 0 && _type[_currentCatch] != Filter) {
+                assert _catchEndAddress[_currentCatch - 1] == -1
+                    : UNSET_CATCH_END_MESSAGE;
 
-                    _catchEndAddress[_currentCatch - 1] = catchEndAddress;
-                }
+                _catchEndAddress[_currentCatch - 1] = catchEndAddress;
             }
 
             _catchEndAddress[_currentCatch] = -1;
@@ -147,7 +147,7 @@ final class __ExceptionInfo {
         _endAddress = tryEndAddress;
     }
 
-    void markCatchAddress(final int catchAddress, final Type catchException) {
+    void markCatchAddress(final int catchAddress, final Type<?> catchException) {
         _currentState = State_Catch;
         markHelper(catchAddress, catchAddress, catchException, None);
     }
@@ -160,7 +160,7 @@ final class __ExceptionInfo {
             _currentState = State_Finally;
             _endFinally = finallyAddress;
         }
-        markHelper(finallyAddress, endCatchAddress, null, Finally);
+        markHelper(finallyAddress, endCatchAddress, null, FINALLY);
     }
 
     void done(final int endAddress) {
@@ -171,10 +171,10 @@ final class __ExceptionInfo {
             : "_catchAddress[_currentCatch - 1] > 0";
 
         assert _catchEndAddress[_currentCatch - 1] == -1
-            : "_catchEndAddress[_currentCatch - 1] == -1";
+            : UNSET_CATCH_END_MESSAGE;
 
         _catchEndAddress[_currentCatch - 1] = endAddress;
-        _currentState = State_Done;
+        _currentState = STATE_DONE;
     }
 
     int getStartAddress() {
@@ -205,8 +205,10 @@ final class __ExceptionInfo {
         return _catchEndAddress;
     }
 
-    Type[] getCatchClass() {
-        return _catchClass;
+    // The exception table can contain different runtime types.
+    @SuppressWarnings("java:S1452")
+    Type<?>[] getCatchClass() {
+        return catchClasses;
     }
 
     int getNumberOfCatches() {

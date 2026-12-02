@@ -17,7 +17,7 @@ import org.junit.Test;
 
 public class ModifierTests extends DecompilerTest {
     @SuppressWarnings({ "UnusedParameters", "FinalStaticMethod", "UnusedDeclaration" })
-    strictfp static abstract class A {
+    abstract static strictfp class A {
         public static final int i = 0;
         protected byte b;
         float f;

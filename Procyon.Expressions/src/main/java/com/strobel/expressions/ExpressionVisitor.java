@@ -23,6 +23,8 @@ import com.strobel.reflection.Type;
  * @author Mike Strobel
  */
 public abstract class ExpressionVisitor {
+    private static final String VISIT_BINARY_VISITOR_METHOD_NAME = "VisitBinary";
+
 
     public Expression visit(final Expression node) {
         if (node != null) {
@@ -200,12 +202,7 @@ public abstract class ExpressionVisitor {
             visit(node.getBody()),
             visit(
                 node.getHandlers(),
-                new ElementVisitor<CatchBlock>() {
-                    @Override
-                    public CatchBlock visit(final CatchBlock node) {
-                        return visitCatchBlock(node);
-                    }
-                }
+                this::visitCatchBlock
             ),
             visit(node.getFinallyBlock())
         );
@@ -233,12 +230,7 @@ public abstract class ExpressionVisitor {
                 visit(node.getSwitchValue()),
                 visit(
                     node.getCases(),
-                    new ElementVisitor<SwitchCase>() {
-                        @Override
-                        public SwitchCase visit(final SwitchCase node) {
-                            return visitSwitchCase(node);
-                        }
-                    }),
+                    this::visitSwitchCase),
                 visit(node.getDefaultBody()),
                 node.getOptions()
             )
@@ -397,16 +389,16 @@ public abstract class ExpressionVisitor {
     private static BinaryExpression validateBinary(final BinaryExpression before, final BinaryExpression after) {
         if (before != after && before.getMethod() == null) {
             if (after.getMethod() != null) {
-                throw Error.mustRewriteWithoutMethod(after.getMethod(), "VisitBinary");
+                throw Error.mustRewriteWithoutMethod(after.getMethod(), VISIT_BINARY_VISITOR_METHOD_NAME);
             }
 
-            validateChildType(before.getLeft().getType(), after.getLeft().getType(), "VisitBinary");
-            validateChildType(before.getRight().getType(), after.getRight().getType(), "VisitBinary");
+            validateChildType(before.getLeft().getType(), after.getLeft().getType(), VISIT_BINARY_VISITOR_METHOD_NAME);
+            validateChildType(before.getRight().getType(), after.getRight().getType(), VISIT_BINARY_VISITOR_METHOD_NAME);
         }
         return after;
     }
 
-    private static void validateChildType(final Type before, final Type after, final String methodName) {
+    private static void validateChildType(final Type<?> before, final Type<?> after, final String methodName) {
         if (before.isPrimitive()) {
             if (before == after) {
                 // types are the same value type

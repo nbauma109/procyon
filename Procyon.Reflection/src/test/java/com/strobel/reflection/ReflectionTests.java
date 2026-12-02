@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -98,7 +97,7 @@ public class ReflectionTests {
         assertEquals(erasedList, erasedToArray.getReflectedType());
     }
 
-    private final static class ExtendedMap<K, V> extends HashMap<K, V> {}
+    private static final class ExtendedMap<K, V> extends HashMap<K, V> {}
 
     @Test
     public void testMethodReflectedType() throws Throwable {

@@ -27,8 +27,8 @@ import java.util.Map;
  * @author Mike Strobel
  */
 public class TypeBinder extends TypeMapper<TypeBindings> {
-    final static Method GET_CLASS_METHOD;
-    final static TypeBinder DEFAULT_BINDER;
+    static final Method GET_CLASS_METHOD;
+    static final TypeBinder DEFAULT_BINDER;
 
     static {
         Method getClassMethod;
@@ -387,7 +387,7 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
 
             if (newUpperBound != upperBound) {
                 if (type.getDeclaringMethod() != null) {
-                    return new GenericParameter(
+                    return new GenericParameter<>(
                         type.getFullName(),
                         (MethodInfo) type.getDeclaringMethod(),
                         newUpperBound,
@@ -395,7 +395,7 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
                     );
                 }
 
-                return new GenericParameter(
+                return new GenericParameter<>(
                     type.getFullName(),
                     type.getDeclaringType(),
                     newUpperBound,
@@ -444,12 +444,7 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
     // when visiting type variables with self-referencing bounds, e.g., `T extends Comparable<? super T>`.
     //
 
-    private static final ThreadLocal<Map<CacheEntry, CacheEntry>> CACHE = new ThreadLocal<Map<CacheEntry, CacheEntry>>() {
-        @Override
-        protected Map<CacheEntry, CacheEntry> initialValue() {
-            return new LinkedHashMap<>();
-        }
-    };
+    private static final ThreadLocal<Map<CacheEntry, CacheEntry>> CACHE = ThreadLocal.withInitial(LinkedHashMap::new);
 
     private static Map<CacheEntry, CacheEntry> cache() {
         return CACHE.get();

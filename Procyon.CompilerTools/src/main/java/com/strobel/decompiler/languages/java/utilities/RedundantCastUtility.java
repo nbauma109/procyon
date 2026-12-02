@@ -767,6 +767,7 @@ public final class RedundantCastUtility {
             for (int i = parameters.size() - 1;
                  i >= 0 && parameters.get(i).isSynthetic();
                  i--, syntheticTrailingCount++) {
+                // Count trailing synthetic parameters in the loop update.
             }
 
             for (final Expression argument : arguments) {
@@ -1168,10 +1169,9 @@ public final class RedundantCastUtility {
                     return true;
                 }
             }
-            else if (MetadataHelper.isRawType(castType)) {
-                if (opType instanceof IGenericInstance && !isAssignableFrom(castType, opType/*, false*/)) {
-                    return true;
-                }
+            else if (MetadataHelper.isRawType(castType) &&
+                opType instanceof IGenericInstance && !isAssignableFrom(castType, opType/*, false*/)) {
+                return true;
             }
 
             if (operand instanceof LambdaExpression || operand instanceof MethodGroupExpression) {
@@ -1289,13 +1289,9 @@ public final class RedundantCastUtility {
 
             final Expression operand = cast.getExpression();
 
-            if (operand instanceof InvocationExpression ||
-                operand instanceof MemberReferenceExpression && operand.getParent() instanceof InvocationExpression ||
-                operand instanceof ObjectCreationExpression) {
-
-                if (isPolymorphicMethod(operand)) {
-                    return true;
-                }
+            if ((operand instanceof InvocationExpression || operand instanceof MemberReferenceExpression && operand.getParent() instanceof InvocationExpression || operand instanceof ObjectCreationExpression) &&
+                isPolymorphicMethod(operand)) {
+                return true;
             }
 
             return cast.getRole() == Roles.ARGUMENT &&

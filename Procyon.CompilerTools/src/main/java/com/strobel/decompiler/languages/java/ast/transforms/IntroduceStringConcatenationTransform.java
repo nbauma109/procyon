@@ -37,8 +37,8 @@ import java.util.List;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class IntroduceStringConcatenationTransform extends ContextTrackingVisitor<Void> {
-    private final static char ARGUMENT_MARKER = '\u0001';
-    private final static char CONSTANT_MARKER = '\u0002';
+    private static final char ARGUMENT_MARKER = '\u0001';
+    private static final char CONSTANT_MARKER = '\u0002';
 
     private final INode _stringBuilderArgumentPattern;
 

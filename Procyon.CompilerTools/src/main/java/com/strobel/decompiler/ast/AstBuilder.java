@@ -41,10 +41,15 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 import static java.lang.String.format;
 
 public final class AstBuilder {
-    private final static Logger LOG = Logger.getLogger(AstBuilder.class.getSimpleName());
-    private final static AstCode[] CODES = AstCode.values();
-    private final static StackSlot[] EMPTY_STACK = new StackSlot[0];
-    private final static ByteCode[] EMPTY_DEFINITIONS = new ByteCode[0];
+    private static final String EXCEPTION_VARIABLE_FORMAT = "ex_%1$02X";
+    private static final String VALUE_ARGUMENT_NAME = "value";
+    private static final String DEFINITIONS_ARGUMENT_NAME = "definitions";
+    private static final String INSTRUCTION_OFFSET_FORMAT = "#%1$04d";
+
+    private static final Logger LOG = Logger.getLogger(AstBuilder.class.getSimpleName());
+    private static final AstCode[] CODES = AstCode.values();
+    private static final StackSlot[] EMPTY_STACK = new StackSlot[0];
+    private static final ByteCode[] EMPTY_DEFINITIONS = new ByteCode[0];
 
     private final Map<ExceptionHandler, ByteCode> _loadExceptions = new LinkedHashMap<>();
     private final Set<Instruction> _removed = new LinkedHashSet<>();
@@ -492,23 +497,13 @@ public final class AstBuilder {
     private boolean callsOtherSubroutine(final SubroutineInfo subroutine, final List<SubroutineInfo> subroutines) {
         return any(
             subroutines,
-            new Predicate<SubroutineInfo>() {
-                @Override
-                public boolean test(final SubroutineInfo info) {
-                    return info != subroutine &&
-                           any(
-                               info.liveReferences,
-                               new Predicate<Instruction>() {
-                                   @Override
-                                   public boolean test(final Instruction p) {
-                                       return p.getOffset() >= subroutine.start.getOffset() &&
-                                              p.getOffset() < subroutine.end.getEndOffset();
-                                   }
-                               }
-                           ) &&
-                           !subroutine.contents.containsAll(info.contents);
-                }
-            }
+            info -> info != subroutine &&
+                   any(
+                       info.liveReferences,
+                       p -> p.getOffset() >= subroutine.start.getOffset() &&
+                              p.getOffset() < subroutine.end.getEndOffset()
+                   ) &&
+                   !subroutine.contents.containsAll(info.contents)
         );
     }
 
@@ -613,24 +608,21 @@ public final class AstBuilder {
 
         Collections.sort(
             subroutines,
-            new Comparator<SubroutineInfo>() {
-                @Override
-                public int compare(@NotNull final SubroutineInfo o1, @NotNull final SubroutineInfo o2) {
-                    if (o1.contents.containsAll(o2.contents)) {
-                        return 1;
-                    }
-                    if (o2.contents.containsAll(o1.contents)) {
-                        return -1;
-                    }
-                    return Integer.compare(o2.start.getOffset(), o1.start.getOffset());
+            (@NotNull final SubroutineInfo o1, @NotNull final SubroutineInfo o2) -> {
+                if (o1.contents.containsAll(o2.contents)) {
+                    return 1;
                 }
+                if (o2.contents.containsAll(o1.contents)) {
+                    return -1;
+                }
+                return Integer.compare(o2.start.getOffset(), o1.start.getOffset());
             }
         );
 
         return subroutines;
     }
 
-    private final static class SubroutineInfo {
+    private static final class SubroutineInfo {
         final Instruction start;
         final Instruction end;
         final List<Instruction> liveReferences = new ArrayList<>();
@@ -658,7 +650,7 @@ public final class AstBuilder {
         }
     }
 
-    private final static class HandlerInfo {
+    private static final class HandlerInfo {
         final ExceptionHandler handler;
         final ControlFlowNode handlerNode;
         final ControlFlowNode head;
@@ -1180,12 +1172,9 @@ public final class AstBuilder {
                         newTryBlock = new InstructionBlock(tryBlock.getFirstInstruction(), lastBeforeHandler);
                     }
                 }
-                else if (flowControl == FlowControl.Throw ||
-                         flowControl == FlowControl.Return && lastBeforeHandler.getOpCode() != OpCode.RETURN) {
-
-                    if (lastBeforeHandler.getPrevious() == firstAfterTry) {
-                        newTryBlock = new InstructionBlock(tryBlock.getFirstInstruction(), lastBeforeHandler);
-                    }
+                else if ((flowControl == FlowControl.Throw || flowControl == FlowControl.Return && lastBeforeHandler.getOpCode() != OpCode.RETURN) &&
+                    (lastBeforeHandler.getPrevious() == firstAfterTry)) {
+                    newTryBlock = new InstructionBlock(tryBlock.getFirstInstruction(), lastBeforeHandler);
                 }
 
                 if (newTryBlock != null) {
@@ -1860,15 +1849,10 @@ public final class AstBuilder {
 
         Collections.sort(
             result,
-            new Comparator<ExceptionHandler>() {
-                @Override
-                public int compare(@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) {
-                    return Integer.compare(
-                        o1.getHandlerBlock().getFirstInstruction().getOffset(),
-                        o2.getHandlerBlock().getFirstInstruction().getOffset()
-                    );
-                }
-            }
+            (@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) -> Integer.compare(
+                o1.getHandlerBlock().getFirstInstruction().getOffset(),
+                o2.getHandlerBlock().getFirstInstruction().getOffset()
+            )
         );
 
         return result;
@@ -1892,15 +1876,10 @@ public final class AstBuilder {
 
         Collections.sort(
             result,
-            new Comparator<ExceptionHandler>() {
-                @Override
-                public int compare(@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) {
-                    return Integer.compare(
-                        o1.getTryBlock().getFirstInstruction().getOffset(),
-                        o2.getTryBlock().getFirstInstruction().getOffset()
-                    );
-                }
-            }
+            (@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) -> Integer.compare(
+                o1.getTryBlock().getFirstInstruction().getOffset(),
+                o2.getTryBlock().getFirstInstruction().getOffset()
+            )
         );
 
         return result;
@@ -2554,7 +2533,7 @@ public final class AstBuilder {
 
         for (int i = 0; i < oldStack.length; i++) {
             if (oldStack[i].value.getParameter() instanceof Instruction) {
-                final TypeReference initializedType = initializations.get((Instruction) oldStack[i].value.getParameter());
+                final TypeReference initializedType = initializations.get(oldStack[i].value.getParameter());
 
                 if (initializedType != null) {
                     oldStack[i] = new StackSlot(
@@ -2642,7 +2621,7 @@ public final class AstBuilder {
         }
     }
 
-    private final static class VariableInfo {
+    private static final class VariableInfo {
         final int slot;
         final Variable variable;
         final List<ByteCode> definitions;
@@ -2692,7 +2671,7 @@ public final class AstBuilder {
         }
 
         final Set<Pair<Integer, JvmType>> undefinedSlots = new HashSet<>();
-        final List<VariableReference> varReferences = new ArrayList<VariableReference>(variables);
+        final List<VariableReference> varReferences = new ArrayList<>(variables);
         final Map<String, VariableDefinition> lookup = makeVariableLookup(variables);
 
         for (final ByteCode b : body) {
@@ -2797,8 +2776,8 @@ public final class AstBuilder {
                     parameterVariable = new VariableInfo(
                         slot,
                         variable,
-                        new ArrayList<ByteCode>(),
-                        new ArrayList<ByteCode>()
+                        new ArrayList<>(),
+                        new ArrayList<>()
                     );
 
                     Collections.addAll(parameterVariable.definitions, parameterDefinitions);
@@ -2899,8 +2878,8 @@ public final class AstBuilder {
                     final VariableInfo variableInfo = new VariableInfo(
                         slot,
                         variable,
-                        new ArrayList<ByteCode>(),
-                        new ArrayList<ByteCode>()
+                        new ArrayList<>(),
+                        new ArrayList<>()
                     );
 
                     variableInfo.definitions.add(b);
@@ -3034,12 +3013,7 @@ public final class AstBuilder {
 
                 Collections.sort(
                     newVariables,
-                    new Comparator<VariableInfo>() {
-                        @Override
-                        public int compare(@NotNull final VariableInfo o1, @NotNull final VariableInfo o2) {
-                            return o1.lifetime.compareTo(o2.lifetime);
-                        }
-                    }
+                    (@NotNull final VariableInfo o1, @NotNull final VariableInfo o2) -> o1.lifetime.compareTo(o2.lifetime)
                 );
 
             outer:
@@ -3267,11 +3241,7 @@ public final class AstBuilder {
             if (result == BuiltinTypes.Null) {
                 result = t;
             }
-            else if (t == BuiltinTypes.Null) {
-                //noinspection UnnecessaryContinue
-                continue;
-            }
-            else {
+            else if (t != BuiltinTypes.Null) {
                 result = MetadataHelper.findCommonSuperType(result, t);
             }
         }
@@ -3411,15 +3381,10 @@ public final class AstBuilder {
 
             Collections.sort(
                 handlers,
-                new Comparator<ExceptionHandler>() {
-                    @Override
-                    public int compare(@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) {
-                        return Integer.compare(
-                            o1.getTryBlock().getFirstInstruction().getOffset(),
-                            o2.getTryBlock().getFirstInstruction().getOffset()
-                        );
-                    }
-                }
+                (@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) -> Integer.compare(
+                    o1.getTryBlock().getFirstInstruction().getOffset(),
+                    o2.getTryBlock().getFirstInstruction().getOffset()
+                )
             );
 
             //
@@ -3541,12 +3506,7 @@ public final class AstBuilder {
                     for (final CatchBlock catchBlock : tryCatchBlock.getCatchBlocks()) {
                         final Expression firstExpression = firstOrDefault(
                             catchBlock.getSelfAndChildrenRecursive(Expression.class),
-                            new Predicate<Expression>() {
-                                @Override
-                                public boolean test(final Expression e) {
-                                    return !e.getRanges().isEmpty();
-                                }
-                            }
+                            e -> !e.getRanges().isEmpty()
                         );
 
                         if (firstExpression == null) {
@@ -3589,12 +3549,7 @@ public final class AstBuilder {
 
                         final int nestedEndIndex = firstIndexWhere(
                             body,
-                            new Predicate<ByteCode>() {
-                                @Override
-                                public boolean test(final ByteCode code) {
-                                    return code.instruction == e.getHandlerBlock().getLastInstruction();
-                                }
-                            }
+                            code -> code.instruction == e.getHandlerBlock().getLastInstruction()
                         );
 
                         if (nestedEndIndex > handlersEndIndex) {
@@ -3638,7 +3593,7 @@ public final class AstBuilder {
 
                     final Variable exceptionTemp = new Variable();
 
-                    exceptionTemp.setName(format("ex_%1$02X", handlerStart));
+                    exceptionTemp.setName(format(EXCEPTION_VARIABLE_FORMAT, handlerStart));
                     exceptionTemp.setGenerated(true);
 
                     if (loadException == null || loadException.storeTo == null) {
@@ -3751,7 +3706,7 @@ public final class AstBuilder {
 
             final Variable exceptionTemp = new Variable();
 
-            exceptionTemp.setName(format("ex_%1$02X", handlerStart));
+            exceptionTemp.setName(format(EXCEPTION_VARIABLE_FORMAT, handlerStart));
             exceptionTemp.setGenerated(true);
             exceptionTemp.setType(catchBlock.getExceptionType());
 
@@ -3792,7 +3747,7 @@ public final class AstBuilder {
             //
             final Variable exceptionVariable = new Variable();
 
-            exceptionVariable.setName(format("ex_%1$02X", handlerStart));
+            exceptionVariable.setName(format(EXCEPTION_VARIABLE_FORMAT, handlerStart));
             exceptionVariable.setGenerated(true);
 
             catchBlock.setExceptionVariable(exceptionVariable);
@@ -3912,20 +3867,20 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="StackSlot Class">
 
-    private final static class StackSlot {
+    private static final class StackSlot {
         final FrameValue value;
         final ByteCode[] definitions;
         final Variable loadFrom;
 
         public StackSlot(final FrameValue value, final ByteCode[] definitions) {
-            this.value = VerifyArgument.notNull(value, "value");
-            this.definitions = VerifyArgument.notNull(definitions, "definitions");
+            this.value = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+            this.definitions = VerifyArgument.notNull(definitions, DEFINITIONS_ARGUMENT_NAME);
             this.loadFrom = null;
         }
 
         public StackSlot(final FrameValue value, final ByteCode[] definitions, final Variable loadFrom) {
-            this.value = VerifyArgument.notNull(value, "value");
-            this.definitions = VerifyArgument.notNull(definitions, "definitions");
+            this.value = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+            this.definitions = VerifyArgument.notNull(definitions, DEFINITIONS_ARGUMENT_NAME);
             this.loadFrom = loadFrom;
         }
 
@@ -3966,15 +3921,15 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="VariableSlot Class">
 
-    private final static class VariableSlot {
-        final static VariableSlot UNKNOWN_INSTANCE = new VariableSlot(FrameValue.EMPTY, EMPTY_DEFINITIONS);
+    private static final class VariableSlot {
+        static final VariableSlot UNKNOWN_INSTANCE = new VariableSlot(FrameValue.EMPTY, EMPTY_DEFINITIONS);
 
         final ByteCode[] definitions;
         final FrameValue value;
 
         public VariableSlot(final FrameValue value, final ByteCode[] definitions) {
-            this.value = VerifyArgument.notNull(value, "value");
-            this.definitions = VerifyArgument.notNull(definitions, "definitions");
+            this.value = VerifyArgument.notNull(value, VALUE_ARGUMENT_NAME);
+            this.definitions = VerifyArgument.notNull(definitions, DEFINITIONS_ARGUMENT_NAME);
         }
 
         public static VariableSlot[] cloneVariableState(final VariableSlot[] state) {
@@ -4006,7 +3961,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="ByteCode Class">
 
-    private final static class ByteCode {
+    private static final class ByteCode {
         Label label;
         Instruction instruction;
         String name;
@@ -4026,7 +3981,7 @@ public final class AstBuilder {
 
         public final String name() {
             if (name == null) {
-                name = format("#%1$04d", offset);
+                name = format(INSTRUCTION_OFFSET_FORMAT, offset);
             }
             return name;
         }
@@ -4067,11 +4022,11 @@ public final class AstBuilder {
                 sb.append(' ');
 
                 if (operand instanceof Instruction) {
-                    sb.append(format("#%1$04d", ((Instruction) operand).getOffset()));
+                    sb.append(format(INSTRUCTION_OFFSET_FORMAT, ((Instruction) operand).getOffset()));
                 }
                 else if (operand instanceof Instruction[]) {
                     for (final Instruction instruction : (Instruction[]) operand) {
-                        sb.append(format("#%1$04d", instruction.getOffset()));
+                        sb.append(format(INSTRUCTION_OFFSET_FORMAT, instruction.getOffset()));
                         sb.append(' ');
                     }
                 }
@@ -4114,7 +4069,7 @@ public final class AstBuilder {
                         if (j != 0) {
                             sb.append('|');
                         }
-                        sb.append(format("#%1$04d", definitions[j].offset));
+                        sb.append(format(INSTRUCTION_OFFSET_FORMAT, definitions[j].offset));
                     }
                 }
 
@@ -4153,7 +4108,7 @@ public final class AstBuilder {
                             if (j != 0) {
                                 sb.append('|');
                             }
-                            sb.append(format("#%1$04d", definitions[j].offset));
+                            sb.append(format(INSTRUCTION_OFFSET_FORMAT, definitions[j].offset));
                         }
                     }
                 }
@@ -4197,17 +4152,12 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="Predicates">
 
-    private final static Predicate<Node> NOT_A_LABEL_OR_NOP = new Predicate<Node>() {
-        @Override
-        public boolean test(final Node node) {
-            return !(node instanceof Label || match(node, AstCode.Nop));
-        }
-    };
+    private static final Predicate<Node> NOT_A_LABEL_OR_NOP = node -> !(node instanceof Label || match(node, AstCode.Nop));
 
     // </editor-fold>
 
     @SuppressWarnings("SlowAbstractSetRemoveAll")
-    private final static class FinallyInlining {
+    private static final class FinallyInlining {
         private final MethodBody _body;
         private final InstructionCollection _instructions;
         private final List<ExceptionHandler> _exceptionHandlers;
@@ -4230,12 +4180,7 @@ public final class AstBuilder {
             _instructions = instructions;
             _exceptionHandlers = handlers;
             _removed = removedInstructions;
-            _previous = new Function<Instruction, Instruction>() {
-                @Override
-                public Instruction apply(final Instruction i) {
-                    return previous(i);
-                }
-            };
+            _previous = this::previous;
 
             preProcess();
 
@@ -4371,22 +4316,19 @@ public final class AstBuilder {
 
             Collections.sort(
                 sortedHandlers,
-                new Comparator<ExceptionHandler>() {
-                    @Override
-                    public int compare(@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) {
-                        if (o1.getHandlerBlock().contains(o2.getHandlerBlock())) {
-                            return -1;
-                        }
-
-                        if (o2.getHandlerBlock().contains(o1.getHandlerBlock())) {
-                            return 1;
-                        }
-
-                        return Integer.compare(
-                            originalHandlers.indexOf(o1),
-                            originalHandlers.indexOf(o2)
-                        );
+                (@NotNull final ExceptionHandler o1, @NotNull final ExceptionHandler o2) -> {
+                    if (o1.getHandlerBlock().contains(o2.getHandlerBlock())) {
+                        return -1;
                     }
+
+                    if (o2.getHandlerBlock().contains(o1.getHandlerBlock())) {
+                        return 1;
+                    }
+
+                    return Integer.compare(
+                        originalHandlers.indexOf(o1),
+                        originalHandlers.indexOf(o2)
+                    );
                 }
             );
 
@@ -4707,12 +4649,7 @@ public final class AstBuilder {
 
                         final HandlerInfo precedingFinally = firstOrDefault(
                             _handlerMap.values(),
-                            new Predicate<HandlerInfo>() {
-                                @Override
-                                public boolean test(final HandlerInfo o) {
-                                    return o.handlerNode.getEndFinallyNode() == edge.getSource();
-                                }
-                            }
+                            o -> o.handlerNode.getEndFinallyNode() == edge.getSource()
                         );
 
                         if (precedingFinally != null) {

@@ -21,8 +21,8 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class LambdaExpression extends Expression {
-    public final static TokenRole ARROW_ROLE = new TokenRole ("->", TokenRole.FLAG_OPERATOR);
-    public final static Role<AstNode> BODY_ROLE = new Role<>("Body", AstNode.class, AstNode.NULL);
+    public static final TokenRole ARROW_ROLE = new TokenRole ("->", TokenRole.FLAG_OPERATOR);
+    public static final Role<AstNode> BODY_ROLE = new Role<>("Body", AstNode.class, AstNode.NULL);
 
     public LambdaExpression( final int offset) {
         super( offset);

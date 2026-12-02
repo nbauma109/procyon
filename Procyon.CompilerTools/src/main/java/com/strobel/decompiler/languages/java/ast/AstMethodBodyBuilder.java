@@ -20,7 +20,6 @@ import com.strobel.annotations.NotNull;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
 import com.strobel.core.ExceptionUtilities;
-import com.strobel.core.Predicate;
 import com.strobel.core.Predicates;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
@@ -41,12 +40,10 @@ import com.strobel.util.ContractUtils;
 
 import java.util.*;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 
 import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.accepts;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.classVariables;
-import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.contains;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isApplicable;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isLessSpecific;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isOverloaded;
@@ -70,8 +67,8 @@ public class AstMethodBodyBuilder {
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
 
-    private final static INode LAMBDA_BODY_PATTERN;
-    private final static INode EMPTY_LAMBDA_BODY_PATTERN;
+    private static final INode LAMBDA_BODY_PATTERN;
+    private static final INode EMPTY_LAMBDA_BODY_PATTERN;
 
     static {
         LAMBDA_BODY_PATTERN = new Choice(
@@ -285,12 +282,7 @@ public class AstMethodBodyBuilder {
         for (final Variable p : vi.methodParameters) {
             final ParameterDeclaration declaration = firstOrDefault(
                 parameterDeclarations,
-                new Predicate<ParameterDeclaration>() {
-                    @Override
-                    public boolean test(final ParameterDeclaration pd) {
-                        return pd.getUserData(Keys.PARAMETER_DEFINITION) == p.getOriginalParameter();
-                    }
-                }
+                pd -> pd.getUserData(Keys.PARAMETER_DEFINITION) == p.getOriginalParameter()
             );
 
             if (declaration != null) {
@@ -336,7 +328,7 @@ public class AstMethodBodyBuilder {
 
             receiver.remove();
             access.setTarget(new ParenthesizedExpression(
-                wildcardReceiver(receiver, ((MethodReference) member).getDeclaringType())
+                wildcardReceiver(receiver, member.getDeclaringType())
             ));
         }
     }
@@ -570,8 +562,8 @@ public class AstMethodBodyBuilder {
                 ranges.addAll(e.getRanges());
             }
 
-            @SuppressWarnings("UnusedDeclaration")
-            final List<Range> orderedAndJoinedRanges = Range.orderAndJoint(ranges);
+            // Joining ranges also updates the original range objects.
+            Range.orderAndJoint(ranges);
             final AstNode codeExpression = transformExpression((com.strobel.decompiler.ast.Expression) node, true);
 
             if (codeExpression != null) {
@@ -746,7 +738,7 @@ public class AstMethodBodyBuilder {
             arguments.add((Expression) transformExpression(e, false));
         }
 
-        final Expression arg1 = arguments.size() >= 1 ? arguments.get(0) : null;
+        final Expression arg1 = arguments.isEmpty() ? null : arguments.get(0);
         final Expression arg2 = arguments.size() >= 2 ? arguments.get(1) : null;
         final Expression arg3 = arguments.size() >= 3 ? arguments.get(2) : null;
 
@@ -992,7 +984,7 @@ public class AstMethodBodyBuilder {
                                 ? _receiverSpecialization.receiverTypeArguments(targetMethod,
                                                         (IMethodSignature) signature,
                                                         byteCode.getInferredType())
-                                : new HashMap<String, TypeReference>();
+                                : new HashMap<>();
 
                             ReceiverSpecialization.addThrownTypeArguments(typeArguments, thrown);
 
@@ -2635,7 +2627,7 @@ public class AstMethodBodyBuilder {
             definition = baseType != null ? baseType.resolve() : null;
         }
 
-        final List<TypeReference> supertypes = new ArrayList<TypeReference>(classes);
+        final List<TypeReference> supertypes = new ArrayList<>(classes);
 
         for (final TypeDefinition definition : classes) {
             supertypes.addAll(definition.getExplicitInterfaces());
@@ -3097,7 +3089,8 @@ public class AstMethodBodyBuilder {
 
         reconcileDependentArguments(method, parameters, originals, argumentTypes, arguments);
 
-        int first = 0, last = parameterCount - 1;
+        int first = 0;
+        int last = parameterCount - 1;
 
         while (first < parameterCount && parameters.get(first).isSynthetic()) {
             ++first;
@@ -3647,7 +3640,7 @@ public class AstMethodBodyBuilder {
         return new InlinedBytecodeExpression(byteCode.getOffset(), byteCode.getCode(), byteCode.getOperand()).invoke(arguments);
     }
 
-    private final static class MethodVariables {
+    private static final class MethodVariables {
         final MethodDefinition method;
         final VariableInfo<MethodDefinition> methodVariables;
         final Map<DynamicCallSite, Lambda> lambdas;
@@ -3659,17 +3652,12 @@ public class AstMethodBodyBuilder {
             this.lambdas = new LinkedHashMap<>();
 
             this.lambdaVariables = new DefaultMap<>(
-                new Function<Lambda, VariableInfo<Lambda>>() {
-                    @Override
-                    public VariableInfo<Lambda> apply(final Lambda lambda) {
-                        return new VariableInfo<>(lambda, lambda.getMethod().getParameters());
-                    }
-                }
+                (Function<Lambda, VariableInfo<Lambda>>) lambda -> new VariableInfo<>(lambda, lambda.getMethod().getParameters())
             );
         }
     }
 
-    private final static class VariableInfo<T> {
+    private static final class VariableInfo<T> {
         final T owner;
         final List<ParameterDefinition> parameters;
         final Set<Variable> methodParameters = new LinkedHashSet<>();

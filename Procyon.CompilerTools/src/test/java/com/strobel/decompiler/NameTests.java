@@ -17,8 +17,8 @@ import org.junit.Test;
 
 @SuppressWarnings("SuspiciousNameCombination")
 public class NameTests extends DecompilerTest {
-    final static class A {
-        final static class Inner {
+    static final class A {
+        static final class Inner {
             void f(final int x, final Object Integer) {
                 final x z = new x();
                 System.out.println(x);
@@ -33,7 +33,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class B {
+    static final class B {
         void f(final Object o) {
             class Integer {}
 
@@ -51,7 +51,7 @@ public class NameTests extends DecompilerTest {
         static class Integer {}
     }
 
-    final static class C {
+    static final class C {
         static float Float = java.lang.Float.NaN;
 
         void f() {
@@ -60,7 +60,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class D {
+    static final class D {
         void f(final int x) {
             System.out.println(x * 2);
             System.out.println(D.x.y);
@@ -70,7 +70,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class E<x> {
+    static final class E<x> {
         x x;
         void f(final x x) {
             this.x = x;
@@ -79,7 +79,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class F {
+    static final class F {
         <x> void f(final x z) {
             System.out.println(z);
             System.out.println(F.x.y);
@@ -90,7 +90,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class G<x> {
+    static final class G<x> {
         void f(final x z) {
             System.out.println(z);
             System.out.println(G.x.y);
@@ -109,7 +109,7 @@ public class NameTests extends DecompilerTest {
         static class X {}
     }
 
-    final static class H extends DeclaresX {
+    static final class H extends DeclaresX {
         X z;
 
         void f(final DeclaresX.X x) {
@@ -121,7 +121,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class I extends DeclaresX implements IDeclaresX {
+    static final class I extends DeclaresX implements IDeclaresX {
         DeclaresX.X x;
 
         void f(final IDeclaresX.X z) {
@@ -130,7 +130,7 @@ public class NameTests extends DecompilerTest {
         }
     }
 
-    final static class J extends DeclaresX implements IDeclaresX {
+    static final class J extends DeclaresX implements IDeclaresX {
         X z;
 
         void f(final DeclaresX.X x, final IDeclaresX.X y) {

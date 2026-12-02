@@ -25,7 +25,7 @@ import java.util.Collections;
 import java.util.List;
 
 public abstract class Node {
-    public final static Node NULL = new Node() {
+    public static final Node NULL = new Node() {
         @Override
         public void writeTo(final ITextOutput output) {
             output.writeKeyword("null");
@@ -131,20 +131,16 @@ public abstract class Node {
             return;
         }
 
-        if (!childrenFirst) {
-            if (passed) {
-                list.add((T) this);
-            }
+        if (!childrenFirst && passed) {
+            list.add((T) this);
         }
 
         for (final Node child : getChildren()) {
             child.accumulateSelfAndChildrenRecursive(list, type, predicate, childrenFirst, skipChildrenOfFilteredNodes);
         }
 
-        if (childrenFirst) {
-            if (passed) {
-                list.add((T) this);
-            }
+        if (childrenFirst && passed) {
+            list.add((T) this);
         }
     }
 

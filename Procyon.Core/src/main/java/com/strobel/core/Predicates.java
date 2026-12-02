@@ -29,49 +29,31 @@ import java.util.Objects;
  */
 @SuppressWarnings({ "unchecked", "DuplicatedCode" })
 public final class Predicates {
+    private static final String NO_PREDICATES_MESSAGE = "no predicates";
+
 
     /**
      * a predicate that evaluates to {@code true} if the reference
      * being tested is {@code null}.
      */
-    public static final Predicate<Object> IS_NULL = new Predicate<Object>() {
-        @Override
-        public boolean test(final Object o) {
-            return o == null;
-        }
-    };
+    public static final Predicate<Object> IS_NULL = o -> o == null;
 
     /**
      * a predicate that evaluates to {@code true} if the reference
      * being tested is not {@code null}.
      */
-    public static final Predicate<Object> NON_NULL = new Predicate<Object>() {
-        @Override
-        public boolean test(final Object o) {
-            return o != null;
-        }
-    };
+    public static final Predicate<Object> NON_NULL = o -> o != null;
 
     /**
      * a predicate who's result is always {@code false}.
      */
-    public static final Predicate<Object> FALSE = new Predicate<Object>() {
-        @Override
-        public boolean test(final Object o) {
-            return false;
-        }
-    };
+    public static final Predicate<Object> FALSE = o -> false;
 
 
     /**
      * a predicate who's result is always {@code true}.
      */
-    public static final Predicate<Object> TRUE = new Predicate<Object>() {
-        @Override
-        public boolean test(final Object o) {
-            return true;
-        }
-    };
+    public static final Predicate<Object> TRUE = o -> true;
 
     /**
      * singleton utils
@@ -130,12 +112,7 @@ public final class Predicates {
      * tested is an instance of the provided class
      */
     public static <T> Predicate<T> instanceOf(final Class<?> clazz) {
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T o) {
-                return clazz.isInstance(o);
-            }
-        };
+        return clazz::isInstance;
     }
 
     /**
@@ -146,12 +123,7 @@ public final class Predicates {
      * @return a predicate that who's result is {@code target == object}
      */
     public static <T> Predicate<T> isSame(final T target) {
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return t == target;
-            }
-        };
+        return t -> t == target;
     }
 
     /**
@@ -163,14 +135,11 @@ public final class Predicates {
      * @return a predicate who's result matches {@code Objects.equals(target, t)}
      */
     public static <T> Predicate<T> isEqual(final T target) {
-        if (null == target)
+        if (null == target) {
             return Predicates.isNull();
-            return new Predicate<T>() {
-                @Override
-                public boolean test(final T t) {
-                    return target.equals(t);
-                }
-            };
+        }
+
+        return target::equals;
     }
 
     /**
@@ -185,12 +154,7 @@ public final class Predicates {
      * copied, so changes to it will alter the behavior of the predicate.
      */
     public static <T> Predicate<T> contains(final Collection<? extends T> target) {
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return target.contains(t);
-            }
-        };
+        return target::contains;
     }
     /**
      * Creates a predicate that evaluates to {@code true} if the tested object
@@ -204,12 +168,7 @@ public final class Predicates {
      * to it will alter the behavior of the predicate.
      */
     public static <T> Predicate<T> containsKey(final Map<? extends T, ?> target) {
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return target.containsKey(t);
-            }
-        };
+        return target::containsKey;
     }
 
 
@@ -223,12 +182,7 @@ public final class Predicates {
      * predicate.
      */
     public static <T> Predicate<T> negate(final Predicate<? super T> predicate) {
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return !predicate.test(t);
-            }
-        };
+        return t -> !predicate.test(t);
     }
 
     /**
@@ -251,12 +205,7 @@ public final class Predicates {
         Objects.requireNonNull(first);
         Objects.requireNonNull(second);
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return first.test(t) && second.test(t);
-            }
-        };
+        return t -> first.test(t) && second.test(t);
     }
 
     /**
@@ -274,19 +223,16 @@ public final class Predicates {
         final List<Predicate<? super T>> predicates = safeCopyOf(components);
 
         if(predicates.isEmpty()) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (!predicate.test(t)) {
-                        return false;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (!predicate.test(t)) {
+                    return false;
                 }
-                return true;
             }
+            return true;
         };
     }
 
@@ -304,16 +250,13 @@ public final class Predicates {
     static <T> Predicate<T> and(final Predicate<? super T> first, final Iterable<Predicate<? super T>> components) {
         final List<Predicate<? super T>> predicates = safeCopyOf(first, components);
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (!predicate.test(t)) {
-                        return false;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (!predicate.test(t)) {
+                    return false;
                 }
-                return true;
             }
+            return true;
         };
     }
 
@@ -334,19 +277,16 @@ public final class Predicates {
         final Predicate<? super T>[] predicates = safeCopyOf(components);
 
         if(0 == predicates.length) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (!predicate.test(t)) {
-                        return false;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (!predicate.test(t)) {
+                    return false;
                 }
-                return true;
             }
+            return true;
         };
     }
 
@@ -368,19 +308,16 @@ public final class Predicates {
         final Predicate<? super T>[] predicates = safeCopyOf(first, components);
 
         if(0 == predicates.length) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (!predicate.test(t)) {
-                        return false;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (!predicate.test(t)) {
+                    return false;
                 }
-                return true;
             }
+            return true;
         };
     }
 
@@ -404,12 +341,7 @@ public final class Predicates {
         Objects.requireNonNull(first);
         Objects.requireNonNull(second);
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return first.test(t) || second.test(t);
-            }
-        };
+        return t -> first.test(t) || second.test(t);
     }
 
     /**
@@ -428,19 +360,16 @@ public final class Predicates {
         final List<Predicate<? super T>> predicates = safeCopyOf(components);
 
         if(predicates.isEmpty()) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (predicate.test(t)) {
-                        return true;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (predicate.test(t)) {
+                    return true;
                 }
-                return false;
             }
+            return false;
         };
     }
 
@@ -459,16 +388,13 @@ public final class Predicates {
     static <T> Predicate<T> or(final Predicate<? super T> first, final Iterable<Predicate<? super T>> components) {
         final List<Predicate<? super T>> predicates = safeCopyOf(first, components);
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (predicate.test(t)) {
-                        return true;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (predicate.test(t)) {
+                    return true;
                 }
-                return false;
             }
+            return false;
         };
     }
 
@@ -489,19 +415,16 @@ public final class Predicates {
         final Predicate<? super T>[] predicates = safeCopyOf(components);
 
         if(0 == predicates.length) {
-            throw new IllegalArgumentException("no predicates");
+            throw new IllegalArgumentException(NO_PREDICATES_MESSAGE);
         }
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (predicate.test(t)) {
-                        return true;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (predicate.test(t)) {
+                    return true;
                 }
-                return false;
             }
+            return false;
         };
     }
 
@@ -521,16 +444,13 @@ public final class Predicates {
     static <T> Predicate<T> or(final Predicate<T> first, final Predicate<? super T>... components) {
         final Predicate<? super T>[] predicates = safeCopyOf(first, components);
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                for (final Predicate<? super T> predicate : predicates) {
-                    if (predicate.test(t)) {
-                        return true;
-                    }
+        return t -> {
+            for (final Predicate<? super T> predicate : predicates) {
+                if (predicate.test(t)) {
+                    return true;
                 }
-                return false;
             }
+            return false;
         };
     }
 
@@ -554,12 +474,7 @@ public final class Predicates {
         Objects.requireNonNull(first);
         Objects.requireNonNull(second);
 
-        return new Predicate<T>() {
-            @Override
-            public boolean test(final T t) {
-                return first.test(t) ^ second.test(t);
-            }
-        };
+        return t -> first.test(t) ^ second.test(t);
     }
 
     @SafeVarargs

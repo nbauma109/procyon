@@ -85,7 +85,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return LazyConstants.UnboundedWildcard;
     }
 
-    private final static class LazyConstants {
+    private static final class LazyConstants {
         static final Type<?> Bottom = com.strobel.reflection.BottomType.instance();
         static final Type<?> NullType = com.strobel.reflection.NullType.instance();
         static final WildcardType<?> UnboundedWildcard = new WildcardType<>(Type.of(Object.class), Type.bottomType());
@@ -1378,6 +1378,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return _appendClassSignature(sb);
     }
 
+    @Override
     public StringBuilder appendGenericSignature(final StringBuilder sb) {
         StringBuilder s = sb;
 
@@ -1537,11 +1538,11 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     // REFLECTED TYPE CACHE                                                                                               //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    final static Object CACHE_LOCK = new Object();
-    final static TypeCache CACHE;
-    final static Resolver RESOLVER;
-    final static Type<?>[] PRIMITIVE_TYPES;
-    final static TypeBinder TYPE_BINDER;
+    static final Object CACHE_LOCK = new Object();
+    static final TypeCache CACHE;
+    static final Resolver RESOLVER;
+    static final Type<?>[] PRIMITIVE_TYPES;
+    static final TypeBinder TYPE_BINDER;
 
     static {
         synchronized (CACHE_LOCK) {
@@ -2224,10 +2225,8 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             }
         }
 
-        if (prefixLookup) {
-            if (!filterApplyPrefixLookup(member, name, bindingFlags.contains(BindingFlags.IgnoreCase))) {
-                return false;
-            }
+        if (prefixLookup && !filterApplyPrefixLookup(member, name, bindingFlags.contains(BindingFlags.IgnoreCase))) {
+            return false;
         }
 
         /*
@@ -2322,7 +2321,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return BindingFlags.fromMask(mask);
     }
 
-    private final static class FilterOptions {
+    private static final class FilterOptions {
         final String name;
         final boolean prefixLookup;
         final boolean ignoreCase;
@@ -2340,177 +2339,41 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
 
     // <editor-fold defaultstate="collapsed" desc="Standard Member Filters">
 
-    public final static MemberFilter FilterNameIgnoreCase = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            final String name = (String) filterCriteria;
-            return name == null || name.equalsIgnoreCase(m.getName());
-        }
+    public static final MemberFilter FilterNameIgnoreCase = (m, filterCriteria) -> {
+        final String name = (String) filterCriteria;
+        return name == null || name.equalsIgnoreCase(m.getName());
     };
 
     @SuppressWarnings("unused")
-    public final static MemberFilter FilterName = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            final String name = (String) filterCriteria;
-            return name == null || name.equals(m.getName());
-        }
+    public static final MemberFilter FilterName = (m, filterCriteria) -> {
+        final String name = (String) filterCriteria;
+        return name == null || name.equals(m.getName());
     };
 
     @SuppressWarnings("unused")
-    public final static MemberFilter FilterRawMember = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            if (m instanceof Type<?>) {
-                return Comparer.equals(((Type<?>) m).getErasedClass(), filterCriteria);
-            }
-            if (m instanceof MethodInfo) {
-                return Comparer.equals(((MethodInfo) m).getRawMethod(), filterCriteria);
-            }
-            if (m instanceof ConstructorInfo) {
-                return Comparer.equals(((ConstructorInfo) m).getRawConstructor(), filterCriteria);
-            }
-            return m instanceof FieldInfo &&
-                   Comparer.equals(((FieldInfo) m).getRawField(), filterCriteria);
+    public static final MemberFilter FilterRawMember = (m, filterCriteria) -> {
+        if (m instanceof Type<?>) {
+            return Comparer.equals(((Type<?>) m).getErasedClass(), filterCriteria);
         }
+        if (m instanceof MethodInfo) {
+            return Comparer.equals(((MethodInfo) m).getRawMethod(), filterCriteria);
+        }
+        if (m instanceof ConstructorInfo) {
+            return Comparer.equals(((ConstructorInfo) m).getRawConstructor(), filterCriteria);
+        }
+        return m instanceof FieldInfo &&
+               Comparer.equals(((FieldInfo) m).getRawField(), filterCriteria);
     };
-    public final static MemberFilter FilterMethodOverride = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            if (!(m instanceof MethodInfo && filterCriteria instanceof MethodInfo)) {
-                return false;
-            }
-
-            final MethodInfo base = (MethodInfo) filterCriteria;
-            final MethodInfo candidate = (MethodInfo) m;
-
-            return Helper.overrides(candidate, base);
+    public static final MemberFilter FilterMethodOverride = (m, filterCriteria) -> {
+        if (!(m instanceof MethodInfo && filterCriteria instanceof MethodInfo)) {
+            return false;
         }
+
+        final MethodInfo base = (MethodInfo) filterCriteria;
+        final MethodInfo candidate = (MethodInfo) m;
+
+        return Helper.overrides(candidate, base);
     };
-
-/*
-    public final static MemberFilter SignatureMatches = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            if (m instanceof Type<?>) {
-                return filterCriteria instanceof Type<?> &&
-                       typeSignatureMatches((Type<?>) filterCriteria, (Type<?>) m);
-            }
-            if (m instanceof MethodInfo) {
-                return filterCriteria instanceof MethodInfo &&
-                       methodSignatureMatches((MethodInfo) filterCriteria, (MethodInfo) m);
-            }
-            if (m instanceof ConstructorInfo) {
-                return filterCriteria instanceof ConstructorInfo &&
-                       constructorSignatureMatches((ConstructorInfo) filterCriteria, (ConstructorInfo) m);
-            }
-            return m instanceof FieldInfo &&
-                   filterCriteria instanceof FieldInfo &&
-                   fieldSignatureMatches((FieldInfo) filterCriteria, (FieldInfo) m);
-        }
-
-        private boolean fieldSignatureMatches(final FieldInfo base, final FieldInfo candidate) {
-            if (base == candidate) {
-                return true;
-            }
-
-            if (base.getModifiers() != candidate.getModifiers()) {
-                return false;
-            }
-
-            if (!StringComparator.Ordinal.equals(base.getName(), candidate.getName())) {
-                return false;
-            }
-
-            final TypeBindings candidateBindings = candidate.getDeclaringType().getTypeBindings();
-
-            final TypeBindings bindings = base.getDeclaringType().getTypeBindings()
-                                              .withAdditionalBindings(candidateBindings);
-
-            return StringComparator.Ordinal.equals(base.getName(), candidate.getName()) &&
-                   substitute(base.getDeclaringType(), bindings).isEquivalentTo(candidate.getDeclaringType()) &&
-                   substitute(base.getFieldType(), bindings).isEquivalentTo(candidate.getFieldType());
-
-        }
-
-        private boolean methodSignatureMatches(final MethodInfo base, final MethodInfo candidate) {
-            if (base == candidate) {
-                return true;
-            }
-
-            if (base.getModifiers() != candidate.getModifiers()) {
-                return false;
-            }
-
-            final TypeBindings candidateBindings = candidate.getDeclaringType().getTypeBindings();
-
-            final TypeBindings bindings = base.getDeclaringType().getTypeBindings()
-                                              .withAdditionalBindings(candidateBindings);
-
-            return typeSignatureMatches(base.getDeclaringType(), candidate.getDeclaringType()) &&
-                   typeSignaturesMatch(
-                       base.getParameters().getParameterTypes(),
-                       candidate.getParameters().getParameterTypes(),
-                       bindings);
-        }
-
-        private boolean constructorSignatureMatches(final ConstructorInfo base, final ConstructorInfo candidate) {
-            if (base == candidate) {
-                return true;
-            }
-
-            if (base.getModifiers() != candidate.getModifiers()) {
-                return false;
-            }
-
-            final TypeBindings candidateBindings = candidate.getDeclaringType().getTypeBindings();
-
-            final TypeBindings bindings = base.getDeclaringType().getTypeBindings()
-                                              .withAdditionalBindings(candidateBindings);
-
-            return typeSignatureMatches(base.getDeclaringType(), candidate.getDeclaringType()) &&
-                   typeSignaturesMatch(
-                       base.getParameters().getParameterTypes(),
-                       candidate.getParameters().getParameterTypes(),
-                       bindings);
-        }
-
-        private boolean typeSignaturesMatch(final TypeList base, final TypeList candidate, final TypeBindings bindings) {
-            if (base == candidate) {
-                return true;
-            }
-
-            if (base.size() != candidate.size()) {
-                return false;
-            }
-
-            for (int i = 0, n = base.size(); i < n; i++) {
-                if (!TypeUtils.areEquivalent(substitute(base.get(i), bindings), candidate.get(i))) {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        private boolean typeSignatureMatches(final Type<?> base, final Type<?> candidate) {
-            if (base == candidate) {
-                return true;
-            }
-
-            if (!StringComparator.Ordinal.equals(base.getClassFullName(), candidate.getClassFullName())) {
-                return false;
-            }
-
-            final TypeBindings bindings = base.getTypeBindings()
-                                              .withAdditionalBindings(candidate.getTypeBindings());
-
-            return TypeUtils.areEquivalent(
-                substitute(base, bindings),
-                substitute(candidate, bindings));
-        }
-    };
-*/
 
     // </editor-fold>
 }

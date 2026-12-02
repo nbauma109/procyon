@@ -24,7 +24,9 @@ import java.lang.annotation.Annotation;
  */
 @SuppressWarnings({ "unchecked", "DoubleCheckedLocking" })
 final class GenericType<T> extends Type<T> {
-    final static TypeBinder GenericBinder = new TypeBinder();
+    private static final String GENERIC_TYPE_DEFINITION_ARGUMENT_NAME = "genericTypeDefinition";
+
+    static final TypeBinder GenericBinder = new TypeBinder();
 
     private final Type<?> _genericTypeDefinition;
     private final TypeBindings _typeBindings;
@@ -38,12 +40,12 @@ final class GenericType<T> extends Type<T> {
     private TypeList _nestedTypes;
 
     GenericType(final Type<?> genericTypeDefinition, final TypeBindings typeBindings) {
-        _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, "genericTypeDefinition");
+        _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, GENERIC_TYPE_DEFINITION_ARGUMENT_NAME);
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
     }
 
     GenericType(final Type<?> genericTypeDefinition, final TypeList typeArguments) {
-        _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, "genericTypeDefinition");
+        _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, GENERIC_TYPE_DEFINITION_ARGUMENT_NAME);
 
         _typeBindings = TypeBindings.create(
             genericTypeDefinition.getTypeBindings().getGenericParameters(),
@@ -52,7 +54,7 @@ final class GenericType<T> extends Type<T> {
     }
 
     GenericType(final Type<?> genericTypeDefinition, final Type<?>... typeArguments) {
-        _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, "genericTypeDefinition");
+        _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, GENERIC_TYPE_DEFINITION_ARGUMENT_NAME);
 
         _typeBindings = TypeBindings.create(
             genericTypeDefinition.getTypeBindings().getGenericParameters(),

@@ -54,7 +54,7 @@ public class ConstantExpression extends Expression {
         return visitor.visitConstant(this);
     }
 
-    static ConstantExpression make(final Object value, final Type type) {
+    static ConstantExpression make(final Object value, final Type<?> type) {
         if (type.isPrimitive()) {
             return new PrimitiveConstantExpression(value);
         }
@@ -81,9 +81,9 @@ class PrimitiveConstantExpression extends ConstantExpression {
 }
 
 class TypedConstantExpression extends ConstantExpression {
-    private final Type _type;
+    private final Type<?> _type;
 
-    TypedConstantExpression(final Object value, final Type type) {
+    TypedConstantExpression(final Object value, final Type<?> type) {
         super(value);
         _type = type;
     }

@@ -21,8 +21,6 @@ import com.strobel.core.BooleanBox;
 import com.strobel.core.ExceptionUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.PlainTextOutput;
-import com.strobel.functions.Consumer;
-import com.strobel.functions.Function;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -88,42 +86,34 @@ public final class ControlFlowGraph {
             }
 
             entryPoint.traversePreOrder(
-                new Function<ControlFlowNode, Iterable<ControlFlowNode>>() {
-                    @Override
-                    public final Iterable<ControlFlowNode> apply(final ControlFlowNode input) {
-                        return input.getSuccessors();
+                ControlFlowNode::getSuccessors,
+                b -> {
+                    if (b == entryPoint) {
+                        return;
                     }
-                },
-                new Consumer<ControlFlowNode>() {
-                    @Override
-                    public final void accept(final ControlFlowNode b) {
-                        if (b == entryPoint) {
-                            return;
-                        }
 
-                        ControlFlowNode newImmediateDominator = null;
+                    ControlFlowNode newImmediateDominator = null;
 
-                        for (final ControlFlowNode p : b.getPredecessors()) {
-                            if (p.isVisited() && p != b) {
-                                newImmediateDominator = p;
-                                break;
-                            }
+                    for (final ControlFlowNode p : b.getPredecessors()) {
+                        if (p.isVisited() && p != b) {
+                            newImmediateDominator = p;
+                            break;
                         }
+                    }
 
-                        if (newImmediateDominator == null) {
-                            throw new IllegalStateException("Could not compute new immediate dominator!");
-                        }
+                    if (newImmediateDominator == null) {
+                        throw new IllegalStateException("Could not compute new immediate dominator!");
+                    }
 
-                        for (final ControlFlowNode p : b.getPredecessors()) {
-                            if (p != b && p.getImmediateDominator() != null) {
-                                newImmediateDominator = findCommonDominator(p, newImmediateDominator);
-                            }
+                    for (final ControlFlowNode p : b.getPredecessors()) {
+                        if (p != b && p.getImmediateDominator() != null) {
+                            newImmediateDominator = findCommonDominator(p, newImmediateDominator);
                         }
+                    }
 
-                        if (b.getImmediateDominator() != newImmediateDominator) {
-                            b.setImmediateDominator(newImmediateDominator);
-                            changed.set(true);
-                        }
+                    if (b.getImmediateDominator() != newImmediateDominator) {
+                        b.setImmediateDominator(newImmediateDominator);
+                        changed.set(true);
                     }
                 }
             );
@@ -144,30 +134,22 @@ public final class ControlFlowGraph {
         resetVisited();
 
         getEntryPoint().traversePostOrder(
-            new Function<ControlFlowNode, Iterable<ControlFlowNode>>() {
-                @Override
-                public final Iterable<ControlFlowNode> apply(final ControlFlowNode input) {
-                    return input.getDominatorTreeChildren();
-                }
-            },
-            new Consumer<ControlFlowNode>() {
-                @Override
-                public void accept(final ControlFlowNode n) {
-                    final Set<ControlFlowNode> dominanceFrontier = n.getDominanceFrontier();
+            ControlFlowNode::getDominatorTreeChildren,
+            n -> {
+                final Set<ControlFlowNode> dominanceFrontier = n.getDominanceFrontier();
 
-                    dominanceFrontier.clear();
+                dominanceFrontier.clear();
 
-                    for (final ControlFlowNode s : n.getSuccessors()) {
-                        if (s.getImmediateDominator() != n) {
-                            dominanceFrontier.add(s);
-                        }
+                for (final ControlFlowNode s : n.getSuccessors()) {
+                    if (s.getImmediateDominator() != n) {
+                        dominanceFrontier.add(s);
                     }
+                }
 
-                    for (final ControlFlowNode child : n.getDominatorTreeChildren()) {
-                        for (final ControlFlowNode p : child.getDominanceFrontier()) {
-                            if (p.getImmediateDominator() != n) {
-                                dominanceFrontier.add(p);
-                            }
+                for (final ControlFlowNode child : n.getDominatorTreeChildren()) {
+                    for (final ControlFlowNode p : child.getDominanceFrontier()) {
+                        if (p.getImmediateDominator() != n) {
+                            dominanceFrontier.add(p);
                         }
                     }
                 }
@@ -295,7 +277,7 @@ public final class ControlFlowGraph {
         return name;
     }
 
-    private final static Pattern SAFE_PATTERN = Pattern.compile("^[\\w\\d]+$");
+    private static final Pattern SAFE_PATTERN = Pattern.compile("^\\w+$");
 
     private static String escapeGraphViz(final String text) {
         return escapeGraphViz(text, false);

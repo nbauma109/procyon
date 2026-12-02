@@ -39,10 +39,10 @@ public abstract class Binder {
         return true;
     }
 
-    static int getHierarchyDepth(final Type t) {
+    static int getHierarchyDepth(final Type<?> t) {
         int depth = 0;
 
-        Type currentType = t;
+        Type<?> currentType = t;
         do {
             depth++;
             currentType = currentType.getBaseType();
@@ -108,7 +108,7 @@ final class DefaultBinder extends Binder {
             }
 
             for (stop = 0; stop < Math.min(parameterCount,  types.length); stop++) {
-                final Type parameterType = parameters.get(stop).getParameterType();
+                final Type<?> parameterType = parameters.get(stop).getParameterType();
 
                 if (parameterType == types[stop] || parameterType == Types.Object) {
                     continue;
@@ -206,10 +206,10 @@ final class DefaultBinder extends Binder {
     private static int findMostSpecificMethod(
         final MethodBase m1,
         final int[] varArgOrder1,
-        final Type varArgArrayType1,
+        final Type<?> varArgArrayType1,
         final MethodBase m2,
         final int[] varArgOrder2,
-        final Type varArgArrayType2,
+        final Type<?> varArgArrayType2,
         final Type[] types,
         final Object[] args) {
 
@@ -267,10 +267,10 @@ final class DefaultBinder extends Binder {
     private static int findMostSpecific(
         final ParameterList p1,
         final int[] varArgOrder1,
-        final Type varArgArrayType1,
+        final Type<?> varArgArrayType1,
         final ParameterList p2,
         final int[] varArgOrder2,
-        final Type varArgArrayType2,
+        final Type<?> varArgArrayType2,
         final Type[] types,
         final Object[] args) {
         //
@@ -295,8 +295,8 @@ final class DefaultBinder extends Binder {
                 continue;
             }
 
-            final Type c1;
-            final Type c2;
+            final Type<?> c1;
+            final Type<?> c2;
 
             //
             //  If a vararg array is present, then either
@@ -362,7 +362,7 @@ final class DefaultBinder extends Binder {
         }
     }
 
-    private static int findMostSpecificType(final Type c1, final Type c2, final Type t) {
+    private static int findMostSpecificType(final Type<?> c1, final Type<?> c2, final Type<?> t) {
         //
         // If the two types are exact move on...
         //

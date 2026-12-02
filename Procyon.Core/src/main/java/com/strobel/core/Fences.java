@@ -538,9 +538,12 @@ public class Fences {
      *
      * @param ref the reference. If null, this method has no effect.
      */
+    @SuppressWarnings({ "java:S108", "java:S2445" }) // The monitor acquisition itself keeps the reference reachable.
     public static void reachabilityFence(final Object ref) {
         if (ref != null) {
-            synchronized (ref) {}
+            synchronized (ref) {
+                // Acquiring and releasing the monitor keeps the reference reachable.
+            }
         }
     }
 }

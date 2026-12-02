@@ -35,13 +35,15 @@ import java.util.List;
 import java.util.Stack;
 
 public class TextOutputFormatter implements IOutputFormatter {
+    private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
+
     private final ITextOutput output;
     private final Stack<AstNode> nodeStack = new Stack<>();
     private int braceLevelWithinType = -1;
     private boolean inDocumentationComment = false;
     private boolean firstUsingDeclaration;
     private boolean lastUsingDeclaration;
-    private LineNumberMode lineNumberMode;
+    private final LineNumberMode lineNumberMode;
 
     /**
      * whether or not to emit debug line number comments into the source code
@@ -256,7 +258,7 @@ public class TextOutputFormatter implements IOutputFormatter {
         final List<String> lines = StringUtilities.split(value, false, '\n');
         final boolean endsWithNewline = value.endsWith("\n");
 
-        output.writeTextLiteral("\"\"\"");
+        output.writeTextLiteral(TEXT_BLOCK_DELIMITER);
         output.writeLine();
 
         final int columnEnd = output.getColumn();
@@ -272,8 +274,8 @@ public class TextOutputFormatter implements IOutputFormatter {
                 line = line.replace("\r", "\\r");
             }
 
-            if (line.contains("\"\"\"")) {
-                line = line.replace("\"\"\"", "\\\"\"\"");
+            if (line.contains(TEXT_BLOCK_DELIMITER)) {
+                line = line.replace(TEXT_BLOCK_DELIMITER, "\\\"\"\"");
             }
 
             output.write(padding);
@@ -291,7 +293,7 @@ public class TextOutputFormatter implements IOutputFormatter {
             output.write(padding);
         }
 
-        output.writeTextLiteral("\"\"\"");
+        output.writeTextLiteral(TEXT_BLOCK_DELIMITER);
     }
 
     @Override

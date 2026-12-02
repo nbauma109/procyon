@@ -21,11 +21,11 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class IfElseStatement extends Statement {
-    public final static TokenRole IF_KEYWORD_ROLE = new TokenRole("if", TokenRole.FLAG_KEYWORD);
-    public final static TokenRole ELSE_KEYWORD_ROLE = new TokenRole("else", TokenRole.FLAG_KEYWORD);
-    public final static Role<Expression> CONDITION_ROLE = Roles.CONDITION;
-    public final static Role<Statement> TRUE_ROLE = new Role<>("True", Statement.class, Statement.NULL);
-    public final static Role<Statement> FALSE_ROLE = new Role<>("False", Statement.class, Statement.NULL);
+    public static final TokenRole IF_KEYWORD_ROLE = new TokenRole("if", TokenRole.FLAG_KEYWORD);
+    public static final TokenRole ELSE_KEYWORD_ROLE = new TokenRole("else", TokenRole.FLAG_KEYWORD);
+    public static final Role<Expression> CONDITION_ROLE = Roles.CONDITION;
+    public static final Role<Statement> TRUE_ROLE = new Role<>("True", Statement.class, Statement.NULL);
+    public static final Role<Statement> FALSE_ROLE = new Role<>("False", Statement.class, Statement.NULL);
 
     public IfElseStatement(final Expression condition, final Statement trueStatement) {
         this(Expression.MYSTERY_OFFSET, condition, trueStatement, null);

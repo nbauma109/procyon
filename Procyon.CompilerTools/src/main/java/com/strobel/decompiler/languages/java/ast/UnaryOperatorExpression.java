@@ -20,14 +20,14 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public class UnaryOperatorExpression extends Expression {
-    public final static TokenRole NOT_ROLE = new TokenRole("!");
-    public final static TokenRole BITWISE_NOT_ROLE = new TokenRole("~");
-    public final static TokenRole MINUS_ROLE = new TokenRole("-");
-    public final static TokenRole PLUS_ROLE = new TokenRole("+");
-    public final static TokenRole INCREMENT_ROLE = new TokenRole("++");
-    public final static TokenRole DECREMENT_ROLE = new TokenRole("--");
-    public final static TokenRole DEREFERENCE_ROLE = new TokenRole("*");
-    public final static TokenRole ADDRESS_OF_ROLE = new TokenRole("&");
+    public static final TokenRole NOT_ROLE = new TokenRole("!");
+    public static final TokenRole BITWISE_NOT_ROLE = new TokenRole("~");
+    public static final TokenRole MINUS_ROLE = new TokenRole("-");
+    public static final TokenRole PLUS_ROLE = new TokenRole("+");
+    public static final TokenRole INCREMENT_ROLE = new TokenRole("++");
+    public static final TokenRole DECREMENT_ROLE = new TokenRole("--");
+    public static final TokenRole DEREFERENCE_ROLE = new TokenRole("*");
+    public static final TokenRole ADDRESS_OF_ROLE = new TokenRole("&");
 
     private UnaryOperatorType _operator;
 

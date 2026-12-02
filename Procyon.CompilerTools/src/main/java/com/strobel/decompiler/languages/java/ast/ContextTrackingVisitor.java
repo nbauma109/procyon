@@ -50,6 +50,7 @@ public abstract class ContextTrackingVisitor<TResult> extends DepthFirstAstVisit
         return context.getCurrentMethod() != null;
     }
 
+    @Override
     public final TResult visitTypeDeclaration(final TypeDeclaration typeDeclaration, final Void p) {
         final TypeDefinition oldType = context.getCurrentType();
         final MethodDefinition oldMethod = context.getCurrentMethod();
@@ -69,6 +70,7 @@ public abstract class ContextTrackingVisitor<TResult> extends DepthFirstAstVisit
         return super.visitTypeDeclaration(typeDeclaration, p);
     }
 
+    @Override
     public TResult visitMethodDeclaration(final MethodDeclaration node, final Void p) {
         assert context.getCurrentMethod() == null;
         try {
@@ -84,6 +86,7 @@ public abstract class ContextTrackingVisitor<TResult> extends DepthFirstAstVisit
         return super.visitMethodDeclaration(node, p);
     }
 
+    @Override
     public TResult visitConstructorDeclaration(final ConstructorDeclaration node, final Void p) {
         assert (context.getCurrentMethod() == null);
         try {

@@ -41,14 +41,20 @@ import java.util.Map;
         "ConstantConditions"
     })
 public class CodeGenerator {
+    private static final String INCOMING_ARGUMENT_NAME = "incoming";
+    private static final String METHOD_ARGUMENT_NAME = "method";
+    private static final String FIELD_ARGUMENT_NAME = "field";
+    private static final String ELEMENT_TYPE_ARGUMENT_NAME = "elementType";
+    private static final String LOCAL_ARGUMENT_NAME = "local";
 
-    final static int DefaultSize = 64;
-    final static int DefaultFixupArraySize = 64;
-    final static int DefaultLabelArraySize = 16;
-    final static int DefaultExceptionArraySize = 8;
 
-    private final static int MIN_BYTE = 0x00;
-    private final static int MAX_BYTE = 0xFF;
+    static final int DEFAULT_SIZE = 64;
+    static final int DEFAULT_FIXUP_ARRAY_SIZE = 64;
+    static final int DEFAULT_LABEL_ARRAY_SIZE = 16;
+    static final int DEFAULT_EXCEPTION_ARRAY_SIZE = 8;
+
+    private static final int MIN_BYTE = 0x00;
+    private static final int MAX_BYTE = 0xFF;
 
     private final CodeStream _codeStream;
 
@@ -77,14 +83,14 @@ public class CodeGenerator {
     private int _maxMidStackCur = 0;    // Running count of the maximum stack size for the current basic block.
 
     public CodeGenerator(final MethodBuilder methodBuilder) {
-        this(methodBuilder, DefaultSize);
+        this(methodBuilder, DEFAULT_SIZE);
     }
 
     public CodeGenerator(final MethodBuilder methodBuilder, final int initialSize) {
         this.methodBuilder = VerifyArgument.notNull(methodBuilder, "methodBuilder");
 
-        if (initialSize < DefaultSize) {
-            _codeStream = new CodeStream(DefaultSize);
+        if (initialSize < DEFAULT_SIZE) {
+            _codeStream = new CodeStream(DEFAULT_SIZE);
         }
         else {
             _codeStream = new CodeStream(initialSize);
@@ -102,11 +108,11 @@ public class CodeGenerator {
     @SuppressWarnings("UnusedReturnValue")
     public Label beginExceptionBlock() {
         if (_exceptions == null) {
-            _exceptions = new __ExceptionInfo[DefaultExceptionArraySize];
+            _exceptions = new __ExceptionInfo[DEFAULT_EXCEPTION_ARRAY_SIZE];
         }
 
         if (_currentExceptionStack == null) {
-            _currentExceptionStack = new __ExceptionInfo[DefaultExceptionArraySize];
+            _currentExceptionStack = new __ExceptionInfo[DEFAULT_EXCEPTION_ARRAY_SIZE];
         }
 
         if (_exceptionCount >= _exceptions.length) {
@@ -243,7 +249,7 @@ public class CodeGenerator {
         // label within the stream, you must call markLabel().
 
         if (_labelList == null) {
-            _labelList = new int[DefaultLabelArraySize];
+            _labelList = new int[DEFAULT_LABEL_ARRAY_SIZE];
         }
 
         if (_labelCount >= _labelList.length) {
@@ -312,7 +318,7 @@ public class CodeGenerator {
         localCount++;
 
         if (locals == null) {
-            locals = new LocalBuilder[DefaultLabelArraySize];
+            locals = new LocalBuilder[DEFAULT_LABEL_ARRAY_SIZE];
         }
         else if (locals.length < localCount) {
             locals = enlargeArray(locals);
@@ -496,7 +502,7 @@ public class CodeGenerator {
     }
 
     public void emit(final OpCode opCode, final MethodInfo method) {
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         final MethodBuilder methodBuilder = this.methodBuilder;
 
@@ -542,7 +548,7 @@ public class CodeGenerator {
     }
 
     public void emit(final OpCode opCode, final FieldInfo field) {
-        VerifyArgument.notNull(field, "field");
+        VerifyArgument.notNull(field, FIELD_ARGUMENT_NAME);
 
         final MethodBuilder methodBuilder = this.methodBuilder;
 
@@ -577,7 +583,6 @@ public class CodeGenerator {
         // verify this).  Since branches are relative instructions, label will be
         // replaced with the correct offset to branch during the fixup process.
 
-        final int tempVal = label.getLabelValue();
         final int fixupOrigin = _codeStream.getLength();
 
         emit(opCode);
@@ -608,9 +613,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void call(final MethodInfo method) {
-        VerifyArgument.notNull(method, "method");
-
-        final OpCode opCode;
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         if (method.isStatic()) {
             emit(OpCode.INVOKESTATIC, method);
@@ -631,7 +634,7 @@ public class CodeGenerator {
     }
 
     public void call(final OpCode opCode, final MethodInfo method) {
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         switch (opCode) {
             case INVOKEDYNAMIC:
@@ -827,7 +830,7 @@ public class CodeGenerator {
     }
 
     public final void emitArray(final Type<?> elementType, final int count, final EmitArrayElementCallback emit) {
-        VerifyArgument.notNull(elementType, "elementType");
+        VerifyArgument.notNull(elementType, ELEMENT_TYPE_ARGUMENT_NAME);
         VerifyArgument.notNull(emit, "emit");
         VerifyArgument.isNonNegative(count, "count");
 
@@ -851,7 +854,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void increment(final LocalBuilder local, final int delta) {
-        VerifyArgument.notNull(local, "local");
+        VerifyArgument.notNull(local, LOCAL_ARGUMENT_NAME);
 
         final int localIndex = translateLocal(local.getLocalIndex());
 
@@ -874,7 +877,7 @@ public class CodeGenerator {
     }
 
     public void emitLoad(final LocalBuilder local) {
-        VerifyArgument.notNull(local, "local");
+        VerifyArgument.notNull(local, LOCAL_ARGUMENT_NAME);
 
         if (local.getMethodBuilder() != methodBuilder) {
             throw Error.unmatchedLocal();
@@ -893,7 +896,7 @@ public class CodeGenerator {
     }
 
     public void emitStore(final LocalBuilder local) {
-        VerifyArgument.notNull(local, "local");
+        VerifyArgument.notNull(local, LOCAL_ARGUMENT_NAME);
 
         if (local.getMethodBuilder() != methodBuilder) {
             throw Error.unmatchedLocal();
@@ -1242,7 +1245,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void emitLoadElement(final Type<?> elementType) {
-        VerifyArgument.notNull(elementType, "elementType");
+        VerifyArgument.notNull(elementType, ELEMENT_TYPE_ARGUMENT_NAME);
 
         switch (elementType.getKind()) {
             case BOOLEAN:
@@ -1288,7 +1291,7 @@ public class CodeGenerator {
     }
 
     public void emitStoreElement(final Type<?> elementType) {
-        VerifyArgument.notNull(elementType, "elementType");
+        VerifyArgument.notNull(elementType, ELEMENT_TYPE_ARGUMENT_NAME);
 
         switch (elementType.getKind()) {
             case BOOLEAN:
@@ -1342,7 +1345,7 @@ public class CodeGenerator {
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     public void getField(final FieldInfo field) {
-        VerifyArgument.notNull(field, "field");
+        VerifyArgument.notNull(field, FIELD_ARGUMENT_NAME);
 
         if (field.isStatic()) {
             emit(OpCode.GETSTATIC, field);
@@ -1353,7 +1356,7 @@ public class CodeGenerator {
     }
 
     public void putField(final FieldInfo field) {
-        VerifyArgument.notNull(field, "field");
+        VerifyArgument.notNull(field, FIELD_ARGUMENT_NAME);
 
         if (field.isStatic()) {
             emit(OpCode.PUTSTATIC, field);
@@ -2145,10 +2148,10 @@ public class CodeGenerator {
 
     // <editor-fold defaultstate="collapsed" desc="Switches">
 
-    private final static MethodInfo StringCharAtMethod;
-    private final static MethodInfo StringLengthMethod;
-    private final static MethodInfo ObjectEqualsMethod;
-    private final static MethodInfo ObjectHashCodeMethod;
+    private static final MethodInfo StringCharAtMethod;
+    private static final MethodInfo StringLengthMethod;
+    private static final MethodInfo ObjectEqualsMethod;
+    private static final MethodInfo ObjectHashCodeMethod;
 
     static {
         StringCharAtMethod = Types.String.getMethod("charAt", PrimitiveTypes.Integer);
@@ -2359,12 +2362,7 @@ public class CodeGenerator {
 
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             Arrays.asList(keys),
-            new Func1<String, Integer>() {
-                @Override
-                public Integer apply(final String s) {
-                    return s.length();
-                }
-            });
+            s -> s.length());
 
         int i = 0;
         final int[] intKeys = new int[buckets.size()];
@@ -2410,13 +2408,7 @@ public class CodeGenerator {
 
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             bucket,
-            new Func1<String, Integer>
-                () {
-                @Override
-                public Integer apply(final String s) {
-                    return (int)s.charAt(index);
-                }
-            }
+            s -> (int)s.charAt(index)
         );
 
         dup();
@@ -2458,12 +2450,7 @@ public class CodeGenerator {
     private void emitStringHashSwitch(final String[] keys, final StringSwitchCallback callback, final SwitchOptions options) throws Exception {
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             Arrays.asList(keys),
-            new Func1<String, Integer>() {
-                @Override
-                public Integer apply(final String s) {
-                    return s.hashCode();
-                }
-            }
+            Object::hashCode
         );
 
         final Label defaultLabel = defineLabel();
@@ -2661,7 +2648,7 @@ public class CodeGenerator {
         //
 
         if (_fixupData == null) {
-            _fixupData = new __FixupData[DefaultFixupArraySize];
+            _fixupData = new __FixupData[DEFAULT_FIXUP_ARRAY_SIZE];
         }
 
         if (_fixupCount >= _fixupData.length) {
@@ -2783,7 +2770,7 @@ public class CodeGenerator {
 
     static int[] enlargeArray(final int[] incoming) {
         return Arrays.copyOf(
-            VerifyArgument.notNull(incoming, "incoming"),
+            VerifyArgument.notNull(incoming, INCOMING_ARGUMENT_NAME),
             incoming.length * 2
         );
     }
@@ -2797,14 +2784,14 @@ public class CodeGenerator {
 
     static byte[] enlargeArray(final byte[] incoming) {
         return Arrays.copyOf(
-            VerifyArgument.notNull(incoming, "incoming"),
+            VerifyArgument.notNull(incoming, INCOMING_ARGUMENT_NAME),
             incoming.length * 2
         );
     }
 
     static byte[] enlargeArray(final byte[] incoming, final int requiredSize) {
         return Arrays.copyOf(
-            VerifyArgument.notNull(incoming, "incoming"),
+            VerifyArgument.notNull(incoming, INCOMING_ARGUMENT_NAME),
             requiredSize
         );
     }
@@ -2874,7 +2861,7 @@ public class CodeGenerator {
 
             for (int j = 0; j < _currentExceptionStackCount; j++) {
                 final __ExceptionInfo exceptionInfo = _currentExceptionStack[j];
-                for (final Type<?> caughtType : exceptionInfo._catchClass) {
+                for (final Type<?> caughtType : exceptionInfo.catchClasses) {
                     if (caughtType == null) {
                         break;
                     }
@@ -2885,7 +2872,7 @@ public class CodeGenerator {
             }
 
             if (_unhandledExceptions == null) {
-                _unhandledExceptions = new Type<?>[DefaultExceptionArraySize];
+                _unhandledExceptions = new Type<?>[DEFAULT_EXCEPTION_ARRAY_SIZE];
                 _unhandledExceptions[_unhandledExceptionCount++] = thrownType;
                 return;
             }

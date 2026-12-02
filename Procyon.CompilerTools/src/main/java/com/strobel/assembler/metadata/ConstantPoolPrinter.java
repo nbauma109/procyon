@@ -26,7 +26,11 @@ import com.strobel.decompiler.ITextOutput;
 import static java.lang.String.format;
 
 public class ConstantPoolPrinter implements ConstantPool.Visitor {
-    private final static int MAX_TAG_LENGTH;
+    private static final String MEMBER_REFERENCE_FORMAT = " //  %1$s.%2$s:%3$s";
+    private static final String INDEX_COLUMN_FORMAT = "%1$-14d";
+    private static final String COMMENT_FORMAT = "//  %1$s";
+
+    private static final int MAX_TAG_LENGTH;
 
     static {
         int maxTagLength = 0;
@@ -84,8 +88,8 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
     @Override
     public void visitTypeInfo(final ConstantPool.TypeInfoEntry info) {
         _output.writeDelimiter("#");
-        _output.writeLiteral(format("%1$-14d", info.nameIndex));
-        _output.writeComment(format("//  %1$s", StringUtilities.escape(info.getName(), false, _settings.isUnicodeOutputEnabled())));
+        _output.writeLiteral(format(INDEX_COLUMN_FORMAT, info.nameIndex));
+        _output.writeComment(format(COMMENT_FORMAT, StringUtilities.escape(info.getName(), false, _settings.isUnicodeOutputEnabled())));
     }
 
     @Override
@@ -110,7 +114,7 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
 
         _output.writeComment(
             format(
-                paddingText + " //  %1$s.%2$s:%3$s",
+                paddingText + MEMBER_REFERENCE_FORMAT,
                 StringUtilities.escape(info.getClassName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getType(), false, _settings.isUnicodeOutputEnabled())
@@ -145,7 +149,7 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
 
         _output.writeComment(
             format(
-                paddingText + " //  %1$s.%2$s:%3$s",
+                paddingText + MEMBER_REFERENCE_FORMAT,
                 StringUtilities.escape(info.getClassName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getType(), false, _settings.isUnicodeOutputEnabled())
@@ -224,7 +228,7 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
 
         _output.writeComment(
             format(
-                paddingText + " //  %1$s.%2$s:%3$s",
+                paddingText + MEMBER_REFERENCE_FORMAT,
                 StringUtilities.escape(info.getClassName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getType(), false, _settings.isUnicodeOutputEnabled())
@@ -252,7 +256,7 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
 
         _output.writeComment(
             format(
-                paddingText + " //  %1$s.%2$s:%3$s",
+                paddingText + MEMBER_REFERENCE_FORMAT,
                 StringUtilities.escape(reference.getClassName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getName(), false, _settings.isUnicodeOutputEnabled()),
                 StringUtilities.escape(nameAndTypeInfo.getType(), false, _settings.isUnicodeOutputEnabled())
@@ -279,8 +283,8 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
     @Override
     public void visitStringConstant(final ConstantPool.StringConstantEntry info) {
         _output.writeDelimiter("#");
-        _output.writeLiteral(format("%1$-14d", info.stringIndex));
-        _output.writeComment(format("//  %1$s", StringUtilities.escape(info.getValue(), true, _settings.isUnicodeOutputEnabled())));
+        _output.writeLiteral(format(INDEX_COLUMN_FORMAT, info.stringIndex));
+        _output.writeComment(format(COMMENT_FORMAT, StringUtilities.escape(info.getValue(), true, _settings.isUnicodeOutputEnabled())));
     }
 
     @Override
@@ -291,18 +295,19 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
     @Override
     public void visitModule(final ConstantPool.ModuleEntry info) {
         _output.writeDelimiter("#");
-        _output.writeLiteral(format("%1$-14d", info.nameIndex));
-        _output.writeComment(format("//  %1$s", StringUtilities.escape(info.getName(), false, _settings.isUnicodeOutputEnabled())));
+        _output.writeLiteral(format(INDEX_COLUMN_FORMAT, info.nameIndex));
+        _output.writeComment(format(COMMENT_FORMAT, StringUtilities.escape(info.getName(), false, _settings.isUnicodeOutputEnabled())));
     }
 
     @Override
     public void visitPackage(final ConstantPool.PackageEntry info) {
         _output.writeDelimiter("#");
-        _output.writeLiteral(format("%1$-14d", info.nameIndex));
-        _output.writeComment(format("//  %1$s", StringUtilities.escape(info.getName(), false, _settings.isUnicodeOutputEnabled())));
+        _output.writeLiteral(format(INDEX_COLUMN_FORMAT, info.nameIndex));
+        _output.writeComment(format(COMMENT_FORMAT, StringUtilities.escape(info.getName(), false, _settings.isUnicodeOutputEnabled())));
     }
 
     @Override
     public void visitEnd() {
+        // Each constant pool entry is printed as it is visited; no final output is needed.
     }
 }

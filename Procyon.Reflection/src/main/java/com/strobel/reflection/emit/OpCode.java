@@ -311,8 +311,8 @@ public enum OpCode {
     public static final int STANDARD = 0x00;
     public static final int WIDE = 0xc4;
 
-    private static OpCode[] _standardOpCodes = new OpCode[256];
-    private static OpCode[] _wideOpCodes = new OpCode[256];
+    private static final OpCode[] _standardOpCodes = new OpCode[256];
+    private static final OpCode[] _wideOpCodes = new OpCode[256];
 
     static {
         for (final OpCode o : values()) {

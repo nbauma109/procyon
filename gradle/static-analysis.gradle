@@ -1,0 +1,31 @@
+initscript {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'io.github.nbauma109:static-analysis-gradle-plugin:0.1.5-SNAPSHOT'
+    }
+}
+
+gradle.beforeProject { project ->
+    if (project != project.rootProject) {
+        project.pluginManager.withPlugin('java') {
+            project.pluginManager.apply(io.github.nbauma109.staticanalysis.StaticAnalysisGradlePlugin)
+            def analysis = project.extensions.getByName('staticAnalysis')
+            analysis.setProfile('sonar-way')
+            // Preserve Procyon's established naming conventions without disabling the rules.
+            analysis.setRuleParameters([
+                'java:S100': [format: '^(?:_?[a-z][a-zA-Z0-9]*|[A-Z][a-zA-Z0-9]*)$'],
+                'java:S101': [format: '^(?:__)?[A-Z][a-zA-Z0-9]*$'],
+                'java:S115': [format: '^(?:(?:__)?[A-Z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)*|maxPath|maxDirectoryLength|isWindows|lineSep|lineSeparator)$'],
+                'java:S116': [format: '^(?:_?[a-z][a-zA-Z0-9]*|[A-Z][a-zA-Z0-9]*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)$'],
+                'java:S117': [format: '^(?:[a-z][a-zA-Z0-9]*|[A-Z]i?|o_LineBrokenPositions)$'],
+                'java:S119': [format: '^(?:[A-Z][0-9]?|T[A-Z][a-zA-Z0-9]*)$'],
+                'java:S3008': [format: '^(?:_?[a-z][a-zA-Z0-9]*|MIN)$']
+            ])
+            analysis.setFailOnViolation(project.providers.gradleProperty('staticAnalysis.failOnViolation')
+                .map { it.toBoolean() }.getOrElse(false))
+        }
+    }
+}

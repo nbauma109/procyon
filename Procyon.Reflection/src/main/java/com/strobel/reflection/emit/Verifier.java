@@ -26,8 +26,8 @@ import java.util.Stack;
 import static java.lang.String.format;
 
 final class Verifier {
-    private final static String VERIFY_LOCAL_VARIABLE_TYPES = "com.strobel.reflection.emit.Verifier.VerifyLocalVariableTypes";
-    private final static GenericParameterResolver GENERIC_PARAMETER_RESOLVER = new GenericParameterResolver();
+    private static final String VERIFY_LOCAL_VARIABLE_TYPES = "com.strobel.reflection.emit.Verifier.VerifyLocalVariableTypes";
+    private static final GenericParameterResolver GENERIC_PARAMETER_RESOLVER = new GenericParameterResolver();
 
     private Verifier() {
     }
@@ -87,7 +87,7 @@ final class Verifier {
         typeLevelVerifier._frames.pop();
     }
 
-    private final static class GenericParameterScopeVerifier extends SimpleVisitor<MemberInfo, Void> {
+    private static final class GenericParameterScopeVerifier extends SimpleVisitor<MemberInfo, Void> {
         private final Stack<VerifierFrame> _frames = new Stack<>();
         private final Set<Type<?>> _visitedTypes = new LinkedHashSet<>();
 
@@ -297,7 +297,7 @@ final class Verifier {
         );
     }
 
-    private final static class GenericParameterResolver extends SimpleVisitor<Type<?>, Boolean> {
+    private static final class GenericParameterResolver extends SimpleVisitor<Type<?>, Boolean> {
         public Boolean visitScope(final MemberInfo scope, final Type<?> s) {
             if (scope instanceof MethodBase) {
                 final MethodBase method = (MethodBase) scope;
@@ -415,8 +415,8 @@ final class Verifier {
         SUPER_INTERFACE,
     }
 
-    final static class VerifierFrame {
-        private final static VerifierFrame[] EMPTY_FRAMES = new VerifierFrame[0];
+    static final class VerifierFrame {
+        private static final VerifierFrame[] EMPTY_FRAMES = new VerifierFrame[0];
 
         private final FrameType _frameType;
         private final MemberInfo _member;

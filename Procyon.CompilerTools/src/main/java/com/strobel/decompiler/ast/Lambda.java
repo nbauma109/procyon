@@ -23,12 +23,9 @@ import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.decompiler.DecompilerHelpers;
 import com.strobel.decompiler.ITextOutput;
 import com.strobel.decompiler.NameSyntax;
-import com.strobel.util.EmptyArrayCache;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class Lambda extends Node {
     private final Collection<Variable> _parameters = new Collection<>();

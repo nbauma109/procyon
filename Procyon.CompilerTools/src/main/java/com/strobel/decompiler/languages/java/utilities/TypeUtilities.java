@@ -41,7 +41,7 @@ public final class TypeUtilities {
     private static final String STRING_DESCRIPTOR = "java/lang/String";
 
     private static final Map<JvmType, Integer> TYPE_TO_RANK_MAP;
-    private static final Map<Class, TypeDefinition> BOXED_PRIMITIVES_BY_CLASS;
+    private static final Map<Class<?>, TypeDefinition> BOXED_PRIMITIVES_BY_CLASS;
 
     private static final int BYTE_RANK = 1;
     private static final int SHORT_RANK = 2;
@@ -56,7 +56,7 @@ public final class TypeUtilities {
 
     static {
         final Map<JvmType, Integer> rankMap = new EnumMap<>(JvmType.class);
-        final Map<Class, TypeDefinition> boxedPrimitivesByClass = new HashMap<>();
+        final Map<Class<?>, TypeDefinition> boxedPrimitivesByClass = new HashMap<>();
 
         rankMap.put(JvmType.Byte, BYTE_RANK);
         rankMap.put(JvmType.Short, SHORT_RANK);
@@ -327,10 +327,9 @@ public final class TypeUtilities {
         }
 
         if (parent instanceof VariableInitializer) {
-            if (checkSameExpression(expression, ((VariableInitializer) parent).getInitializer())) {
-                if (parent.getParent() instanceof VariableDeclarationStatement) {
-                    return getType(resolver, parent.getParent());
-                }
+            if (checkSameExpression(expression, ((VariableInitializer) parent).getInitializer()) &&
+                parent.getParent() instanceof VariableDeclarationStatement) {
+                return getType(resolver, parent.getParent());
             }
         }
         else if (parent instanceof ArrayCreationExpression &&
@@ -387,7 +386,7 @@ public final class TypeUtilities {
             final MethodReference method = reference instanceof MethodReference ? (MethodReference) reference : null;
             final int position = indexOf(((InvocationExpression) parent).getArguments(), expression);
 
-            if (method != null && position >= 0 && method.getParameters().size() > 0) {
+            if (method != null && position >= 0 && !method.getParameters().isEmpty()) {
                 final MethodDefinition resolved = method.resolve();
 
                 if (resolved != null &&
@@ -428,7 +427,7 @@ public final class TypeUtilities {
 
         if (n instanceof Float || n instanceof Double) {
             if (targetType.getSimpleType() == JvmType.Float) {
-                return n.doubleValue() == (double)(float)n.doubleValue();
+                return n.doubleValue() == (float)n.doubleValue();
             }
             return targetType.getSimpleType() == JvmType.Double;
         }

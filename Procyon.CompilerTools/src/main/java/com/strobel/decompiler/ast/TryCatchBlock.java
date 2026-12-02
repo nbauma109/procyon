@@ -72,8 +72,7 @@ public final class TryCatchBlock extends Node {
         }
 
         if (_finallyBlock != null) {
-            //noinspection UnusedAssignment
-            children[i++] = _finallyBlock;
+            children[i] = _finallyBlock;
         }
 
         return ArrayUtilities.asUnmodifiableList(children);

@@ -23,7 +23,7 @@ import java.util.List;
  * @author Mike Strobel
  */
 public final class MethodList extends MemberList<MethodInfo> {
-    private final static MethodList EMPTY = new MethodList();
+    private static final MethodList EMPTY = new MethodList();
 
     @SuppressWarnings("unchecked")
     public static MethodList empty() {

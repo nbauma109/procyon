@@ -21,9 +21,9 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.patterns.Role;
 
 public final class TokenRole extends Role<JavaTokenNode> {
-    public final static byte FLAG_KEYWORD = 0x01;
-    public final static byte FLAG_OPERATOR = 0x02;
-    public final static byte FLAG_DELIMITER = 0x04;
+    public static final byte FLAG_KEYWORD = 0x01;
+    public static final byte FLAG_OPERATOR = 0x02;
+    public static final byte FLAG_DELIMITER = 0x04;
 
     private final String _token;
     private final int _length;

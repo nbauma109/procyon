@@ -69,7 +69,7 @@ public final class Condition extends Node {
         }
 
         if (_falseBlock != null) {
-            children[i++] = _falseBlock;
+            children[i] = _falseBlock;
         }
 
         return ArrayUtilities.asUnmodifiableList(children);

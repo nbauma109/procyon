@@ -30,8 +30,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> {
-    private final static Set<String> BOX_METHODS;
-    private final static Set<String> UNBOX_METHODS;
+    private static final Set<String> BOX_METHODS;
+    private static final Set<String> UNBOX_METHODS;
 
     static {
         BOX_METHODS = new HashSet<>();

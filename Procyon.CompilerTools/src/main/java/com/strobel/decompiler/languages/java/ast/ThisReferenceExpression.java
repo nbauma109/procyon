@@ -22,7 +22,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public final class ThisReferenceExpression extends Expression {
-    private final static String THIS_TEXT = "this";
+    private static final String THIS_TEXT = "this";
 
     private TextLocation _startLocation;
     private TextLocation _endLocation;

@@ -75,7 +75,11 @@ public class CodePrinter extends PrintWriter {
         return (CodePrinter) super.format(l, format, args);
     }
 
-    public void increaseIndent() {}
+    public void increaseIndent() {
+        // The base printer does not track indentation.
+    }
 
-    public void decreaseIndent() {}
+    public void decreaseIndent() {
+        // The base printer does not track indentation.
+    }
 }

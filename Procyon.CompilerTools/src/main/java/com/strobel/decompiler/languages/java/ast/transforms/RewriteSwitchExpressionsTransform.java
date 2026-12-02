@@ -1,7 +1,6 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.assembler.metadata.MethodDefinition;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.DefaultMap;
@@ -25,6 +24,9 @@ import java.util.Set;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Void> {
+    private static final String RESULT_INITIALIZER_NAME = "resultInitializer";
+    private static final String YIELDED_VALUE_NAME = "yieldedValue";
+
     private final ExpressionStatement resultAssignment;
     private final ExpressionStatement firstResultAssignment;
     private final VariableDeclarationStatement resultDeclaration;
@@ -38,7 +40,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         vd.setAnyModifiers(true);
 
         vd.getVariables().add(
-            new NamedNode("resultInitializer",
+            new NamedNode(RESULT_INITIALIZER_NAME,
                           new VariableInitializer(Pattern.ANY_STRING,
                                                   new NamedNode("initValue",
                                                                 new Choice(new TypedNode(PrimitiveExpression.class),
@@ -48,15 +50,15 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
 
         firstResultAssignment = new ExpressionStatement(
             new AssignmentExpression(
-                new NamedNode("resultInitializer", new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
-                new NamedNode("yieldedValue", new TypedNode(Expression.class)).toExpression()
+                new NamedNode(RESULT_INITIALIZER_NAME, new IdentifierExpression(Pattern.ANY_STRING)).toExpression(),
+                new NamedNode(YIELDED_VALUE_NAME, new TypedNode(Expression.class)).toExpression()
             )
         );
 
         resultAssignment = new ExpressionStatement(
             new AssignmentExpression(
-                new IdentifierBackReference("resultInitializer").toExpression(),
-                new NamedNode("yieldedValue", new TypedNode(Expression.class)).toExpression()
+                new IdentifierBackReference(RESULT_INITIALIZER_NAME).toExpression(),
+                new NamedNode(YIELDED_VALUE_NAME, new TypedNode(Expression.class)).toExpression()
             )
         );
     }
@@ -93,16 +95,13 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
 
         final List<ControlFlowNode> endNodes = toList(
             where(nodes,
-                  new Predicate<ControlFlowNode>() {
-                      @Override
-                      public boolean test(final ControlFlowNode node) {
-                          final Statement ps = node.getPreviousStatement();
-                          return node.getType() == ControlFlowNodeType.EndNode &&
-                                 ps != switchNode &&
-                                 ps != null &&
-                                 !(ps instanceof BlockStatement) &&
-                                 ps.getParent(SwitchStatement.class) == switchNode;
-                      }
+                  node -> {
+                      final Statement ps = node.getPreviousStatement();
+                      return node.getType() == ControlFlowNodeType.EndNode &&
+                             ps != switchNode &&
+                             ps != null &&
+                             !(ps instanceof BlockStatement) &&
+                             ps.getParent(SwitchStatement.class) == switchNode;
                   })
         );
 
@@ -127,7 +126,6 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             }
             else if (ps instanceof ThrowStatement) {
                 throwStatements.add((ThrowStatement) ps);
-                continue;
             }
             else if (AstNode.isUnconditionalBranch(ps)) {
                 // FAIL: Can't break out of the switch except via `yield` or `throw`.
@@ -135,7 +133,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             }
             else {
                 for (final ControlFlowEdge edge : node.getOutgoing()) {
-                    if (edge.getTo() != null && edge.getTo().getOutgoing().size() != 0) {
+                    if (edge.getTo() != null && !edge.getTo().getOutgoing().isEmpty()) {
                         continue outer;
                     }
                 }
@@ -155,14 +153,14 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             final Statement bp = br.getPreviousStatement();
 
             if (firstAssignment != null) {
-                m.add("resultInitializer", firstAssignment);
+                m.add(RESULT_INITIALIZER_NAME, firstAssignment);
                 if (!resultAssignment.matches(bp, m)) {
                     // FAIL: No assignment prior to the break.
                     return null;
                 }
             }
             else if (firstResultAssignment.matches(bp, m)) {
-                firstAssignment = first(m.<IdentifierExpression>get("resultInitializer"));
+                firstAssignment = first(m.<IdentifierExpression>get(RESULT_INITIALIZER_NAME));
                 info.resultIdentifier = firstAssignment;
                 info.resultVariable = firstAssignment.getUserData(Keys.VARIABLE);
 
@@ -186,7 +184,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             final CaseInfo caseInfo = info.cases.get(ss);
 
             caseInfo.breaks.add(br);
-            caseInfo.yieldedValues.put(br, first(m.<Expression>get("yieldedValue")));
+            caseInfo.yieldedValues.put(br, first(m.<Expression>get(YIELDED_VALUE_NAME)));
 
             caseInfo.isDefault = ss.getCaseLabels().isEmpty() || ss.getCaseLabels().size() == 1 &&
                                                                  ss.getCaseLabels().firstOrNullObject().getExpression().isNull();
@@ -412,10 +410,9 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         final Statement ps = node.getPreviousStatement();
         final Match m = ps != null ? resultDeclaration.match(ps) : Match.failure();
 
-        final VariableInitializer vi;
+        final VariableInitializer vi = m.success() ? first(m.<VariableInitializer>get(RESULT_INITIALIZER_NAME)) : null;
 
-        if (m.success() &&
-            info.resultVariable == (vi = first(m.<VariableInitializer>get("resultInitializer"))).getUserData(Keys.VARIABLE)) {
+        if (vi != null && info.resultVariable == vi.getUserData(Keys.VARIABLE)) {
 
             info.rewrittenDeclaration = vi.getParent(VariableDeclarationStatement.class);
             vi.getInitializer().replaceWith(se);
@@ -429,7 +426,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         info.rewrittenExpression = se;
     }
 
-    final static class CaseInfo {
+    static final class CaseInfo {
         final List<BreakStatement> breaks = new ArrayList<>();
         final Map<BreakStatement, Expression> yieldedValues = new HashMap<>();
 
@@ -442,7 +439,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         }
     }
 
-    final static class SwitchInfo {
+    static final class SwitchInfo {
         IdentifierExpression resultIdentifier;
         Variable resultVariable;
         SwitchExpression rewrittenExpression;
@@ -450,12 +447,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         VariableDeclarationStatement rewrittenDeclaration;
 
         final Map<SwitchSection, CaseInfo> cases = new DefaultMap<>(
-            new Supplier<CaseInfo>() {
-                @Override
-                public CaseInfo get() {
-                    return new CaseInfo();
-                }
-            }
+            (Supplier<CaseInfo>) CaseInfo::new
         );
 
         boolean needClassicStyle;

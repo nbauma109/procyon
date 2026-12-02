@@ -36,7 +36,7 @@ import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.ast.PatternMatching.*;
 
 public final class TypeAnalysis {
-    private final static int FLAG_BOOLEAN_PROHIBITED = 0x01;
+    private static final int FLAG_BOOLEAN_PROHIBITED = 0x01;
 
     private final List<ExpressionToInfer> _allExpressions = new ArrayList<>();
     private final Set<Variable> _singleStoreVariables = new LinkedHashSet<>();
@@ -178,7 +178,9 @@ public final class TypeAnalysis {
             final List<Variable> parameters = lambda.getParameters();
 
             for (final Variable parameter : parameters) {
-                _assignmentExpressions.get(parameter);
+                if (!_doneInitializing && !_assignmentExpressions.containsKey(parameter)) {
+                    _assignmentExpressions.put(parameter, new ArrayList<>());
+                }
             }
         }
 
@@ -286,12 +288,7 @@ public final class TypeAnalysis {
     private void identifySingleLoadVariables() {
         @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
         final Map<Variable, List<ExpressionToInfer>> groupedExpressions = new DefaultMap<>(
-            new Supplier<List<ExpressionToInfer>>() {
-                @Override
-                public List<ExpressionToInfer> get() {
-                    return new ArrayList<>();
-                }
-            }
+            (Supplier<List<ExpressionToInfer>>) () -> new ArrayList<>()
         );
 
         for (final ExpressionToInfer expressionToInfer : _allExpressions) {
@@ -300,9 +297,8 @@ public final class TypeAnalysis {
             }
             if (expressionToInfer.expression.getCode() == AstCode.Store) {
                 final Object v = expressionToInfer.expression.getOperand();
-                // Ensure empty collection
-                if (v instanceof Variable) {
-                    groupedExpressions.get((Variable) v);
+                if (v instanceof Variable && !groupedExpressions.containsKey(v)) {
+                    groupedExpressions.put((Variable) v, new ArrayList<>());
                 }
             }
         }
@@ -355,12 +351,7 @@ public final class TypeAnalysis {
         boolean ignoreSingleLoadDependencies = false;
         boolean assignVariableTypesBasedOnPartialInformation = false;
 
-        final Predicate<Variable> dependentVariableTypesKnown = new Predicate<Variable>() {
-            @Override
-            public boolean test(final Variable v) {
-                return inferTypeForVariable(v, null) != null || _singleLoadVariables.contains(v);
-            }
-        };
+        final Predicate<Variable> dependentVariableTypesKnown = v -> inferTypeForVariable(v, null) != null || _singleLoadVariables.contains(v);
 
         while (numberOfExpressionsAlreadyInferred < _allExpressions.size()) {
             final int oldCount = numberOfExpressionsAlreadyInferred;
@@ -625,16 +616,10 @@ public final class TypeAnalysis {
                    (parameterType.isGenericType() || MetadataHelper.isRawType(parameterType));
         }
 
-        //noinspection RedundantIfStatement
-        if (variableDefinition != null &&
-            variableDefinition.isFromMetadata() &&
-            (variableDefinition.getVariableType().isGenericType() ? _preserveMetadataGenericTypes
-                                                                  : _preserveMetadataTypes)) {
-
-            return false;
-        }
-
-        return true;
+        return !(variableDefinition != null &&
+                 variableDefinition.isFromMetadata() &&
+                 (variableDefinition.getVariableType().isGenericType() ? _preserveMetadataGenericTypes
+                                                                       : _preserveMetadataTypes));
     }
 
     private static boolean shouldResetVariableType(
@@ -699,21 +684,18 @@ public final class TypeAnalysis {
                 }
             }
         }
-        else if (expression.getInferredType() == BuiltinTypes.Integer &&
-                 expression.getExpectedType() == BuiltinTypes.Character) {
+        else if (expression.getInferredType() == BuiltinTypes.Integer && expression.getExpectedType() == BuiltinTypes.Character &&
+            (expression.getCode() == AstCode.Load || expression.getCode() == AstCode.Store)) {
+            final Variable variable = (Variable) expression.getOperand();
 
-            if (expression.getCode() == AstCode.Load || expression.getCode() == AstCode.Store) {
-                final Variable variable = (Variable) expression.getOperand();
+            expression.setInferredType(BuiltinTypes.Character);
 
-                expression.setInferredType(BuiltinTypes.Character);
+            if (variable.getType() == BuiltinTypes.Integer &&
+                shouldInferVariableType(variable) &&
+                _singleLoadVariables.contains(variable)) {
 
-                if (variable.getType() == BuiltinTypes.Integer &&
-                    shouldInferVariableType(variable) &&
-                    _singleLoadVariables.contains(variable)) {
-
-                    variable.setType(BuiltinTypes.Character);
-                    changedVariable = variable;
-                }
+                variable.setType(BuiltinTypes.Character);
+                changedVariable = variable;
             }
         }
 
@@ -723,10 +705,8 @@ public final class TypeAnalysis {
             }
         }
 
-        if (changedVariable != null) {
-            if (_previouslyInferred.get(changedVariable).add(changedVariable.getType())) {
-                invalidateDependentExpressions(expression, changedVariable);
-            }
+        if (changedVariable != null && _previouslyInferred.get(changedVariable).add(changedVariable.getType())) {
+            invalidateDependentExpressions(expression, changedVariable);
         }
     }
 
@@ -982,10 +962,9 @@ public final class TypeAnalysis {
                             if (expectedType.isGenericDefinition() && !result.isGenericDefinition()) {
                                 result = result.getUnderlyingType();
                             }
-                            if (MetadataHelper.areGenericsSupported(thisType)) {
-                                if (MetadataHelper.getUnboundGenericParameterCount(result) > 0) {
-                                    result = MetadataHelper.substituteGenericArguments(result, inferredType);
-                                }
+                            if (MetadataHelper.areGenericsSupported(thisType) &&
+                                MetadataHelper.getUnboundGenericParameterCount(result) > 0) {
+                                result = MetadataHelper.substituteGenericArguments(result, inferredType);
                             }
                         }
 
@@ -1721,12 +1700,7 @@ public final class TypeAnalysis {
                             invalidateDependentExpressions(expression, lambdaParameters.get(i));
                         }
 
-                        final Predicate<Node> nonLambda = new Predicate<Node>() {
-                            @Override
-                            public boolean test(final Node n) {
-                                return n == lambda || !(n instanceof Lambda);
-                            }
-                        };
+                        final Predicate<Node> nonLambda = n -> n == lambda || !(n instanceof Lambda);
 
                         for (final Expression e : ofType(lambda.getChildrenAndSelfRecursive(nonLambda, true), Expression.class)) {
                             if (match(e, AstCode.Return)) {
@@ -2198,10 +2172,9 @@ public final class TypeAnalysis {
                 right.setExpectedType(BuiltinTypes.Character);
             }
         }
-        else if (right.getExpectedType() == BuiltinTypes.Character) {
-            if (left.getExpectedType() == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
-                left.setExpectedType(BuiltinTypes.Character);
-            }
+        else if (right.getExpectedType() == BuiltinTypes.Character &&
+            left.getExpectedType() == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
+            left.setExpectedType(BuiltinTypes.Character);
         }
 
         final TypeReference lType = isSameType(lInferred, left.getExpectedType())
@@ -2308,7 +2281,7 @@ public final class TypeAnalysis {
                     case InvokeVirtual:
                     case InvokeSpecial:
                     case InvokeInterface: {
-                        if (arguments.size() > 0) {
+                        if (!arguments.isEmpty()) {
                             final Expression arg = arguments.get(0);
                             final TypeReference expectedArgType = targetMethod.getDeclaringType();
 
@@ -2725,10 +2698,8 @@ public final class TypeAnalysis {
             }
         }
 
-        if (hasThis) {
-            if (boundMethod.isConstructor()) {
-                return boundMethod.getDeclaringType();
-            }
+        if (hasThis && boundMethod.isConstructor()) {
+            return boundMethod.getDeclaringType();
         }
 
         return boundMethod.getReturnType();
@@ -2852,10 +2823,9 @@ public final class TypeAnalysis {
                 actualLeftPreferred = actualRightPreferred;
             }
         }
-        else if (actualRightPreferred == BuiltinTypes.Null) {
-            if (actualLeftPreferred != null && !actualLeftPreferred.isPrimitive()) {
-                actualRightPreferred = actualLeftPreferred;
-            }
+        else if (actualRightPreferred == BuiltinTypes.Null &&
+            actualLeftPreferred != null && !actualLeftPreferred.isPrimitive()) {
+            actualRightPreferred = actualLeftPreferred;
         }
 
         if (actualLeftPreferred == BuiltinTypes.Character) {
@@ -2863,10 +2833,9 @@ public final class TypeAnalysis {
                 actualRightPreferred = BuiltinTypes.Character;
             }
         }
-        else if (actualRightPreferred == BuiltinTypes.Character) {
-            if (actualLeftPreferred == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
-                actualLeftPreferred = BuiltinTypes.Character;
-            }
+        else if (actualRightPreferred == BuiltinTypes.Character &&
+            actualLeftPreferred == BuiltinTypes.Integer && matchCharacterConstant(left) != null) {
+            actualLeftPreferred = BuiltinTypes.Character;
         }
 
         if (isSameType(actualLeftPreferred, actualRightPreferred)) {
@@ -3152,7 +3121,7 @@ public final class TypeAnalysis {
 
     // <editor-fold defaultstate="collapsed" desc="ExpressionToInfer Class">
 
-    final static class ExpressionToInfer {
+    static final class ExpressionToInfer {
         private final List<Variable> dependencies = new ArrayList<>();
 
         Expression expression;
@@ -3171,13 +3140,14 @@ public final class TypeAnalysis {
 
     // </editor-fold>
 
-    private final static class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
+    private static final class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
         private TypeReference argumentType;
 
         AddMappingsForArgumentVisitor(final TypeReference argumentType) {
             this.argumentType = VerifyArgument.notNull(argumentType, "argumentType");
         }
 
+        @Override
         public Void visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
             final TypeReference a = argumentType;
             t.accept(this, map);
@@ -3262,7 +3232,7 @@ public final class TypeAnalysis {
             final TypeReference r = MetadataHelper.asSuper(t.getUnderlyingType(), argumentType);
             final TypeReference s = MetadataHelper.asSubType(argumentType, r != null ? r : t.getUnderlyingType());
 
-            if (s != null && s instanceof IGenericInstance) {
+            if (s instanceof IGenericInstance) {
                 final List<TypeReference> tArgs = ((IGenericInstance) t).getTypeArguments();
                 final List<TypeReference> sArgs = ((IGenericInstance) s).getTypeArguments();
 

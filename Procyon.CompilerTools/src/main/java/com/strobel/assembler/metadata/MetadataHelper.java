@@ -33,6 +33,10 @@ import static com.strobel.core.Comparer.*;
 
 @SuppressWarnings({ "PointlessNullCheck", "ConstantConditions" })
 public final class MetadataHelper {
+    private static final String SOURCE_ARGUMENT_NAME = "source";
+    private static final String TARGET_ARGUMENT_NAME = "target";
+    private static final String BASE_TYPE_ARGUMENT_NAME = "baseType";
+
     public static boolean areGenericsSupported(final TypeDefinition t) {
         return t != null && t.getCompilerMajorVersion() >= 49;
     }
@@ -277,10 +281,8 @@ public final class MetadataHelper {
 
             current = getBaseType(current);
 
-            if (current != null) {
-                if (isAssignableFrom(current, d)) {
-                    return current;
-                }
+            if ((current != null) && isAssignableFrom(current, d)) {
+                return current;
             }
         }
 
@@ -300,7 +302,7 @@ public final class MetadataHelper {
 
     public static ConversionType getConversionType(final ICompoundType targetType, final TypeReference source) {
         VerifyArgument.notNull(targetType, "targetType");
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
 
         ConversionType bestConversion = ConversionType.EXPLICIT;
 
@@ -327,7 +329,7 @@ public final class MetadataHelper {
 
     public static ConversionType getConversionType(final TypeReference targetType, final ICompoundType source) {
         VerifyArgument.notNull(targetType, "targetType");
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
 
         ConversionType bestConversion = ConversionType.EXPLICIT;
 
@@ -357,8 +359,8 @@ public final class MetadataHelper {
     }
 
     private static ConversionType conversionType0(final TypeReference target, final TypeReference source, final boolean processCompoundTypes) {
-        VerifyArgument.notNull(target, "target");
-        VerifyArgument.notNull(source, "source");
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
 
         final TypeReference underlyingTarget = getUnderlyingPrimitiveTypeOrSelf(target);
         final TypeReference underlyingSource = getUnderlyingPrimitiveTypeOrSelf(source);
@@ -428,8 +430,8 @@ public final class MetadataHelper {
 
     @NotNull
     public static ConversionType getNumericConversionType(final TypeReference target, final TypeReference source) {
-        VerifyArgument.notNull(source, "source");
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         if (isSameType(target, source)) {
             return ConversionType.IDENTITY;
@@ -528,8 +530,8 @@ public final class MetadataHelper {
     }
 
     public static boolean hasImplicitNumericConversion(final TypeReference target, final TypeReference source) {
-        VerifyArgument.notNull(source, "source");
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         if (target == source) {
             return true;
@@ -571,8 +573,8 @@ public final class MetadataHelper {
     }
 
     public static boolean isConvertible(final TypeReference source, final TypeReference target, final boolean allowUnchecked) {
-        VerifyArgument.notNull(source, "source");
-        VerifyArgument.notNull(target, "target");
+        VerifyArgument.notNull(source, SOURCE_ARGUMENT_NAME);
+        VerifyArgument.notNull(target, TARGET_ARGUMENT_NAME);
 
         final boolean tPrimitive = target.isPrimitive();
         final boolean sPrimitive = source.isPrimitive();
@@ -643,7 +645,7 @@ public final class MetadataHelper {
 
     public static boolean isSubType(final TypeReference type, final TypeReference baseType) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         return isSubType(type, baseType, true);
     }
@@ -656,10 +658,9 @@ public final class MetadataHelper {
             final ICompoundType c = (ICompoundType) upper;
             final TypeReference baseType = c.getBaseType();
 
-            if (baseType != null && (baseType != BuiltinTypes.Null || castType == BuiltinTypes.Null)) {
-                if (isSubType(erasedCast, baseType, true)) {
-                    return true;
-                }
+            if ((baseType != null && (baseType != BuiltinTypes.Null || castType == BuiltinTypes.Null)) &&
+                isSubType(erasedCast, baseType, true)) {
+                return true;
             }
 
             for (final TypeReference ifType : c.getInterfaces()) {
@@ -811,7 +812,7 @@ public final class MetadataHelper {
 
     public static TypeReference asSubType(final TypeReference type, final TypeReference baseType) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         TypeReference effectiveType = type;
 
@@ -835,7 +836,7 @@ public final class MetadataHelper {
 
     public static Map<TypeReference, TypeReference> getGenericSubTypeMappings(final TypeReference type, final TypeReference baseType) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         if (type.isArray() && baseType.isArray()) {
             TypeReference elementType = type.getElementType();
@@ -923,7 +924,7 @@ public final class MetadataHelper {
 
     public static MethodReference asMemberOf(final MethodReference method, final TypeReference baseType) {
         VerifyArgument.notNull(method, "method");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         final MethodReference asMember;
 
@@ -984,10 +985,9 @@ public final class MetadataHelper {
             TypeDefinition resolvedClassType;
             TypeDefinition resolvedType = baseType.resolve();
 
-            //noinspection UnusedAssignment
             if (resolvedType == null ||
                 (classType = resolvedType.getResolver().lookupType("java/lang/Class")) == null ||
-                (resolvedClassType = classType.resolve()) == null) {
+                classType.resolve() == null) {
 
                 resolvedType = originalMethod.getDeclaringType().resolve();
             }
@@ -1088,7 +1088,7 @@ public final class MetadataHelper {
 
     public static FieldReference asMemberOf(final FieldReference field, final TypeReference baseType) {
         VerifyArgument.notNull(field, "field");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         final Map<TypeReference, TypeReference> map = adapt(field.getDeclaringType(), baseType);
 
@@ -1097,7 +1097,7 @@ public final class MetadataHelper {
 
     public static TypeReference asMemberOf(final TypeReference innerType, final TypeReference baseType) {
         VerifyArgument.notNull(innerType, "innerType");
-        VerifyArgument.notNull(baseType, "baseType");
+        VerifyArgument.notNull(baseType, BASE_TYPE_ARGUMENT_NAME);
 
         final Map<TypeReference, TypeReference> map = adapt(innerType.getDeclaringType(), baseType);
 
@@ -1306,29 +1306,26 @@ public final class MetadataHelper {
             declaringType,
             Predicates.and(
                 MetadataFilters.<MethodReference>matchName(method.getName()),
-                new Predicate<MethodReference>() {
-                    @Override
-                    public boolean test(final MethodReference m) {
-                        final List<ParameterDefinition> p = m.getParameters();
+                (Predicate<MethodReference>) m -> {
+                    final List<ParameterDefinition> p = m.getParameters();
 
-                        final MethodDefinition r = m instanceof MethodDefinition ? (MethodDefinition) m
-                                                                                 : m.resolve();
+                    final MethodDefinition r = m instanceof MethodDefinition ? (MethodDefinition) m
+                                                                             : m.resolve();
 
-                        if (r != null && r.isBridgeMethod()) {
-                            return false;
-                        }
-
-                        if (isVarArgs) {
-                            return r != null && r.isVarArgs() ||
-                                   p.size() >= parameterCount;
-                        }
-
-                        if (p.size() < parameterCount) {
-                            return r != null && r.isVarArgs();
-                        }
-
-                        return p.size() == parameterCount;
+                    if (r != null && r.isBridgeMethod()) {
+                        return false;
                     }
+
+                    if (isVarArgs) {
+                        return r != null && r.isVarArgs() ||
+                               p.size() >= parameterCount;
+                    }
+
+                    if (p.size() < parameterCount) {
+                        return r != null && r.isVarArgs();
+                    }
+
+                    return p.size() == parameterCount;
                 }
             )
         );
@@ -1593,6 +1590,7 @@ public final class MetadataHelper {
         return true;
     }
 
+    @SuppressWarnings("java:S2234") // Equivalence requires containment in both directions.
     private static boolean containsTypeEquivalent(final TypeReference t, final TypeReference s) {
         return s == t ||
                containsType(t, s) && containsType(s, t);
@@ -1612,21 +1610,11 @@ public final class MetadataHelper {
         return true;
     }
 
-    private final static ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> CONTAINS_TYPE_CACHE =
-        new ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>>() {
-            @Override
-            protected final HashSet<Pair<TypeReference, TypeReference>> initialValue() {
-                return new HashSet<>();
-            }
-        };
+    private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> CONTAINS_TYPE_CACHE =
+        ThreadLocal.withInitial(HashSet::new);
 
-    private final static ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> ADAPT_CACHE =
-        new ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>>() {
-            @Override
-            protected final HashSet<Pair<TypeReference, TypeReference>> initialValue() {
-                return new HashSet<>();
-            }
-        };
+    private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> ADAPT_CACHE =
+        ThreadLocal.withInitial(HashSet::new);
 
     private static boolean containsTypeRecursive(final TypeReference t, final TypeReference s) {
         final HashSet<Pair<TypeReference, TypeReference>> cache = CONTAINS_TYPE_CACHE.get();
@@ -1866,7 +1854,7 @@ public final class MetadataHelper {
 
     // <editor-fold defaultstate="collapsed" desc="Visitors">
 
-    private final static TypeMapper<Void> UPPER_BOUND_VISITOR = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> UPPER_BOUND_VISITOR = new TypeMapper<Void>() {
         @Override
         public TypeReference visitType(final TypeReference t, final Void ignored) {
             if (t.isWildcardType() || t.isGenericParameter() || t instanceof ICapturedType) {
@@ -1907,7 +1895,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeMapper<Void> LOWER_BOUND_VISITOR = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> LOWER_BOUND_VISITOR = new TypeMapper<Void>() {
         @Override
         public TypeReference visitWildcard(final WildcardType t, final Void ignored) {
             return t.hasSuperBound() ? visit(t.getSuperBound())
@@ -1932,7 +1920,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeRelation IS_SUBTYPE_VISITOR = new TypeRelation() {
+    private static final TypeRelation IS_SUBTYPE_VISITOR = new TypeRelation() {
         @Override
         public Boolean visitArrayType(final ArrayType t, final TypeReference s) {
             if (s.isArray()) {
@@ -2086,7 +2074,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeRelation CONTAINS_TYPE_VISITOR = new TypeRelation() {
+    private static final TypeRelation CONTAINS_TYPE_VISITOR = new TypeRelation() {
         private TypeReference U(final TypeReference t) {
             TypeReference current = t;
 
@@ -2143,7 +2131,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeMapper<TypeReference> AS_SUPER_VISITOR = new TypeMapper<TypeReference>() {
+    private static final TypeMapper<TypeReference> AS_SUPER_VISITOR = new TypeMapper<TypeReference>() {
         @Override
         public TypeReference visitType(final TypeReference t, final TypeReference s) {
             return null;
@@ -2237,7 +2225,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static TypeMapper<Void> SUPER_VISITOR = new TypeMapper<Void>() {
+    private static final TypeMapper<Void> SUPER_VISITOR = new TypeMapper<Void>() {
         @Override
         public TypeReference visitType(final TypeReference t, final Void ignored) {
             return null;
@@ -2396,7 +2384,7 @@ public final class MetadataHelper {
         return newParameters;
     }
 
-    private final static class Adapter extends DefaultTypeVisitor<TypeReference, Void> {
+    private static final class Adapter extends DefaultTypeVisitor<TypeReference, Void> {
         final ListBuffer<TypeReference> from = ListBuffer.lb();
         final ListBuffer<TypeReference> to = ListBuffer.lb();
         final Map<TypeReference, TypeReference> mapping = new HashMap<>();
@@ -2494,12 +2482,12 @@ public final class MetadataHelper {
         static final long serialVersionUID = -7490231548272701566L;
     }
 
-    private final static SameTypeVisitor SAME_TYPE_VISITOR_LOOSE = new LooseSameTypeVisitor();
-    private final static SameTypeVisitor SAME_TYPE_VISITOR_STRICT = new StrictSameTypeVisitor();
+    private static final SameTypeVisitor SAME_TYPE_VISITOR_LOOSE = new LooseSameTypeVisitor();
+    private static final SameTypeVisitor SAME_TYPE_VISITOR_STRICT = new StrictSameTypeVisitor();
 
     abstract static class SameTypeVisitor extends TypeRelation {
         abstract boolean areSameGenericParameters(final GenericParameter gp1, final GenericParameter gp2);
-        abstract protected boolean containsTypes(final List<? extends TypeReference> t1, final List<? extends TypeReference> t2);
+        protected abstract boolean containsTypes(final List<? extends TypeReference> t1, final List<? extends TypeReference> t2);
 
         @Override
         public Boolean visit(final TypeReference t, final TypeReference s) {
@@ -2665,7 +2653,7 @@ public final class MetadataHelper {
         }
     }
 
-    final static class LooseSameTypeVisitor extends SameTypeVisitor {
+    static final class LooseSameTypeVisitor extends SameTypeVisitor {
         @Override
         boolean areSameGenericParameters(final GenericParameter gp1, final GenericParameter gp2) {
             if (gp1 == gp2) {
@@ -2717,7 +2705,7 @@ public final class MetadataHelper {
         }
     }
 
-    final static class StrictSameTypeVisitor extends SameTypeVisitor {
+    static final class StrictSameTypeVisitor extends SameTypeVisitor {
         @Override
         boolean areSameGenericParameters(final GenericParameter gp1, final GenericParameter gp2) {
             if (gp1 == gp2) {
@@ -2795,7 +2783,7 @@ public final class MetadataHelper {
         }
     }
 
-    private final static DefaultTypeVisitor<Void, List<TypeReference>> INTERFACES_VISITOR =
+    private static final DefaultTypeVisitor<Void, List<TypeReference>> INTERFACES_VISITOR =
         new DefaultTypeVisitor<Void, List<TypeReference>>() {
             @Override
             public List<TypeReference> visitClassType(final TypeReference t, final Void ignored) {
@@ -2884,7 +2872,7 @@ public final class MetadataHelper {
             }
         };
 
-    private final static TypeMapper<TypeReference> AS_SUBTYPE_VISITOR = new TypeMapper<TypeReference>() {
+    private static final TypeMapper<TypeReference> AS_SUBTYPE_VISITOR = new TypeMapper<TypeReference>() {
         @Override
         public TypeReference visitClassType(final TypeReference t, final TypeReference s) {
             if (isSameType(t, s)) {
@@ -2953,7 +2941,7 @@ public final class MetadataHelper {
         }
     };
 
-    private final static DefaultTypeVisitor<Boolean, TypeReference> ERASE_VISITOR = new DefaultTypeVisitor<Boolean, TypeReference>() {
+    private static final DefaultTypeVisitor<Boolean, TypeReference> ERASE_VISITOR = new DefaultTypeVisitor<Boolean, TypeReference>() {
         @Override
         public TypeReference visitArrayType(final ArrayType t, final Boolean recurse) {
             final TypeReference elementType = getElementType(t);

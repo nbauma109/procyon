@@ -66,16 +66,6 @@ final class ScopeTree {
         _localSymInfos[i].addLocalSymInfo(name, signature, slot, startOffset, endOffset);
     }
 
-    void addPackageImportToCurrentScope(final String packageName) {
-        final int i = getCurrentActiveScopeIndex();
-
-        if (_localSymInfos[i] == null) {
-            _localSymInfos[i] = new LocalSymInfo();
-        }
-
-        _localSymInfos[i].addPackageImport(packageName);
-    }
-
     void addScopeInfo(final ScopeAction action, final int offset) {
         if (action == ScopeAction.Close && _openScopeCount <= 0) {
             throw new IllegalStateException("Tried to close unmatched symbol scope.");
@@ -103,9 +93,9 @@ final class ScopeTree {
     void ensureCapacity() {
         if (_count == 0) {
             // First time. Allocate the arrays.
-            _offsets = new int[InitialSize];
-            _scopeActions = new ScopeAction[InitialSize];
-            _localSymInfos = new LocalSymInfo[InitialSize];
+            _offsets = new int[INITIAL_SIZE];
+            _scopeActions = new ScopeAction[INITIAL_SIZE];
+            _localSymInfos = new LocalSymInfo[INITIAL_SIZE];
         }
         else if (_count == _offsets.length) {
             // the arrays are full. Enlarge the arrays
@@ -140,5 +130,5 @@ final class ScopeTree {
     int              _openScopeCount;   // keep track how many scopes are open
     LocalSymInfo[]   _localSymInfos;    // keep track debugging local information
 
-    final static int InitialSize = 16;
+    static final int INITIAL_SIZE = 16;
 }

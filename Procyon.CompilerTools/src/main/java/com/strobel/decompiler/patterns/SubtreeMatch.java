@@ -16,7 +16,6 @@
 
 package com.strobel.decompiler.patterns;
 
-import com.strobel.core.Predicate;
 import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.utilities.TreeTraversal;
 
@@ -67,12 +66,7 @@ public final class SubtreeMatch extends Pattern {
         else {
             final INode n = firstOrDefault(
                 TreeTraversal.preOrder(other, INode.CHILD_ITERATOR),
-                new Predicate<INode>() {
-                    @Override
-                    public boolean test(final INode n) {
-                        return _target.matches(n, match);
-                    }
-                }
+                n1 -> _target.matches(n1, match)
             );
 
             if (n == null)

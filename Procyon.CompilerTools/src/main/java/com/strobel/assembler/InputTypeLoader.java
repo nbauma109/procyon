@@ -35,7 +35,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class InputTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(InputTypeLoader.class.getSimpleName());
+    private static final String CLASS_FILE_SUFFIX = ".class";
+    private static final String TYPE_LOAD_FAILURE_PREFIX = "Failed to load type: ";
+
+    private static final Logger LOG = Logger.getLogger(InputTypeLoader.class.getSimpleName());
 
     private final ITypeLoader _defaultTypeLoader;
     private final Map<String, LinkedHashSet<File>> _packageLocations;
@@ -60,7 +63,7 @@ public class InputTypeLoader implements ITypeLoader {
             LOG.fine("Attempting to load type: " + typeNameOrPath + "...");
         }
 
-        final boolean hasExtension = StringUtilities.endsWithIgnoreCase(typeNameOrPath, ".class");
+        final boolean hasExtension = StringUtilities.endsWithIgnoreCase(typeNameOrPath, CLASS_FILE_SUFFIX);
 
         if (hasExtension && tryLoadFile(null, typeNameOrPath, buffer, true)) {
             return true;
@@ -68,7 +71,7 @@ public class InputTypeLoader implements ITypeLoader {
 
         if (PathHelper.isPathRooted(typeNameOrPath)) {
             if (LOG.isLoggable(Level.FINER)) {
-                LOG.finer("Failed to load type: " + typeNameOrPath + ".");
+                LOG.finer(TYPE_LOAD_FAILURE_PREFIX + typeNameOrPath + ".");
             }
             return false;
         }
@@ -82,7 +85,7 @@ public class InputTypeLoader implements ITypeLoader {
 
         if (hasExtension) {
             if (LOG.isLoggable(Level.FINER)) {
-                LOG.finer("Failed to load type: " + typeNameOrPath + ".");
+                LOG.finer(TYPE_LOAD_FAILURE_PREFIX + typeNameOrPath + ".");
             }
             return false;
         }
@@ -105,7 +108,7 @@ public class InputTypeLoader implements ITypeLoader {
         }
 
         if (LOG.isLoggable(Level.FINER)) {
-            LOG.finer("Failed to load type: " + typeNameOrPath + ".");
+            LOG.finer(TYPE_LOAD_FAILURE_PREFIX + typeNameOrPath + ".");
         }
 
         return false;
@@ -120,7 +123,7 @@ public class InputTypeLoader implements ITypeLoader {
             return true;
         }
 
-        final String filePath = internalName.replace('/', File.separatorChar) + ".class";
+        final String filePath = internalName.replace('/', File.separatorChar) + CLASS_FILE_SUFFIX;
 
         if (tryLoadFile(internalName, filePath, buffer, false)) {
             return true;
@@ -161,7 +164,7 @@ public class InputTypeLoader implements ITypeLoader {
 
             if (directories != null) {
                 for (final File directory : directories) {
-                    if (tryLoadFile(internalName, new File(directory, tail + ".class").getAbsolutePath(), buffer, true)) {
+                    if (tryLoadFile(internalName, new File(directory, tail + CLASS_FILE_SUFFIX).getAbsolutePath(), buffer, true)) {
                         return true;
                     }
                 }
@@ -231,7 +234,7 @@ public class InputTypeLoader implements ITypeLoader {
         }
 
         final boolean nameMatches = StringUtilities.equals(actualName, internalName);
-        final boolean pathMatchesName = typeNameOrPath.endsWith(name.replace('/', File.separatorChar) + ".class");
+        final boolean pathMatchesName = typeNameOrPath.endsWith(name.replace('/', File.separatorChar) + CLASS_FILE_SUFFIX);
 
         final boolean result = internalName == null ||
                                pathMatchesName ||
@@ -313,6 +316,7 @@ public class InputTypeLoader implements ITypeLoader {
             }
         }
         catch (IOException ignored) {
+            // Package location discovery is best-effort; retain the locations already found.
         }
     }
 

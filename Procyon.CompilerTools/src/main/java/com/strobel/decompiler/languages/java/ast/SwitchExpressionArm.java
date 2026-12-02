@@ -5,13 +5,13 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class SwitchExpressionArm extends AstNode {
-    public final static SwitchExpressionArm NULL = new NullSwitchExpressionArm();
+    public static final SwitchExpressionArm NULL = new NullSwitchExpressionArm();
 
-    public final static Role<Expression> VALUE_ROLE = new Role<>("Value", Expression.class, Expression.NULL);
-    public final static TokenRole CASE_KEYWORD_ROLE = CaseLabel.CASE_KEYWORD_ROLE;
-    public final static TokenRole DEFAULT_KEYWORD_ROLE = CaseLabel.DEFAULT_KEYWORD_ROLE;
-    public final static TokenRole ARROW_ROLE = new TokenRole("->", TokenRole.FLAG_OPERATOR);
-    public final static TokenRole COLON_ROLE = new TokenRole(":", TokenRole.FLAG_DELIMITER);
+    public static final Role<Expression> VALUE_ROLE = new Role<>("Value", Expression.class, Expression.NULL);
+    public static final TokenRole CASE_KEYWORD_ROLE = CaseLabel.CASE_KEYWORD_ROLE;
+    public static final TokenRole DEFAULT_KEYWORD_ROLE = CaseLabel.DEFAULT_KEYWORD_ROLE;
+    public static final TokenRole ARROW_ROLE = new TokenRole("->", TokenRole.FLAG_OPERATOR);
+    public static final TokenRole COLON_ROLE = new TokenRole(":", TokenRole.FLAG_DELIMITER);
 
     public final AstNodeCollection<Statement> getStatements() {
         return getChildrenByRole(Roles.EMBEDDED_STATEMENT);
@@ -71,6 +71,7 @@ public class SwitchExpressionArm extends AstNode {
 
     private static final class NullSwitchExpressionArm extends SwitchExpressionArm {
         public NullSwitchExpressionArm() {
+            // The null sentinel needs no initialization beyond the inherited defaults.
         }
 
         @Override

@@ -13,10 +13,7 @@ public interface OffsetToLineNumberConverter {
     /**
      * a do-nothing offset-to-line-number converter which always returns {@link #UNKNOWN_LINE_NUMBER}
      */
-    public static final OffsetToLineNumberConverter NOOP_CONVERTER = new OffsetToLineNumberConverter() {        
-        @Override
-        public int getLineForOffset(int offset) { return UNKNOWN_LINE_NUMBER; }
-    };    
+    public static final OffsetToLineNumberConverter NOOP_CONVERTER = offset -> OffsetToLineNumberConverter.UNKNOWN_LINE_NUMBER;    
 
     /**
      * Given a raw bytecode offset number, returns the corresponding Java line number.

@@ -30,14 +30,14 @@ import java.io.StringWriter;
 import java.io.Writer;
 
 public class AnsiTextOutput extends PlainTextOutput {
-    private final static class Delimiters {
-        final static String L = "L";
-        final static String T = "T";
-        final static String DOLLAR = "$";
-        final static String DOT = ".";
-        final static String SLASH = "/";
-        final static String LEFT_BRACKET = "[";
-        final static String SEMICOLON = ";";
+    private static final class Delimiters {
+        static final String L = "L";
+        static final String T = "T";
+        static final String DOLLAR = "$";
+        static final String DOT = ".";
+        static final String SLASH = "/";
+        static final String LEFT_BRACKET = "[";
+        static final String SEMICOLON = ";";
 
         static String get(final char c) {
             switch (c) {

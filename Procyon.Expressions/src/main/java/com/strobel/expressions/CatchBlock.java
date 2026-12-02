@@ -22,19 +22,21 @@ import com.strobel.reflection.Type;
  * @author Mike Strobel
  */
 public final class CatchBlock {
-    private final Type _test;
+    private final Type<?> _test;
     private final ParameterExpression _variable;
     private final Expression _body;
     private final Expression _filter;
 
-    CatchBlock(final Type test, final ParameterExpression variable, final Expression body, final Expression filter) {
+    CatchBlock(final Type<?> test, final ParameterExpression variable, final Expression body, final Expression filter) {
         _test = test;
         _variable = variable;
         _body = body;
         _filter = filter;
     }
 
-    public final Type getTest() {
+    // The caught exception type is determined by the expression, not by the caller.
+    @SuppressWarnings("java:S1452")
+    public final Type<?> getTest() {
         return _test;
     }
 

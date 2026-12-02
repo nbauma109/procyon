@@ -115,7 +115,7 @@ public final class Comparer {
         return true;
     }
 
-    private final static boolean deepEqualsCore(final Object e1, final Object e2) {
+    private static final boolean deepEqualsCore(final Object e1, final Object e2) {
         if (e1.getClass().isArray()) {
             if (e1 instanceof Object[] && e2 instanceof Object[]) {
                 return deepEquals((Object[]) e1, (Object[]) e2);
@@ -173,11 +173,11 @@ public final class Comparer {
         final Class<?> aClass = a.getClass();
         final Class<?> bClass = b.getClass();
 
-        if (Comparable.class.isInstance(a) && aClass.isAssignableFrom(bClass)) {
+        if (a instanceof Comparable && aClass.isAssignableFrom(bClass)) {
             return ((Comparable<Object>) a).compareTo(b);
         }
 
-        if (Comparable.class.isInstance(b) && bClass.isAssignableFrom(aClass)) {
+        if (b instanceof Comparable && bClass.isAssignableFrom(aClass)) {
             return ((Comparable<Object>) b).compareTo(a);
         }
 

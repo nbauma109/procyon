@@ -25,8 +25,8 @@ import java.util.Map;
 @SuppressWarnings("ConstantConditions")
 public final class MethodBinder {
     public static class BindResult {
-        public final static BindResult FAILURE = new BindResult(false, null);
-        public final static BindResult AMBIGUOUS = new BindResult(true, null);
+        public static final BindResult FAILURE = new BindResult(false, null);
+        public static final BindResult AMBIGUOUS = new BindResult(true, null);
 
         private final boolean _ambiguous;
         private final MethodReference _method;
@@ -315,16 +315,12 @@ public final class MethodBinder {
         // A method using varargs is always less specific than one not using varargs.
         //
 
-        if (varArgArrayType1 != null && varArgArrayType2 == null) {
-            if (types.size() != p1.size()) {
-                return 2;
-            }
+        if ((varArgArrayType1 != null && varArgArrayType2 == null) && (types.size() != p1.size())) {
+            return 2;
         }
 
-        if (varArgArrayType2 != null && varArgArrayType1 == null) {
-            if (types.size() != p2.size()) {
-                return 1;
-            }
+        if ((varArgArrayType2 != null && varArgArrayType1 == null) && (types.size() != p2.size())) {
+            return 1;
         }
 
         //
@@ -497,13 +493,14 @@ public final class MethodBinder {
         return depth;
     }
 
-    private final static class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
+    private static final class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
         private TypeReference argumentType;
 
         AddMappingsForArgumentVisitor(final TypeReference argumentType) {
             this.argumentType = VerifyArgument.notNull(argumentType, "argumentType");
         }
 
+        @Override
         public Void visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
             final TypeReference a = argumentType;
             t.accept(this, map);
@@ -588,7 +585,7 @@ public final class MethodBinder {
             final TypeReference r = MetadataHelper.asSuper(t.getUnderlyingType(), argumentType);
             final TypeReference s = MetadataHelper.asSubType(argumentType, r != null ? r : t.getUnderlyingType());
 
-            if (s != null && s instanceof IGenericInstance) {
+            if (s instanceof IGenericInstance) {
                 final List<TypeReference> tArgs = ((IGenericInstance) t).getTypeArguments();
                 final List<TypeReference> sArgs = ((IGenericInstance) s).getTypeArguments();
 

@@ -25,7 +25,6 @@ import com.strobel.core.ArrayUtilities;
 import com.strobel.core.CollectionUtilities;
 import com.strobel.core.Comparer;
 import com.strobel.core.ExceptionUtilities;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.EmptyArrayCache;
@@ -40,12 +39,12 @@ import java.util.List;
  */
 @SuppressWarnings({ "ConstantConditions", "PointlessBitwiseExpression", "UnnecessaryContinue" })
 public final class ClassFileReader extends MetadataReader {
-    public final static int OPTION_PROCESS_ANNOTATIONS = 1 << 0;
-    public final static int OPTION_PROCESS_CODE = 1 << 1;
+    public static final int OPTION_PROCESS_ANNOTATIONS = 1 << 0;
+    public static final int OPTION_PROCESS_CODE = 1 << 1;
 
-    public final static int OPTIONS_DEFAULT = OPTION_PROCESS_ANNOTATIONS;
+    public static final int OPTIONS_DEFAULT = OPTION_PROCESS_ANNOTATIONS;
 
-    final static long MAGIC = 0xCAFEBABEL;
+    static final long MAGIC = 0xCAFEBABEL;
 
     private final int _options;
     private final IMetadataResolver _resolver;
@@ -549,7 +548,6 @@ public final class ClassFileReader extends MetadataReader {
                     final byte[] blob = new byte[length];
                     buffer.read(blob, 0, blob.length);
                     attributes[i] = new BlobAttribute(name, blob, offset);
-                    continue;
                 }
             }
         }
@@ -585,7 +583,7 @@ public final class ClassFileReader extends MetadataReader {
             baseClass = constantPool.getEntry(baseClassToken);
         }
 
-        final ConstantPool.TypeInfoEntry interfaces[] = new ConstantPool.TypeInfoEntry[b.readUnsignedShort()];
+        final ConstantPool.TypeInfoEntry[] interfaces = new ConstantPool.TypeInfoEntry[b.readUnsignedShort()];
 
         for (int i = 0; i < interfaces.length; i++) {
             interfaces[i] = (ConstantPool.TypeInfoEntry) constantPool.get(b.readUnsignedShort(), ConstantPool.Tag.TypeInfo);
@@ -923,12 +921,7 @@ public final class ClassFileReader extends MetadataReader {
         else if (!_typeDefinition.isFinal()) {
             final boolean unsealed = checkSealed0(_typeDefinition.getBaseType()) ||
                                      CollectionUtilities.any(_typeDefinition.getExplicitInterfaces(),
-                                                             new Predicate<TypeReference>() {
-                                                                 @Override
-                                                                 public boolean test(final TypeReference type) {
-                                                                     return checkSealed0(type);
-                                                                 }
-                                                             });
+                                                             this::checkSealed0);
             if (unsealed) {
                 _typeDefinition.setFlags(_typeDefinition.getFlags() | Flags.NON_SEALED);
             }
@@ -937,8 +930,7 @@ public final class ClassFileReader extends MetadataReader {
 
     private boolean checkSealed0(final TypeReference type) {
         final TypeDefinition resolved = type != null ? type.resolve() : null;
-        final boolean isSealed = resolved != null && resolved.isSealed();
-        return isSealed;
+        return resolved != null && resolved.isSealed();
     }
 
     private void populateNamedInnerTypes() {
@@ -1151,6 +1143,7 @@ public final class ClassFileReader extends MetadataReader {
             }
         }
         catch (final Throwable ignored) {
+            // Fall back to the type descriptor when the generic signature cannot be parsed.
         }
 
         return _parser.parseTypeSignature(fallback);
@@ -1356,6 +1349,7 @@ public final class ClassFileReader extends MetadataReader {
             }
         }
         catch (final Throwable ignored) {
+            // Retain the parsed method descriptor when the generic signature cannot be parsed.
         }
 
         return fallback;
@@ -1473,7 +1467,7 @@ public final class ClassFileReader extends MetadataReader {
 
     // <editor-fold defaultstate="collapsed" desc="Metadata Scope">
 
-    private final static MethodHandleType[] METHOD_HANDLE_TYPES = MethodHandleType.values();
+    private static final MethodHandleType[] METHOD_HANDLE_TYPES = MethodHandleType.values();
 
     static class Scope implements IMetadataScope {
         private final MetadataParser _parser;

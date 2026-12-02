@@ -33,6 +33,8 @@ import static java.lang.String.format;
  * @author Mike Strobel
  */
 final class Error {
+    private static final String METHOD_REFERENCE_FORMAT = "method '%s.%s'.";
+
     private Error() {
     }
 
@@ -92,7 +94,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException mustRewriteChildToSameType(final Type before, final Type after, final String callerName) {
+    public static IllegalStateException mustRewriteChildToSameType(final Type<?> before, final Type<?> after, final String callerName) {
         return new IllegalStateException(
             format("MethodBase '%s' performed an illegal type change from %s to %s.", callerName, before, after)
         );
@@ -151,7 +153,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException unaryOperatorNotDefined(final ExpressionType operator, final Type operandType) {
+    public static IllegalStateException unaryOperatorNotDefined(final ExpressionType operator, final Type<?> operandType) {
         return new IllegalStateException(
             format(
                 "The unary operator '%s' is not defined for type '%s'",
@@ -277,7 +279,7 @@ final class Error {
         return new IllegalStateException("Argument must be an integral numeric type.");
     }
 
-    public static IllegalStateException coercionOperatorNotDefined(final Type sourceType, final Type destinationType) {
+    public static IllegalStateException coercionOperatorNotDefined(final Type<?> sourceType, final Type<?> destinationType) {
         return new IllegalStateException(
             format(
                 "No coercion operator is defined between types '%s' and '%s'.",
@@ -322,7 +324,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException expressionTypeNotInvokable(final Type type) {
+    public static IllegalStateException expressionTypeNotInvokable(final Type<?> type) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' cannot be invoked.  Invokable types must be interfaces " +
@@ -332,7 +334,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException binaryOperatorNotDefined(final ExpressionType operator, final Type leftType, final Type rightType) {
+    public static IllegalStateException binaryOperatorNotDefined(final ExpressionType operator, final Type<?> leftType, final Type<?> rightType) {
         return new IllegalStateException(
             format(
                 "The binary operator '%s' is not defined for the types '%s' and '%s'.",
@@ -343,7 +345,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException referenceEqualityNotDefined(final Type leftType, final Type rightType) {
+    public static IllegalStateException referenceEqualityNotDefined(final Type<?> leftType, final Type<?> rightType) {
         return new IllegalStateException(
             format(
                 "Reference equality is not defined for the types '%s' and '%s'.",
@@ -363,7 +365,7 @@ final class Error {
         return new IllegalStateException(
             format(
                 "An invocation target expression is required for a call to non-static " +
-                "method '%s.%s'.",
+                METHOD_REFERENCE_FORMAT,
                 method.getDeclaringType().getBriefDescription(),
                 method.getName()
             )
@@ -395,18 +397,18 @@ final class Error {
         return new IllegalStateException(
             format(
                 "An invocation target expression cannot be used to call static " +
-                "method '%s.%s'.",
+                METHOD_REFERENCE_FORMAT,
                 method.getDeclaringType().getBriefDescription(),
                 method.getName()
             )
         );
     }
 
-    public static IllegalStateException targetAndMethodTypeMismatch(final MethodBase method, final Type targetType) {
+    public static IllegalStateException targetAndMethodTypeMismatch(final MethodBase method, final Type<?> targetType) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' is not a valid invocation target for instance " +
-                "method '%s.%s'.",
+                METHOD_REFERENCE_FORMAT,
                 targetType.getBriefDescription(),
                 method.getDeclaringType().getBriefDescription(),
                 method.getName()
@@ -414,7 +416,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException expressionTypeDoesNotMatchParameter(final Type argType, final Type parameterType) {
+    public static IllegalStateException expressionTypeDoesNotMatchParameter(final Type<?> argType, final Type<?> parameterType) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' cannot be used for constructor parameter of type '%s'.",
@@ -424,7 +426,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException expressionTypeDoesNotMatchReturn(final Type bodyType, final Type returnType) {
+    public static IllegalStateException expressionTypeDoesNotMatchReturn(final Type<?> bodyType, final Type<?> returnType) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' cannot be used as the body of a lambda with return type '%s'.",
@@ -434,7 +436,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException expressionTypeDoesNotMatchConstructorParameter(final Type argType, final Type parameterType) {
+    public static IllegalStateException expressionTypeDoesNotMatchConstructorParameter(final Type<?> argType, final Type<?> parameterType) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' cannot be used for parameter of type '%s'.",
@@ -444,7 +446,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException expressionTypeDoesNotMatchMethodParameter(final Type argType, final Type parameterType, final MethodBase method) {
+    public static IllegalStateException expressionTypeDoesNotMatchMethodParameter(final Type<?> argType, final Type<?> parameterType, final MethodBase method) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' cannot be used for parameter of type '%s' of method '%s.%s'.",
@@ -456,7 +458,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException expressionTypeDoesNotMatchAssignment(final Type leftType, final Type rightType) {
+    public static IllegalStateException expressionTypeDoesNotMatchAssignment(final Type<?> leftType, final Type<?> rightType) {
         return new IllegalStateException(
             format(
                 "Expression of type '%s' cannot be used for assignment to type '%s'.",
@@ -466,7 +468,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException methodDoesNotExistOnType(final String methodName, final Type type) {
+    public static IllegalStateException methodDoesNotExistOnType(final String methodName, final Type<?> type) {
         return new IllegalStateException(
             format(
                 "No method '%s' exists on type '%s'.",
@@ -476,7 +478,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException fieldDoesNotExistOnType(final String fieldName, final Type type) {
+    public static IllegalStateException fieldDoesNotExistOnType(final String fieldName, final Type<?> type) {
         return new IllegalStateException(
             format(
                 "No field '%s' exists on type '%s'.",
@@ -486,7 +488,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException genericMethodWithArgsDoesNotExistOnType(final String methodName, final Type type) {
+    public static IllegalStateException genericMethodWithArgsDoesNotExistOnType(final String methodName, final Type<?> type) {
         return new IllegalStateException(
             format(
                 "No generic method '%s' on type '%s' is compatible with the supplied type arguments and arguments.  " +
@@ -497,7 +499,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException methodWithArgsDoesNotExistOnType(final String methodName, final Type type) {
+    public static IllegalStateException methodWithArgsDoesNotExistOnType(final String methodName, final Type<?> type) {
         return new IllegalStateException(
             format(
                 "No method '%s' on type '%s' is compatible with the supplied arguments.",
@@ -507,7 +509,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException methodWithMoreThanOneMatch(final String methodName, final Type type) {
+    public static IllegalStateException methodWithMoreThanOneMatch(final String methodName, final Type<?> type) {
         return new IllegalStateException(
             format(
                 "More than one method '%s' on type '%s' is compatible with the supplied arguments.",
@@ -554,7 +556,7 @@ final class Error {
         return new IllegalStateException("Lambda type parameter must be an interface type with exactly one method.");
     }
 
-    public static IllegalStateException parameterExpressionNotValidForDelegate(final Type parameterType, final Type delegateParameterType) {
+    public static IllegalStateException parameterExpressionNotValidForDelegate(final Type<?> parameterType, final Type<?> delegateParameterType) {
         return new IllegalStateException(
             format(
                 "ParameterExpression of type '%s' cannot be used for delegate parameter of type '%s'.",
@@ -568,7 +570,7 @@ final class Error {
         return new IllegalStateException("Label type must be void if an expression is not supplied.");
     }
 
-    public static IllegalArgumentException expressionTypeDoesNotMatchLabel(final Type valueType, final Type expectedType) {
+    public static IllegalArgumentException expressionTypeDoesNotMatchLabel(final Type<?> valueType, final Type<?> expectedType) {
         return new IllegalArgumentException(
             format(
                 "Expression of type '%s' cannot be used for return type '%s'.",
@@ -578,7 +580,7 @@ final class Error {
         );
     }
 
-    public static IllegalArgumentException expressionTypeCannotInitializeArrayType(final Type itemType, final Type arrayElementType) {
+    public static IllegalArgumentException expressionTypeCannotInitializeArrayType(final Type<?> itemType, final Type<?> arrayElementType) {
         return new IllegalArgumentException(
             format(
                 "An expression of type '%s' cannot be used to initialize an array of type '%s'.",
@@ -588,7 +590,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException catchVariableMustBeCompatibleWithCatchType(final Type catchType, final Type variableType) {
+    public static IllegalStateException catchVariableMustBeCompatibleWithCatchType(final Type<?> catchType, final Type<?> variableType) {
         return new IllegalStateException(
             format(
                 "A variable of type '%s' cannot be used with a catch block with filter type '%s'.",
@@ -631,8 +633,8 @@ final class Error {
     }
 
     public static IllegalStateException testValueTypeDoesNotMatchComparisonMethodParameter(
-        final Type testValueType,
-        final Type parameterType) {
+        final Type<?> testValueType,
+        final Type<?> parameterType) {
 
         return new IllegalStateException(
             format(
@@ -663,7 +665,7 @@ final class Error {
         );
     }
 
-    public static IllegalStateException undefinedVariable(final String name, final Type type, final String currentLambdaName) {
+    public static IllegalStateException undefinedVariable(final String name, final Type<?> type, final String currentLambdaName) {
         return new IllegalStateException(
             format(
                 "Undefined variable '%s' of type %s in lambda '%s'.",

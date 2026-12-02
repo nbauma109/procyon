@@ -4,7 +4,7 @@ import com.strobel.assembler.Collection;
 import com.strobel.core.VerifyArgument;
 
 class RecordTypeDefinition extends TypeDefinition {
-    final static TypeDefinition INSTANCE = new RecordTypeDefinition();
+    static final TypeDefinition INSTANCE = new RecordTypeDefinition();
 
     private RecordTypeDefinition() {
         setBaseType(BuiltinTypes.Object);
@@ -23,7 +23,7 @@ class RecordTypeDefinition extends TypeDefinition {
         setResolver(MetadataSystem.instance());
     }
 
-    private final static class RecordMethod extends MethodDefinition {
+    private static final class RecordMethod extends MethodDefinition {
         RecordMethod(final RecordTypeDefinition declaringType, final MethodDefinition baseMethod) {
             VerifyArgument.notNull(declaringType, "declaringType");
             VerifyArgument.notNull(baseMethod, "baseMethod");

@@ -38,17 +38,14 @@ public final class IdentifierBackReference extends Pattern {
     public final boolean matches(final INode other, final Match match) {
         final Identifier identifier;
 
-        if (other instanceof AstNode) {
-            if ((identifier = ((AstNode) other).getChildByRole(Roles.IDENTIFIER)) != null &&
-                !identifier.isNull() &&
-                !any(((AstNode) other).getChildrenByRole(Roles.TYPE_ARGUMENT))) {
+        if (other instanceof AstNode &&
+            (identifier = ((AstNode) other).getChildByRole(Roles.IDENTIFIER)) != null && !identifier.isNull() && !any(((AstNode) other).getChildrenByRole(Roles.TYPE_ARGUMENT))) {
 
-                final INode referenced = lastOrDefault(match.get(_referencedGroupName));
+            final INode referenced = lastOrDefault(match.get(_referencedGroupName));
 
-                return referenced instanceof AstNode &&
-                       (Pattern.matchString(identifier.getName(), ((AstNode) referenced).getChildByRole(Roles.IDENTIFIER).getName()) ||
-                        Pattern.matchString(((AstNode) referenced).getChildByRole(Roles.IDENTIFIER).getName(), identifier.getName()));
-            }
+            return referenced instanceof AstNode &&
+                   (Pattern.matchString(identifier.getName(), ((AstNode) referenced).getChildByRole(Roles.IDENTIFIER).getName()) ||
+                    Pattern.matchString(((AstNode) referenced).getChildByRole(Roles.IDENTIFIER).getName(), identifier.getName()));
         }
 
         return false;

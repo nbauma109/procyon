@@ -34,7 +34,10 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 
 @SuppressWarnings({ "ConstantConditions", "UnusedReturnValue" })
 public final class AstOptimizer {
-    private final static Logger LOG = Logger.getLogger(AstOptimizer.class.getSimpleName());
+    private static final String CONTEXT_ARGUMENT_NAME = "context";
+    private static final String METHOD_ARGUMENT_NAME = "method";
+
+    private static final Logger LOG = Logger.getLogger(AstOptimizer.class.getSimpleName());
 
     private int _nextLabelIndex;
 
@@ -43,8 +46,8 @@ public final class AstOptimizer {
     }
 
     public static void optimize(final DecompilerContext context, final Block method, final AstOptimizationStep abortBeforeStep) {
-        VerifyArgument.notNull(context, "context");
-        VerifyArgument.notNull(method, "method");
+        VerifyArgument.notNull(context, CONTEXT_ARGUMENT_NAME);
+        VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
         LOG.fine("Beginning bytecode AST optimization...");
 
@@ -379,12 +382,7 @@ public final class AstOptimizer {
 
         @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
         final Map<BasicBlock, List<Label>> embeddedLabels = new DefaultMap<>(
-            new Supplier<List<Label>>() {
-                @Override
-                public List<Label> get() {
-                    return new ArrayList<>();
-                }
-            }
+            (Supplier<List<Label>>) () -> new ArrayList<>()
         );
 
         for (final BasicBlock basicBlock : method.getChildrenAndSelfRecursive(BasicBlock.class)) {
@@ -432,30 +430,23 @@ public final class AstOptimizer {
                 if (body.get(i) instanceof TryCatchBlock) {
                     final TryCatchBlock tryCatch = (TryCatchBlock) body.get(i);
 
-                    if (tryCatch.getTryBlock().getBody().isEmpty()) {
-                        if (tryCatch.getFinallyBlock() == null || tryCatch.getFinallyBlock().getBody().isEmpty()) {
-                            body.remove(i--);
-                            continue;
-                        }
+                    if (tryCatch.getTryBlock().getBody().isEmpty() &&
+                        (tryCatch.getFinallyBlock() == null || tryCatch.getFinallyBlock().getBody().isEmpty())) {
+                        body.remove(i--);
+                        continue;
                     }
 
                     if (tryCatch.getFinallyBlock() != null &&
-                        tryCatch.getCatchBlocks().isEmpty()) {
+                        tryCatch.getCatchBlocks().isEmpty() &&
+                        tryCatch.getTryBlock().getBody().size() == 1 &&
+                        tryCatch.getTryBlock().getBody().get(0) instanceof TryCatchBlock) {
 
-                        if (tryCatch.getTryBlock().getBody().size() == 1 &&
-                            tryCatch.getTryBlock().getBody().get(0) instanceof TryCatchBlock) {
+                        final TryCatchBlock innerTryCatch = (TryCatchBlock) tryCatch.getTryBlock().getBody().get(0);
 
-                            final TryCatchBlock innerTryCatch = (TryCatchBlock) tryCatch.getTryBlock().getBody().get(0);
-
-                            if (innerTryCatch.getFinallyBlock() == null) {
-                                tryCatch.setTryBlock(innerTryCatch.getTryBlock());
-                                tryCatch.getCatchBlocks().addAll(innerTryCatch.getCatchBlocks());
-                            }
+                        if (innerTryCatch.getFinallyBlock() == null) {
+                            tryCatch.setTryBlock(innerTryCatch.getTryBlock());
+                            tryCatch.getCatchBlocks().addAll(innerTryCatch.getCatchBlocks());
                         }
-//                        else if (tryCatch.getFinallyBlock().getBody().isEmpty()) {
-//                            body.remove(i);
-//                            body.addAll(i, tryCatch.getTryBlock().getBody());
-//                        }
                     }
                 }
             }
@@ -534,7 +525,7 @@ public final class AstOptimizer {
                     }
                 }
 
-                if (body.size() >= 1 &&
+                if (!body.isEmpty() &&
                     matchGetArguments(body.get(body.size() - 1), AstCode.AThrow, a) &&
                     matchLoadAny(a.get(0), exceptionCopies)) {
 
@@ -692,12 +683,7 @@ public final class AstOptimizer {
 
         final boolean removeAll = all(
             monitorExitNodes,
-            new Predicate<Node>() {
-                @Override
-                public boolean test(final Node node) {
-                    return match(node, AstCode.MonitorExit);
-                }
-            }
+            node -> match(node, AstCode.MonitorExit)
         );
 
         if (removeAll) {
@@ -783,12 +769,7 @@ public final class AstOptimizer {
 
         final List<Expression> branchExpressions = method.getSelfAndChildrenRecursive(
             Expression.class,
-            new Predicate<Expression>() {
-                @Override
-                public boolean test(final Expression e) {
-                    return e.isBranch();
-                }
-            }
+            e -> e.isBranch()
         );
 
         for (final Expression e : branchExpressions) {
@@ -1408,7 +1389,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="RemoveInnerClassInitSecurityChecks Step">
 
-    private final static class RemoveInnerClassAccessNullChecksOptimization extends AbstractExpressionOptimization {
+    private static final class RemoveInnerClassAccessNullChecksOptimization extends AbstractExpressionOptimization {
         protected RemoveInnerClassAccessNullChecksOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -1975,7 +1956,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="JoinBasicBlocks Step">
 
-    private final static class JoinBasicBlocksOptimization extends AbstractBasicBlockOptimization {
+    private static final class JoinBasicBlocksOptimization extends AbstractBasicBlockOptimization {
         protected JoinBasicBlocksOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2030,7 +2011,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="SimplifyTernaryOperator Step">
 
-    private final static class SimplifyTernaryOperatorOptimization extends AbstractBasicBlockOptimization {
+    private static final class SimplifyTernaryOperatorOptimization extends AbstractBasicBlockOptimization {
         protected SimplifyTernaryOperatorOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2363,7 +2344,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="SimplifyTernaryOperatorRoundTwo Step">
 
-    private final static class SimplifyTernaryOperatorRoundTwoOptimization extends AbstractExpressionOptimization {
+    private static final class SimplifyTernaryOperatorRoundTwoOptimization extends AbstractExpressionOptimization {
         protected SimplifyTernaryOperatorRoundTwoOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2494,7 +2475,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="SimplifyLogicalNot Step">
 
-    private final static class SimplifyLogicalNotOptimization extends AbstractExpressionOptimization {
+    private static final class SimplifyLogicalNotOptimization extends AbstractExpressionOptimization {
         protected SimplifyLogicalNotOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2514,7 +2495,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="TransformObjectInitializers Step">
 
-    private final static class TransformObjectInitializersOptimization extends AbstractExpressionOptimization {
+    private static final class TransformObjectInitializersOptimization extends AbstractExpressionOptimization {
         protected TransformObjectInitializersOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2611,7 +2592,7 @@ public final class AstOptimizer {
         for (final Expression e : method.getSelfAndChildrenRecursive(Expression.class)) {
             if (matchGetArguments(e, AstCode.InvokeSpecial, ctor, args) &&
                 ctor.get().isConstructor() &&
-                args.size() > 0 &&
+                !args.isEmpty() &&
                 matchLoad(first(args), variable)) {
 
                 final Expression storeNew = newExpressions.get(variable.value);
@@ -2678,7 +2659,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="TransformArrayInitializers Step">
 
-    private final static class TransformArrayInitializersOptimization extends AbstractExpressionOptimization {
+    private static final class TransformArrayInitializersOptimization extends AbstractExpressionOptimization {
         protected TransformArrayInitializersOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2827,7 +2808,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="MakeAssignmentExpressions Step">
 
-    private final static class MakeAssignmentExpressionsOptimization extends AbstractExpressionOptimization {
+    private static final class MakeAssignmentExpressionsOptimization extends AbstractExpressionOptimization {
         protected MakeAssignmentExpressionsOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -2987,7 +2968,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="IntroducePostIncrement Step">
 
-    private final static class IntroducePostIncrementOptimization extends AbstractExpressionOptimization {
+    private static final class IntroducePostIncrementOptimization extends AbstractExpressionOptimization {
         protected IntroducePostIncrementOptimization(final DecompilerContext context, final Block method) {
             super(context, method);
         }
@@ -3096,12 +3077,7 @@ public final class AstOptimizer {
             if (recombineVariables) {
                 replaceVariables(
                     method,
-                    new Function<Variable, Variable>() {
-                        @Override
-                        public Variable apply(final Variable old) {
-                            return old == nextExpression.getOperand() ? (Variable) initializer.get().getOperand() : old;
-                        }
-                    }
+                    old -> old == nextExpression.getOperand() ? (Variable) initializer.get().getOperand() : old
                 );
             }
 
@@ -3239,17 +3215,13 @@ public final class AstOptimizer {
                 }
             }
 
-            if (matchGetOperand(amountArgument, AstCode.LdC, incrementAmount) &&
-                !(incrementAmount.get() instanceof Float ||
-                  incrementAmount.get() instanceof Double)) {
-
-                if (incrementAmount.get().longValue() == 1L || incrementAmount.get().longValue() == -1L) {
-                    incrementAmount.set(
-                        decrement ? -incrementAmount.get().intValue()
-                                  : incrementAmount.get().intValue()
-                    );
-                    return incrementCode;
-                }
+            if (matchGetOperand(amountArgument, AstCode.LdC, incrementAmount) && !(incrementAmount.get() instanceof Float || incrementAmount.get() instanceof Double) &&
+                (incrementAmount.get().longValue() == 1L || incrementAmount.get().longValue() == -1L)) {
+                incrementAmount.set(
+                    decrement ? -incrementAmount.get().intValue()
+                              : incrementAmount.get().intValue()
+                );
+                return incrementCode;
             }
 
             return AstCode.Nop;
@@ -3461,24 +3433,21 @@ public final class AstOptimizer {
 
         replaceVariables(
             method,
-            new Function<Variable, Variable>() {
-                @Override
-                public final Variable apply(final Variable v) {
-                    final VariableDefinition originalVariable = v.getOriginalVariable();
+            v -> {
+                final VariableDefinition originalVariable = v.getOriginalVariable();
 
-                    if (originalVariable == null) {
-                        return v;
-                    }
-
-                    Variable combinedVariable = map.get(originalVariable);
-
-                    if (combinedVariable == null) {
-                        map.put(originalVariable, v);
-                        combinedVariable = v;
-                    }
-
-                    return combinedVariable;
+                if (originalVariable == null) {
+                    return v;
                 }
+
+                Variable combinedVariable = map.get(originalVariable);
+
+                if (combinedVariable == null) {
+                    map.put(originalVariable, v);
+                    combinedVariable = v;
+                }
+
+                return combinedVariable;
             }
         );
     }
@@ -3487,7 +3456,7 @@ public final class AstOptimizer {
 
     // <editor-fold defaultstate="collapsed" desc="InlineLambdas Step">
 
-    private final static class InlineLambdasOptimization extends AbstractExpressionOptimization {
+    private static final class InlineLambdasOptimization extends AbstractExpressionOptimization {
         private final MutableInteger _lambdaCount = new MutableInteger();
 
         protected InlineLambdasOptimization(final DecompilerContext context, final Block method) {
@@ -3825,8 +3794,8 @@ public final class AstOptimizer {
     }
 
     @SuppressWarnings("ProtectedField")
-    private static abstract class AbstractBasicBlockOptimization implements BasicBlockOptimization {
-        protected final static BasicBlock EMPTY_BLOCK = new BasicBlock();
+    private abstract static class AbstractBasicBlockOptimization implements BasicBlockOptimization {
+        protected static final BasicBlock EMPTY_BLOCK = new BasicBlock();
 
         @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
         protected final Map<Label, MutableInteger> labelGlobalRefCount = new DefaultMap<>(MutableInteger.SUPPLIER);
@@ -3837,9 +3806,9 @@ public final class AstOptimizer {
         protected final Block method;
 
         protected AbstractBasicBlockOptimization(final DecompilerContext context, final Block method) {
-            this.context = VerifyArgument.notNull(context, "context");
+            this.context = VerifyArgument.notNull(context, CONTEXT_ARGUMENT_NAME);
             this.resolver = context.getCurrentType().getResolver();
-            this.method = VerifyArgument.notNull(method, "method");
+            this.method = VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
 
             for (final Expression e : method.getSelfAndChildrenRecursive(Expression.class)) {
                 if (e.isBranch()) {
@@ -3860,15 +3829,15 @@ public final class AstOptimizer {
     }
 
     @SuppressWarnings("ProtectedField")
-    private static abstract class AbstractExpressionOptimization implements ExpressionOptimization {
+    private abstract static class AbstractExpressionOptimization implements ExpressionOptimization {
         protected final DecompilerContext context;
         protected final MetadataSystem metadataSystem;
         protected final Block method;
 
         protected AbstractExpressionOptimization(final DecompilerContext context, final Block method) {
-            this.context = VerifyArgument.notNull(context, "context");
+            this.context = VerifyArgument.notNull(context, CONTEXT_ARGUMENT_NAME);
             this.metadataSystem = MetadataSystem.instance();
-            this.method = VerifyArgument.notNull(method, "method");
+            this.method = VerifyArgument.notNull(method, METHOD_ARGUMENT_NAME);
         }
     }
 
@@ -3911,7 +3880,7 @@ public final class AstOptimizer {
         return modified;
     }
 
-    private static abstract class AbstractBranchBlockOptimization extends AbstractBasicBlockOptimization {
+    private abstract static class AbstractBranchBlockOptimization extends AbstractBasicBlockOptimization {
         protected final StrongBox<Expression> expression = new StrongBox<>();
         protected final StrongBox<Label> label1 = new StrongBox<>();
         protected final StrongBox<Label> label2 = new StrongBox<>();
@@ -3990,10 +3959,7 @@ public final class AstOptimizer {
             }
         }
 
-        //noinspection UnusedDeclaration
-        for (final AstCode code : codes) {
-            body.remove(body.size() - 1);
-        }
+        body.subList(body.size() - codes.length, body.size()).clear();
     }
 
     static Expression makeLeftAssociativeShortCircuit(final AstCode code, final Expression left, final Expression right) {
@@ -4024,7 +3990,7 @@ public final class AstOptimizer {
         }
     }
 
-    private final static BooleanBox SCRATCH_BOOLEAN_BOX = new BooleanBox();
+    private static final BooleanBox SCRATCH_BOOLEAN_BOX = new BooleanBox();
 
     static Expression simplifyLogicalNot(final Expression expression) {
         final Expression result = simplifyLogicalNot(expression, SCRATCH_BOOLEAN_BOX);

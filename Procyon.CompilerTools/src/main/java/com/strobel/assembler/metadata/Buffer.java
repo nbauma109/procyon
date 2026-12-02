@@ -26,7 +26,9 @@ import java.util.Arrays;
  * @author Mike Strobel
  */
 public class Buffer {
-    private final static int DEFAULT_SIZE = 64;
+    private static final String MALFORMED_INPUT_PREFIX = "malformed input around byte ";
+
+    private static final int DEFAULT_SIZE = 64;
 
     private byte[] _data;
     private int _length;
@@ -126,14 +128,16 @@ public class Buffer {
         final byte[] byteBuffer = new byte[utfLength];
         final char[] charBuffer = new char[utfLength];
 
-        int ch, ch2, ch3;
+        int ch;
+        int ch2;
+        int ch3;
         int count = 0;
         int charactersRead = 0;
 
         read(byteBuffer, 0, utfLength);
 
         while (count < utfLength) {
-            ch = (int) byteBuffer[count] & 0xFF;
+            ch = byteBuffer[count] & 0xFF;
             if (ch > 127) {
                 break;
             }
@@ -142,7 +146,7 @@ public class Buffer {
         }
 
         while (count < utfLength) {
-            ch = (int) byteBuffer[count] & 0xff;
+            ch = byteBuffer[count] & 0xff;
 
             switch (ch & 0xE0) {
                 case 0x00:
@@ -166,10 +170,10 @@ public class Buffer {
                         throw new IllegalStateException("malformed input: partial character at end");
                     }
 
-                    ch2 = (int) byteBuffer[count - 1];
+                    ch2 = byteBuffer[count - 1];
 
                     if ((ch2 & 0xC0) != 0x80) {
-                        throw new IllegalStateException("malformed input around byte " + count);
+                        throw new IllegalStateException(MALFORMED_INPUT_PREFIX + count);
                     }
 
                     charBuffer[charactersRead++] = (char) ((ch & 0x1F) << 6 | ch2 & 0x3F);
@@ -183,11 +187,11 @@ public class Buffer {
                         throw new IllegalStateException("malformed input: partial character at end");
                     }
 
-                    ch2 = (int) byteBuffer[count - 2];
-                    ch3 = (int) byteBuffer[count - 1];
+                    ch2 = byteBuffer[count - 2];
+                    ch3 = byteBuffer[count - 1];
 
                     if ((ch2 & 0xC0) != 0x80 || (ch3 & 0xC0) != 0x80) {
-                        throw new IllegalStateException("malformed input around byte " + (count - 1));
+                        throw new IllegalStateException(MALFORMED_INPUT_PREFIX + (count - 1));
                     }
 
                     charBuffer[charactersRead++] = (char) ((ch & 0x0F) << 12 |
@@ -197,7 +201,7 @@ public class Buffer {
 
                 default:
                     /* 10xx xxxx,  1111 xxxx */
-                    throw new IllegalStateException("malformed input around byte " + count);
+                    throw new IllegalStateException(MALFORMED_INPUT_PREFIX + count);
             }
         }
 

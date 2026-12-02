@@ -37,15 +37,15 @@ import java.util.Map;
  * User: Mike Strobel Date: 1/6/13 Time: 4:09 PM
  */
 public final class Frame {
-    public final static FrameValue[] EMPTY_VALUES = EmptyArrayCache.fromElementType(FrameValue.class);
+    public static final FrameValue[] EMPTY_VALUES = EmptyArrayCache.fromElementType(FrameValue.class);
 
-    public final static Frame NEW_EMPTY = new Frame(
+    public static final Frame NEW_EMPTY = new Frame(
         FrameType.New,
         EmptyArrayCache.fromElementType(FrameValue.class),
         EmptyArrayCache.fromElementType(FrameValue.class)
     );
 
-    public final static Frame SAME = new Frame(
+    public static final Frame SAME = new Frame(
         FrameType.Same,
         EmptyArrayCache.fromElementType(FrameValue.class),
         EmptyArrayCache.fromElementType(FrameValue.class)
@@ -343,10 +343,8 @@ public final class Frame {
             return false;
         }
 
-        if (t == FrameValue.NULL) {
-            if (u == FrameValue.NULL) {
-                return false;
-            }
+        if ((t == FrameValue.NULL) && (u == FrameValue.NULL)) {
+            return false;
         }
 
         if (u == FrameValue.EMPTY) {

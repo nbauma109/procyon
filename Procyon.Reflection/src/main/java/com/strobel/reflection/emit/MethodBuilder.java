@@ -587,7 +587,8 @@ public final class MethodBuilder extends MethodInfo {
         Type<?>[] catchClass;
         int[] exceptionType;
         int numberOfCatches;
-        int startAddress, endAddress;
+        int startAddress;
+        int endAddress;
 
         _declaringType.verifyNotCreated();
 
@@ -645,7 +646,7 @@ public final class MethodBuilder extends MethodInfo {
                             );
                             break;
 
-                        case __ExceptionInfo.Finally:
+                        case __ExceptionInfo.FINALLY:
                             _exceptions[counter++] = new __ExceptionInstance(
                                 startAddress,
                                 exception.getEndAddress(),

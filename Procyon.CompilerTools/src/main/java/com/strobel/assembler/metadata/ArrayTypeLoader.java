@@ -18,7 +18,6 @@ package com.strobel.assembler.metadata;
 
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.ir.ConstantPool;
-import com.strobel.core.ExceptionUtilities;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 
@@ -27,7 +26,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class ArrayTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(ArrayTypeLoader.class.getSimpleName());
+    private static final String CLASS_HEADER_ERROR = "Error parsing classfile header.";
+
+    private static final Logger LOG = Logger.getLogger(ArrayTypeLoader.class.getSimpleName());
 
     private final Buffer _buffer;
     private Throwable _parseError;
@@ -61,7 +62,7 @@ public final class ArrayTypeLoader implements ITypeLoader {
     private void ensureParsed(final boolean throwOnError) {
         if (_parsed) {
             if (throwOnError && _parseError != null) {
-                throw new IllegalStateException("Error parsing classfile header.", _parseError);
+                throw new IllegalStateException(CLASS_HEADER_ERROR, _parseError);
             }
             return;
         }
@@ -81,11 +82,11 @@ public final class ArrayTypeLoader implements ITypeLoader {
             _parseError = t;
 
             if (LOG.isLoggable(Level.FINE)) {
-                LOG.log(Level.FINE, "Error parsing classfile header.", t);
+                LOG.log(Level.FINE, CLASS_HEADER_ERROR, t);
             }
 
             if (throwOnError) {
-                throw new IllegalStateException("Error parsing classfile header.", t);
+                throw new IllegalStateException(CLASS_HEADER_ERROR, t);
             }
         }
         finally {

@@ -32,6 +32,8 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
+    private static final String FIELD_ACCESS_NAME = "fieldAccess";
+
     private final DecompilerContext _context;
 
     public EclipseEnumSwitchRewriterTransform(final DecompilerContext context) {
@@ -47,8 +49,8 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
         }
     }
 
-    private final static class Visitor extends ContextTrackingVisitor<Void> {
-        private final static class SwitchMapInfo {
+    private static final class Visitor extends ContextTrackingVisitor<Void> {
+        private static final class SwitchMapInfo {
             final FieldReference switchMapField;
             final List<SwitchStatement> switches = new ArrayList<>();
             final Map<Integer, Expression> mappings = new LinkedHashMap<>();
@@ -143,7 +145,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                 final Match m = SWITCH_TABLE_METHOD_BODY.match(node.getBody());
 
                 if (m.success()) {
-                    final MemberReferenceExpression fieldAccess = first(m.<MemberReferenceExpression>get("fieldAccess"));
+                    final MemberReferenceExpression fieldAccess = first(m.<MemberReferenceExpression>get(FIELD_ACCESS_NAME));
                     final FieldReference field = (FieldReference) fieldAccess.getUserData(Keys.MEMBER_REFERENCE);
                     final List<MemberReferenceExpression> enumValues = toList(m.<MemberReferenceExpression>get("enumValue"));
                     final List<PrimitiveExpression> tableValues = toList(m.<PrimitiveExpression>get("tableValue"));
@@ -305,8 +307,8 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
             return field.getFullName() + ":" + field.getErasedSignature();
         }
 
-        private final static INode SWITCH_INPUT;
-        private final static INode SWITCH_TABLE_METHOD_BODY;
+        private static final INode SWITCH_INPUT;
+        private static final INode SWITCH_TABLE_METHOD_BODY;
 
         static {
             final SimpleType intType = new SimpleType("int");
@@ -336,7 +338,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                     new AssignmentExpression(
                         new DeclaredVariableBackReference("v1").toExpression(),
                         new MemberReferenceExpressionRegexNode(
-                            "fieldAccess",
+                            FIELD_ACCESS_NAME,
                             new TypedNode(TypeReferenceExpression.class),
                             "\\$SWITCH_TABLE\\$.*"
                         ).toExpression()
@@ -426,7 +428,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                     new BlockStatement(
                         new ExpressionStatement(
                             new AssignmentExpression(
-                                new BackReference("fieldAccess").toExpression(),
+                                new BackReference(FIELD_ACCESS_NAME).toExpression(),
                                 new DeclaredVariableBackReference("v2").toExpression()
                             )
                         ),
@@ -435,7 +437,7 @@ public class EclipseEnumSwitchRewriterTransform implements IAstTransform {
                     new ReturnStatement(
                         Expression.MYSTERY_OFFSET,
                         new AssignmentExpression(
-                            new BackReference("fieldAccess").toExpression(),
+                            new BackReference(FIELD_ACCESS_NAME).toExpression(),
                             new DeclaredVariableBackReference("v2").toExpression()
                         )
                     )

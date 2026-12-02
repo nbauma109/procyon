@@ -107,7 +107,7 @@ public class VariableInitializer extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null VariableInitializer">
 
-    public final static VariableInitializer NULL = new NullVariableInitializer();
+    public static final VariableInitializer NULL = new NullVariableInitializer();
 
     private static final class NullVariableInitializer extends VariableInitializer {
         @Override
@@ -134,7 +134,7 @@ public class VariableInitializer extends AstNode {
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends VariableInitializer {
+    private static final class PatternPlaceholder extends VariableInitializer {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

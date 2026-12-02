@@ -28,7 +28,7 @@ import java.util.List;
 
 @SuppressWarnings("DuplicatedCode")
 public abstract class TypeReference extends MemberReference implements IGenericParameterProvider, IGenericContext {
-    public final static TypeReference[] EMPTY_REFERENCES = new TypeReference[0];
+    public static final TypeReference[] EMPTY_REFERENCES = new TypeReference[0];
 
     private String _name;
     private TypeReference _declaringType;
@@ -89,6 +89,7 @@ public abstract class TypeReference extends MemberReference implements IGenericP
 
     public abstract String getSimpleName();
 
+    @Override
     public String getFullName() {
         final StringBuilder name = new StringBuilder();
         appendName(name, true, true);
@@ -649,75 +650,29 @@ public abstract class TypeReference extends MemberReference implements IGenericP
     // </editor-fold>
 
     @SuppressWarnings("unused")
-    protected final static class TypeFunctions {
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_DESCRIPTION = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendDescription(builder);
-            }
-        };
+    protected static final class TypeFunctions {
+        private TypeFunctions() {
+            throw ContractUtils.unsupported();
+        }
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_BRIEF_DESCRIPTION = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendBriefDescription(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_DESCRIPTION = (builder, item) -> item.appendDescription(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_CLASS_DESCRIPTION = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendClassDescription(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_BRIEF_DESCRIPTION = (builder, item) -> item.appendBriefDescription(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_SIMPLE_DESCRIPTION = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendSimpleDescription(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_CLASS_DESCRIPTION = (builder, item) -> item.appendClassDescription(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_ERASED_DESCRIPTION = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendErasedDescription(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_SIMPLE_DESCRIPTION = (builder, item) -> item.appendSimpleDescription(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_SIGNATURE = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendSignature(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_ERASED_DESCRIPTION = (builder, item) -> item.appendErasedDescription(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_GENERIC_SIGNATURE = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendGenericSignature(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_SIGNATURE = (builder, item) -> item.appendSignature(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_CLASS_SIGNATURE = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendClassSignature(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_GENERIC_SIGNATURE = (builder, item) -> item.appendGenericSignature(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_ERASED_SIGNATURE = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendErasedSignature(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_CLASS_SIGNATURE = (builder, item) -> item.appendClassSignature(builder);
 
-        public final static Accumulator<TypeReference, StringBuilder> APPEND_ERASED_CLASS_SIGNATURE = new Accumulator<TypeReference, StringBuilder>() {
-            @Override
-            public StringBuilder accumulate(final StringBuilder builder, final TypeReference item) {
-                return item.appendErasedClassSignature(builder);
-            }
-        };
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_ERASED_SIGNATURE = (builder, item) -> item.appendErasedSignature(builder);
+
+        public static final Accumulator<TypeReference, StringBuilder> APPEND_ERASED_CLASS_SIGNATURE = (builder, item) -> item.appendErasedClassSignature(builder);
     }
 }

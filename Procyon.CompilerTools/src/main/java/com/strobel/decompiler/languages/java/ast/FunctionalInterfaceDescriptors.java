@@ -54,7 +54,7 @@ final class FunctionalInterfaceDescriptors {
     static List<MethodDefinition> descriptorsOf(final TypeDefinition type) {
         final List<MethodDefinition> methods = new ArrayList<>();
 
-        addInterfaceMethods(type, methods, new HashSet<String>());
+        addInterfaceMethods(type, methods, new HashSet<>());
 
         // Only the declaration of the most derived interface counts, whether abstract or default.
         final List<MethodDefinition> declarations = new ArrayList<>();

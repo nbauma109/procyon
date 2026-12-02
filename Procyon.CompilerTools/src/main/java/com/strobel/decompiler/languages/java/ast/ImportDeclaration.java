@@ -24,7 +24,7 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 
 public class ImportDeclaration extends AstNode {
-    public final static TokenRole IMPORT_KEYWORD_RULE = new TokenRole("import", TokenRole.FLAG_KEYWORD);
+    public static final TokenRole IMPORT_KEYWORD_RULE = new TokenRole("import", TokenRole.FLAG_KEYWORD);
 
     public ImportDeclaration() {
     }
@@ -103,7 +103,7 @@ public class ImportDeclaration extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null ImportDeclaration">
 
-    public final static ImportDeclaration NULL = new NullImportDeclaration();
+    public static final ImportDeclaration NULL = new NullImportDeclaration();
 
     private static final class NullImportDeclaration extends ImportDeclaration {
         @Override

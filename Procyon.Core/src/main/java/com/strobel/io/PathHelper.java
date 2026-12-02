@@ -205,6 +205,7 @@ public final class PathHelper {
             }
 
             while (i > root && !isDirectorySeparator(normalizedPath.charAt(--i))) {
+                // Scan backward to the previous directory separator or the root.
             }
 
             return normalizedPath.substring(0, i);
@@ -390,17 +391,16 @@ public final class PathHelper {
 
         int lastSeparatorPosition = 0;
 
-        if (isWindows) {
+        if (isWindows &&
+            !path.isEmpty() && (path.charAt(0) == DirectorySeparator || path.charAt(0) == AlternateDirectorySeparator)) {
             //
             // This code is here for Windows backwards compatibility reasons. It
             // ensures that "\\foo.cs\bar.cs" stays "\\foo.cs\bar.cs" instead of
             // being turned into "\foo.cs\bar.cs".
             //
-            if (path.length() > 0 && (path.charAt(0) == DirectorySeparator || path.charAt(0) == AlternateDirectorySeparator)) {
-                newBuffer.append('\\');
-                index++;
-                lastSignificantChar = 0;
-            }
+            newBuffer.append('\\');
+            index++;
+            lastSignificantChar = 0;
         }
 
         //
@@ -489,16 +489,13 @@ public final class PathHelper {
                         //
                     }
 
-                    if (spaceCount > 0 && firstSegment) {
+                    if (spaceCount > 0 && firstSegment &&
+                        index + 1 < path.length() && (path.charAt(index + 1) == DirectorySeparator || path.charAt(index + 1) == AlternateDirectorySeparator)) {
                         //
                         // Handle strings like " \\server\share".
                         //
-                        if (index + 1 < path.length() &&
-                            (path.charAt(index + 1) == DirectorySeparator ||
-                             path.charAt(index + 1) == AlternateDirectorySeparator)) {
 
-                            newBuffer.append(DirectorySeparator);
-                        }
+                        newBuffer.append(DirectorySeparator);
                     }
                 }
 
@@ -637,53 +634,51 @@ public final class PathHelper {
         //
         // Also, handle "C:\foo\." -> "C:\foo", while "C:\." -> "C:\".
         //
-        if (significantCharCount == 0) {
-            if (dotCount > 0) {
-                // Look for ".[space]*" or "..[space]*"
-                final int start = lastSignificantChar + 1;
+        if (significantCharCount == 0 && dotCount > 0) {
+            // Look for ".[space]*" or "..[space]*"
+            final int start = lastSignificantChar + 1;
 
-                if (path.charAt(start) != '.') {
+            if (path.charAt(start) != '.') {
+                throw Error.illegalPath();
+            }
+
+            //
+            // Only allow "[dot]+[space]*", and normalize the legal ones to
+            // "." or "..".
+            //
+            if (dotCount >= 2) {
+                //
+                // Reject "C:...".
+                //
+                if (startedWithVolumeSeparator && dotCount > 2) {
                     throw Error.illegalPath();
                 }
 
-                //
-                // Only allow "[dot]+[space]*", and normalize the legal ones to
-                // "." or "..".
-                //
-                if (dotCount >= 2) {
+                if (path.charAt(start + 1) == '.') {
                     //
-                    // Reject "C:...".
+                    // Search for a space in the middle of the dots and throw.
                     //
-                    if (startedWithVolumeSeparator && dotCount > 2) {
-                        throw Error.illegalPath();
-                    }
-
-                    if (path.charAt(start + 1) == '.') {
-                        //
-                        // Search for a space in the middle of the dots and throw.
-                        //
-                        for (int i = start + 2; i < start + dotCount; i++) {
-                            if (path.charAt(i) != '.') {
-                                throw Error.illegalPath();
-                            }
-                        }
-
-                        dotCount = 2;
-                    }
-                    else {
-                        if (dotCount > 1) {
+                    for (int i = start + 2; i < start + dotCount; i++) {
+                        if (path.charAt(i) != '.') {
                             throw Error.illegalPath();
                         }
-                        dotCount = 1;
                     }
-                }
 
-                if (dotCount == 2) {
-                    newBuffer.append("..");
+                    dotCount = 2;
                 }
-                else if (start == 0) {
-                    newBuffer.append('.');
+                else {
+                    if (dotCount > 1) {
+                        throw Error.illegalPath();
+                    }
+                    dotCount = 1;
                 }
+            }
+
+            if (dotCount == 2) {
+                newBuffer.append("..");
+            }
+            else if (start == 0) {
+                newBuffer.append('.');
             }
         }
 
@@ -697,12 +692,10 @@ public final class PathHelper {
         //
         // Disallow URLs here.
         //
-        if (fullCheck) {
-            if (StringUtilities.startsWith(newBuffer, "http:") ||
-                StringUtilities.startsWith(newBuffer, "file:")) {
+        if (fullCheck &&
+            (StringUtilities.startsWith(newBuffer, "http:") || StringUtilities.startsWith(newBuffer, "file:"))) {
 
-                throw Error.pathUriFormatNotSupported();
-            }
+            throw Error.pathUriFormatNotSupported();
         }
 
         int normalizedLength = newBuffer.length();

@@ -34,20 +34,22 @@ import java.util.Stack;
 import static java.lang.String.format;
 
 public final class DecompilerHelpers {
+    private static final String WRITER_ARGUMENT_NAME = "writer";
+
     public static void writeType(final ITextOutput writer, final TypeReference type) {
         writeType(writer, type, NameSyntax.SIGNATURE);
     }
 
     public static void writeGenericSignature(final ITextOutput writer, final TypeReference type) {
-        formatGenericSignature(writer, type, new Stack<TypeReference>());
+        formatGenericSignature(writer, type, new Stack<>());
     }
 
     public static void writeType(final ITextOutput writer, final TypeReference type, final NameSyntax syntax) {
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
         VerifyArgument.notNull(syntax, "syntax");
 
-        formatType(writer, type, syntax, type.isDefinition(), new Stack<TypeReference>());
+        formatType(writer, type, syntax, type.isDefinition(), new Stack<>());
     }
 
     public static void writeType(
@@ -57,15 +59,15 @@ public final class DecompilerHelpers {
         final boolean isDefinition) {
 
         VerifyArgument.notNull(type, "type");
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
         VerifyArgument.notNull(syntax, "syntax");
 
-        formatType(writer, type, syntax, isDefinition, new Stack<TypeReference>());
+        formatType(writer, type, syntax, isDefinition, new Stack<>());
     }
 
     public static void writeMethod(final ITextOutput writer, final MethodReference method) {
         VerifyArgument.notNull(method, "method");
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
 
         final Stack<TypeReference> typeStack = new Stack<>();
 
@@ -78,7 +80,7 @@ public final class DecompilerHelpers {
 
     public static void writeMethodSignature(final ITextOutput writer, final IMethodSignature signature) {
         VerifyArgument.notNull(signature, "signature");
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
 
         final Stack<TypeReference> typeStack = new Stack<>();
 
@@ -87,7 +89,7 @@ public final class DecompilerHelpers {
 
     public static void writeMethodHandle(final ITextOutput writer, final MethodHandle handle) {
         VerifyArgument.notNull(handle, "handle");
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
 
         writer.writeReference(handle.getHandleType().name().toLowerCase(), handle.getHandleType());
         writer.write(' ');
@@ -96,7 +98,7 @@ public final class DecompilerHelpers {
 
     public static void writeField(final ITextOutput writer, final FieldReference field) {
         VerifyArgument.notNull(field, "field");
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
 
         final Stack<TypeReference> typeStack = new Stack<>();
 
@@ -112,7 +114,7 @@ public final class DecompilerHelpers {
     }
 
     public static void writeOperand(final ITextOutput writer, final Object operand, final boolean isUnicodeSupported) {
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
         VerifyArgument.notNull(operand, "operand");
 
         if (operand instanceof Instruction) {
@@ -149,7 +151,7 @@ public final class DecompilerHelpers {
                 writer.writeReference(escapeIdentifier(variable.getName()), variable);
             }
             else {
-                writer.writeReference("$" + String.valueOf(variable.getSlot()), variable);
+                writer.writeReference("$" + variable.getSlot(), variable);
             }
 
             return;
@@ -280,7 +282,7 @@ public final class DecompilerHelpers {
     }
 
     public static void writeInstruction(final ITextOutput writer, final Instruction instruction) {
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
         VerifyArgument.notNull(instruction, "instruction");
 
         writer.writeDefinition(offsetToString(instruction.getOffset()), instruction);
@@ -294,13 +296,13 @@ public final class DecompilerHelpers {
     }
 
     public static void writeOffsetReference(final ITextOutput writer, final Instruction instruction) {
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
 
         writer.writeLabel(offsetToString(instruction.getOffset()));
     }
 
     public static void writeEndOffsetReference(final ITextOutput writer, final Instruction instruction) {
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
 
         writer.writeLabel(offsetToString(instruction.getEndOffset()));
     }
@@ -341,7 +343,7 @@ public final class DecompilerHelpers {
     }
 
     public static void writeFrame(final ITextOutput writer, final Frame frame) {
-        VerifyArgument.notNull(writer, "writer");
+        VerifyArgument.notNull(writer, WRITER_ARGUMENT_NAME);
         VerifyArgument.notNull(frame, "frame");
 
         final FrameType frameType = frame.getFrameType();
@@ -699,10 +701,8 @@ public final class DecompilerHelpers {
                     if (count > 0) {
                         writer.writeDelimiter("<");
                         for (int i = 0; i < count; ++i) {
-                            if (syntax != NameSyntax.SIGNATURE) {
-                                if (i != 0) {
-                                    writer.writeDelimiter(", ");
-                                }
+                            if ((syntax != NameSyntax.SIGNATURE) && (i != 0)) {
+                                writer.writeDelimiter(", ");
                             }
 
                             final TypeReference typeArgument = typeArguments.get(i);

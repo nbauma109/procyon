@@ -27,11 +27,11 @@ import com.strobel.decompiler.patterns.Pattern;
 import com.strobel.decompiler.patterns.Role;
 
 public abstract class Expression extends AstNode {
-    public final static Expression[] EMPTY_EXPESSIONS = new Expression[0];
+    public static final Expression[] EMPTY_EXPESSIONS = new Expression[0];
 
     // <editor-fold defaultstate="collapsed" desc="Null Expression">
 
-    public final static Expression NULL = new NullExpression();
+    public static final Expression NULL = new NullExpression();
 
     /**
      * a constant to indicate that no bytecode offset is known for an expression
@@ -106,7 +106,7 @@ public abstract class Expression extends AstNode {
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends Expression {
+    private static final class PatternPlaceholder extends Expression {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

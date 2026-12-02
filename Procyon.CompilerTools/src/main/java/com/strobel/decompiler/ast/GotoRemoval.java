@@ -30,8 +30,8 @@ import static com.strobel.decompiler.ast.PatternMatching.*;
 
 @SuppressWarnings("ConstantConditions")
 final class GotoRemoval {
-    final static int OPTION_MERGE_ADJACENT_LABELS = 0x01;
-    final static int OPTION_REMOVE_REDUNDANT_RETURNS = 0x02;
+    static final int OPTION_MERGE_ADJACENT_LABELS = 0x01;
+    static final int OPTION_REMOVE_REDUNDANT_RETURNS = 0x02;
 
     final Map<Node, Label> labels = new IdentityHashMap<>();
     final Map<Label, Node> labelLookup = new IdentityHashMap<>();
@@ -111,7 +111,7 @@ final class GotoRemoval {
         assert gotoExpression.getCode() == AstCode.Goto;
         assert gotoExpression.getOperand() instanceof Label;
 
-        final Node target = enter(gotoExpression, new LinkedHashSet<Node>());
+        final Node target = enter(gotoExpression, new LinkedHashSet<>());
 
         if (target == null) {
             return false;
@@ -617,12 +617,11 @@ final class GotoRemoval {
         final StrongBox<Label> target = new StrongBox<>();
         final Set<Node> visitedNodes = new LinkedHashSet<>();
 
-    outer:
         for (final Expression e : method.getSelfAndChildrenRecursive(Expression.class)) {
             if (matchGetOperand(e, AstCode.Goto, target)) {
                 visitedNodes.clear();
 
-                final Node exit = exit(e, new HashSet<Node>());
+                final Node exit = exit(e, new HashSet<>());
 
                 if (exit != null && matchLeaveHandler(exit)) {
                     final Node parent = parentLookup.get(e);
@@ -819,12 +818,10 @@ final class GotoRemoval {
                 final List<Node> caseBody = caseBlock.getBody();
                 final int size = caseBody.size();
 
-                if (size >= 2) {
-                    if (caseBody.get(size - 2).isUnconditionalControlFlow() &&
-                        match(caseBody.get(size - 1), AstCode.LoopOrSwitchBreak)) {
+                if ((size >= 2) &&
+                    caseBody.get(size - 2).isUnconditionalControlFlow() && match(caseBody.get(size - 1), AstCode.LoopOrSwitchBreak)) {
 
-                        caseBody.remove(size - 1);
-                    }
+                    caseBody.remove(size - 1);
                 }
             }
 
@@ -927,7 +924,7 @@ final class GotoRemoval {
 
                             if (parent instanceof CaseBlock && grandparent instanceof Switch) {
                                 final List<CaseBlock> blocks = ((Switch) grandparent).getCaseBlocks();
-                                final int caseIndex = blocks.indexOf((CaseBlock) parent);
+                                final int caseIndex = blocks.indexOf(parent);
 
                                 for (int i = caseIndex + 1; i < blocks.size(); i++) {
                                     final CaseBlock otherCase = blocks.get(i);

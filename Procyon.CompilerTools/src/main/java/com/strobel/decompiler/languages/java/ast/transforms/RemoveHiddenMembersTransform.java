@@ -23,7 +23,6 @@ import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeDefinition;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
@@ -132,19 +131,17 @@ public class RemoveHiddenMembersTransform extends ContextTrackingVisitor<Void> {
                 return null;
             }
 
-            if (method.isTypeInitializer()) {
-                if (node.getBody().getStatements().isEmpty()) {
-                    node.remove();
-                    return null;
-                }
+            if (method.isTypeInitializer() && node.getBody().getStatements().isEmpty()) {
+                node.remove();
+                return null;
             }
         }
 
         return null;
     }
 
-    private final static INode DEFAULT_CONSTRUCTOR_BODY;
-    private final static AstNode EMPTY_SUPER;
+    private static final INode DEFAULT_CONSTRUCTOR_BODY;
+    private static final AstNode EMPTY_SUPER;
 
     static {
         DEFAULT_CONSTRUCTOR_BODY = new BlockStatement(
@@ -201,14 +198,9 @@ public class RemoveHiddenMembersTransform extends ContextTrackingVisitor<Void> {
 
                     final boolean hasOtherConstructors = any(
                         declaringType.getDeclaredMethods(),
-                        new Predicate<MethodDefinition>() {
-                            @Override
-                            public boolean test(final MethodDefinition m) {
-                                return m.isConstructor() &&
-                                       !m.isSynthetic() &&
-                                       !StringUtilities.equals(m.getErasedSignature(), method.getErasedSignature());
-                            }
-                        }
+                        m -> m.isConstructor() &&
+                               !m.isSynthetic() &&
+                               !StringUtilities.equals(m.getErasedSignature(), method.getErasedSignature())
                     );
 
                     if (!hasOtherConstructors) {

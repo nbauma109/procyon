@@ -19,7 +19,9 @@ import com.strobel.core.VerifyArgument;
  * @author Mike Strobel
  */
 public final class TypeBindings {
-    private final static TypeBindings EMPTY = new TypeBindings(TypeList.empty(), TypeList.empty());
+    private static final String GENERIC_PARAMETERS_ARGUMENT_NAME = "genericParameters";
+
+    private static final TypeBindings EMPTY = new TypeBindings(TypeList.empty(), TypeList.empty());
 
     private final TypeList _genericParameters;
     private final TypeList _boundTypes;
@@ -43,7 +45,7 @@ public final class TypeBindings {
 
         int hash = 1;
 
-        for (final Type boundType : boundTypes) {
+        for (final Type<?> boundType : boundTypes) {
             if (boundType != null) {
                 hash = hash * 31 + boundType.hashCode();
             }
@@ -58,21 +60,21 @@ public final class TypeBindings {
 
     public static TypeBindings createUnbound(final TypeList genericParameters) {
         return new TypeBindings(
-            VerifyArgument.noNullElements(genericParameters, "genericParameters"),
+            VerifyArgument.noNullElements(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME),
             genericParameters
         );
     }
 
-    public static TypeBindings create(final TypeList genericParameters, final Type... boundTypes) {
+    public static TypeBindings create(final TypeList genericParameters, final Type<?>... boundTypes) {
         return new TypeBindings(
-            VerifyArgument.noNullElements(genericParameters, "genericParameters"),
+            VerifyArgument.noNullElements(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME),
             Type.list(VerifyArgument.noNullElements(boundTypes, "boundTypes"))
         );
     }
 
     public static TypeBindings create(final TypeList genericParameters, final TypeList boundTypes) {
         return new TypeBindings(
-            VerifyArgument.noNullElements(genericParameters, "genericParameters"),
+            VerifyArgument.noNullElements(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME),
             VerifyArgument.noNullElements(boundTypes, "boundTypes")
         );
     }
@@ -85,33 +87,37 @@ public final class TypeBindings {
         return _boundTypes;
     }
 
-    public Type getGenericParameter(final int index) {
+    // The selected generic parameter has no statically known Java type.
+    @SuppressWarnings("java:S1452")
+    public Type<?> getGenericParameter(final int index) {
         VerifyArgument.inRange(0, size(), index, "index");
         return _genericParameters.get(index);
     }
 
-    public Type getBoundType(final int index) {
+    // The selected binding has no statically known Java type.
+    @SuppressWarnings("java:S1452")
+    public Type<?> getBoundType(final int index) {
         VerifyArgument.inRange(0, size(), index, "index");
         return _boundTypes.get(index);
     }
 
-    public boolean containsGenericParameter(final Type type) {
+    public boolean containsGenericParameter(final Type<?> type) {
         return type != null && _genericParameters.contains(type);
     }
 
-    public boolean containsBoundType(final Type type) {
+    public boolean containsBoundType(final Type<?> type) {
         return type != null && _boundTypes.contains(type);
     }
 
     public TypeBindings bindingsFor(final TypeList genericParameters) {
-        if (VerifyArgument.notNull(genericParameters, "genericParameters").isEmpty()) {
+        if (VerifyArgument.notNull(genericParameters, GENERIC_PARAMETERS_ARGUMENT_NAME).isEmpty()) {
             return empty();
         }
 
-        final Type[] boundTypes = new Type[genericParameters.size()];
+        final Type<?>[] boundTypes = new Type<?>[genericParameters.size()];
 
         for (int i = 0, n = genericParameters.size(); i < n; i++) {
-            final Type genericParameter = genericParameters.get(i);
+            final Type<?> genericParameter = genericParameters.get(i);
             final int index = _genericParameters.indexOf(genericParameter);
 
             if (index == -1) {
@@ -125,7 +131,7 @@ public final class TypeBindings {
         return new TypeBindings(genericParameters, Type.list(boundTypes));
     }
 
-    public boolean hasConcreteParameter(final Type genericParameter) {
+    public boolean hasConcreteParameter(final Type<?> genericParameter) {
         final int index = _genericParameters.indexOf(genericParameter);
         return index != -1 &&
                !_boundTypes.get(index).isGenericParameter();
@@ -133,7 +139,7 @@ public final class TypeBindings {
 
     public boolean hasConcreteParameters() {
         for (int i = 0, n = size(); i < n; i++) {
-            final Type parameter = getBoundType(i);
+            final Type<?> parameter = getBoundType(i);
             if (!parameter.isGenericParameter()) {
                 return true;
             }
@@ -143,7 +149,7 @@ public final class TypeBindings {
 
     public boolean hasUnboundParameters() {
         for (int i = 0, n = size(); i < n; i++) {
-            final Type parameter = getBoundType(i);
+            final Type<?> parameter = getBoundType(i);
             if (parameter.isGenericParameter()) {
                 return true;
             }
@@ -151,7 +157,7 @@ public final class TypeBindings {
         return false;
     }
 
-    public boolean hasBoundParameter(final Type genericParameter) {
+    public boolean hasBoundParameter(final Type<?> genericParameter) {
         final int index = _genericParameters.indexOf(genericParameter);
         return index != -1 &&
                _boundTypes.get(index) != genericParameter;
@@ -160,8 +166,8 @@ public final class TypeBindings {
 
     public boolean hasBoundParameters() {
         for (int i = 0, n = size(); i < n; i++) {
-            final Type genericParameter = getGenericParameter(i);
-            final Type parameter = getBoundType(i);
+            final Type<?> genericParameter = getGenericParameter(i);
+            final Type<?> parameter = getBoundType(i);
 
             if (parameter != genericParameter) {
                 return true;
@@ -170,25 +176,25 @@ public final class TypeBindings {
         return false;
     }
 
-    public TypeBindings withAdditionalBinding(final Type genericParameter, final Type typeArgument) {
+    public TypeBindings withAdditionalBinding(final Type<?> genericParameter, final Type<?> typeArgument) {
         final TypeList genericParameters;
-        final Type[] boundTypes;
+        final Type<?>[] boundTypes;
 
         int index = _genericParameters.indexOf(genericParameter);
 
         if (index == -1) {
-            boundTypes = new Type[_genericParameters.size() + 1];
+            boundTypes = new Type<?>[_genericParameters.size() + 1];
             _boundTypes.toArray(boundTypes);
             index = boundTypes.length - 1;
 
-            final Type[] genericParameterArray = new Type[boundTypes.length];
+            final Type<?>[] genericParameterArray = new Type<?>[boundTypes.length];
             _genericParameters.toArray(genericParameterArray);
             genericParameterArray[index] = genericParameter;
             genericParameters = Type.list(genericParameterArray);
         }
         else {
             genericParameters = _genericParameters;
-            boundTypes = _boundTypes.toArray(new Type[_boundTypes.size()]);
+            boundTypes = _boundTypes.toArray(new Type<?>[_boundTypes.size()]);
         }
 
         boundTypes[index] = typeArgument;
@@ -208,25 +214,25 @@ public final class TypeBindings {
     public TypeBindings withAdditionalBindings(final TypeBindings additionalBindings) {
         TypeBindings bindings = this;
 
-        for (final Type parameter : additionalBindings.getGenericParameters()) {
+        for (final Type<?> parameter : additionalBindings.getGenericParameters()) {
             bindings = bindings.withAdditionalBinding(parameter, additionalBindings.getBoundType(parameter));
         }
 
         return bindings;
     }
 
-    public TypeBindings withAdditionalParameter(final Type genericParameter) {
+    public TypeBindings withAdditionalParameter(final Type<?> genericParameter) {
         if (containsGenericParameter(genericParameter)) {
             return this;
         }
 
-        final Type[] genericParameters;
-        final Type[] boundTypes;
+        final Type<?>[] genericParameters;
+        final Type<?>[] boundTypes;
 
         final int newParameterCount = _genericParameters.size() + 1;
 
-        boundTypes = new Type[newParameterCount];
-        genericParameters = new Type[newParameterCount];
+        boundTypes = new Type<?>[newParameterCount];
+        genericParameters = new Type<?>[newParameterCount];
 
         _boundTypes.toArray(boundTypes);
         _genericParameters.toArray(genericParameters);
@@ -237,9 +243,11 @@ public final class TypeBindings {
         return new TypeBindings(Type.list(genericParameters), Type.list(boundTypes));
     }
 
-    public Type findGenericParameter(final String genericParameterName) {
+    // A name does not determine a statically known Java type.
+    @SuppressWarnings("java:S1452")
+    public Type<?> findGenericParameter(final String genericParameterName) {
         for (int i = 0, n = _genericParameters.size(); i < n; i++) {
-            final Type parameter = _genericParameters.get(i);
+            final Type<?> parameter = _genericParameters.get(i);
             if (parameter.getFullName().equals(genericParameterName)) {
                 return parameter;
             }
@@ -247,9 +255,11 @@ public final class TypeBindings {
         return null;
     }
 
-    public Type findBoundType(final String genericParameterName) {
+    // A name does not determine a statically known bound type.
+    @SuppressWarnings("java:S1452")
+    public Type<?> findBoundType(final String genericParameterName) {
         for (int i = 0, n = _genericParameters.size(); i < n; i++) {
-            final Type parameter = _genericParameters.get(i);
+            final Type<?> parameter = _genericParameters.get(i);
             if (parameter.getFullName().equals(genericParameterName)) {
                 return getBoundType(i);
             }
@@ -257,7 +267,9 @@ public final class TypeBindings {
         return null;
     }
 
-    public Type getBoundType(final Type genericParameter) {
+    // The bound type is resolved from metadata and is not known at compile time.
+    @SuppressWarnings("java:S1452")
+    public Type<?> getBoundType(final Type<?> genericParameter) {
         final int index = _genericParameters.indexOf(genericParameter);
         if (index == -1) {
             throw Error.typeParameterNotDefined(genericParameter);
@@ -278,7 +290,7 @@ public final class TypeBindings {
             if (i > 0) {
                 sb.append(',');
             }
-            final Type binding = getBoundType(i);
+            final Type<?> binding = getBoundType(i);
             if (binding == null) {
                 sb.append('<');
                 sb.append(i);
@@ -319,8 +331,8 @@ public final class TypeBindings {
         }
 
         for (int i = 0; i < size; ++i) {
-            final Type parameter = getGenericParameter(i);
-            final Type otherParameter = other.getGenericParameter(i);
+            final Type<?> parameter = getGenericParameter(i);
+            final Type<?> otherParameter = other.getGenericParameter(i);
 
             if (otherParameter == null) {
                 if (parameter != null) {
@@ -331,8 +343,8 @@ public final class TypeBindings {
                 return false;
             }
 
-            final Type binding = getBoundType(i);
-            final Type otherBinding = other.getBoundType(i);
+            final Type<?> binding = getBoundType(i);
+            final Type<?> otherBinding = other.getBoundType(i);
 
             if (otherBinding == null) {
                 if (binding != null) {

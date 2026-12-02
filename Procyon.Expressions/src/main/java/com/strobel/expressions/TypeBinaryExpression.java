@@ -26,10 +26,10 @@ import com.strobel.util.TypeUtils;
  */
 public final class TypeBinaryExpression extends Expression {
     private final Expression _operand;
-    private final Type _typeOperand;
+    private final Type<?> _typeOperand;
     private final ExpressionType _nodeType;
 
-    TypeBinaryExpression(final Expression operand, final Type typeOperand, final ExpressionType nodeType) {
+    TypeBinaryExpression(final Expression operand, final Type<?> typeOperand, final ExpressionType nodeType) {
         _operand = operand;
         _typeOperand = typeOperand;
         _nodeType = nodeType;
@@ -39,7 +39,9 @@ public final class TypeBinaryExpression extends Expression {
         return _operand;
     }
 
-    public final Type getTypeOperand() {
+    // The operand describes an arbitrary runtime type.
+    @SuppressWarnings("java:S1452")
+    public final Type<?> getTypeOperand() {
         return _typeOperand;
     }
 
@@ -89,7 +91,7 @@ public final class TypeBinaryExpression extends Expression {
     }
 
     final Expression reduceTypeEqual() {
-        final Type cType = _operand.getType();
+        final Type<?> cType = _operand.getType();
 
         // We can evaluate the result right now for constants.
         if (_operand.getNodeType() == ExpressionType.Constant) {

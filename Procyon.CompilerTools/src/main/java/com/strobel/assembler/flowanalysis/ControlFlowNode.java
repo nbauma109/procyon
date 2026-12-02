@@ -472,10 +472,5 @@ public final class ControlFlowNode implements Comparable<ControlFlowNode> {
 
     // </editor-fold>
 
-    public final static Predicate<ControlFlowNode> REACHABLE_PREDICATE = new Predicate<ControlFlowNode>() {
-        @Override
-        public boolean test(final ControlFlowNode node) {
-            return node.isReachable();
-        }
-    };
+    public static final Predicate<ControlFlowNode> REACHABLE_PREDICATE = node -> node.isReachable();
 }

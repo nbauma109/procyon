@@ -23,6 +23,8 @@ import com.strobel.core.VerifyArgument;
 import java.util.List;
 
 public final class GenericParameter extends TypeDefinition {
+    private static final String EXTENDS_CLAUSE = " extends ";
+
     private int _position;
     private GenericParameterType _type = GenericParameterType.Type;
     private IGenericParameterProvider _owner;
@@ -167,7 +169,7 @@ public final class GenericParameter extends TypeDefinition {
         final TypeReference upperBound = getExtendsBound();
 
         if (upperBound != null && !upperBound.equals(BuiltinTypes.Object)) {
-            sb.append(" extends ");
+            sb.append(EXTENDS_CLAUSE);
             if (upperBound.isGenericParameter() || upperBound.equals(getDeclaringType())) {
                 return sb.append(upperBound.getFullName());
             }
@@ -184,7 +186,7 @@ public final class GenericParameter extends TypeDefinition {
         final TypeReference upperBound = getExtendsBound();
 
         if (upperBound != null && !upperBound.equals(BuiltinTypes.Object)) {
-            sb.append(" extends ");
+            sb.append(EXTENDS_CLAUSE);
             if (upperBound.isGenericParameter() || upperBound.equals(getDeclaringType())) {
                 return sb.append(upperBound.getName());
             }
@@ -218,7 +220,7 @@ public final class GenericParameter extends TypeDefinition {
         final TypeReference upperBound = getExtendsBound();
 
         if (upperBound != null && !upperBound.equals(BuiltinTypes.Object)) {
-            sb.append(" extends ");
+            sb.append(EXTENDS_CLAUSE);
             if (upperBound.isGenericParameter() || upperBound.equals(getOwner())) {
                 return sb.append(upperBound.getSimpleName());
             }

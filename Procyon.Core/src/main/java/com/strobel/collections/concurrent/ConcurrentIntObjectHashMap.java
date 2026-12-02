@@ -110,7 +110,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
     }
 
     private void rehash() {
-        final IntHashEntry<?>[] oldTable = table;
+        final IntHashEntry<V>[] oldTable = table;
         final int oldCapacity = oldTable.length;
 
         if (oldCapacity >= MAXIMUM_CAPACITY) {
@@ -121,7 +121,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
         final IntHashEntry<V>[] newTable = (IntHashEntry<V>[])new IntHashEntry<?>[newCapacity];
         final int sizeMask = newCapacity - 1;
 
-        for (final IntHashEntry oldEntry : oldTable) {
+        for (final IntHashEntry<V> oldEntry : oldTable) {
             if (oldEntry == null) {
                 continue;
             }
@@ -201,7 +201,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
             else {
                 oldValue = null;
                 ++modCount;
-                t[index] = new IntHashEntry(key, first, value);
+                t[index] = new IntHashEntry<>(key, first, value);
                 count = c;
             }
 
@@ -401,40 +401,30 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
     @NotNull
     @Override
     public Iterable<IntObjectEntry<V>> entries() {
-        return new Iterable<IntObjectEntry<V>>() {
+        return () -> new Iterator<IntObjectEntry<V>>() {
+            private final HashIterator hashIterator = new HashIterator();
+
             @Override
-            public Iterator<IntObjectEntry<V>> iterator() {
-                return new Iterator<IntObjectEntry<V>>() {
-                    private final HashIterator hashIterator = new HashIterator();
+            public final boolean hasNext() {
+                return hashIterator.hasNext();
+            }
 
-                    @Override
-                    public final boolean hasNext() {
-                        return hashIterator.hasNext();
-                    }
+            @Override
+            public final IntObjectEntry<V> next() {
+                final IntHashEntry<V> e = hashIterator.nextEntry();
+                return new SimpleEntry<>(e.key, e.value);
+            }
 
-                    @Override
-                    public final IntObjectEntry<V> next() {
-                        final IntHashEntry<V> e = hashIterator.nextEntry();
-                        return new SimpleEntry<>(e.key, e.value);
-                    }
-
-                    @Override
-                    public final void remove() {
-                        hashIterator.remove();
-                    }
-                };
+            @Override
+            public final void remove() {
+                hashIterator.remove();
             }
         };
     }
 
     @NotNull
     public Iterable<V> elements() {
-        return new Iterable<V>() {
-            @Override
-            public Iterator<V> iterator() {
-                return new ValueIterator();
-            }
-        };
+        return ValueIterator::new;
     }
 
     // </editor-fold>
@@ -505,7 +495,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
 
     // <editor-fold defaultstate="collapsed" desc="SimpleEntry Class">
 
-    private final static class SimpleEntry<V> implements IntObjectEntry<V> {
+    private static final class SimpleEntry<V> implements IntObjectEntry<V> {
         private final int _key;
         private final V _value;
 
@@ -528,7 +518,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
 
     // <editor-fold defaultstate="collapsed" desc="IntHashEntry Class">
 
-    private final static class IntHashEntry<V> {
+    private static final class IntHashEntry<V> {
         final int key;
         final IntHashEntry<V> next;
 

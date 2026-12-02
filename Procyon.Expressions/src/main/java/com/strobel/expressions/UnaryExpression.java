@@ -28,9 +28,9 @@ public final class UnaryExpression extends Expression {
     private final Expression _operand;
     private final MethodInfo _method;
     private final ExpressionType _nodeType;
-    private final Type _type;
+    private final Type<?> _type;
 
-    UnaryExpression(final ExpressionType nodeType, final Expression operand, final Type type, final MethodInfo method) {
+    UnaryExpression(final ExpressionType nodeType, final Expression operand, final Type<?> type, final MethodInfo method) {
         _nodeType = nodeType;
         _operand = operand;
         _type = type;

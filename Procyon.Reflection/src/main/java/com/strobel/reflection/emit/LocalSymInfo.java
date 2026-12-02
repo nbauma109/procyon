@@ -22,7 +22,7 @@ final class LocalSymInfo {
         final byte[] signature,
         final int slot,
         final int startOffset,
-        final int endOffset) {}
-
-    public void addPackageImport(final String packageName) {}
+        final int endOffset) {
+        // Local variable symbol information is not retained by this implementation.
+    }
 }

@@ -45,6 +45,11 @@ enum MemberListType {
  */
 @SuppressWarnings("DoubleCheckedLocking")
 final class RuntimeTypeCache<T> {
+    static final String REFLECTED_TYPE_CACHE_ARGUMENT_NAME = "reflectedTypeCache";
+    static final String BINDING_FLAGS_ARGUMENT_NAME = "bindingFlags";
+    static final String PARAMETERS_ARGUMENT_NAME = "parameters";
+    static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
+
     private enum WhatsCached {
         Nothing,
         EnclosingType
@@ -158,7 +163,7 @@ final class RuntimeTypeCache<T> {
         return _enclosingType;
     }
 
-    private final static class Filter {
+    private static final class Filter {
         private final String _name;
         private final MemberListType _listType;
 
@@ -331,7 +336,7 @@ final class RuntimeTypeCache<T> {
     }
 
     @SuppressWarnings("unchecked")
-    final static class MemberInfoCache<T extends MemberInfo> {
+    static final class MemberInfoCache<T extends MemberInfo> {
         private HashMap<String, ArrayList<T>> _caseSensitiveMembers;
         private HashMap<String, ArrayList<T>> _caseInsensitiveMembers;
         private ArrayList<T> _root;
@@ -424,10 +429,8 @@ final class RuntimeTypeCache<T> {
                             _caseSensitiveMembers = new HashMap<>(1);
                         }
                     }
-                    else if (listType == MemberListType.CaseInsensitive) {
-                        if (_caseInsensitiveMembers == null) {
-                            _caseInsensitiveMembers = new HashMap<>(1);
-                        }
+                    else if (listType == MemberListType.CaseInsensitive && _caseInsensitiveMembers == null) {
+                        _caseInsensitiveMembers = new HashMap<>(1);
                     }
 
                     if (_root == null) {
@@ -879,10 +882,10 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
         final ParameterList parameters) {
 
         _rawConstructor = VerifyArgument.notNull(rawConstructor, "rawConstructor");
-        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, "reflectedTypeCache");
-        _bindingFlags = VerifyArgument.notNull(bindingFlags, "bindingFlags");
+        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, RuntimeTypeCache.REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
+        _bindingFlags = VerifyArgument.notNull(bindingFlags, RuntimeTypeCache.BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
-        _parameters = VerifyArgument.notNull(parameters, "parameters");
+        _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
         _signatureType = new SignatureType(PrimitiveTypes.Void, _parameters.getParameterTypes());
     }
 
@@ -971,11 +974,11 @@ final class RuntimeMethodInfo extends MethodInfo {
 
         _baseMethod = baseMethod;
         _rawMethod = VerifyArgument.notNull(rawMethod, "rawMethod");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, "reflectedTypeCache");
-        _bindingFlags = VerifyArgument.notNull(bindingFlags, "bindingFlags");
+        _declaringType = VerifyArgument.notNull(declaringType, RuntimeTypeCache.DECLARING_TYPE_ARGUMENT_NAME);
+        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, RuntimeTypeCache.REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
+        _bindingFlags = VerifyArgument.notNull(bindingFlags, RuntimeTypeCache.BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
-        _parameters = VerifyArgument.notNull(parameters, "parameters");
+        _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
 
         final Type<?> actualReturnType;
 
@@ -1144,8 +1147,8 @@ final class ErasedMethod extends MethodInfo {
         final TypeBindings typeBindings) {
 
         _baseMethod = VerifyArgument.notNull(baseMethod, "baseMethod");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _parameters = VerifyArgument.notNull(parameters, "parameters");
+        _declaringType = VerifyArgument.notNull(declaringType, RuntimeTypeCache.DECLARING_TYPE_ARGUMENT_NAME);
+        _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
         _signatureType = new SignatureType(VerifyArgument.notNull(returnType, "returnType"), _parameters.getParameterTypes());
         _thrownTypes = VerifyArgument.notNull(thrownTypes, "thrownTypes");
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
@@ -1268,9 +1271,9 @@ final class RuntimeFieldInfo extends FieldInfo {
         final Type<?> fieldType) {
 
         _rawField = VerifyArgument.notNull(rawField, "rawConstructor");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
-        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, "reflectedTypeCache");
-        _bindingFlags = VerifyArgument.notNull(bindingFlags, "bindingFlags");
+        _declaringType = VerifyArgument.notNull(declaringType, RuntimeTypeCache.DECLARING_TYPE_ARGUMENT_NAME);
+        _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, RuntimeTypeCache.REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
+        _bindingFlags = VerifyArgument.notNull(bindingFlags, RuntimeTypeCache.BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
         _fieldType = VerifyArgument.notNull(fieldType, "fieldType");
     }
@@ -1366,7 +1369,7 @@ final class ErasedField extends FieldInfo {
         final Type<?> fieldType) {
 
         _baseField = VerifyArgument.notNull(baseField, "baseField");
-        _declaringType = VerifyArgument.notNull(declaringType, "declaringType");
+        _declaringType = VerifyArgument.notNull(declaringType, RuntimeTypeCache.DECLARING_TYPE_ARGUMENT_NAME);
         _fieldType = VerifyArgument.notNull(fieldType, "fieldType");
     }
 
@@ -1440,7 +1443,7 @@ final class ErasedField extends FieldInfo {
 
 @SuppressWarnings("DoubleCheckedLocking")
 final class RuntimeType<T> extends Type<T> {
-    final static TypeBinder GenericBinder = new TypeBinder();
+    static final TypeBinder GenericBinder = new TypeBinder();
 
     private final Type<?> _reflectedType;
     private final Class<T> _erasedClass;

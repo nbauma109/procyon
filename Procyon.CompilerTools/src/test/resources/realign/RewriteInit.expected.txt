@@ -1,0 +1,26 @@
+static class RewriteInit {
+    /*SL:89*/private RewriteInit top = new RewriteInit(0);
+    static {
+        System.out.println(/*EL:93*/"clinit1");
+    }
+    
+    public RewriteInit(final int i) {
+        System.out.println(/*EL:97*/i);
+    }
+    
+    /*SL:100*/private RewriteInit middle = new RewriteInit(false);
+    
+    public RewriteInit(final boolean flag) {
+        System.out.println(/*EL:103*/flag);
+        /*SL:104*/this.test = new RewriteInit(0);
+    }
+    
+    private RewriteInit test;
+    static {
+        System.out.println(/*EL:108*/"clinit2");
+    }
+    /*SL:111*/private RewriteInit bottom = new RewriteInit(true);
+    static {
+        System.out.println(/*EL:114*/"clinit3");
+    }
+}

@@ -23,13 +23,13 @@ import com.strobel.reflection.Type;
  * @author Mike Strobel
  */
 public final class TryExpression extends Expression {
-    private final Type _type;
+    private final Type<?> _type;
     private final Expression _body;
     private final ReadOnlyList<CatchBlock> _handlers;
     private final Expression _finallyBlock;
 
     TryExpression(
-        final Type type,
+        final Type<?> type,
         final Expression body,
         final ReadOnlyList<CatchBlock> handlers,
         final Expression finallyBlock) {

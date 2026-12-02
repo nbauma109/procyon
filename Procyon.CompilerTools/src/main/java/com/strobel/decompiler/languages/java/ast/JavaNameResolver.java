@@ -103,7 +103,7 @@ public final class JavaNameResolver {
         return new ReadOnlyList<>(Object.class, results);
     }
 
-    private final static class FindDeclarationVisitor implements IAstVisitor<String, Set<Object>> {
+    private static final class FindDeclarationVisitor implements IAstVisitor<String, Set<Object>> {
         private final NameResolveMode _mode;
         private boolean _isStaticContext;
 
@@ -226,7 +226,7 @@ public final class JavaNameResolver {
                 return visitor.searchUpScope(
                     name,
                     lastTypeDeclaration.getUserData(Keys.TYPE_DEFINITION),
-                    new LinkedHashSet<String>(),
+                    new LinkedHashSet<>(),
                     true
                 );
             }
@@ -661,13 +661,11 @@ public final class JavaNameResolver {
 
         @Override
         public Set<Object> visitFieldDeclaration(final FieldDeclaration node, final String name) {
-            if (_mode == NameResolveMode.EXPRESSION) {
-                if (StringUtilities.equals(node.getName(), name)) {
-                    final FieldDefinition f = node.getUserData(Keys.FIELD_DEFINITION);
+            if (_mode == NameResolveMode.EXPRESSION && StringUtilities.equals(node.getName(), name)) {
+                final FieldDefinition f = node.getUserData(Keys.FIELD_DEFINITION);
 
-                    if (f != null && (!_isStaticContext || f.isStatic())) {
-                        return Collections.<Object>singleton(f);
-                    }
+                if (f != null && (!_isStaticContext || f.isStatic())) {
+                    return Collections.<Object>singleton(f);
                 }
             }
             return Collections.emptySet();
@@ -742,7 +740,7 @@ public final class JavaNameResolver {
             return searchUpScope(
                 name,
                 node.getUserData(Keys.TYPE_DEFINITION),
-                new LinkedHashSet<String>(),
+                new LinkedHashSet<>(),
                 true
             );
         }
@@ -771,7 +769,7 @@ public final class JavaNameResolver {
             return searchUpScope(
                 name,
                 typeDeclaration.getUserData(Keys.TYPE_DEFINITION),
-                new LinkedHashSet<String>(),
+                new LinkedHashSet<>(),
                 true
             );
         }
@@ -937,13 +935,11 @@ public final class JavaNameResolver {
 
         @Override
         public Set<Object> visitForEachStatement(final ForEachStatement node, final String name) {
-            if (_mode == NameResolveMode.EXPRESSION) {
-                if (StringUtilities.equals(node.getVariableName(), name)) {
-                    final Variable v = node.getUserData(Keys.VARIABLE);
+            if (_mode == NameResolveMode.EXPRESSION && StringUtilities.equals(node.getVariableName(), name)) {
+                final Variable v = node.getUserData(Keys.VARIABLE);
 
-                    if (v != null) {
-                        return Collections.<Object>singleton(v);
-                    }
+                if (v != null) {
+                    return Collections.<Object>singleton(v);
                 }
             }
 
@@ -1022,7 +1018,7 @@ public final class JavaNameResolver {
         }
     }
 
-    private final static class Result extends NameResolveResult {
+    private static final class Result extends NameResolveResult {
         private final NameResolveMode _mode;
         private final List<Object> _candidates;
 

@@ -27,8 +27,8 @@ import com.strobel.decompiler.patterns.Role;
 import java.util.Collection;
 
 public class CatchClause extends AstNode {
-    public final static CatchClause NULL = new NullCatchClause();
-    public final static TokenRole CATCH_KEYWORD_ROLE = new TokenRole("catch", TokenRole.FLAG_KEYWORD);
+    public static final CatchClause NULL = new NullCatchClause();
+    public static final TokenRole CATCH_KEYWORD_ROLE = new TokenRole("catch", TokenRole.FLAG_KEYWORD);
 
     public CatchClause() {
     }
@@ -129,7 +129,7 @@ public class CatchClause extends AstNode {
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends CatchClause {
+    private static final class PatternPlaceholder extends CatchClause {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

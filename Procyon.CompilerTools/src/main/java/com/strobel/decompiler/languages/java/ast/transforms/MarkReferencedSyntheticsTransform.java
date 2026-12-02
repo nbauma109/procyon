@@ -94,10 +94,6 @@ public class MarkReferencedSyntheticsTransform extends ContextTrackingVisitor<Vo
 
         final TypeDefinition currentType = context.getCurrentType();
 
-        if (currentType != null && AstBuilder.isMemberHidden(currentType, context)) {
-            return false;
-        }
-
-        return true;
+        return currentType == null || !AstBuilder.isMemberHidden(currentType, context);
     }
 }

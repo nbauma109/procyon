@@ -48,14 +48,10 @@ public class MetadataSystem extends MetadataResolver {
         this(new ClasspathTypeLoader());
     }
 
-    //
-    // Temporarily removing this constructor to get a Java 9 compatibility fix out quickly.
-    // Hopefully nobody is using it.  Will restore once ClasspathTypeLoader can be fleshed
-    // out to support arbitrary paths.
-    //
-//    public MetadataSystem(final String classPath) {
-//        this(new ClasspathTypeLoader(VerifyArgument.notNull(classPath, "classPath")));
-//    }
+    // A classpath constructor depends on explicit classpath loading support.
+    // Delegate to the existing type loader constructor so each metadata system keeps its
+    // own type cache. Keep runtime class fallback explicit through a composite type loader,
+    // and test resolution of dependencies and duplicate type names in separate classpaths.
 
     public MetadataSystem(final ITypeLoader typeLoader) {
         _typeLoader = VerifyArgument.notNull(typeLoader, "typeLoader");
@@ -145,8 +141,8 @@ public class MetadataSystem extends MetadataResolver {
 
     // <editor-fold defaultstate="collapsed" desc="Primitive Lookup">
 
-    private final static TypeDefinition[] PRIMITIVE_TYPES_BY_NAME = new TypeDefinition['Z' - 'B' + 1];
-    private final static TypeDefinition[] PRIMITIVE_TYPES_BY_DESCRIPTOR = new TypeDefinition[16];
+    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_NAME = new TypeDefinition['Z' - 'B' + 1];
+    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_DESCRIPTOR = new TypeDefinition[16];
 
     static {
         RuntimeHelpers.ensureClassInitialized(BuiltinTypes.class);

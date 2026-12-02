@@ -165,8 +165,8 @@ public final class ForEachExpression extends Expression {
     }
 
     private Expression reduceForIterable() {
-        final Type iterableType;
-        final Type iteratorType;
+        final Type<?> iterableType;
+        final Type<?> iteratorType;
         final Type<?> argument = tryGetGenericEnumerableArgument();
 
         if (argument == null) {
@@ -223,7 +223,7 @@ public final class ForEachExpression extends Expression {
     }
 
     private Type<?> tryGetGenericEnumerableArgument() {
-        for (final Type ifType : _sequence.getType().getInterfaces()) {
+        for (final Type<?> ifType : _sequence.getType().getInterfaces()) {
             if (!ifType.isGenericType()) {
                 continue;
             }

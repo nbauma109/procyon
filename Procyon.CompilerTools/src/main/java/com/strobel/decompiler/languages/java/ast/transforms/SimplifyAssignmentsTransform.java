@@ -26,20 +26,17 @@ import com.strobel.decompiler.semantics.ResolveResult;
 import com.strobel.functions.Function;
 
 public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode> implements IAstTransform {
-    private final static Function<AstNode, AstNode> NEGATE_FUNCTION = new Function<AstNode, AstNode>() {
-        @Override
-        public AstNode apply(final AstNode n) {
-            if (n instanceof UnaryOperatorExpression) {
-                final UnaryOperatorExpression unary = (UnaryOperatorExpression) n;
+    private static final Function<AstNode, AstNode> NEGATE_FUNCTION = n -> {
+        if (n instanceof UnaryOperatorExpression) {
+            final UnaryOperatorExpression unary = (UnaryOperatorExpression) n;
 
-                if (unary.getOperator() == UnaryOperatorType.NOT) {
-                    final Expression operand = unary.getExpression();
-                    operand.remove();
-                    return operand;
-                }
+            if (unary.getOperator() == UnaryOperatorType.NOT) {
+                final Expression operand = unary.getExpression();
+                operand.remove();
+                return operand;
             }
-            return new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) n);
         }
+        return new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) n);
     };
 
     private final JavaResolver _resolver;
@@ -49,8 +46,8 @@ public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode
         _resolver = new JavaResolver(context);
     }
 
-    private final static PrimitiveExpression TRUE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, true);
-    private final static PrimitiveExpression FALSE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, false);
+    private static final PrimitiveExpression TRUE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, true);
+    private static final PrimitiveExpression FALSE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, false);
 
     @Override
     public AstNode visitConditionalExpression(final ConditionalExpression node, final Void data) {
@@ -69,8 +66,8 @@ public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode
 
             return condition.acceptVisitor(this, data);
         }
-        else if (TRUE_CONSTANT.matches(trueExpression) &&
-                 FALSE_CONSTANT.matches(falseExpression)) {
+        else if (FALSE_CONSTANT.matches(trueExpression) &&
+                 TRUE_CONSTANT.matches(falseExpression)) {
 
             condition.remove();
             trueExpression.remove();

@@ -1,0 +1,97 @@
+name: Static analysis
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/static-analysis-maven-plugin
+          ref: eb967386f739843fd1ba288c8ebed2a804befb0c
+          path: static-analysis-plugin
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.2'
+      - name: Publish the pinned Gradle adapter locally
+        run: gradle -p static-analysis-plugin/gradle-plugin publishToMavenLocal
+      - name: Analyze production and test sources with the Procyon wrapper
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --no-parallel \
+            '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError' \
+            --init-script gradle/static-analysis.gradle staticAnalysis staticAnalysisTests
+
+  sonar-parity:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check out master baseline for parity comparison
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: sonar-parity-baseline
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/static-analysis-maven-plugin
+          ref: eb967386f739843fd1ba288c8ebed2a804befb0c
+          path: static-analysis-plugin
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.2'
+      - name: Publish the pinned Gradle adapter locally
+        run: gradle -p static-analysis-plugin/gradle-plugin publishToMavenLocal
+      - name: Analyze unchanged master and pull request with the local plugin
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          directory="$RUNNER_TEMP/sonar-parity"
+          mkdir -p "$directory"
+          init_script="$GITHUB_WORKSPACE/gradle/static-analysis.gradle"
+          result=0
+          for scope in master pull-request; do
+            if [ "$scope" = master ]; then
+              checkout="$GITHUB_WORKSPACE/sonar-parity-baseline"
+            else
+              checkout="$GITHUB_WORKSPACE"
+            fi
+            git -C "$checkout" rev-parse HEAD > "$directory/local-$scope-revision.txt"
+            (
+              cd "$checkout"
+              ./gradlew --no-daemon --max-workers=2 --no-parallel \
+                '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError' \
+                -PstaticAnalysis.failOnViolation=false --continue \
+                --init-script "$init_script" staticAnalysis staticAnalysisTests
+            ) 2>&1 | tee "$directory/local-$scope.log" || result=1
+          done
+          exit "$result"
+      - name: Upload parity inventories
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonar-parity-baseline
+          path: ${{ runner.temp }}/sonar-parity/

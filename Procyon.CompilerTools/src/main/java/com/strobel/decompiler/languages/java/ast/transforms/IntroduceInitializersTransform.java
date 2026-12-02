@@ -37,6 +37,8 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 public class IntroduceInitializersTransform extends ContextTrackingVisitor<Void> {
+    private static final String TARGET_NAME = "target";
+
     private final Map<String, FieldDeclaration> _fieldDeclarations;
     private final Map<String, AssignmentExpression> _initializers;
 
@@ -137,12 +139,12 @@ public class IntroduceInitializersTransform extends ContextTrackingVisitor<Void>
         }
     }
 
-    private final static INode FIELD_ASSIGNMENT;
+    private static final INode FIELD_ASSIGNMENT;
 
     static {
         FIELD_ASSIGNMENT = new AssignmentExpression(
             new MemberReferenceTypeNode(
-                "target",
+                TARGET_NAME,
                 new Choice(
                     new MemberReferenceExpression(
                         Expression.MYSTERY_OFFSET,
@@ -179,7 +181,7 @@ public class IntroduceInitializersTransform extends ContextTrackingVisitor<Void>
         final Match match = FIELD_ASSIGNMENT.match(node);
 
         if (match.success()) {
-            final Expression target = (Expression) firstOrDefault(match.get("target"));
+            final Expression target = (Expression) firstOrDefault(match.get(TARGET_NAME));
             final FieldReference reference = (FieldReference) target.getUserData(Keys.MEMBER_REFERENCE);
             final FieldDefinition definition = reference.resolve();
 
@@ -243,7 +245,7 @@ public class IntroduceInitializersTransform extends ContextTrackingVisitor<Void>
                 final Match match = FIELD_ASSIGNMENT.match(expression);
 
                 if (match.success()) {
-                    final Expression target = (Expression) firstOrDefault(match.get("target"));
+                    final Expression target = (Expression) firstOrDefault(match.get(TARGET_NAME));
                     final MemberReference reference = target.getUserData(Keys.MEMBER_REFERENCE);
 
                     if (StringUtilities.equals(context.getCurrentType().getInternalName(), reference.getDeclaringType().getInternalName())) {

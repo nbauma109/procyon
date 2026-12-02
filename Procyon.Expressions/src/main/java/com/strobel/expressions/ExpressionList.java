@@ -29,14 +29,15 @@ import java.util.RandomAccess;
  * @author Mike Strobel
  */
 public class ExpressionList<T extends Expression> implements Iterable<T>, RandomAccess {
-    @SuppressWarnings("unchecked")
-    private final static ExpressionList EMPTY = new ExpressionList(EmptyArrayCache.fromElementType(Expression.class));
+    private static final String INDEX_ARGUMENT_NAME = "index";
+
+    private static final ExpressionList<?> EMPTY = new ExpressionList<>(EmptyArrayCache.fromElementType(Expression.class));
 
     private final T[] _expressions;
 
     @SuppressWarnings("unchecked")
     public static <T extends Expression> ExpressionList<T> empty() {
-        return EMPTY;
+        return (ExpressionList<T>) EMPTY;
     }
 
     @SafeVarargs
@@ -68,7 +69,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     public ListIterator<T> iterator(final int index) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
         return new ExpressionListIterator(index);
     }
 
@@ -120,7 +121,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
 
     @SafeVarargs
     public final ExpressionList<T> addAll(final int index, final T... expressions) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
 
         if (expressions == null || expressions.length == 0) {
             return this;
@@ -130,7 +131,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     public ExpressionList<T> addAll(final int index, final ExpressionList<T> c) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
 
         if (c == null || c.size() == 0) {
             return this;
@@ -191,12 +192,12 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     public T get(final int index) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
         return _expressions[index];
     }
 
     public ExpressionList<T> replace(final int index, final T expression) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
 
         final T[] expressions = Arrays.copyOf(_expressions, _expressions.length);
 
@@ -206,13 +207,13 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     public ExpressionList<T> add(final int index, final T expression) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
 
         return newInstance(ArrayUtilities.insert(_expressions, index, expression));
     }
 
     public ExpressionList<T> remove(final int index) {
-        VerifyArgument.inRange(0, _expressions.length, index, "index");
+        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
 
         return newInstance(ArrayUtilities.remove(_expressions, index));
     }

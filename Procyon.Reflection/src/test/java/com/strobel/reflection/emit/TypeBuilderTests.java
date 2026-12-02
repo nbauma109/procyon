@@ -37,7 +37,7 @@ import static org.junit.Assert.*;
 @SuppressWarnings("rawtypes")
 public final class TypeBuilderTests {
     @SuppressWarnings("unused")
-    public final static MethodHandles.Lookup PACKAGE_ACCESS = MethodHandles.lookup();
+    public static final MethodHandles.Lookup PACKAGE_ACCESS = MethodHandles.lookup();
 
     @Retention(RetentionPolicy.RUNTIME)
     @interface TestAnnotation {
@@ -94,7 +94,7 @@ public final class TypeBuilderTests {
         final TestAnnotation createdTypeAnnotation = createdType.getErasedClass().getAnnotation(TestAnnotation.class);
 
         assertNotNull(createdTypeAnnotation);
-        assertEquals(createdTypeAnnotation.value(), 42);
+        assertEquals(42, createdTypeAnnotation.value());
         assertEquals(bakedTypeAnnotation, createdTypeAnnotation);
         assertEquals(createdTypeAnnotation, bakedTypeAnnotation);
     }

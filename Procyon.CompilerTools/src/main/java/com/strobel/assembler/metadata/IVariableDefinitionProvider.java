@@ -16,7 +16,6 @@
 
 package com.strobel.assembler.metadata;
 
-import com.strobel.assembler.metadata.VariableDefinition;
 
 import java.util.List;
 

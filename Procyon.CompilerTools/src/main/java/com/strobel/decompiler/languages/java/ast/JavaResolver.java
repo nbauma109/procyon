@@ -38,7 +38,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         return input.acceptVisitor(new ResolveVisitor(_context), null);
     }
 
-    private final static class ResolveVisitor extends ContextTrackingVisitor<ResolveResult> {
+    private static final class ResolveVisitor extends ContextTrackingVisitor<ResolveResult> {
         protected ResolveVisitor(final DecompilerContext context) {
             super(context);
         }
@@ -201,13 +201,10 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             MemberReference memberReference = node.getUserData(Keys.MEMBER_REFERENCE);
 
             if (memberReference == null) {
-                if (StringUtilities.equals(node.getMemberName(), "length")) {
-                    if (targetResult != null &&
-                        targetResult.getType() != null &&
-                        targetResult.getType().isArray()) {
+                if (StringUtilities.equals(node.getMemberName(), "length") &&
+                    targetResult != null && targetResult.getType() != null && targetResult.getType().isArray()) {
 
-                        return new ResolveResult(BuiltinTypes.Integer);
-                    }
+                    return new ResolveResult(BuiltinTypes.Integer);
                 }
                 if (node.getParent() instanceof InvocationExpression) {
                     memberReference = node.getParent().getUserData(Keys.MEMBER_REFERENCE);
@@ -278,14 +275,9 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 else if (result == null) {
                     result = childResult;
                 }
-                else if (result.isCompileTimeConstant() &&
-                         childResult.isCompileTimeConstant() &&
-                         Comparer.equals(result.getConstantValue(), childResult.getConstantValue())) {
-
-                    //noinspection UnnecessaryContinue
-                    continue;
-                }
-                else {
+                else if (!(result.isCompileTimeConstant() &&
+                           childResult.isCompileTimeConstant() &&
+                           Comparer.equals(result.getConstantValue(), childResult.getConstantValue()))) {
                     final TypeReference commonSuperType = doBinaryPromotion(result, childResult);
 
                     if (commonSuperType != null) {
@@ -357,9 +349,6 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             final TypeReference primitiveType;
 
             if (value instanceof String || value == null && literalValue != null) {
-                final TypeDefinition currentType = context.getCurrentType();
-                final IMetadataResolver resolver = currentType != null ? currentType.getResolver() : MetadataSystem.instance();
-
                 primitiveType = CommonTypeReferences.String;
             }
             else if (value instanceof Number) {
@@ -504,18 +493,17 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 }
             }
 
-            if (leftResult.isCompileTimeConstant() && rightResult.isCompileTimeConstant()) {
-                if (operandType.isPrimitive()) {
-                    final Object result = BinaryOperations.doBinary(
-                        node.getOperator(),
-                        operandType.getSimpleType(),
-                        leftResult.getConstantValue(),
-                        rightResult.getConstantValue()
-                    );
+            if (leftResult.isCompileTimeConstant() && rightResult.isCompileTimeConstant() &&
+                operandType.isPrimitive()) {
+                final Object result = BinaryOperations.doBinary(
+                    node.getOperator(),
+                    operandType.getSimpleType(),
+                    leftResult.getConstantValue(),
+                    rightResult.getConstantValue()
+                );
 
-                    if (result != null) {
-                        return new PrimitiveResolveResult(resultType, result);
-                    }
+                if (result != null) {
+                    return new PrimitiveResolveResult(resultType, result);
                 }
             }
 
@@ -736,7 +724,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         return null;
     }
 
-    private final static class PrimitiveResolveResult extends ResolveResult {
+    private static final class PrimitiveResolveResult extends ResolveResult {
         private final Object _value;
 
         private PrimitiveResolveResult(final TypeReference type, final Object value) {
@@ -755,7 +743,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         }
     }
 
-    private final static class BinaryOperations {
+    private static final class BinaryOperations {
         static Object doBinary(final BinaryOperatorType operator, final JvmType type, final Object left, final Object right) {
             switch (operator) {
                 case BITWISE_AND:
@@ -1184,7 +1172,7 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
         }
     }
 
-    private final static class UnaryOperations {
+    private static final class UnaryOperations {
         static Object doUnary(final UnaryOperatorType operator, final Object operand) {
             switch (operator) {
                 case NOT:

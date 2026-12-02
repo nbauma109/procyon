@@ -225,10 +225,9 @@ public class ControlFlowGraphBuilder {
     }
 
     protected ResolveResult evaluateConstant(final Expression e) {
-        if (_evaluateOnlyPrimitiveConstants) {
-            if (!(e instanceof PrimitiveExpression || e instanceof NullReferenceExpression)) {
-                return null;
-            }
+        if (_evaluateOnlyPrimitiveConstants &&
+            !(e instanceof PrimitiveExpression || e instanceof NullReferenceExpression)) {
+            return null;
         }
         return resolver.apply(e);
     }
