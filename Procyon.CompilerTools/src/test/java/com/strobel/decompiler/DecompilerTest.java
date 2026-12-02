@@ -36,15 +36,15 @@ import static com.strobel.assembler.metadata.Flags.testAny;
 import static org.junit.Assert.*;
 
 public abstract class DecompilerTest {
-    protected final static int OPTION_EXCLUDE_NESTED = 0x0001;
-    protected final static int OPTION_FLATTEN_SWITCH_BLOCKS = 0x0002;
-    protected final static int OPTION_INCLUDE_SYNTHETIC = 0x0004;
-    protected final static int OPTION_RETAIN_CASTS = 0x0008;
-    protected final static int OPTION_EXPLICIT_TYPE_ARGUMENTS = 0x0010;
-    protected final static int OPTION_RETAIN_POINTLESS_SWITCHES = 0x0020;
-    protected final static int OPTION_ENABLE_UNICODE_OUTPUT = 0x0040;
+    protected static final int OPTION_EXCLUDE_NESTED = 0x0001;
+    protected static final int OPTION_FLATTEN_SWITCH_BLOCKS = 0x0002;
+    protected static final int OPTION_INCLUDE_SYNTHETIC = 0x0004;
+    protected static final int OPTION_RETAIN_CASTS = 0x0008;
+    protected static final int OPTION_EXPLICIT_TYPE_ARGUMENTS = 0x0010;
+    protected static final int OPTION_RETAIN_POINTLESS_SWITCHES = 0x0020;
+    protected static final int OPTION_ENABLE_UNICODE_OUTPUT = 0x0040;
 
-    protected final static Pattern WHITESPACE;
+    protected static final Pattern WHITESPACE;
 
     static {
         WHITESPACE = Pattern.compile("\\s+");
