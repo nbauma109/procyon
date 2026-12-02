@@ -65,11 +65,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class RewriteInitForLineStretchTransform extends DepthFirstAstVisitor<Void, Void> implements IAstTransform {
 
-    private ConcurrentHashMap<String, FieldDeclaration> fieldDeclarations = new ConcurrentHashMap<>();
-    private ConcurrentHashMap<FieldLocation, FieldInit> fieldInitLocations = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, FieldDeclaration> fieldDeclarations = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<FieldLocation, FieldInit> fieldInitLocations = new ConcurrentHashMap<>();
     /** Every assignment to a field found in a constructor or a type initializer, by field name. */
     private final Map<String, Set<AssignmentExpression>> initializationAssignments = new HashMap<>();
-    private ConcurrentHashMap<MethodDefinition, ConstructorDeclaration> constructionDefinitionToDeclaration = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<MethodDefinition, ConstructorDeclaration> constructionDefinitionToDeclaration = new ConcurrentHashMap<>();
     
     @Override
     public Void visitBlockStatement(BlockStatement node, Void data) {
@@ -593,7 +593,7 @@ public class RewriteInitForLineStretchTransform extends DepthFirstAstVisitor<Voi
 
     private static class IdentifierGatherer extends DepthFirstAstVisitor<Void, Void> {
         
-        private Set<String> identifiers = new HashSet<>();
+        private final Set<String> identifiers = new HashSet<>();
 
         public boolean containsNoneOf(List<LocalVariableTableEntry> entries) {
             for (LocalVariableTableEntry entry : entries) {

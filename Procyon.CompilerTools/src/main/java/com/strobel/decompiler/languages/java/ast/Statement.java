@@ -28,7 +28,7 @@ public abstract class Statement extends AstNode {
     /**
      * the offset of 'this' Expression, as computed for its bytecode by the Java compiler
      */
-    private int _offset;
+    private final int _offset;
 
     protected Statement(final int offset) {
         _offset = offset;
