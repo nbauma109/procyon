@@ -148,6 +148,7 @@ public class DefiniteAssignmentAnalysis {
             insertAnonymousMethods(insertPosition, child, builder);
         }
     }
+    @SuppressWarnings("java:S4275") // Expose an unmodifiable view of the internal collection.
     public List<IdentifierExpression> getUnassignedVariableUses() {
         return unassignedVariableUsesView;
     }
