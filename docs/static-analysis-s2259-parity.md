@@ -84,3 +84,10 @@ Next steps: do not bump SonarJava (licensing). Align the quality-profile paramet
 version gap with supplemental checks in the adapter, as it already does for S3398, S9438 and S8786.
 Rules replaced upstream (S1171 by S3599) can be mapped by rule alias in the comparison instead of
 re-implemented. Re-run this table; remaining rows should be only those marked `*`.
+
+## Embedded JDT cleanups
+
+The adapter (`3c008351`) runs selected JDT cleanups without an Eclipse installation.
+`gradle/eclipse-cleanups.xml` enables `cleanup.array_with_curly`, which the comparison script counts
+as `S9439`. The adapter reports that on `d7658621` it matched all 48 SonarCloud findings on the same
+line, plus 30 zero-length creations (`new T[0]`) that `S9439` does not report.

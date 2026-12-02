@@ -8,12 +8,18 @@ initscript {
     }
 }
 
+// Resolved next to this script, so it also applies when analyzing another checkout.
+def cleanupProfile = new File(initscript.sourceFile.parentFile, 'eclipse-cleanups.xml')
+
 gradle.beforeProject { project ->
     if (project != project.rootProject) {
         project.pluginManager.withPlugin('java') {
             project.pluginManager.apply(io.github.nbauma109.staticanalysis.StaticAnalysisGradlePlugin)
             def analysis = project.extensions.getByName('staticAnalysis')
             analysis.setProfile('sonar-way')
+            // Embedded JDT cleanups, no Eclipse installation needed.
+            analysis.setEclipseEnabled(true)
+            analysis.setEclipseCleanupProfile(cleanupProfile)
             // Preserve Procyon's established naming conventions without disabling the rules.
             analysis.setRuleParameters([
                 'java:S100': [format: '^(?:_?[a-z][a-zA-Z0-9]*|[A-Z][a-zA-Z0-9]*)$'],

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<profiles version="2">
+    <profile kind="CleanUpProfile" name="procyon" version="2">
+        <!-- Counterpart of SonarCloud's java:S9439, absent from the pinned SonarJava. -->
+        <setting id="cleanup.array_with_curly" value="true"/>
+    </profile>
+</profiles>

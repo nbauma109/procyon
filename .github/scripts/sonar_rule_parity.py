@@ -17,6 +17,20 @@ import urllib.request
 TASK = re.compile(r"^> Task :(\S+):staticAnalysis(Tests)?$")
 FINDING = re.compile(r"^(src/\S+\.java):(\d+) \[java:(S\d+)\] (.*)$")
 
+CLEANUP = re.compile(r"^(?:\S*?/)??(src/\S+\.java):(\d+):\d+ \[eclipse:(cleanup\.\w+)\] (.*)$")
+# Embedded JDT cleanups that report the same problem as a SonarCloud rule.
+CLEANUP_RULES = {"cleanup.array_with_curly": "S9439"}
+
+
+def parse_finding(line):
+    match = FINDING.match(line)
+    if match:
+        return match.groups()
+    match = CLEANUP.match(line)
+    if match and match.group(3) in CLEANUP_RULES:
+        return match.group(1), match.group(2), CLEANUP_RULES[match.group(3)], match.group(4)
+    return None
+
 
 def read_local(log, rule):
     findings = {}
@@ -28,13 +42,13 @@ def read_local(log, rule):
             if task:
                 module = task.group(1)
                 continue
-            match = FINDING.match(line)
-            if match and module and rule in (None, match.group(3)):
-                path = module + "/" + match.group(1)
-                key = (path, int(match.group(2)))
+            finding = parse_finding(line)
+            if finding and module and rule in (None, finding[2]):
+                source, number, found, message = finding
+                key = (module + "/" + source, int(number))
                 if rule is None:
-                    key += (match.group(3),)
-                findings.setdefault(key, match.group(4))
+                    key += (found,)
+                findings.setdefault(key, message)
     return findings
 
 
