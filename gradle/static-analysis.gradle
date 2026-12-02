@@ -4,7 +4,7 @@ initscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'io.github.nbauma109:static-analysis-gradle-plugin:0.1.0-SNAPSHOT'
+        classpath 'io.github.nbauma109:static-analysis-gradle-plugin:0.1.5-SNAPSHOT'
     }
 }
 
