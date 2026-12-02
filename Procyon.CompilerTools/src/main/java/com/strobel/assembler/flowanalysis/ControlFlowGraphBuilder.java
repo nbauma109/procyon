@@ -26,7 +26,6 @@ import com.strobel.assembler.ir.OperandType;
 import com.strobel.assembler.metadata.MethodBody;
 import com.strobel.assembler.metadata.SwitchInfo;
 import com.strobel.core.Comparer;
-import com.strobel.core.Predicate;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
 
@@ -226,12 +225,7 @@ public final class ControlFlowGraphBuilder {
                 if (next != null) {
                     final boolean isHandlerStart = any(
                         _exceptionHandlers,
-                        new Predicate<ExceptionHandler>() {
-                            @Override
-                            public boolean test(final ExceptionHandler handler) {
-                                return handler.getHandlerBlock().getFirstInstruction() == next;
-                            }
-                        }
+                        handler -> handler.getHandlerBlock().getFirstInstruction() == next
                     );
 
                     if (!isHandlerStart) {
@@ -336,12 +330,7 @@ public final class ControlFlowGraphBuilder {
                         if (Comparer.equals(handler.getTryBlock(), innermostHandler.getExceptionHandler().getTryBlock())) {
                             final ControlFlowNode handlerNode = firstOrDefault(
                                 _nodes,
-                                new Predicate<ControlFlowNode>() {
-                                    @Override
-                                    public boolean test(final ControlFlowNode node) {
-                                        return node.getExceptionHandler() == handler;
-                                    }
-                                }
+                                node1 -> node1.getExceptionHandler() == handler
                             );
 
                             createEdge(node, handlerNode, JumpType.JumpToExceptionHandler);

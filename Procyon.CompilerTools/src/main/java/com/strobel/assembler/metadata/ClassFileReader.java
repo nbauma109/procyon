@@ -25,7 +25,6 @@ import com.strobel.core.ArrayUtilities;
 import com.strobel.core.CollectionUtilities;
 import com.strobel.core.Comparer;
 import com.strobel.core.ExceptionUtilities;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.EmptyArrayCache;
@@ -923,12 +922,7 @@ public final class ClassFileReader extends MetadataReader {
         else if (!_typeDefinition.isFinal()) {
             final boolean unsealed = checkSealed0(_typeDefinition.getBaseType()) ||
                                      CollectionUtilities.any(_typeDefinition.getExplicitInterfaces(),
-                                                             new Predicate<TypeReference>() {
-                                                                 @Override
-                                                                 public boolean test(final TypeReference type) {
-                                                                     return checkSealed0(type);
-                                                                 }
-                                                             });
+                                                             type -> checkSealed0(type));
             if (unsealed) {
                 _typeDefinition.setFlags(_typeDefinition.getFlags() | Flags.NON_SEALED);
             }

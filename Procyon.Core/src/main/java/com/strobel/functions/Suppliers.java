@@ -8,11 +8,6 @@ public final class Suppliers {
     }
 
     public static <T> Supplier<T> forValue(final T value) {
-        return new Supplier<T>() {
-            @Override
-            public T get() {
-                return value;
-            }
-        };
+        return () -> value;
     }
 }

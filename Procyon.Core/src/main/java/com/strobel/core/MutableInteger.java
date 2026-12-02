@@ -19,12 +19,7 @@ import com.strobel.functions.Supplier;
  * @author strobelm
  */
 public final class MutableInteger {
-    public static final Supplier<MutableInteger> SUPPLIER = new Supplier<MutableInteger>() {
-        @Override
-        public MutableInteger get() {
-            return new MutableInteger();
-        }
-    };
+    public static final Supplier<MutableInteger> SUPPLIER = () -> new MutableInteger();
 
     private int _value;
 

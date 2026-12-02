@@ -304,12 +304,7 @@ final class Inlining {
 
             final List<Expression> nestedAssignments = inlinedExpression.getSelfAndChildrenRecursive(
                 Expression.class,
-                new Predicate<Expression>() {
-                    @Override
-                    public boolean test(final Expression node) {
-                        return node.getCode() == AstCode.Store;
-                    }
-                }
+                node -> node.getCode() == AstCode.Store
             );
 
             //
@@ -878,12 +873,7 @@ final class Inlining {
 
     // <editor-fold defaultstate="collapsed" desc="Function Objects">
 
-    private static final Predicate<Variable> IS_FLOAT_VARIABLE = new Predicate<Variable>() {
-        @Override
-        public boolean test(final Variable variable) {
-            return variable.getType().getSimpleType().isFloating();
-        }
-    };
+    private static final Predicate<Variable> IS_FLOAT_VARIABLE = variable -> variable.getType().getSimpleType().isFloating();
 
     // </editor-fold>
 }

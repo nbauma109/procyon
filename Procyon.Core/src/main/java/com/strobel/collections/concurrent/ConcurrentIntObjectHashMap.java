@@ -401,40 +401,30 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
     @NotNull
     @Override
     public Iterable<IntObjectEntry<V>> entries() {
-        return new Iterable<IntObjectEntry<V>>() {
+        return () -> new Iterator<IntObjectEntry<V>>() {
+            private final HashIterator hashIterator = new HashIterator();
+
             @Override
-            public Iterator<IntObjectEntry<V>> iterator() {
-                return new Iterator<IntObjectEntry<V>>() {
-                    private final HashIterator hashIterator = new HashIterator();
+            public final boolean hasNext() {
+                return hashIterator.hasNext();
+            }
 
-                    @Override
-                    public final boolean hasNext() {
-                        return hashIterator.hasNext();
-                    }
+            @Override
+            public final IntObjectEntry<V> next() {
+                final IntHashEntry<V> e = hashIterator.nextEntry();
+                return new SimpleEntry<>(e.key, e.value);
+            }
 
-                    @Override
-                    public final IntObjectEntry<V> next() {
-                        final IntHashEntry<V> e = hashIterator.nextEntry();
-                        return new SimpleEntry<>(e.key, e.value);
-                    }
-
-                    @Override
-                    public final void remove() {
-                        hashIterator.remove();
-                    }
-                };
+            @Override
+            public final void remove() {
+                hashIterator.remove();
             }
         };
     }
 
     @NotNull
     public Iterable<V> elements() {
-        return new Iterable<V>() {
-            @Override
-            public Iterator<V> iterator() {
-                return new ValueIterator();
-            }
-        };
+        return () -> new ValueIterator();
     }
 
     // </editor-fold>

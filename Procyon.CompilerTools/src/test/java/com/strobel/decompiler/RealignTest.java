@@ -1,341 +1,88 @@
 package com.strobel.decompiler;
 
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 
 public class RealignTest extends DecompilerTest {
 
-    static class ReOrderMembers {
-        
-        public void method1() {
-            System.out.println("Test.method1");
-        }
-        
-        public void method2() {
-            System.out.println("Test.method2");
-        }
-        
-        class Inner1 {
-            
-            public Inner1() {
-                System.out.println("Inner1 constructor");
-            }
-            
-            public void method1() {
-                System.out.println("Inner1.method1");
-            }
-            
-            public void method2() {
-                System.out.println("Inner1.method2");
-            }
-        }
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-        class Inner2 {
-            
-            public Inner2() {
-                System.out.println("Inner2 constructor");
-            }
-        }
+    @Before
+    public void compileFixture() throws IOException {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull("A Java development kit is required to compile the fixture", compiler);
 
+        final File source = temporaryFolder.newFile("RealignFixture.java");
+        Files.write(source.toPath(), readFixture("RealignFixture.input.txt").getBytes(StandardCharsets.UTF_8));
 
-        public void method3() {
-            System.out.println("Test.method3");
-        }
-        
-        public void method4() {
-            System.out.println("Test.method4");
-        }
+        final ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
+        final int result = compiler.run(null, diagnostics, diagnostics,
+                                        "-source", "8", "-target", "8", "-g",
+                                        "-encoding", "UTF-8",
+                                        "-d", temporaryFolder.getRoot().getAbsolutePath(),
+                                        source.getAbsolutePath());
+        assertEquals(diagnostics.toString(StandardCharsets.UTF_8.name()), 0, result);
+    }
 
-        class Inner3 {
-            
-            public Inner3() {
-                System.out.println("Inner3 constructor");
+    private static String readFixture(final String name) throws IOException {
+        try (final InputStream input = RealignTest.class.getResourceAsStream("/realign/" + name)) {
+            if (input == null) {
+                throw new IOException("Missing realignment fixture: " + name);
             }
-            
-            public void method1() {
-                System.out.println("Inner3.method1");
-            }
-            
-            public void method2() {
-                System.out.println("Inner3.method2");
-            }
-        }
 
-        class Inner4 {
-            
-            public Inner4() {
-                System.out.println("Inner4 constructor");
-            }
-            
-            public void method1() {
-                System.out.println("Inner4.method1");
-            }
-            
-            public void method2() {
-                System.out.println("Inner4.method2");
-            }
-        }
+            final ByteArrayOutputStream output = new ByteArrayOutputStream();
+            final byte[] buffer = new byte[4096];
+            int count;
 
-        public void method5() {
-            System.out.println("Test.method5");
-        }
-        
-        public void method6() {
-            System.out.println("Test.method6");
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+
+            return output.toString(StandardCharsets.UTF_8.name());
         }
     }
-    
-    static class RewriteInit {
 
-        private RewriteInit top = new RewriteInit(0);
-        private RewriteInit test;
-
-        static {
-            System.out.println("clinit1");
-        }
-
-        public RewriteInit(int i) {
-            System.out.println(i);
-        }
-
-        private RewriteInit middle = new RewriteInit(false);
-
-        public RewriteInit(boolean flag) {
-            System.out.println(flag);
-            test = new RewriteInit(0); // must not be moved to declaration
-        }
-
-        static {
-            System.out.println("clinit2");
-        }
-
-        private RewriteInit bottom = new RewriteInit(true);
-
-        static {
-            System.out.println("clinit3");
-        }
-    } 
-    
-    static class RewriteInit2 {
-        
-        private RewriteInit2 top = new RewriteInit2(0);
-        private RewriteInit2 test;
-        
-        static {
-            System.out.println("clinit1");
-        }
-        
-        public RewriteInit2(int i) {
-            this(false);
-            System.out.println(i);
-        }
-        
-        private RewriteInit2 middle = new RewriteInit2(false);
-        
-        public RewriteInit2(boolean flag) {
-            System.out.println(flag);
-            test = new RewriteInit2(0); // can be moved to declaration (because of this(...) call)
-        }
-        
-        static {
-            System.out.println("clinit2");
-        }
-        
-        private RewriteInit2 bottom = new RewriteInit2(true);
-        
-        static {
-            System.out.println("clinit3");
-        }
-        
-        class Inner {
-            Inner() {
-                System.out.println("Inner");
-            }
-        }
-    } 
-    
-    static class RewriteInit3 {
-        
-        private int _a, _b;
-        
-        public RewriteInit3(int a) {
-            _a = a;
-            double b = Math.random();
-            _b = b < 0.5 ? 1 : 0;
-        }
+    private void verifyFixture(final String name, final DecompilerSettings settings) throws IOException {
+        final File classFile = new File(temporaryFolder.getRoot(),
+                                        "com/strobel/decompiler/RealignFixture$" + name + ".class");
+        verifyOutput(classFile.getCanonicalPath(), settings, readFixture(name + ".expected.txt"));
     }
-    
 
     @Test
-    public void testReOrderMembers() throws Throwable {
-        verifyOutput(
-            ReOrderMembers.class,
-            lineNumberSettings(),
-            "static class ReOrderMembers {\n" +
-            "    public void method1() {\n" +
-            "        System.out.println(/*EL:10*/\"Test.method1\");\n" +
-            "    }\n" +
-            "    \n" +
-            "    public void method2() {\n" +
-            "        System.out.println(/*EL:14*/\"Test.method2\");\n" +
-            "    }\n" +
-            "    \n" +
-            "    class Inner1 {\n" +
-            "        public Inner1() {\n" +
-            "            System.out.println(/*EL:20*/\"Inner1 constructor\");\n" +
-            "        }\n" +
-            "    \n" +
-            "        public void method1() {\n" +
-            "            System.out.println(/*EL:24*/\"Inner1.method1\");\n" +
-            "        }\n" +
-            "    \n" +
-            "        public void method2() {\n" +
-            "            System.out.println(/*EL:28*/\"Inner1.method2\");\n" +
-            "        }\n" +
-            "    }\n" +
-            "    \n" +
-            "    class Inner2 {\n" +
-            "        public Inner2() {\n" +
-            "            System.out.println(/*EL:35*/\"Inner2 constructor\");\n" +
-            "        }\n" +
-            "    }\n" +
-            "    \n" +
-            "    public void method3() {\n" +
-            "        System.out.println(/*EL:41*/\"Test.method3\");\n" +
-            "    }\n" +
-            "    \n" +
-            "    public void method4() {\n" +
-            "        System.out.println(/*EL:45*/\"Test.method4\");\n" +
-            "    }\n" +
-            "    \n" +
-            "    class Inner3 {\n" +
-            "        public Inner3() {\n" +
-            "            System.out.println(/*EL:51*/\"Inner3 constructor\");\n" +
-            "        }\n" +
-            "    \n" +
-            "        public void method1() {\n" +
-            "            System.out.println(/*EL:55*/\"Inner3.method1\");\n" +
-            "        }\n" +
-            "    \n" +
-            "        public void method2() {\n" +
-            "            System.out.println(/*EL:59*/\"Inner3.method2\");\n" +
-            "        }\n" +
-            "    }\n" +
-            "    \n" +
-            "    class Inner4 {\n" +
-            "        public Inner4() {\n" +
-            "            System.out.println(/*EL:66*/\"Inner4 constructor\");\n" +
-            "        }\n" +
-            "    \n" +
-            "        public void method1() {\n" +
-            "            System.out.println(/*EL:70*/\"Inner4.method1\");\n" +
-            "        }\n" +
-            "    \n" +
-            "        public void method2() {\n" +
-            "            System.out.println(/*EL:74*/\"Inner4.method2\");\n" +
-            "        }\n" +
-            "    }\n" +
-            "    \n" +
-            "    public void method5() {\n" +
-            "        System.out.println(/*EL:79*/\"Test.method5\");\n" +
-            "    }\n" +
-            "    \n" +
-            "    public void method6() {\n" +
-            "        System.out.println(/*EL:83*/\"Test.method6\");\n" +
-            "    }\n" +
-            "}"
-        );
+    public void testReOrderMembers() throws IOException {
+        verifyFixture("ReOrderMembers", lineNumberSettings());
     }
-    
-    
+
     @Test
-    public void testRewriteInit() throws Throwable {
-        verifyOutput(
-            RewriteInit.class,
-            lineNumberSettings(),
-            "static class RewriteInit {\n" +
-            "    /*SL:89*/private RewriteInit top = new RewriteInit(0);\n" +
-            "    static {\n" +
-            "        System.out.println(/*EL:93*/\"clinit1\");\n" +
-            "    }\n" +
-            "    \n" +
-            "    public RewriteInit(final int i) {\n" +
-            "        System.out.println(/*EL:97*/i);\n" +
-            "    }\n" +
-            "    \n" +
-            "    /*SL:100*/private RewriteInit middle = new RewriteInit(false);\n" +
-            "    \n" +
-            "    public RewriteInit(final boolean flag) {\n" +
-            "        System.out.println(/*EL:103*/flag);\n" +
-            "        /*SL:104*/this.test = new RewriteInit(0);\n" +
-            "    }\n" +
-            "    \n" +
-            "    private RewriteInit test;\n" +
-            "    static {\n" +
-            "        System.out.println(/*EL:108*/\"clinit2\");\n" +
-            "    }\n" +
-            "    /*SL:111*/private RewriteInit bottom = new RewriteInit(true);\n" +
-            "    static {\n" +
-            "        System.out.println(/*EL:114*/\"clinit3\");\n" +
-            "    }\n" +
-            "}"
-        );
+    public void testRewriteInit() throws IOException {
+        verifyFixture("RewriteInit", lineNumberSettings());
     }
-    
+
     @Test
-    public void testRewriteInit2() throws Throwable {
-        verifyOutput(
-                RewriteInit2.class,
-                lineNumberSettings(),
-                "static class RewriteInit2 {\n" +
-                        "    /*SL:120*/private RewriteInit2 top = new RewriteInit2(0);\n" +
-                        "    static {\n" +
-                        "        System.out.println(/*EL:124*/\"clinit1\");\n" +
-                        "    }\n" +
-                        "    \n" +
-                        "    public RewriteInit2(final int i) {\n" +
-                        "        /*SL:128*/this(false);\n" +
-                        "        System.out.println(/*EL:129*/i);\n" +
-                        "    }\n" +
-                        "    \n" +
-                        "    /*SL:132*/private RewriteInit2 middle = new RewriteInit2(false);\n" +
-                        "    \n" +
-                        "    public RewriteInit2(final boolean flag) {\n" +
-                        "        System.out.println(/*EL:135*/flag);\n" +
-                        "    }\n" +
-                        "    /*SL:136*/private RewriteInit2 test = new RewriteInit2(0);\n" +
-                        "    static {\n" +
-                        "        System.out.println(/*EL:140*/\"clinit2\");\n" +
-                        "    }\n" +
-                        "    /*SL:143*/private RewriteInit2 bottom = new RewriteInit2(true);\n" +
-                        "    static {\n" +
-                        "        System.out.println(/*EL:146*/\"clinit3\");\n" +
-                        "    }\n" +
-                        "   class Inner {\n" +
-                        "       Inner() {\n" +
-                        "           System.out.println(/*EL:151*/\"Inner\");\n" +
-                        "       }\n" +
-                        "   }\n" +
-                        "}"
-                );
+    public void testRewriteInit2() throws IOException {
+        verifyFixture("RewriteInit2", lineNumberSettings());
     }
-    
+
     @Test
-    public void testRewriteInit3() throws Throwable {
-        verifyOutput(
-                RewriteInit3.class,
-                lineNumberSettings(),
-                "static class RewriteInit3 {\n" +
-                "    private int _a;\n" +
-                "    private int _b;\n" +
-                "    public RewriteInit3(final int a) {\n" +
-                "        /*SL:161*/this._a = a;\n" +
-                "        final double b = /*EL:162*/Math.random();\n" +
-                "        /*SL:163*/this._b = ((b < 0.5) ? 1 : 0);\n" +
-                "    }\n" +
-                "}"
-        );
+    public void testRewriteInit3() throws IOException {
+        verifyFixture("RewriteInit3", lineNumberSettings());
     }
-    
+
     @Test
     public void testRewriteInitThrowable() throws Throwable {
         Decompiler.decompile(
@@ -351,108 +98,13 @@ public class RealignTest extends DecompilerTest {
         return lineNumberSettings;
     }
 
-    static class RewriteInitWithVariable {
-        static final Object VALUE;
-
-        static {
-            final Object value = "value";
-            System.out.println(value);
-
-
-
-            VALUE = value;
-        }
+    @Test
+    public void testStaticInitializerIsNotSplitBetweenVariableAndUse() throws IOException {
+        verifyFixture("RewriteInitWithVariable", defaultSettings());
     }
 
     @Test
-    public void testStaticInitializerIsNotSplitBetweenVariableAndUse() {
-        verifyOutput(
-            RewriteInitWithVariable.class,
-            defaultSettings(),
-            "static class RewriteInitWithVariable {\n" +
-            "    static final Object VALUE;\n" +
-            "    static {\n" +
-            "        final Object value = \"value\";\n" +
-            "        System.out.println(value);\n" +
-            "        VALUE = value;\n" +
-            "    }\n" +
-            "}\n"
-        );
-    }
-
-    static class StaticLambdas {
-        static final java.util.List<Runnable> TASKS = new java.util.ArrayList<>();
-
-
-
-
-
-
-
-
-        private static final String[] NAMES = { "a" };
-        private static final String[] OTHERS = { "b" };
-
-        static {
-            register(NAMES, name -> {
-                System.out.println(name);
-            });
-            register(OTHERS, name -> System.out.println(name + 2));
-            register(OTHERS, new java.util.function.Consumer<String>() {
-                @Override
-                public void accept(final String name) {
-                    System.out.println(name + 3);
-                }
-            });
-            TASKS.add(new Thread("task") {
-                @Override
-                public void run() {
-                    System.out.println(OTHERS[0]);
-                }
-            });
-        }
-
-        static void register(final String[] names, final java.util.function.Consumer<String> consumer) {
-            TASKS.add(() -> consumer.accept(names[0]));
-        }
-    }
-
-    @Test
-    public void testStaticInitializerBlocksStayInOrderAroundLambdas() {
-        verifyOutput(
-            StaticLambdas.class,
-            defaultSettings(),
-            "static class StaticLambdas {\n" +
-            "    static final List<Runnable> TASKS;\n" +
-            "    private static final String[] NAMES;\n" +
-            "    private static final String[] OTHERS;\n" +
-            "    static {\n" +
-            "        TASKS = new ArrayList<Runnable>();\n" +
-            "    }\n" +
-            "    static {\n" +
-            "        NAMES = new String[] { \"a\" };\n" +
-            "        OTHERS = new String[] { \"b\" };\n" +
-            "        register(StaticLambdas.NAMES, name -> System.out.println(name));\n" +
-            "        register(StaticLambdas.OTHERS, name -> System.out.println(name + 2));\n" +
-            "        register(StaticLambdas.OTHERS, new Consumer<String>() {\n" +
-            "            @Override\n" +
-            "            public void accept(final String name) {\n" +
-            "                System.out.println(name + 3);\n" +
-            "            }\n" +
-            "        });\n" +
-            "    }\n" +
-            "    static {\n" +
-            "        StaticLambdas.TASKS.add(new Thread(\"task\") {\n" +
-            "            @Override\n" +
-            "            public void run() {\n" +
-            "                System.out.println(StaticLambdas.OTHERS[0]);\n" +
-            "            }\n" +
-            "        });\n" +
-            "    }\n" +
-            "    static void register(final String[] names, final Consumer<String> consumer) {\n" +
-            "        StaticLambdas.TASKS.add(() -> consumer.accept(names[0]));\n" +
-            "    }\n" +
-            "}\n"
-        );
+    public void testStaticInitializerBlocksStayInOrderAroundLambdas() throws IOException {
+        verifyFixture("StaticLambdas", defaultSettings());
     }
 }

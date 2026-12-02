@@ -200,12 +200,7 @@ public abstract class ExpressionVisitor {
             visit(node.getBody()),
             visit(
                 node.getHandlers(),
-                new ElementVisitor<CatchBlock>() {
-                    @Override
-                    public CatchBlock visit(final CatchBlock node) {
-                        return visitCatchBlock(node);
-                    }
-                }
+                node1 -> visitCatchBlock(node1)
             ),
             visit(node.getFinallyBlock())
         );
@@ -233,12 +228,7 @@ public abstract class ExpressionVisitor {
                 visit(node.getSwitchValue()),
                 visit(
                     node.getCases(),
-                    new ElementVisitor<SwitchCase>() {
-                        @Override
-                        public SwitchCase visit(final SwitchCase node) {
-                            return visitSwitchCase(node);
-                        }
-                    }),
+                    node1 -> visitSwitchCase(node1)),
                 visit(node.getDefaultBody()),
                 node.getOptions()
             )

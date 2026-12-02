@@ -164,63 +164,58 @@ abstract class ConcurrentRefValueIntObjectHashMap<V> implements ConcurrentIntObj
     @NotNull
     @Override
     public Iterable<IntObjectEntry<V>> entries() {
-        return new Iterable<IntObjectEntry<V>>() {
+        return () -> new Iterator<IntObjectEntry<V>>() {
+            final Iterator<IntObjectEntry<IntReference<V>>> entryIterator = _map.entries().iterator();
+
+            IntObjectEntry<V> next = nextLiveEntry();
+
             @Override
-            public Iterator<IntObjectEntry<V>> iterator() {
-                return new Iterator<IntObjectEntry<V>>() {
-                    final Iterator<IntObjectEntry<IntReference<V>>> entryIterator = _map.entries().iterator();
+            public boolean hasNext() {
+                return next != null;
+            }
 
-                    IntObjectEntry<V> next = nextLiveEntry();
+            @Override
+            public IntObjectEntry<V> next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
 
-                    @Override
-                    public boolean hasNext() {
-                        return next != null;
+                final IntObjectEntry<V> result = next;
+                next = nextLiveEntry();
+                return result;
+            }
+
+            @Override
+            public void remove() {
+                throw ContractUtils.unsupported();
+            }
+
+            private IntObjectEntry<V> nextLiveEntry() {
+                while (entryIterator.hasNext()) {
+                    final IntObjectEntry<IntReference<V>> entry = entryIterator.next();
+                    final V value = entry.value().get();
+
+                    if (value == null) {
+                        continue;
                     }
 
-                    @Override
-                    public IntObjectEntry<V> next() {
-                        if (!hasNext()) {
-                            throw new NoSuchElementException();
+                    final int key = entry.key();
+
+                    return new IntObjectEntry<V>() {
+                        @Override
+                        public int key() {
+                            return key;
                         }
 
-                        final IntObjectEntry<V> result = next;
-                        next = nextLiveEntry();
-                        return result;
-                    }
-
-                    @Override
-                    public void remove() {
-                        throw ContractUtils.unsupported();
-                    }
-
-                    private IntObjectEntry<V> nextLiveEntry() {
-                        while (entryIterator.hasNext()) {
-                            final IntObjectEntry<IntReference<V>> entry = entryIterator.next();
-                            final V value = entry.value().get();
-
-                            if (value == null) {
-                                continue;
-                            }
-
-                            final int key = entry.key();
-
-                            return new IntObjectEntry<V>() {
-                                @Override
-                                public int key() {
-                                    return key;
-                                }
-
-                                @NotNull
-                                @Override
-                                public V value() {
-                                    return value;
-                                }
-                            };
+                        @NotNull
+                        @Override
+                        public V value() {
+                            return value;
                         }
+                    };
+                }
 
-                        return null;
-                    }
-                };
+                return null;
             }
         };
     }

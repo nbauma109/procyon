@@ -92,20 +92,10 @@ public final class InstructionBlock {
     }
 
     public static final Predicate<InstructionBlock> containsInstructionPredicate(final Instruction instruction) {
-        return new Predicate<InstructionBlock>() {
-            @Override
-            public boolean test(final InstructionBlock b) {
-                return b.contains(instruction);
-            }
-        };
+        return b -> b.contains(instruction);
     }
 
     public static final Predicate<InstructionBlock> containsBlockPredicate(final InstructionBlock block) {
-        return new Predicate<InstructionBlock>() {
-            @Override
-            public boolean test(final InstructionBlock b) {
-                return b.contains(block);
-            }
-        };
+        return b -> b.contains(block);
     }
 }

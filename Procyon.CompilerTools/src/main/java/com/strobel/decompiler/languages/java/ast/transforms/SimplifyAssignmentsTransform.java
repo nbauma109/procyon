@@ -26,20 +26,17 @@ import com.strobel.decompiler.semantics.ResolveResult;
 import com.strobel.functions.Function;
 
 public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode> implements IAstTransform {
-    private static final Function<AstNode, AstNode> NEGATE_FUNCTION = new Function<AstNode, AstNode>() {
-        @Override
-        public AstNode apply(final AstNode n) {
-            if (n instanceof UnaryOperatorExpression) {
-                final UnaryOperatorExpression unary = (UnaryOperatorExpression) n;
+    private static final Function<AstNode, AstNode> NEGATE_FUNCTION = n -> {
+        if (n instanceof UnaryOperatorExpression) {
+            final UnaryOperatorExpression unary = (UnaryOperatorExpression) n;
 
-                if (unary.getOperator() == UnaryOperatorType.NOT) {
-                    final Expression operand = unary.getExpression();
-                    operand.remove();
-                    return operand;
-                }
+            if (unary.getOperator() == UnaryOperatorType.NOT) {
+                final Expression operand = unary.getExpression();
+                operand.remove();
+                return operand;
             }
-            return new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) n);
         }
+        return new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) n);
     };
 
     private final JavaResolver _resolver;

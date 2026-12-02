@@ -1,7 +1,6 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.assembler.metadata.MethodDefinition;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.DefaultMap;
@@ -93,16 +92,13 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
 
         final List<ControlFlowNode> endNodes = toList(
             where(nodes,
-                  new Predicate<ControlFlowNode>() {
-                      @Override
-                      public boolean test(final ControlFlowNode node) {
-                          final Statement ps = node.getPreviousStatement();
-                          return node.getType() == ControlFlowNodeType.EndNode &&
-                                 ps != switchNode &&
-                                 ps != null &&
-                                 !(ps instanceof BlockStatement) &&
-                                 ps.getParent(SwitchStatement.class) == switchNode;
-                      }
+                  node -> {
+                      final Statement ps = node.getPreviousStatement();
+                      return node.getType() == ControlFlowNodeType.EndNode &&
+                             ps != switchNode &&
+                             ps != null &&
+                             !(ps instanceof BlockStatement) &&
+                             ps.getParent(SwitchStatement.class) == switchNode;
                   })
         );
 
@@ -450,12 +446,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         VariableDeclarationStatement rewrittenDeclaration;
 
         final Map<SwitchSection, CaseInfo> cases = new DefaultMap<>(
-            new Supplier<CaseInfo>() {
-                @Override
-                public CaseInfo get() {
-                    return new CaseInfo();
-                }
-            }
+            (Supplier<CaseInfo>) () -> new CaseInfo()
         );
 
         boolean needClassicStyle;

@@ -17,7 +17,6 @@
 package com.strobel.expressions;
 
 import com.strobel.core.CollectionUtilities;
-import com.strobel.core.delegates.Func1;
 import com.strobel.reflection.PrimitiveTypes;
 import com.strobel.reflection.emit.CodeGenerator;
 import com.strobel.reflection.emit.Label;
@@ -163,12 +162,7 @@ final class LabelInfo {
         final LabelScopeInfo common = Helpers.commonNode(
             def,
             reference,
-            new Func1<LabelScopeInfo, LabelScopeInfo>() {
-                @Override
-                public LabelScopeInfo apply(final LabelScopeInfo s) {
-                    return s.parent;
-                }
-            }
+            s -> s.parent
         );
 
         // Assume we can do a ret/branch

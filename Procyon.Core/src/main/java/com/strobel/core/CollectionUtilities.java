@@ -26,40 +26,15 @@ import java.util.*;
  * @author Mike Strobel
  */
 public final class CollectionUtilities {
-    private static final Supplier IDENTITY_MAP_SUPPLIER = new Supplier() {
-        @Override
-        public Map get() {
-            return new IdentityHashMap<>();
-        }
-    };
+    private static final Supplier IDENTITY_MAP_SUPPLIER = () -> new IdentityHashMap<>();
 
-    private static final Supplier HASH_MAP_SUPPLIER = new Supplier() {
-        @Override
-        public Map get() {
-            return new HashMap<>();
-        }
-    };
+    private static final Supplier HASH_MAP_SUPPLIER = () -> new HashMap<>();
 
-    private static final Supplier LINKED_HASH_MAP_SUPPLIER = new Supplier() {
-        @Override
-        public Map get() {
-            return new LinkedHashMap<>();
-        }
-    };
+    private static final Supplier LINKED_HASH_MAP_SUPPLIER = () -> new LinkedHashMap<>();
 
-    private static final Supplier LIST_SUPPLIER = new Supplier() {
-        @Override
-        public List get() {
-            return new ArrayList<>();
-        }
-    };
+    private static final Supplier LIST_SUPPLIER = () -> new ArrayList<>();
 
-    private static final Supplier SET_SUPPLIER = new Supplier() {
-        @Override
-        public Set get() {
-            return new LinkedHashSet<>();
-        }
-    };
+    private static final Supplier SET_SUPPLIER = () -> new LinkedHashSet<>();
 
     @SuppressWarnings("unchecked")
     public static <T> Supplier<Set<T>> setFactory() {

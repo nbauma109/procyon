@@ -32,7 +32,6 @@ import com.strobel.assembler.ir.OpCode;
 import com.strobel.assembler.ir.OperandType;
 import com.strobel.assembler.ir.attributes.ExceptionTableEntry;
 import com.strobel.core.Comparer;
-import com.strobel.core.Predicate;
 import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.InstructionHelper;
 
@@ -88,12 +87,7 @@ public final class ExceptionHandlerMapper {
 
             Collections.sort(
                 dominatedNodes,
-                new Comparator<ControlFlowNode>() {
-                    @Override
-                    public int compare(@NotNull final ControlFlowNode o1, @NotNull final ControlFlowNode o2) {
-                        return Integer.compare(o1.getBlockIndex(), o2.getBlockIndex());
-                    }
-                }
+                (@NotNull final ControlFlowNode o1, @NotNull final ControlFlowNode o2) -> Integer.compare(o1.getBlockIndex(), o2.getBlockIndex())
             );
 
             for (int i = 1; i < dominatedNodes.size(); i++) {
@@ -157,14 +151,9 @@ public final class ExceptionHandlerMapper {
 
         return firstOrDefault(
             _nodes,
-            new Predicate<ControlFlowNode>() {
-                @Override
-                public boolean test(final ControlFlowNode node) {
-                    return node.getNodeType() == ControlFlowNodeType.Normal &&
-                           instruction.getOffset() >= node.getStart().getOffset() &&
-                           instruction.getOffset() < node.getEnd().getEndOffset();
-                }
-            }
+            node -> node.getNodeType() == ControlFlowNodeType.Normal &&
+                   instruction.getOffset() >= node.getStart().getOffset() &&
+                   instruction.getOffset() < node.getEnd().getEndOffset()
         );
     }
 
@@ -442,12 +431,7 @@ public final class ExceptionHandlerMapper {
                         if (other.getTryBlock().equals(innermostHandler.getTryBlock())) {
                             final ControlFlowNode handlerNode = firstOrDefault(
                                 _nodes,
-                                new Predicate<ControlFlowNode>() {
-                                    @Override
-                                    public boolean test(final ControlFlowNode node) {
-                                        return node.getExceptionHandler() == other;
-                                    }
-                                }
+                                node1 -> node1.getExceptionHandler() == other
                             );
 
                             if (node != handlerNode) {
@@ -471,12 +455,7 @@ public final class ExceptionHandlerMapper {
                         if (Comparer.equals(other.getTryBlock(), parentHandler.getExceptionHandler().getTryBlock())) {
                             final ControlFlowNode handlerNode = firstOrDefault(
                                 _nodes,
-                                new Predicate<ControlFlowNode>() {
-                                    @Override
-                                    public boolean test(final ControlFlowNode node) {
-                                        return node.getExceptionHandler() == other;
-                                    }
-                                }
+                                node1 -> node1.getExceptionHandler() == other
                             );
 
                             if (handlerNode != node) {

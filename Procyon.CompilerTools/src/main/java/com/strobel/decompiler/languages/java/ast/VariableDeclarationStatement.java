@@ -17,7 +17,6 @@
 package com.strobel.decompiler.languages.java.ast;
 
 import com.strobel.assembler.metadata.Flags;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
@@ -101,12 +100,7 @@ public class VariableDeclarationStatement extends Statement {
 
     public final VariableInitializer getVariable(final String name) {
         return getVariables().firstOrNullObject(
-            new Predicate<VariableInitializer>() {
-                @Override
-                public boolean test(final VariableInitializer variable) {
-                    return StringUtilities.equals(variable.getName(), name);
-                }
-            }
+            variable -> StringUtilities.equals(variable.getName(), name)
         );
     }
 

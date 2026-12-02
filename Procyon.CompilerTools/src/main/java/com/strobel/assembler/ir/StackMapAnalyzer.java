@@ -22,7 +22,6 @@ import com.strobel.core.VerifyArgument;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -244,12 +243,7 @@ public final class StackMapAnalyzer {
 
         Arrays.sort(
             framesInStackMap,
-            new Comparator<StackMapFrame>() {
-                @Override
-                public int compare(final StackMapFrame o1, final StackMapFrame o2) {
-                    return Integer.compare(o1.getStartInstruction().getOffset(), o2.getStartInstruction().getOffset());
-                }
-            }
+            (o1, o2) -> Integer.compare(o1.getStartInstruction().getOffset(), o2.getStartInstruction().getOffset())
         );
 
         Frame lastFrame = initialFrame;

@@ -36,12 +36,7 @@ public final class InsertParenthesesVisitor extends DepthFirstAstVisitor<Void, V
     private static final int CONDITIONAL = 2;
     private static final int ASSIGNMENT = 1;
 
-    private static final Function<AstNode, AstNode> PARENTHESIZE_FUNCTION = new Function<AstNode, AstNode>() {
-        @Override
-        public AstNode apply(final AstNode input) {
-            return new ParenthesizedExpression((Expression) input);
-        }
-    };
+    private static final Function<AstNode, AstNode> PARENTHESIZE_FUNCTION = input -> new ParenthesizedExpression((Expression) input);
 
     private boolean _insertParenthesesForReadability = true;
 

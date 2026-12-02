@@ -350,24 +350,14 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
     public final Iterable<AstNode> getDescendants() {
         return TreeTraversal.preOrder(
             getChildren(),
-            new Function<AstNode, Iterable<AstNode>>() {
-                @Override
-                public Iterable<AstNode> apply(final AstNode n) {
-                    return n.getChildren();
-                }
-            }
+            (Function<AstNode, Iterable<AstNode>>) n -> n.getChildren()
         );
     }
 
     public final Iterable<AstNode> getDescendantsAndSelf() {
         return TreeTraversal.preOrder(
             this,
-            new Function<AstNode, Iterable<AstNode>>() {
-                @Override
-                public Iterable<AstNode> apply(final AstNode n) {
-                    return n.getChildren();
-                }
-            }
+            (Function<AstNode, Iterable<AstNode>>) n -> n.getChildren()
         );
     }
 

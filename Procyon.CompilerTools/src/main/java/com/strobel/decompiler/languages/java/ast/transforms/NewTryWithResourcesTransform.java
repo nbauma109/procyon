@@ -20,7 +20,6 @@ import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.LanguageFeature;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeReference;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
@@ -285,20 +284,10 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             final IdentifierExpression innerError = first(m.<IdentifierExpression>get("innerError"));
 
             final CatchClause caughtParent = firstOrDefault(caughtException.getAncestors(CatchClause.class),
-                                                            new Predicate<CatchClause>() {
-                                                                @Override
-                                                                public boolean test(final CatchClause clause) {
-                                                                    return StringUtilities.equals(caughtException.getIdentifier(), clause.getVariableName());
-                                                                }
-                                                            });
+                                                            clause -> StringUtilities.equals(caughtException.getIdentifier(), clause.getVariableName()));
 
             final CatchClause innerErrorParent = firstOrDefault(innerError.getAncestors(CatchClause.class),
-                                                                new Predicate<CatchClause>() {
-                                                                    @Override
-                                                                    public boolean test(final CatchClause clause) {
-                                                                        return StringUtilities.equals(innerError.getIdentifier(), clause.getVariableName());
-                                                                    }
-                                                                });
+                                                                clause -> StringUtilities.equals(innerError.getIdentifier(), clause.getVariableName()));
 
             if (caughtParent == null || innerErrorParent == null || !caughtParent.isAncestorOf(innerErrorParent)) {
                 return null;

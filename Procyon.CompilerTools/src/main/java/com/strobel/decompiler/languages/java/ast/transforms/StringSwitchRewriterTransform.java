@@ -20,7 +20,6 @@ import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.CommonTypeReferences;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MethodReference;
-import com.strobel.core.Predicate;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.AnyNode;
@@ -240,25 +239,17 @@ public class StringSwitchRewriterTransform extends ContextTrackingVisitor<Void> 
 
         final boolean allCasesFound = all(
             tableSwitch.getSwitchSections(),
-            new Predicate<SwitchSection>() {
-                @Override
-                public boolean test(final SwitchSection s) {
-                    return !s.getCaseLabels().isEmpty() &&
-                           all(
-                               s.getCaseLabels(),
-                               new Predicate<CaseLabel>() {
-                                   @Override
-                                   public boolean test(final CaseLabel c) {
-                                       final Object constantValue;
-                                       return c.getExpression().isNull() ||
-                                              (c.getExpression() instanceof PrimitiveExpression &&
-                                               (constantValue = ((PrimitiveExpression) c.getExpression()).getValue()) instanceof Integer &&
-                                               tableInputMap.containsKey(constantValue));
-                                   }
-                               }
-                           );
-                }
-            }
+            s -> !s.getCaseLabels().isEmpty() &&
+                   all(
+                       s.getCaseLabels(),
+                       c -> {
+                           final Object constantValue;
+                           return c.getExpression().isNull() ||
+                                  (c.getExpression() instanceof PrimitiveExpression &&
+                                   (constantValue = ((PrimitiveExpression) c.getExpression()).getValue()) instanceof Integer &&
+                                   tableInputMap.containsKey(constantValue));
+                       }
+                   )
         );
 
         if (!allCasesFound) {

@@ -20,7 +20,6 @@ import com.strobel.annotations.NotNull;
 import com.strobel.assembler.Collection;
 
 import java.util.Collections;
-import java.util.Comparator;
 
 import static com.strobel.core.CollectionUtilities.lastOrDefault;
 
@@ -42,12 +41,7 @@ public final class InstructionCollection extends Collection<Instruction> {
         final int index = Collections.binarySearch(
             this,
             new Instruction(offset, OpCode.NOP),
-            new Comparator<Instruction>() {
-                @Override
-                public int compare(@NotNull final Instruction o1, @NotNull final Instruction o2) {
-                    return Integer.compare(o1.getOffset(), o2.getOffset());
-                }
-            }
+            (@NotNull final Instruction o1, @NotNull final Instruction o2) -> Integer.compare(o1.getOffset(), o2.getOffset())
         );
 
         if (index < 0) {

@@ -64,12 +64,7 @@ public final class Correlator {
 
         final Iterable<AstNode> traversal = TreeTraversal.postOrder(
             node,
-            new Function<AstNode, Iterable<AstNode>>() {
-                @Override
-                public Iterable<AstNode> apply(final AstNode n) {
-                    return n.getChildren();
-                }
-            }
+            (Function<AstNode, Iterable<AstNode>>) n -> n.getChildren()
         );
 
         for (final AstNode n : traversal) {

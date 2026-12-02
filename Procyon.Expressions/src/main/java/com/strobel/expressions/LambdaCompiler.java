@@ -3204,13 +3204,10 @@ final class LambdaCompiler {
             generator.emitArray(
                 node.getType().getElementType(),
                 node.getExpressions().size(),
-                new CodeGenerator.EmitArrayElementCallback() {
-                    @Override
-                    public void emit(final int index) {
-                        final Expression element = expressions.get(index);
-                        emitExpression(element);
-                        generator.emitConversion(element.getType(), elementType);
-                    }
+                index -> {
+                    final Expression element = expressions.get(index);
+                    emitExpression(element);
+                    generator.emitConversion(element.getType(), elementType);
                 }
             );
         }

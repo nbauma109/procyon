@@ -2359,12 +2359,7 @@ public class CodeGenerator {
 
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             Arrays.asList(keys),
-            new Func1<String, Integer>() {
-                @Override
-                public Integer apply(final String s) {
-                    return s.length();
-                }
-            });
+            s -> s.length());
 
         int i = 0;
         final int[] intKeys = new int[buckets.size()];
@@ -2410,13 +2405,7 @@ public class CodeGenerator {
 
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             bucket,
-            new Func1<String, Integer>
-                () {
-                @Override
-                public Integer apply(final String s) {
-                    return (int)s.charAt(index);
-                }
-            }
+            s -> (int)s.charAt(index)
         );
 
         dup();
@@ -2458,12 +2447,7 @@ public class CodeGenerator {
     private void emitStringHashSwitch(final String[] keys, final StringSwitchCallback callback, final SwitchOptions options) throws Exception {
         final Map<Integer, List<String>> buckets = getStringSwitchBuckets(
             Arrays.asList(keys),
-            new Func1<String, Integer>() {
-                @Override
-                public Integer apply(final String s) {
-                    return s.hashCode();
-                }
-            }
+            s -> s.hashCode()
         );
 
         final Label defaultLabel = defineLabel();

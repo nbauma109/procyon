@@ -6,7 +6,6 @@ import com.strobel.assembler.ir.attributes.RecordAttribute;
 import com.strobel.assembler.ir.attributes.RecordComponentInfo;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.*;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.StrongBox;
 import com.strobel.core.VerifyArgument;
@@ -264,12 +263,7 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
 
             final ParameterDeclaration parameter = firstOrDefault(
                 constructor.getParameters(),
-                new Predicate<ParameterDeclaration>() {
-                    @Override
-                    public boolean test(final ParameterDeclaration declaration) {
-                        return StringUtilities.equals(declaration.getName(), p.getIdentifier());
-                    }
-                }
+                declaration -> StringUtilities.equals(declaration.getName(), p.getIdentifier())
             );
 
             if (parameter != null) {

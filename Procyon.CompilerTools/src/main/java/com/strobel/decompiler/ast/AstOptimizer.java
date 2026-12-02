@@ -379,12 +379,7 @@ public final class AstOptimizer {
 
         @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
         final Map<BasicBlock, List<Label>> embeddedLabels = new DefaultMap<>(
-            new Supplier<List<Label>>() {
-                @Override
-                public List<Label> get() {
-                    return new ArrayList<>();
-                }
-            }
+            (Supplier<List<Label>>) () -> new ArrayList<>()
         );
 
         for (final BasicBlock basicBlock : method.getChildrenAndSelfRecursive(BasicBlock.class)) {
@@ -685,12 +680,7 @@ public final class AstOptimizer {
 
         final boolean removeAll = all(
             monitorExitNodes,
-            new Predicate<Node>() {
-                @Override
-                public boolean test(final Node node) {
-                    return match(node, AstCode.MonitorExit);
-                }
-            }
+            node -> match(node, AstCode.MonitorExit)
         );
 
         if (removeAll) {
@@ -776,12 +766,7 @@ public final class AstOptimizer {
 
         final List<Expression> branchExpressions = method.getSelfAndChildrenRecursive(
             Expression.class,
-            new Predicate<Expression>() {
-                @Override
-                public boolean test(final Expression e) {
-                    return e.isBranch();
-                }
-            }
+            e -> e.isBranch()
         );
 
         for (final Expression e : branchExpressions) {
@@ -3089,12 +3074,7 @@ public final class AstOptimizer {
             if (recombineVariables) {
                 replaceVariables(
                     method,
-                    new Function<Variable, Variable>() {
-                        @Override
-                        public Variable apply(final Variable old) {
-                            return old == nextExpression.getOperand() ? (Variable) initializer.get().getOperand() : old;
-                        }
-                    }
+                    old -> old == nextExpression.getOperand() ? (Variable) initializer.get().getOperand() : old
                 );
             }
 
@@ -3450,24 +3430,21 @@ public final class AstOptimizer {
 
         replaceVariables(
             method,
-            new Function<Variable, Variable>() {
-                @Override
-                public final Variable apply(final Variable v) {
-                    final VariableDefinition originalVariable = v.getOriginalVariable();
+            v -> {
+                final VariableDefinition originalVariable = v.getOriginalVariable();
 
-                    if (originalVariable == null) {
-                        return v;
-                    }
-
-                    Variable combinedVariable = map.get(originalVariable);
-
-                    if (combinedVariable == null) {
-                        map.put(originalVariable, v);
-                        combinedVariable = v;
-                    }
-
-                    return combinedVariable;
+                if (originalVariable == null) {
+                    return v;
                 }
+
+                Variable combinedVariable = map.get(originalVariable);
+
+                if (combinedVariable == null) {
+                    map.put(originalVariable, v);
+                    combinedVariable = v;
+                }
+
+                return combinedVariable;
             }
         );
     }

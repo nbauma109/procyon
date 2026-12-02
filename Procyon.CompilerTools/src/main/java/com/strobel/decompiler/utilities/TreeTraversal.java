@@ -31,67 +31,62 @@ public final class TreeTraversal {
     }
 
     public static <T> Iterable<T> preOrder(final Iterable<T> input, final Function<T, Iterable<T>> recursion) {
-        return new Iterable<T>() {
-            @Override
-            public final Iterator<T> iterator() {
-                return new Iterator<T>() {
-                    final Stack<Iterator<T>> stack = new Stack<>();
+        return () -> new Iterator<T>() {
+            final Stack<Iterator<T>> stack = new Stack<>();
 
-                    boolean returnedCurrent;
-                    T next;
+            boolean returnedCurrent;
+            T next;
 
-                    /* new() */ {
-                        stack.push(input.iterator());
-                    }
+            /* new() */ {
+                stack.push(input.iterator());
+            }
 
-                    private T selectNext() {
+            private T selectNext() {
+                if (next != null) {
+                    return next;
+                }
+
+                while (!stack.isEmpty()) {
+                    if (stack.peek().hasNext()) {
+                        next = stack.peek().next();
+
                         if (next != null) {
-                            return next;
-                        }
+                            final Iterable<T> children = recursion.apply(next);
 
-                        while (!stack.isEmpty()) {
-                            if (stack.peek().hasNext()) {
-                                next = stack.peek().next();
-
-                                if (next != null) {
-                                    final Iterable<T> children = recursion.apply(next);
-
-                                    if (children != null) {
-                                        stack.push(children.iterator());
-                                    }
-                                }
-
-                                return next;
+                            if (children != null) {
+                                stack.push(children.iterator());
                             }
-
-                            stack.pop();
                         }
 
-                        return null;
-                    }
-
-                    @Override
-                    public final boolean hasNext() {
-                        return selectNext() != null;
-                    }
-
-                    @Override
-                    public final T next() {
-                        final T next = selectNext();
-
-                        if (next == null) {
-                            throw new NoSuchElementException();
-                        }
-
-                        this.next = null;
                         return next;
                     }
 
-                    @Override
-                    public final void remove() {
-                        throw ContractUtils.unsupported();
-                    }
-                };
+                    stack.pop();
+                }
+
+                return null;
+            }
+
+            @Override
+            public final boolean hasNext() {
+                return selectNext() != null;
+            }
+
+            @Override
+            public final T next() {
+                final T next = selectNext();
+
+                if (next == null) {
+                    throw new NoSuchElementException();
+                }
+
+                this.next = null;
+                return next;
+            }
+
+            @Override
+            public final void remove() {
+                throw ContractUtils.unsupported();
             }
         };
     }
@@ -101,72 +96,67 @@ public final class TreeTraversal {
     }
 
     public static <T> Iterable<T> postOrder(final Iterable<T> input, final Function<T, Iterable<T>> recursion) {
-        return new Iterable<T>() {
-            @Override
-            public final Iterator<T> iterator() {
-                return new Iterator<T>() {
-                    final Stack<Pair<Iterator<T>, T>> stack = new Stack<>();
+        return () -> new Iterator<T>() {
+            final Stack<Pair<Iterator<T>, T>> stack = new Stack<>();
 
-                    boolean returnedCurrent;
-                    T next;
+            boolean returnedCurrent;
+            T next;
 
-                    /* new() */ {
-                        stack.push(Pair.create(input.iterator(), (T) null));
-                    }
+            /* new() */ {
+                stack.push(Pair.create(input.iterator(), (T) null));
+            }
 
-                    private T selectNext() {
+            private T selectNext() {
+                if (next != null) {
+                    return next;
+                }
+
+                while (!stack.isEmpty()) {
+                    while (stack.peek().getFirst().hasNext()) {
+                        next = stack.peek().getFirst().next();
+
                         if (next != null) {
-                            return next;
-                        }
+                            final Iterable<T> children = recursion.apply(next);
 
-                        while (!stack.isEmpty()) {
-                            while (stack.peek().getFirst().hasNext()) {
-                                next = stack.peek().getFirst().next();
-
-                                if (next != null) {
-                                    final Iterable<T> children = recursion.apply(next);
-
-                                    if (children != null) {
-                                        stack.push(Pair.create(children.iterator(), next));
-                                        continue;
-                                    }
-                                }
-
-                                return next;
-                            }
-
-                            next = stack.pop().getSecond();
-
-                            if (next != null) {
-                                return next;
+                            if (children != null) {
+                                stack.push(Pair.create(children.iterator(), next));
+                                continue;
                             }
                         }
 
-                        return null;
-                    }
-
-                    @Override
-                    public final boolean hasNext() {
-                        return selectNext() != null;
-                    }
-
-                    @Override
-                    public final T next() {
-                        final T next = selectNext();
-
-                        if (next == null) {
-                            throw new NoSuchElementException();
-                        }
-
-                        this.next = null;
                         return next;
                     }
 
-                    @Override
-                    public final void remove() {
-                        throw ContractUtils.unsupported();
+                    next = stack.pop().getSecond();
+
+                    if (next != null) {
+                        return next;
                     }
-                };
+                }
+
+                return null;
+            }
+
+            @Override
+            public final boolean hasNext() {
+                return selectNext() != null;
+            }
+
+            @Override
+            public final T next() {
+                final T next = selectNext();
+
+                if (next == null) {
+                    throw new NoSuchElementException();
+                }
+
+                this.next = null;
+                return next;
+            }
+
+            @Override
+            public final void remove() {
+                throw ContractUtils.unsupported();
             }
         };
     }

@@ -54,12 +54,7 @@ final class DebugViewWriter extends ExpressionVisitor {
     //
     private final Map<LabelTarget, Integer> _labelIds = new IdentityHashMap<>();
 
-    private final Consumer<? extends Expression> VISITOR_BLOCK = new Consumer<Expression>() {
-        @Override
-        public void accept(final Expression input) {
-            visit(input);
-        }
-    };
+    private final Consumer<? extends Expression> VISITOR_BLOCK = input -> visit(input);
 
     @SuppressWarnings("unchecked")
     private <T extends Expression> Consumer<T> visitorBlock() {
@@ -283,13 +278,10 @@ final class DebugViewWriter extends ExpressionVisitor {
         visitExpressions(
             '(', ',',
             expressions,
-            new Consumer<ParameterExpression>() {
-                @Override
-                public void accept(final ParameterExpression variable) {
-                    out(variable.getType().toString());
-                    out(" ");
-                    visitParameter(variable);
-                }
+            variable -> {
+                out(variable.getType().toString());
+                out(" ");
+                visitParameter(variable);
             }
         );
     }
@@ -1193,12 +1185,7 @@ final class DebugViewWriter extends ExpressionVisitor {
 
         visit(
             node.getHandlers(),
-            new ElementVisitor<CatchBlock>() {
-                @Override
-                public CatchBlock visit(final CatchBlock node) {
-                    return visitCatchBlock(node);
-                }
-            }
+            node1 -> visitCatchBlock(node1)
         );
 
         if (node.getFinallyBlock() != null) {
@@ -1255,12 +1242,7 @@ final class DebugViewWriter extends ExpressionVisitor {
 
         visit(
             node.getCases(),
-            new ElementVisitor<SwitchCase>() {
-                @Override
-                public SwitchCase visit(final SwitchCase node) {
-                    return visitSwitchCase(node);
-                }
-            }
+            node1 -> visitSwitchCase(node1)
         );
 
         if (node.getDefaultBody() != null) {

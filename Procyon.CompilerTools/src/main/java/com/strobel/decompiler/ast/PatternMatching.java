@@ -568,12 +568,7 @@ public final class PatternMatching {
     public static boolean matchLoadAny(final Node node, final Iterable<Variable> expectedVariables) {
         return any(
             expectedVariables,
-            new Predicate<Variable>() {
-                @Override
-                public boolean test(final Variable variable) {
-                    return matchLoad(node, variable);
-                }
-            }
+            variable -> matchLoad(node, variable)
         );
     }
 

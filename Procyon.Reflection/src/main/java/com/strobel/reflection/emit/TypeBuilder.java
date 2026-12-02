@@ -334,12 +334,7 @@ public final class TypeBuilder<T> extends Type<T> {
     public static MethodHandles.Lookup tryResolvePackageAccessForClass(final Type<?> type) {
         MemberInfo m = findPackageAccessDeclaration(
             type,
-            new Function<Type<?>, Type<?>>() {
-                @Override
-                public Type<?> apply(final Type<?> input) {
-                    return input != null && !Types.Object.isEquivalentTo(input) ? input.getBaseType() : null;
-                }
-            }
+            input -> input != null && !Types.Object.isEquivalentTo(input) ? input.getBaseType() : null
         );
 
         MethodHandles.Lookup lookup;
@@ -350,12 +345,7 @@ public final class TypeBuilder<T> extends Type<T> {
 
         m = findPackageAccessDeclaration(
             type,
-            new Function<Type<?>, Type<?>>() {
-                @Override
-                public Type<?> apply(final Type<?> input) {
-                    return input != null ? input.getDeclaringType() : null;
-                }
-            }
+            input -> input != null ? input.getDeclaringType() : null
         );
 
         if (m != null && (lookup = extractPackageAccess(m)) != null) {
@@ -1057,12 +1047,7 @@ public final class TypeBuilder<T> extends Type<T> {
         methodOverrides.add(new MethodOverride(overrideBuilder, base));
     }
 
-    private static final MemberFilter RawMethodMatcher = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            return ((MethodInfo) m).getRawMethod() == filterCriteria;
-        }
-    };
+    private static final MemberFilter RawMethodMatcher = (m, filterCriteria) -> ((MethodInfo) m).getRawMethod() == filterCriteria;
 
     public MethodBuilder defineMethod(
         final String name,

@@ -1303,29 +1303,26 @@ public final class MetadataHelper {
             declaringType,
             Predicates.and(
                 MetadataFilters.<MethodReference>matchName(method.getName()),
-                new Predicate<MethodReference>() {
-                    @Override
-                    public boolean test(final MethodReference m) {
-                        final List<ParameterDefinition> p = m.getParameters();
+                (Predicate<MethodReference>) m -> {
+                    final List<ParameterDefinition> p = m.getParameters();
 
-                        final MethodDefinition r = m instanceof MethodDefinition ? (MethodDefinition) m
-                                                                                 : m.resolve();
+                    final MethodDefinition r = m instanceof MethodDefinition ? (MethodDefinition) m
+                                                                             : m.resolve();
 
-                        if (r != null && r.isBridgeMethod()) {
-                            return false;
-                        }
-
-                        if (isVarArgs) {
-                            return r != null && r.isVarArgs() ||
-                                   p.size() >= parameterCount;
-                        }
-
-                        if (p.size() < parameterCount) {
-                            return r != null && r.isVarArgs();
-                        }
-
-                        return p.size() == parameterCount;
+                    if (r != null && r.isBridgeMethod()) {
+                        return false;
                     }
+
+                    if (isVarArgs) {
+                        return r != null && r.isVarArgs() ||
+                               p.size() >= parameterCount;
+                    }
+
+                    if (p.size() < parameterCount) {
+                        return r != null && r.isVarArgs();
+                    }
+
+                    return p.size() == parameterCount;
                 }
             )
         );

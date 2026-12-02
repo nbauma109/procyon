@@ -20,7 +20,6 @@ import com.strobel.annotations.NotNull;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
 import com.strobel.core.ExceptionUtilities;
-import com.strobel.core.Predicate;
 import com.strobel.core.Predicates;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
@@ -283,12 +282,7 @@ public class AstMethodBodyBuilder {
         for (final Variable p : vi.methodParameters) {
             final ParameterDeclaration declaration = firstOrDefault(
                 parameterDeclarations,
-                new Predicate<ParameterDeclaration>() {
-                    @Override
-                    public boolean test(final ParameterDeclaration pd) {
-                        return pd.getUserData(Keys.PARAMETER_DEFINITION) == p.getOriginalParameter();
-                    }
-                }
+                pd -> pd.getUserData(Keys.PARAMETER_DEFINITION) == p.getOriginalParameter()
             );
 
             if (declaration != null) {
@@ -3658,12 +3652,7 @@ public class AstMethodBodyBuilder {
             this.lambdas = new LinkedHashMap<>();
 
             this.lambdaVariables = new DefaultMap<>(
-                new Function<Lambda, VariableInfo<Lambda>>() {
-                    @Override
-                    public VariableInfo<Lambda> apply(final Lambda lambda) {
-                        return new VariableInfo<>(lambda, lambda.getMethod().getParameters());
-                    }
-                }
+                (Function<Lambda, VariableInfo<Lambda>>) lambda -> new VariableInfo<>(lambda, lambda.getMethod().getParameters())
             );
         }
     }

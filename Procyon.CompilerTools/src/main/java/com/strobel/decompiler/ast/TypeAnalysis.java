@@ -286,12 +286,7 @@ public final class TypeAnalysis {
     private void identifySingleLoadVariables() {
         @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
         final Map<Variable, List<ExpressionToInfer>> groupedExpressions = new DefaultMap<>(
-            new Supplier<List<ExpressionToInfer>>() {
-                @Override
-                public List<ExpressionToInfer> get() {
-                    return new ArrayList<>();
-                }
-            }
+            (Supplier<List<ExpressionToInfer>>) () -> new ArrayList<>()
         );
 
         for (final ExpressionToInfer expressionToInfer : _allExpressions) {
@@ -355,12 +350,7 @@ public final class TypeAnalysis {
         boolean ignoreSingleLoadDependencies = false;
         boolean assignVariableTypesBasedOnPartialInformation = false;
 
-        final Predicate<Variable> dependentVariableTypesKnown = new Predicate<Variable>() {
-            @Override
-            public boolean test(final Variable v) {
-                return inferTypeForVariable(v, null) != null || _singleLoadVariables.contains(v);
-            }
-        };
+        final Predicate<Variable> dependentVariableTypesKnown = v -> inferTypeForVariable(v, null) != null || _singleLoadVariables.contains(v);
 
         while (numberOfExpressionsAlreadyInferred < _allExpressions.size()) {
             final int oldCount = numberOfExpressionsAlreadyInferred;
@@ -1715,12 +1705,7 @@ public final class TypeAnalysis {
                             invalidateDependentExpressions(expression, lambdaParameters.get(i));
                         }
 
-                        final Predicate<Node> nonLambda = new Predicate<Node>() {
-                            @Override
-                            public boolean test(final Node n) {
-                                return n == lambda || !(n instanceof Lambda);
-                            }
-                        };
+                        final Predicate<Node> nonLambda = n -> n == lambda || !(n instanceof Lambda);
 
                         for (final Expression e : ofType(lambda.getChildrenAndSelfRecursive(nonLambda, true), Expression.class)) {
                             if (match(e, AstCode.Return)) {

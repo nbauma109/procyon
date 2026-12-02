@@ -2339,52 +2339,40 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
 
     // <editor-fold defaultstate="collapsed" desc="Standard Member Filters">
 
-    public static final MemberFilter FilterNameIgnoreCase = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            final String name = (String) filterCriteria;
-            return name == null || name.equalsIgnoreCase(m.getName());
-        }
+    public static final MemberFilter FilterNameIgnoreCase = (m, filterCriteria) -> {
+        final String name = (String) filterCriteria;
+        return name == null || name.equalsIgnoreCase(m.getName());
     };
 
     @SuppressWarnings("unused")
-    public static final MemberFilter FilterName = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            final String name = (String) filterCriteria;
-            return name == null || name.equals(m.getName());
-        }
+    public static final MemberFilter FilterName = (m, filterCriteria) -> {
+        final String name = (String) filterCriteria;
+        return name == null || name.equals(m.getName());
     };
 
     @SuppressWarnings("unused")
-    public static final MemberFilter FilterRawMember = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            if (m instanceof Type<?>) {
-                return Comparer.equals(((Type<?>) m).getErasedClass(), filterCriteria);
-            }
-            if (m instanceof MethodInfo) {
-                return Comparer.equals(((MethodInfo) m).getRawMethod(), filterCriteria);
-            }
-            if (m instanceof ConstructorInfo) {
-                return Comparer.equals(((ConstructorInfo) m).getRawConstructor(), filterCriteria);
-            }
-            return m instanceof FieldInfo &&
-                   Comparer.equals(((FieldInfo) m).getRawField(), filterCriteria);
+    public static final MemberFilter FilterRawMember = (m, filterCriteria) -> {
+        if (m instanceof Type<?>) {
+            return Comparer.equals(((Type<?>) m).getErasedClass(), filterCriteria);
         }
+        if (m instanceof MethodInfo) {
+            return Comparer.equals(((MethodInfo) m).getRawMethod(), filterCriteria);
+        }
+        if (m instanceof ConstructorInfo) {
+            return Comparer.equals(((ConstructorInfo) m).getRawConstructor(), filterCriteria);
+        }
+        return m instanceof FieldInfo &&
+               Comparer.equals(((FieldInfo) m).getRawField(), filterCriteria);
     };
-    public static final MemberFilter FilterMethodOverride = new MemberFilter() {
-        @Override
-        public boolean apply(final MemberInfo m, final Object filterCriteria) {
-            if (!(m instanceof MethodInfo && filterCriteria instanceof MethodInfo)) {
-                return false;
-            }
-
-            final MethodInfo base = (MethodInfo) filterCriteria;
-            final MethodInfo candidate = (MethodInfo) m;
-
-            return Helper.overrides(candidate, base);
+    public static final MemberFilter FilterMethodOverride = (m, filterCriteria) -> {
+        if (!(m instanceof MethodInfo && filterCriteria instanceof MethodInfo)) {
+            return false;
         }
+
+        final MethodInfo base = (MethodInfo) filterCriteria;
+        final MethodInfo candidate = (MethodInfo) m;
+
+        return Helper.overrides(candidate, base);
     };
 
 /*

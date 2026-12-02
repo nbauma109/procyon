@@ -27,66 +27,31 @@ public final class MetadataFilters {
     }
 
     public static <T extends TypeReference> Predicate<T> isSubType(final TypeReference anchor) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return MetadataHelper.isSubType(t, anchor);
-            }
-        };
+        return t -> MetadataHelper.isSubType(t, anchor);
     }
 
     public static <T extends TypeReference> Predicate<T> isSuperType(final TypeReference anchor) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return MetadataHelper.isSubType(anchor, t);
-            }
-        };
+        return t -> MetadataHelper.isSubType(anchor, t);
     }
 
     public static <T extends TypeReference> Predicate<T> isAssignableFrom(final TypeReference sourceType) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return MetadataHelper.isAssignableFrom(t, sourceType);
-            }
-        };
+        return t -> MetadataHelper.isAssignableFrom(t, sourceType);
     }
 
     public static <T extends TypeReference> Predicate<T> isAssignableTo(final TypeReference targetType) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return MetadataHelper.isAssignableFrom(targetType, t);
-            }
-        };
+        return t -> MetadataHelper.isAssignableFrom(targetType, t);
     }
 
     public static <T extends MemberReference> Predicate<T> matchName(final String name) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return StringUtilities.equals(t.getName(), name);
-            }
-        };
+        return t -> StringUtilities.equals(t.getName(), name);
     }
 
     public static <T extends MemberReference> Predicate<T> matchDescriptor(final String descriptor) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return StringUtilities.equals(t.getErasedSignature(), descriptor);
-            }
-        };
+        return t -> StringUtilities.equals(t.getErasedSignature(), descriptor);
     }
 
     public static <T extends MemberReference> Predicate<T> matchSignature(final String signature) {
-        return new Predicate<T>() {
-            @Override
-            public final boolean test(final T t) {
-                return StringUtilities.equals(t.getSignature(), signature);
-            }
-        };
+        return t -> StringUtilities.equals(t.getSignature(), signature);
     }
 
     public static <T extends MemberReference> Predicate<T> matchNameAndDescriptor(final String name, final String descriptor) {

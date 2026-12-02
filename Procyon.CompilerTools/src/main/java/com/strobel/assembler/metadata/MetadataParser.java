@@ -72,12 +72,7 @@ public final class MetadataParser {
     public final SafeCloseable suppressTypeResolution() {
         _suppressResolveDepth.incrementAndGet();
 
-        return new SafeCloseable() {
-            @Override
-            public void close() {
-                _suppressResolveDepth.decrementAndGet();
-            }
-        };
+        return () -> _suppressResolveDepth.decrementAndGet();
     }
 
     private final class StackBasedGenericContext implements IGenericContext {
@@ -251,20 +246,17 @@ public final class MetadataParser {
                 final GenericParameter[] gp = new GenericParameter[genericParameterSignatures.length];
 
                 pushGenericContext(
-                    new IGenericContext() {
-                        @Override
-                        public GenericParameter findTypeVariable(final String name) {
-                            for (final GenericParameter g : gp) {
-                                if (g == null) {
-                                    break;
-                                }
-
-                                if (StringUtilities.equals(g.getName(), name)) {
-                                    return g;
-                                }
+                    name -> {
+                        for (final GenericParameter g : gp) {
+                            if (g == null) {
+                                break;
                             }
-                            return null;
+
+                            if (StringUtilities.equals(g.getName(), name)) {
+                                return g;
+                            }
                         }
+                        return null;
                     }
                 );
 
@@ -357,20 +349,17 @@ public final class MetadataParser {
                 final GenericParameter[] gp = new GenericParameter[genericParameterSignatures.length];
 
                 pushGenericContext(
-                    new IGenericContext() {
-                        @Override
-                        public GenericParameter findTypeVariable(final String name) {
-                            for (final GenericParameter g : gp) {
-                                if (g == null) {
-                                    break;
-                                }
-
-                                if (StringUtilities.equals(g.getName(), name)) {
-                                    return g;
-                                }
+                    name -> {
+                        for (final GenericParameter g : gp) {
+                            if (g == null) {
+                                break;
                             }
-                            return null;
+
+                            if (StringUtilities.equals(g.getName(), name)) {
+                                return g;
+                            }
                         }
+                        return null;
                     }
                 );
 

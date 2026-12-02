@@ -26,7 +26,6 @@ import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.*;
-import com.strobel.functions.Function;
 
 import static com.strobel.core.CollectionUtilities.*;
 
@@ -204,12 +203,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
             if (condition != null) {
                 condition = condition.replaceWith(
-                    new Function<AstNode, Expression>() {
-                        @Override
-                        public Expression apply(final AstNode input) {
-                            return new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) input);
-                        }
-                    }
+                    input -> new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) input)
                 );
             }
         }

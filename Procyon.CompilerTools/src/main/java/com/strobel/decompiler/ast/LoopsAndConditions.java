@@ -200,12 +200,7 @@ final class LoopsAndConditions {
             final TryCatchBlock tryCatch = (TryCatchBlock) secondNode;
             final Block tryBlock = tryCatch.getTryBlock();
 
-            final Predicate<Expression> labelMatch = new Predicate<Expression>() {
-                @Override
-                public boolean test(final Expression e) {
-                    return e != tryBlock.getEntryGoto() && e.getBranchTargets().contains(target);
-                }
-            };
+            final Predicate<Expression> labelMatch = e -> e != tryBlock.getEntryGoto() && e.getBranchTargets().contains(target);
 
 /*
             if (tryBlock != null) {
@@ -677,12 +672,7 @@ final class LoopsAndConditions {
 
         Collections.sort(
             sortedResult,
-            new Comparator<ControlFlowNode>() {
-                @Override
-                public int compare(@NotNull final ControlFlowNode o1, @NotNull final ControlFlowNode o2) {
-                    return Integer.compare(o1.getBlockIndex(), o2.getBlockIndex());
-                }
-            }
+            (@NotNull final ControlFlowNode o1, @NotNull final ControlFlowNode o2) -> Integer.compare(o1.getBlockIndex(), o2.getBlockIndex())
         );
 
         result.clear();
@@ -954,14 +944,11 @@ final class LoopsAndConditions {
     private void reorderCaseBlocks(final Switch switchNode) {
         Collections.sort(
             switchNode.getCaseBlocks(),
-            new Comparator<CaseBlock>() {
-                @Override
-                public int compare(@NotNull final CaseBlock o1, @NotNull final CaseBlock o2) {
-                    final Label l1 = (Label) o1.getEntryGoto().getOperand();
-                    final Label l2 = (Label) o2.getEntryGoto().getOperand();
+            (@NotNull final CaseBlock o1, @NotNull final CaseBlock o2) -> {
+                final Label l1 = (Label) o1.getEntryGoto().getOperand();
+                final Label l2 = (Label) o2.getEntryGoto().getOperand();
 
-                    return Integer.compare(l1.getOffset(), l2.getOffset());
-                }
+                return Integer.compare(l1.getOffset(), l2.getOffset());
             }
         );
 

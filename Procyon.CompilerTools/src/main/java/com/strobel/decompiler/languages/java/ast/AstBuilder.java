@@ -93,12 +93,7 @@ public final class AstBuilder {
         ++_suppressImportsDepth;
 
         return Closeables.create(
-            new Runnable() {
-                @Override
-                public void run() {
-                    --_suppressImportsDepth;
-                }
-            }
+            () -> --_suppressImportsDepth
         );
     }
 
@@ -672,12 +667,7 @@ public final class AstBuilder {
 
         Collections.sort(
             types,
-            new Comparator<TypeDefinition>() {
-                @Override
-                public int compare(final TypeDefinition o1, final TypeDefinition o2) {
-                    return Integer.compare(minOffsets.get(o1), minOffsets.get(o2));
-                }
-            }
+            (o1, o2) -> Integer.compare(minOffsets.get(o1), minOffsets.get(o2))
         );
     }
 

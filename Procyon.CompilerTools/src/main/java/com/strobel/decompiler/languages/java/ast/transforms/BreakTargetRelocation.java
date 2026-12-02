@@ -16,11 +16,9 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
-import com.strobel.functions.Function;
 
 import java.util.*;
 
@@ -377,24 +375,14 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         if (rewriteAsLoop && !loopData.preexistingContinueStatements.isEmpty()) {
             final AstNode existingLoop = firstOrDefault(
                 insertedStatement.getAncestors(),
-                new Predicate<AstNode>() {
-                    @Override
-                    public boolean test(final AstNode node) {
-                        return AstNode.isLoop(node);
-                    }
-                }
+                node -> AstNode.isLoop(node)
             );
 
             if (existingLoop != null) {
                 final String loopLabel = label.getLabel() + "_Outer";
 
                 existingLoop.replaceWith(
-                    new Function<AstNode, AstNode>() {
-                        @Override
-                        public AstNode apply(final AstNode input) {
-                            return new LabeledStatement(loopLabel, (Statement) existingLoop);
-                        }
-                    }
+                    input -> new LabeledStatement(loopLabel, (Statement) existingLoop)
                 );
 
                 for (final ContinueStatement statement : loopData.preexistingContinueStatements) {
@@ -483,12 +471,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
 
         if (loopNeedsLabel) {
             loop.replaceWith(
-                new Function<AstNode, AstNode>() {
-                    @Override
-                    public AstNode apply(final AstNode input) {
-                        return new LabeledStatement(labelInfo.name, (Statement) input);
-                    }
-                }
+                input -> new LabeledStatement(labelInfo.name, (Statement) input)
             );
         }
 
@@ -531,12 +514,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
 
             loopEncountered = any(
                 path,
-                new Predicate<AstNode>() {
-                    @Override
-                    public boolean test(final AstNode node) {
-                        return AstNode.isLoop(node);
-                    }
-                }
+                node -> AstNode.isLoop(node)
             );
 
             if (loopEncountered) {

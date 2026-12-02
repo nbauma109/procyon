@@ -7,10 +7,7 @@ import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
  * @author Mike Strobel
  */
 public final class Closeables {
-    private static final SafeCloseable EMPTY = new SafeCloseable() {
-        @Override
-        public void close() {
-        }
+    private static final SafeCloseable EMPTY = () -> {
     };
 
     public static SafeCloseable empty() {

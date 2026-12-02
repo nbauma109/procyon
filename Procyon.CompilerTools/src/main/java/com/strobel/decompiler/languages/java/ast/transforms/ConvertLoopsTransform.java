@@ -28,7 +28,6 @@ import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.CollectionUtilities;
-import com.strobel.core.Predicate;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.StrongBox;
 import com.strobel.decompiler.DecompilerContext;
@@ -144,12 +143,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         final ControlFlowNode conditionNode = firstOrDefault(
             nodes,
-            new Predicate<ControlFlowNode>() {
-                @Override
-                public boolean test(final ControlFlowNode n) {
-                    return n.getType() == ControlFlowNodeType.LoopCondition;
-                }
-            }
+            n -> n.getType() == ControlFlowNodeType.LoopCondition
         );
 
         if (conditionNode == null) {
@@ -307,14 +301,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                 (areCorrelated(condition, s) ||
                  any(
                      iterators,
-                     new Predicate<Statement>() {
-                         @Override
-                         public boolean test(final Statement i) {
-                             return (i instanceof ExpressionStatement &&
-                                     areCorrelated(((ExpressionStatement) i).getExpression(), fs)) ||
-                                    areCorrelated(left, i);
-                         }
-                     }
+                     i -> (i instanceof ExpressionStatement &&
+                             areCorrelated(((ExpressionStatement) i).getExpression(), fs)) ||
+                            areCorrelated(left, i)
                  ));
 
             if (canExtract) {
