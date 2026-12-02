@@ -11,10 +11,10 @@ import java.util.List;
 import static com.strobel.core.CollectionUtilities.any;
 
 public final class AddStandardAnnotationsTransform extends ContextTrackingVisitor<Void> {
-    private final static String OVERRIDE_ANNOTATION_NAME = "java/lang/Override";
-    private final static String DEPRECATED_ANNOTATION_NAME = "java/lang/Deprecated";
+    private static final String OVERRIDE_ANNOTATION_NAME = "java/lang/Override";
+    private static final String DEPRECATED_ANNOTATION_NAME = "java/lang/Deprecated";
 
-    private final static Predicate<Annotation> IS_OVERRIDE_ANNOTATION = new Predicate<Annotation>() {
+    private static final Predicate<Annotation> IS_OVERRIDE_ANNOTATION = new Predicate<Annotation>() {
         @Override
         public boolean test(final Annotation a) {
             final TypeReference t = a.getType().getUserData(Keys.TYPE_REFERENCE);
@@ -23,7 +23,7 @@ public final class AddStandardAnnotationsTransform extends ContextTrackingVisito
         }
     };
 
-    private final static Predicate<Annotation> IS_DEPRECATED_ANNOTATION = new Predicate<Annotation>() {
+    private static final Predicate<Annotation> IS_DEPRECATED_ANNOTATION = new Predicate<Annotation>() {
         @Deprecated
         public boolean test(final Annotation a) {
             final TypeReference t = a.getType().getUserData(Keys.TYPE_REFERENCE);

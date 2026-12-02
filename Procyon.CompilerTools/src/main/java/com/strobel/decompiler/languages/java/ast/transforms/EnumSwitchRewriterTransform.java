@@ -50,8 +50,8 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
         }
     }
 
-    private final static class Visitor extends ContextTrackingVisitor<Void> {
-        private final static class SwitchMapInfo {
+    private static final class Visitor extends ContextTrackingVisitor<Void> {
+        private static final class SwitchMapInfo {
             final String enclosingType;
             final Map<String, List<SwitchStatement>> switches = new LinkedHashMap<>();
             final Map<String, Map<Integer, Expression>> mappings = new LinkedHashMap<>();

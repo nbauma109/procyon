@@ -20,7 +20,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public final class ClassOfExpression extends Expression {
-    public final static TokenRole ClassKeywordRole = new TokenRole("class", TokenRole.FLAG_KEYWORD);
+    public static final TokenRole ClassKeywordRole = new TokenRole("class", TokenRole.FLAG_KEYWORD);
 
     public ClassOfExpression( int offset, final AstType type) {
         super( offset);

@@ -20,7 +20,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public class AssertStatement extends Statement {
-    public final static TokenRole ASSERT_KEYWORD_ROLE = new TokenRole("assert", TokenRole.FLAG_KEYWORD);
+    public static final TokenRole ASSERT_KEYWORD_ROLE = new TokenRole("assert", TokenRole.FLAG_KEYWORD);
 
     public AssertStatement( int offset) {
         super( offset);

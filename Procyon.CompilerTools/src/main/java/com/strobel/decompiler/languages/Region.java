@@ -23,7 +23,7 @@ import java.io.Serializable;
 public final class Region implements Serializable {
     private static final long serialVersionUID = -7580225960304530502L;
 
-    public final static Region EMPTY = new Region(0, 0, 0, 0);
+    public static final Region EMPTY = new Region(0, 0, 0, 0);
 
     private final String _fileName;
     private final int _beginLine;

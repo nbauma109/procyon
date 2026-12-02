@@ -37,7 +37,7 @@ import java.util.Set;
  */
 @SuppressWarnings("PackageVisibleField")
 final class CompilerScope {
-    private final static FieldInfo ClosureLocalsField = Type.of(Closure.class).getField("locals");
+    private static final FieldInfo ClosureLocalsField = Type.of(Closure.class).getField("locals");
 
     private final Map<ParameterExpression, Storage> _locals = new LinkedHashMap<>();
 

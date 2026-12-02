@@ -152,7 +152,7 @@ final class GenericTypeConstraints {
         for (final Map.Entry<TypeReference, TypeReference> substitution : substitutions.entrySet()) {
             final GenericParameter variable = (GenericParameter) substitution.getKey();
 
-            if (!satisfiesUpperBounds(variable, substitution.getValue(), substitutions, exact, new HashSet<TypeReference>())) {
+            if (!satisfiesUpperBounds(variable, substitution.getValue(), substitutions, exact, new HashSet<>())) {
                 return false;
             }
         }

@@ -19,7 +19,7 @@ import com.strobel.core.VerifyArgument;
  * @author Mike Strobel
  */
 public final class TypeBindings {
-    private final static TypeBindings EMPTY = new TypeBindings(TypeList.empty(), TypeList.empty());
+    private static final TypeBindings EMPTY = new TypeBindings(TypeList.empty(), TypeList.empty());
 
     private final TypeList _genericParameters;
     private final TypeList _boundTypes;

@@ -270,7 +270,7 @@ public enum JvmType {
 
     // <editor-fold defaultstate="collapsed" desc="Utility Methods">
 
-    private final static Map<Class<?>, JvmType> CLASSES_TO_JVM_TYPES;
+    private static final Map<Class<?>, JvmType> CLASSES_TO_JVM_TYPES;
 
     static {
         final HashMap<Class<?>, JvmType> map = new HashMap<>();

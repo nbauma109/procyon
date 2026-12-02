@@ -26,9 +26,9 @@ import java.lang.reflect.Modifier;
  * @author Mike Strobel
  */
 public abstract class MemberInfo implements java.lang.reflect.AnnotatedElement {
-    final static Annotation[] EMPTY_ANNOTATIONS = new Annotation[0];
-    final static int ENUM_MODIFIER = 0x00004000;
-    final static int VARARGS_MODIFIER = 0x00000080;
+    static final Annotation[] EMPTY_ANNOTATIONS = new Annotation[0];
+    static final int ENUM_MODIFIER = 0x00004000;
+    static final int VARARGS_MODIFIER = 0x00000080;
 
     private String _signature;
     private String _erasedSignature;
@@ -106,14 +106,17 @@ public abstract class MemberInfo implements java.lang.reflect.AnnotatedElement {
     }
 
     @SuppressWarnings("UnusedParameters")
+    @Override
     public <T extends Annotation> T getDeclaredAnnotation(final Class<T> annotationClass) {
         return null;
     }
 
+    @Override
     public <T extends Annotation> T[] getAnnotationsByType(final Class<T> annotationClass) {
         return EmptyArrayCache.fromElementType(annotationClass);
     }
 
+    @Override
     public <T extends Annotation> T[] getDeclaredAnnotationsByType(final Class<T> annotationClass) {
         return EmptyArrayCache.fromElementType(annotationClass);
     }

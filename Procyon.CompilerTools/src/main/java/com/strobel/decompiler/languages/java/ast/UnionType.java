@@ -5,7 +5,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.Match;
 
 public class UnionType extends AstType {
-    public final static TokenRole UNION_TOKEN = new TokenRole("|", TokenRole.FLAG_OPERATOR);
+    public static final TokenRole UNION_TOKEN = new TokenRole("|", TokenRole.FLAG_OPERATOR);
 
     public UnionType(final AstType... alternatives) {
         for (final AstType ifType : alternatives) {

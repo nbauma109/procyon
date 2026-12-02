@@ -25,7 +25,6 @@ import com.strobel.core.ShortBox;
 import com.strobel.core.StrongBox;
 
 import java.io.Serializable;
-import java.lang.Error;
 import java.lang.annotation.Annotation;
 import java.lang.invoke.MethodHandle;
 import java.math.BigDecimal;

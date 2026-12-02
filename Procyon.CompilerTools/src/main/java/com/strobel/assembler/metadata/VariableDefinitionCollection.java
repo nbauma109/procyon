@@ -191,7 +191,7 @@ public final class VariableDefinitionCollection extends Collection<VariableDefin
 
     // <editor-fold defaultstate="collapsed" desc="UnknownVariableReference Class">
 
-    private final static class UnknownVariableReference extends VariableReference {
+    private static final class UnknownVariableReference extends VariableReference {
         private final int _slot;
         private final TypeReference _declaringType;
 

@@ -29,7 +29,7 @@ public final class ConcurrentWeakIntObjectHashMap<V> extends ConcurrentRefValueI
         return new ConcurrentWeakIntObjectHashMap.WeakIntReference<>(key, value, queue);
     }
 
-    private final static class WeakIntReference<V> extends WeakReference<V> implements IntReference<V> {
+    private static final class WeakIntReference<V> extends WeakReference<V> implements IntReference<V> {
         private final int _hash;
         private final int _key;
 

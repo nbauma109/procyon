@@ -21,10 +21,10 @@ import java.io.Serializable;
 public final class TextLocation implements Comparable<TextLocation>, Serializable {
     private static final long serialVersionUID = -165593440170614692L;
 
-    public final static int MIN_LINE = 1;
-    public final static int MIN_COLUMN = 1;
+    public static final int MIN_LINE = 1;
+    public static final int MIN_COLUMN = 1;
 
-    public final static TextLocation EMPTY = new TextLocation();
+    public static final TextLocation EMPTY = new TextLocation();
 
     private final int _line;
     private final int _column;

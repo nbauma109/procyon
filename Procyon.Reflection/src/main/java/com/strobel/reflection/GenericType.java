@@ -24,7 +24,7 @@ import java.lang.annotation.Annotation;
  */
 @SuppressWarnings({ "unchecked", "DoubleCheckedLocking" })
 final class GenericType<T> extends Type<T> {
-    final static TypeBinder GenericBinder = new TypeBinder();
+    static final TypeBinder GenericBinder = new TypeBinder();
 
     private final Type<?> _genericTypeDefinition;
     private final TypeBindings _typeBindings;

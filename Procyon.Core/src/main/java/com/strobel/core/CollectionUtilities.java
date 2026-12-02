@@ -26,35 +26,35 @@ import java.util.*;
  * @author Mike Strobel
  */
 public final class CollectionUtilities {
-    private final static Supplier IDENTITY_MAP_SUPPLIER = new Supplier() {
+    private static final Supplier IDENTITY_MAP_SUPPLIER = new Supplier() {
         @Override
         public Map get() {
             return new IdentityHashMap<>();
         }
     };
 
-    private final static Supplier HASH_MAP_SUPPLIER = new Supplier() {
+    private static final Supplier HASH_MAP_SUPPLIER = new Supplier() {
         @Override
         public Map get() {
             return new HashMap<>();
         }
     };
 
-    private final static Supplier LINKED_HASH_MAP_SUPPLIER = new Supplier() {
+    private static final Supplier LINKED_HASH_MAP_SUPPLIER = new Supplier() {
         @Override
         public Map get() {
             return new LinkedHashMap<>();
         }
     };
 
-    private final static Supplier LIST_SUPPLIER = new Supplier() {
+    private static final Supplier LIST_SUPPLIER = new Supplier() {
         @Override
         public List get() {
             return new ArrayList<>();
         }
     };
 
-    private final static Supplier SET_SUPPLIER = new Supplier() {
+    private static final Supplier SET_SUPPLIER = new Supplier() {
         @Override
         public Set get() {
             return new LinkedHashSet<>();
@@ -706,7 +706,7 @@ public final class CollectionUtilities {
         }
     }
 
-    private final static class Buffer<E> {
+    private static final class Buffer<E> {
         final Class<E> elementType;
 
         E[] items;
@@ -763,10 +763,10 @@ public final class CollectionUtilities {
     }
 
     private abstract static class AbstractIterator<T> implements Iterable<T>, Iterator<T> {
-        final static int STATE_UNINITIALIZED = 0;
-        final static int STATE_NEED_NEXT = 1;
-        final static int STATE_HAS_NEXT = 2;
-        final static int STATE_FINISHED = 3;
+        static final int STATE_UNINITIALIZED = 0;
+        static final int STATE_NEED_NEXT = 1;
+        static final int STATE_HAS_NEXT = 2;
+        static final int STATE_FINISHED = 3;
 
         long threadId;
         int state;
@@ -810,8 +810,8 @@ public final class CollectionUtilities {
         }
     }
 
-    private final static class SkipIterator<T> extends AbstractIterator<T> {
-        private final static int STATE_NEED_SKIP = 4;
+    private static final class SkipIterator<T> extends AbstractIterator<T> {
+        private static final int STATE_NEED_SKIP = 4;
 
         final Iterable<T> source;
         final int skipCount;
@@ -898,7 +898,7 @@ public final class CollectionUtilities {
         }
     }
 
-    private final static class TakeIterator<T> extends AbstractIterator<T> {
+    private static final class TakeIterator<T> extends AbstractIterator<T> {
         final Iterable<T> source;
         final int takeCount;
         final Predicate<? super T> takeFilter;
@@ -964,7 +964,7 @@ public final class CollectionUtilities {
         }
     }
 
-    private final static class OfTypeIterator<T, R> extends AbstractIterator<R> {
+    private static final class OfTypeIterator<T, R> extends AbstractIterator<R> {
         final Iterable<T> source;
         final Class<R> type;
 
@@ -1012,7 +1012,7 @@ public final class CollectionUtilities {
     }
 
     @SuppressWarnings("unchecked")
-    private final static class WhereSelectIterableIterator<T, R> extends AbstractIterator<R> {
+    private static final class WhereSelectIterableIterator<T, R> extends AbstractIterator<R> {
         final Iterable<T> source;
         final Predicate<? super T> filter;
         final Selector<? super T, ? extends R> selector;

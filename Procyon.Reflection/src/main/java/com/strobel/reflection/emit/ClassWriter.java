@@ -36,17 +36,17 @@ import static com.strobel.reflection.Flags.*;
  */
 @SuppressWarnings("MismatchedReadAndWriteOfArray")
 final class ClassWriter {
-    private final static int JAVA_MAGIC = 0xCAFEBABE;
+    private static final int JAVA_MAGIC = 0xCAFEBABE;
 
-    private final static int DATA_BUFFER_SIZE = 0x0fff0;
-    private final static int POOL_BUFFER_SIZE = 0x1fff0;
+    private static final int DATA_BUFFER_SIZE = 0x0fff0;
+    private static final int POOL_BUFFER_SIZE = 0x1fff0;
 
 /*
-    private final static int SAME_FRAME_SIZE = 64;
-    private final static int SAME_LOCALS_1_STACK_ITEM_EXTENDED = 247;
-    private final static int SAME_FRAME_EXTENDED = 251;
-    private final static int FULL_FRAME = 255;
-    private final static int MAX_LOCAL_LENGTH_DIFF = 4;
+    private static final int SAME_FRAME_SIZE = 64;
+    private static final int SAME_LOCALS_1_STACK_ITEM_EXTENDED = 247;
+    private static final int SAME_FRAME_EXTENDED = 251;
+    private static final int FULL_FRAME = 255;
+    private static final int MAX_LOCAL_LENGTH_DIFF = 4;
 */
 
     private final CodeStream _dataBuffer;
@@ -926,7 +926,7 @@ final class ClassWriter {
     // <editor-fold defaultstate="collapsed" desc="LocalInfo Class">
 
     @SuppressWarnings("PackageVisibleField")
-    private final static class LocalInfo {
+    private static final class LocalInfo {
         final String name;
         final Type<?> type;
         final int position;

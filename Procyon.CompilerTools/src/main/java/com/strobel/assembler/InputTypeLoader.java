@@ -35,7 +35,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class InputTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(InputTypeLoader.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(InputTypeLoader.class.getSimpleName());
 
     private final ITypeLoader _defaultTypeLoader;
     private final Map<String, LinkedHashSet<File>> _packageLocations;

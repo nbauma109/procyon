@@ -158,7 +158,7 @@ final class RuntimeTypeCache<T> {
         return _enclosingType;
     }
 
-    private final static class Filter {
+    private static final class Filter {
         private final String _name;
         private final MemberListType _listType;
 
@@ -331,7 +331,7 @@ final class RuntimeTypeCache<T> {
     }
 
     @SuppressWarnings("unchecked")
-    final static class MemberInfoCache<T extends MemberInfo> {
+    static final class MemberInfoCache<T extends MemberInfo> {
         private HashMap<String, ArrayList<T>> _caseSensitiveMembers;
         private HashMap<String, ArrayList<T>> _caseInsensitiveMembers;
         private ArrayList<T> _root;
@@ -1440,7 +1440,7 @@ final class ErasedField extends FieldInfo {
 
 @SuppressWarnings("DoubleCheckedLocking")
 final class RuntimeType<T> extends Type<T> {
-    final static TypeBinder GenericBinder = new TypeBinder();
+    static final TypeBinder GenericBinder = new TypeBinder();
 
     private final Type<?> _reflectedType;
     private final Class<T> _erasedClass;

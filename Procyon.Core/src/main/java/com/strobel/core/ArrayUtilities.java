@@ -27,8 +27,8 @@ import java.util.List;
  */
 @SuppressWarnings("unchecked")
 public final class ArrayUtilities {
-    private final static Cache<Class<?>, Class<?>> GLOBAL_ARRAY_TYPE_CACHE = Cache.createTopLevelCache();
-    private final static Cache<Class<?>, Class<?>> ARRAY_TYPE_CACHE = Cache.createThreadLocalCache(GLOBAL_ARRAY_TYPE_CACHE);
+    private static final Cache<Class<?>, Class<?>> GLOBAL_ARRAY_TYPE_CACHE = Cache.createTopLevelCache();
+    private static final Cache<Class<?>, Class<?>> ARRAY_TYPE_CACHE = Cache.createThreadLocalCache(GLOBAL_ARRAY_TYPE_CACHE);
 
     private ArrayUtilities() {
         throw ContractUtils.unreachable();
@@ -2010,7 +2010,7 @@ public final class ArrayUtilities {
         return new UnmodifiableArrayList<>(items);
     }
 
-    private final static class UnmodifiableArrayList<T> extends AbstractList<T> {
+    private static final class UnmodifiableArrayList<T> extends AbstractList<T> {
         private final T[] _array;
 
         private UnmodifiableArrayList(final T[] array) {

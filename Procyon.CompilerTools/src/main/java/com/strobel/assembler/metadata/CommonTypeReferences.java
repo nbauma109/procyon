@@ -19,36 +19,36 @@ package com.strobel.assembler.metadata;
 import com.strobel.util.ContractUtils;
 
 public final class CommonTypeReferences {
-    public final static TypeReference Object;
-    public final static TypeReference String;
-    public final static TypeReference Serializable;
-    public final static TypeReference Class;
-    public final static TypeReference Annotation;
-    public final static TypeReference Throwable;
-    public final static TypeReference AutoCloseable;
+    public static final TypeReference Object;
+    public static final TypeReference String;
+    public static final TypeReference Serializable;
+    public static final TypeReference Class;
+    public static final TypeReference Annotation;
+    public static final TypeReference Throwable;
+    public static final TypeReference AutoCloseable;
 
-    public final static TypeReference StringBuilder;
-    public final static TypeReference StringBuffer;
+    public static final TypeReference StringBuilder;
+    public static final TypeReference StringBuffer;
 
-    public final static TypeReference Number;
+    public static final TypeReference Number;
 
-    public final static TypeReference Void;
-    public final static TypeReference Boolean;
-    public final static TypeReference Character;
-    public final static TypeReference Byte;
-    public final static TypeReference Short;
-    public final static TypeReference Integer;
-    public final static TypeReference Long;
-    public final static TypeReference Float;
-    public final static TypeReference Double;
+    public static final TypeReference Void;
+    public static final TypeReference Boolean;
+    public static final TypeReference Character;
+    public static final TypeReference Byte;
+    public static final TypeReference Short;
+    public static final TypeReference Integer;
+    public static final TypeReference Long;
+    public static final TypeReference Float;
+    public static final TypeReference Double;
 
-    public final static TypeReference IllegalStateException;
-    public final static TypeReference ClassNotFoundException;
-    public final static TypeReference NoClassDefFoundError;
+    public static final TypeReference IllegalStateException;
+    public static final TypeReference ClassNotFoundException;
+    public static final TypeReference NoClassDefFoundError;
 
-    public final static TypeReference LambdaMetafactory;
-    public final static TypeReference StringConcatFactory;
-    public final static TypeReference ObjectMethods;
+    public static final TypeReference LambdaMetafactory;
+    public static final TypeReference StringConcatFactory;
+    public static final TypeReference ObjectMethods;
 
     static {
         final MetadataParser parser = new MetadataParser(MetadataSystem.instance());

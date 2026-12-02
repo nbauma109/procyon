@@ -137,7 +137,7 @@ public class IntroduceInitializersTransform extends ContextTrackingVisitor<Void>
         }
     }
 
-    private final static INode FIELD_ASSIGNMENT;
+    private static final INode FIELD_ASSIGNMENT;
 
     static {
         FIELD_ASSIGNMENT = new AssignmentExpression(

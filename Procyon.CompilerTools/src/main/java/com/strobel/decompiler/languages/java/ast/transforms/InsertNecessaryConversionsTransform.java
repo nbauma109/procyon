@@ -37,9 +37,9 @@ import java.util.ArrayDeque;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<Void> {
-    private final static ConvertTypeOptions NO_IMPORT_OPTIONS;
-    private final static INode TRUE_NODE;
-    private final static INode FALSE_NODE;
+    private static final ConvertTypeOptions NO_IMPORT_OPTIONS;
+    private static final INode TRUE_NODE;
+    private static final INode FALSE_NODE;
 
     static {
         NO_IMPORT_OPTIONS = new ConvertTypeOptions();

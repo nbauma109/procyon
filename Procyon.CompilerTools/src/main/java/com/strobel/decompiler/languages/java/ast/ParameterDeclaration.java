@@ -25,7 +25,7 @@ import com.strobel.decompiler.patterns.Pattern;
 import com.strobel.decompiler.patterns.Role;
 
 public class ParameterDeclaration extends EntityDeclaration {
-    public final static Role<Annotation> ANNOTATION_ROLE = EntityDeclaration.ANNOTATION_ROLE;
+    public static final Role<Annotation> ANNOTATION_ROLE = EntityDeclaration.ANNOTATION_ROLE;
 
     public ParameterDeclaration() {
     }
@@ -104,7 +104,7 @@ public class ParameterDeclaration extends EntityDeclaration {
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends ParameterDeclaration {
+    private static final class PatternPlaceholder extends ParameterDeclaration {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

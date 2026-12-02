@@ -369,6 +369,7 @@ final class Scope1 extends ScopeExpression {
         return (ExpressionList<? extends Expression>)(_body = returnReadOnlyExpressions(this, _body));
     }
 
+    @Override
     final BlockExpression rewrite(final ParameterExpressionList variables, final Expression[] args) {
         assert args.length == 1;
         assert variables == null || variables.size() == getVariableCount();
@@ -400,6 +401,7 @@ class ScopeN extends ScopeExpression {
         return _body;
     }
 
+    @Override
     BlockExpression rewrite(final ParameterExpressionList variables, final Expression[] args) {
         assert args != null && args.length == getExpressionCount() || args == null && getExpressionCount() == 0;
         assert variables == null || variables.size() == getVariableCount();
@@ -421,6 +423,7 @@ final class ScopeWithType extends ScopeN {
         return _type;
     }
 
+    @Override
     final BlockExpression rewrite(final ParameterExpressionList variables, final Expression[] args) {
         assert args != null && args.length == getExpressionCount() || args == null && getExpressionCount() == 0;
         assert variables == null || variables.size() == getVariableCount();

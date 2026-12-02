@@ -27,12 +27,13 @@ public final class TypeSubstitutionVisitor extends DefaultTypeVisitor<Map<TypeRe
     implements MethodMetadataVisitor<Map<TypeReference, TypeReference>, MethodReference>,
                FieldMetadataVisitor<Map<TypeReference, TypeReference>, FieldReference> {
 
-    private final static TypeSubstitutionVisitor INSTANCE = new TypeSubstitutionVisitor();
+    private static final TypeSubstitutionVisitor INSTANCE = new TypeSubstitutionVisitor();
 
     public static TypeSubstitutionVisitor instance() {
         return INSTANCE;
     }
 
+    @Override
     public TypeReference visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
         if (map.isEmpty()) {
             return t;

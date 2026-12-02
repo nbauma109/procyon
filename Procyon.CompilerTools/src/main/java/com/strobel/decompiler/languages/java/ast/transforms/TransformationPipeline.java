@@ -24,7 +24,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class TransformationPipeline {
-    private final static Logger LOG = Logger.getLogger(TransformationPipeline.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(TransformationPipeline.class.getSimpleName());
 
     @SuppressWarnings("UnusedParameters")
     public static IAstTransform[] createPipeline(final DecompilerContext context) {

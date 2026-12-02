@@ -30,7 +30,7 @@ import java.util.RandomAccess;
  */
 public class ExpressionList<T extends Expression> implements Iterable<T>, RandomAccess {
     @SuppressWarnings("unchecked")
-    private final static ExpressionList EMPTY = new ExpressionList(EmptyArrayCache.fromElementType(Expression.class));
+    private static final ExpressionList EMPTY = new ExpressionList(EmptyArrayCache.fromElementType(Expression.class));
 
     private final T[] _expressions;
 

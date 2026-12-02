@@ -429,7 +429,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         info.rewrittenExpression = se;
     }
 
-    final static class CaseInfo {
+    static final class CaseInfo {
         final List<BreakStatement> breaks = new ArrayList<>();
         final Map<BreakStatement, Expression> yieldedValues = new HashMap<>();
 
@@ -442,7 +442,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         }
     }
 
-    final static class SwitchInfo {
+    static final class SwitchInfo {
         IdentifierExpression resultIdentifier;
         Variable resultVariable;
         SwitchExpression rewrittenExpression;

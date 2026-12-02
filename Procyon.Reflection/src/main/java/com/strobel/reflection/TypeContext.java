@@ -17,7 +17,7 @@ package com.strobel.reflection;
  * @author Mike Strobel
  */
 public abstract class TypeContext {
-    public final static TypeContext SYSTEM = new SystemTypeContext();
+    public static final TypeContext SYSTEM = new SystemTypeContext();
 
     public abstract ClassLoader getClassLoader();
 }

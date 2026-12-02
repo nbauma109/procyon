@@ -26,7 +26,7 @@ import java.util.logging.Logger;
  * @author Mike Strobel
  */
 public final class ClasspathTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(ClasspathTypeLoader.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(ClasspathTypeLoader.class.getSimpleName());
 
     private final ClassLoader _loader;
 

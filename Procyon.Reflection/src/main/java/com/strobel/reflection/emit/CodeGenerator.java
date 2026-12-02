@@ -42,13 +42,13 @@ import java.util.Map;
     })
 public class CodeGenerator {
 
-    final static int DefaultSize = 64;
-    final static int DefaultFixupArraySize = 64;
-    final static int DefaultLabelArraySize = 16;
-    final static int DefaultExceptionArraySize = 8;
+    static final int DefaultSize = 64;
+    static final int DefaultFixupArraySize = 64;
+    static final int DefaultLabelArraySize = 16;
+    static final int DefaultExceptionArraySize = 8;
 
-    private final static int MIN_BYTE = 0x00;
-    private final static int MAX_BYTE = 0xFF;
+    private static final int MIN_BYTE = 0x00;
+    private static final int MAX_BYTE = 0xFF;
 
     private final CodeStream _codeStream;
 
@@ -2145,10 +2145,10 @@ public class CodeGenerator {
 
     // <editor-fold defaultstate="collapsed" desc="Switches">
 
-    private final static MethodInfo StringCharAtMethod;
-    private final static MethodInfo StringLengthMethod;
-    private final static MethodInfo ObjectEqualsMethod;
-    private final static MethodInfo ObjectHashCodeMethod;
+    private static final MethodInfo StringCharAtMethod;
+    private static final MethodInfo StringLengthMethod;
+    private static final MethodInfo ObjectEqualsMethod;
+    private static final MethodInfo ObjectHashCodeMethod;
 
     static {
         StringCharAtMethod = Types.String.getMethod("charAt", PrimitiveTypes.Integer);

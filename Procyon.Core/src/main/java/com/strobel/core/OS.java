@@ -46,7 +46,7 @@ public enum OS {
      */
     OTHER("");
 
-    private final String names[];
+    private final String[] names;
 
     private OS(final String... names) {
         this.names = names;

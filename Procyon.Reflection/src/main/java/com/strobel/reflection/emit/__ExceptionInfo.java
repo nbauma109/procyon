@@ -24,17 +24,17 @@ import java.util.Arrays;
 @SuppressWarnings("PackageVisibleField")
 final class __ExceptionInfo {
 
-    final static int None             = 0x0000;
-    final static int Filter           = 0x0001;
-    final static int Finally          = 0x0002;
-    final static int PreserveStack    = 0x0004;
+    static final int None             = 0x0000;
+    static final int Filter           = 0x0001;
+    static final int Finally          = 0x0002;
+    static final int PreserveStack    = 0x0004;
 
-    final static int State_Try = 0;
-    final static int State_Filter =1;
-    final static int State_Catch = 2;
-    final static int State_Finally = 3;
-    final static int State_Fault = 4;
-    final static int State_Done = 5;
+    static final int State_Try = 0;
+    static final int State_Filter =1;
+    static final int State_Catch = 2;
+    static final int State_Finally = 3;
+    static final int State_Fault = 4;
+    static final int State_Done = 5;
 
     int    _startAddress;
     int[]  _filterAddress;

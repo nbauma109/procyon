@@ -22,7 +22,7 @@ import com.strobel.decompiler.languages.java.ast.*;
 import java.util.Stack;
 
 public abstract class Pattern implements INode {
-    public final static String ANY_STRING = "$any$";
+    public static final String ANY_STRING = "$any$";
 
     public static boolean matchString(final String pattern, final String text) {
         return ANY_STRING.equals(pattern) || StringUtilities.equals(pattern, text);

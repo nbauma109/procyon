@@ -30,7 +30,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class JarTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(JarTypeLoader.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(JarTypeLoader.class.getSimpleName());
 
     private final JarFile _jarFile;
     private final Map<String, String> _knownMappings;

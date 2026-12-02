@@ -25,13 +25,13 @@ import static java.lang.String.format;
  * @author Mike Strobel
  */
 public final class StringUtilities {
-    public final static String EMPTY = "";
+    public static final String EMPTY = "";
 
     private StringUtilities() {
         throw ContractUtils.unreachable();
     }
 
-    private final static StringComparator[] _comparators = new StringComparator[] { StringComparator.Ordinal, StringComparator.OrdinalIgnoreCase };
+    private static final StringComparator[] _comparators = new StringComparator[] { StringComparator.Ordinal, StringComparator.OrdinalIgnoreCase };
 
     public static boolean isNullOrEmpty(final String s) {
         return s == null || s.length() == 0;

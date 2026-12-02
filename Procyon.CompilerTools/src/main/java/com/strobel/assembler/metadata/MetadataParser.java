@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author Mike Strobel
  */
 public final class MetadataParser {
-    private final static ThreadLocal<MetadataParser> THREAD_UNBOUND_PARSERS = new ThreadLocal<MetadataParser>() {
+    private static final ThreadLocal<MetadataParser> THREAD_UNBOUND_PARSERS = new ThreadLocal<MetadataParser>() {
         @Override
         protected MetadataParser initialValue() {
             return new MetadataParser(IMetadataResolver.EMPTY);
@@ -450,7 +450,7 @@ public final class MetadataParser {
     // <editor-fold defaultstate="collapsed" desc="Primitive Lookup">
 
     @SuppressWarnings("MismatchedReadAndWriteOfArray")
-    private final static TypeReference[] PRIMITIVE_TYPES = new TypeReference[16];
+    private static final TypeReference[] PRIMITIVE_TYPES = new TypeReference[16];
 
     static {
         RuntimeHelpers.ensureClassInitialized(MetadataSystem.class);
@@ -483,7 +483,7 @@ public final class MetadataParser {
 
     // <editor-fold defaultstate="collapsed" desc="UnresolvedMethod Class">
 
-    private final static class UnresolvedMethod extends MethodReference {
+    private static final class UnresolvedMethod extends MethodReference {
         private final TypeReference _declaringType;
         private final String _name;
         private final IMethodSignature _signature;
@@ -542,7 +542,7 @@ public final class MetadataParser {
 
     // <editor-fold defaultstate="collapsed" desc="UnresolvedField Class">
 
-    private final static class UnresolvedField extends FieldReference {
+    private static final class UnresolvedField extends FieldReference {
         private final TypeReference _declaringType;
         private final String _name;
         private final TypeReference _fieldType;

@@ -10,7 +10,7 @@ import com.strobel.decompiler.patterns.*;
 import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 public class RewriteLegacyClassConstantsTransform implements IAstTransform {
-    private final static int CANDIDATE_MAX_CODE_SIZE = 32;
+    private static final int CANDIDATE_MAX_CODE_SIZE = 32;
     private final DecompilerContext _context;
 
     public RewriteLegacyClassConstantsTransform(final DecompilerContext context) {
@@ -81,8 +81,8 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="ClassMethodLocator Class">
 
-    private final static class ClassMethodLocator extends ContextTrackingVisitor<Void> {
-        final static MethodDeclaration PATTERN = createPattern();
+    private static final class ClassMethodLocator extends ContextTrackingVisitor<Void> {
+        static final MethodDeclaration PATTERN = createPattern();
 
         private TypeDeclaration _currentType;
 
@@ -252,8 +252,8 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
 
     // <editor-fold defaultstate="collapsed" desc="Rewriter Class">
 
-    private final static class Rewriter extends ContextTrackingVisitor<Void> {
-        private final static ConditionalExpression PATTERN = createPattern();
+    private static final class Rewriter extends ContextTrackingVisitor<Void> {
+        private static final ConditionalExpression PATTERN = createPattern();
 
         private final MethodDefinition _method;
         private final MetadataParser _parser;

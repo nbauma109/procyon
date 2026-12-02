@@ -56,7 +56,7 @@ public abstract class Statement extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null Statement">
 
-    public final static Statement NULL = new NullStatement(Expression.MYSTERY_OFFSET);
+    public static final Statement NULL = new NullStatement(Expression.MYSTERY_OFFSET);
 
     public final Statement getNextStatement() {
         AstNode next = getNextSibling();
@@ -107,7 +107,7 @@ public abstract class Statement extends AstNode {
         return new PatternPlaceholder(Expression.MYSTERY_OFFSET, VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends Statement {
+    private static final class PatternPlaceholder extends Statement {
         final Pattern child;
 
         PatternPlaceholder(final int offset, final Pattern child) {

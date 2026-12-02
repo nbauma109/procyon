@@ -85,7 +85,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return LazyConstants.UnboundedWildcard;
     }
 
-    private final static class LazyConstants {
+    private static final class LazyConstants {
         static final Type<?> Bottom = com.strobel.reflection.BottomType.instance();
         static final Type<?> NullType = com.strobel.reflection.NullType.instance();
         static final WildcardType<?> UnboundedWildcard = new WildcardType<>(Type.of(Object.class), Type.bottomType());
@@ -1378,6 +1378,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return _appendClassSignature(sb);
     }
 
+    @Override
     public StringBuilder appendGenericSignature(final StringBuilder sb) {
         StringBuilder s = sb;
 
@@ -1537,11 +1538,11 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     // REFLECTED TYPE CACHE                                                                                               //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    final static Object CACHE_LOCK = new Object();
-    final static TypeCache CACHE;
-    final static Resolver RESOLVER;
-    final static Type<?>[] PRIMITIVE_TYPES;
-    final static TypeBinder TYPE_BINDER;
+    static final Object CACHE_LOCK = new Object();
+    static final TypeCache CACHE;
+    static final Resolver RESOLVER;
+    static final Type<?>[] PRIMITIVE_TYPES;
+    static final TypeBinder TYPE_BINDER;
 
     static {
         synchronized (CACHE_LOCK) {
@@ -2322,7 +2323,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return BindingFlags.fromMask(mask);
     }
 
-    private final static class FilterOptions {
+    private static final class FilterOptions {
         final String name;
         final boolean prefixLookup;
         final boolean ignoreCase;
@@ -2340,7 +2341,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
 
     // <editor-fold defaultstate="collapsed" desc="Standard Member Filters">
 
-    public final static MemberFilter FilterNameIgnoreCase = new MemberFilter() {
+    public static final MemberFilter FilterNameIgnoreCase = new MemberFilter() {
         @Override
         public boolean apply(final MemberInfo m, final Object filterCriteria) {
             final String name = (String) filterCriteria;
@@ -2349,7 +2350,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     };
 
     @SuppressWarnings("unused")
-    public final static MemberFilter FilterName = new MemberFilter() {
+    public static final MemberFilter FilterName = new MemberFilter() {
         @Override
         public boolean apply(final MemberInfo m, final Object filterCriteria) {
             final String name = (String) filterCriteria;
@@ -2358,7 +2359,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     };
 
     @SuppressWarnings("unused")
-    public final static MemberFilter FilterRawMember = new MemberFilter() {
+    public static final MemberFilter FilterRawMember = new MemberFilter() {
         @Override
         public boolean apply(final MemberInfo m, final Object filterCriteria) {
             if (m instanceof Type<?>) {
@@ -2374,7 +2375,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
                    Comparer.equals(((FieldInfo) m).getRawField(), filterCriteria);
         }
     };
-    public final static MemberFilter FilterMethodOverride = new MemberFilter() {
+    public static final MemberFilter FilterMethodOverride = new MemberFilter() {
         @Override
         public boolean apply(final MemberInfo m, final Object filterCriteria) {
             if (!(m instanceof MethodInfo && filterCriteria instanceof MethodInfo)) {
@@ -2389,7 +2390,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     };
 
 /*
-    public final static MemberFilter SignatureMatches = new MemberFilter() {
+    public static final MemberFilter SignatureMatches = new MemberFilter() {
         @Override
         public boolean apply(final MemberInfo m, final Object filterCriteria) {
             if (m instanceof Type<?>) {

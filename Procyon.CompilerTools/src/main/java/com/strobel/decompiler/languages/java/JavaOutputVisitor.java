@@ -49,7 +49,7 @@ import static java.lang.String.format;
 
 @SuppressWarnings("ConstantConditions")
 public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
-    private final static int MAX_SWITCH_EXPRESSION_ARM_VALUES_LENGTH = 40;
+    private static final int MAX_SWITCH_EXPRESSION_ARM_VALUES_LENGTH = 40;
 
     final TextOutputFormatter formatter;
     final DecompilerSettings settings;
@@ -2993,7 +2993,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
     // <editor-fold defaultstate="collapsed" desc="Keywords">
 
-    private final static String[] KEYWORDS = {
+    private static final String[] KEYWORDS = {
         "abstract",
         "assert",
         "boolean",

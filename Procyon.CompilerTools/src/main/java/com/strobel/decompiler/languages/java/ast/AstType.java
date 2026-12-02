@@ -29,7 +29,7 @@ import com.strobel.decompiler.patterns.Role;
 import com.strobel.util.ContractUtils;
 
 public abstract class AstType extends AstNode {
-    public final static AstType[] EMPTY_TYPES = new AstType[0];
+    public static final AstType[] EMPTY_TYPES = new AstType[0];
 
     @Override
     public NodeType getNodeType() {
@@ -48,7 +48,7 @@ public abstract class AstType extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null AstType">
 
-    public final static AstType NULL = new NullAstType();
+    public static final AstType NULL = new NullAstType();
 
     private static final class NullAstType extends AstType {
         @Override
@@ -80,7 +80,7 @@ public abstract class AstType extends AstNode {
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends AstType {
+    private static final class PatternPlaceholder extends AstType {
         private final Pattern _child;
 
         PatternPlaceholder(final Pattern child) {
@@ -115,6 +115,7 @@ public abstract class AstType extends AstNode {
 
     // </editor-fold>
 
+    @Override
     public AstType clone() {
         return (AstType) super.clone();
     }

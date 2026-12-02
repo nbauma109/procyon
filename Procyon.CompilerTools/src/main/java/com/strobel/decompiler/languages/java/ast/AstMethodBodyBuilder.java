@@ -41,7 +41,6 @@ import com.strobel.util.ContractUtils;
 
 import java.util.*;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 
 import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.accepts;
@@ -70,8 +69,8 @@ public class AstMethodBodyBuilder {
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
 
-    private final static INode LAMBDA_BODY_PATTERN;
-    private final static INode EMPTY_LAMBDA_BODY_PATTERN;
+    private static final INode LAMBDA_BODY_PATTERN;
+    private static final INode EMPTY_LAMBDA_BODY_PATTERN;
 
     static {
         LAMBDA_BODY_PATTERN = new Choice(
@@ -992,7 +991,7 @@ public class AstMethodBodyBuilder {
                                 ? _receiverSpecialization.receiverTypeArguments(targetMethod,
                                                         (IMethodSignature) signature,
                                                         byteCode.getInferredType())
-                                : new HashMap<String, TypeReference>();
+                                : new HashMap<>();
 
                             ReceiverSpecialization.addThrownTypeArguments(typeArguments, thrown);
 
@@ -2635,7 +2634,7 @@ public class AstMethodBodyBuilder {
             definition = baseType != null ? baseType.resolve() : null;
         }
 
-        final List<TypeReference> supertypes = new ArrayList<TypeReference>(classes);
+        final List<TypeReference> supertypes = new ArrayList<>(classes);
 
         for (final TypeDefinition definition : classes) {
             supertypes.addAll(definition.getExplicitInterfaces());
@@ -3647,7 +3646,7 @@ public class AstMethodBodyBuilder {
         return new InlinedBytecodeExpression(byteCode.getOffset(), byteCode.getCode(), byteCode.getOperand()).invoke(arguments);
     }
 
-    private final static class MethodVariables {
+    private static final class MethodVariables {
         final MethodDefinition method;
         final VariableInfo<MethodDefinition> methodVariables;
         final Map<DynamicCallSite, Lambda> lambdas;
@@ -3669,7 +3668,7 @@ public class AstMethodBodyBuilder {
         }
     }
 
-    private final static class VariableInfo<T> {
+    private static final class VariableInfo<T> {
         final T owner;
         final List<ParameterDefinition> parameters;
         final Set<Variable> methodParameters = new LinkedHashSet<>();

@@ -18,7 +18,6 @@ package com.strobel.assembler.metadata;
 
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.ir.ConstantPool;
-import com.strobel.core.ExceptionUtilities;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 
@@ -27,7 +26,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class ArrayTypeLoader implements ITypeLoader {
-    private final static Logger LOG = Logger.getLogger(ArrayTypeLoader.class.getSimpleName());
+    private static final Logger LOG = Logger.getLogger(ArrayTypeLoader.class.getSimpleName());
 
     private final Buffer _buffer;
     private Throwable _parseError;

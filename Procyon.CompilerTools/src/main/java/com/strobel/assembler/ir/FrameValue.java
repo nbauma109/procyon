@@ -22,18 +22,18 @@ import com.strobel.core.Comparer;
 import com.strobel.core.VerifyArgument;
 
 public final class FrameValue {
-    public final static FrameValue[] EMPTY_VALUES = new FrameValue[0];
+    public static final FrameValue[] EMPTY_VALUES = new FrameValue[0];
 
-    public final static FrameValue EMPTY = new FrameValue(FrameValueType.Empty);
-    public final static FrameValue OUT_OF_SCOPE = new FrameValue(FrameValueType.Top);
-    public final static FrameValue TOP = new FrameValue(FrameValueType.Top);
-    public final static FrameValue INTEGER = new FrameValue(FrameValueType.Integer);
-    public final static FrameValue FLOAT = new FrameValue(FrameValueType.Float);
-    public final static FrameValue LONG = new FrameValue(FrameValueType.Long);
-    public final static FrameValue DOUBLE = new FrameValue(FrameValueType.Double);
-    public final static FrameValue NULL = new FrameValue(FrameValueType.Null);
-    public final static FrameValue UNINITIALIZED_THIS = new FrameValue(FrameValueType.UninitializedThis);
-    public final static FrameValue UNINITIALIZED = new FrameValue(FrameValueType.Uninitialized);
+    public static final FrameValue EMPTY = new FrameValue(FrameValueType.Empty);
+    public static final FrameValue OUT_OF_SCOPE = new FrameValue(FrameValueType.Top);
+    public static final FrameValue TOP = new FrameValue(FrameValueType.Top);
+    public static final FrameValue INTEGER = new FrameValue(FrameValueType.Integer);
+    public static final FrameValue FLOAT = new FrameValue(FrameValueType.Float);
+    public static final FrameValue LONG = new FrameValue(FrameValueType.Long);
+    public static final FrameValue DOUBLE = new FrameValue(FrameValueType.Double);
+    public static final FrameValue NULL = new FrameValue(FrameValueType.Null);
+    public static final FrameValue UNINITIALIZED_THIS = new FrameValue(FrameValueType.UninitializedThis);
+    public static final FrameValue UNINITIALIZED = new FrameValue(FrameValueType.Uninitialized);
 
     private final FrameValueType _type;
     private final Object _parameter;

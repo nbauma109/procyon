@@ -23,8 +23,8 @@ import com.strobel.decompiler.patterns.Match;
 import java.util.List;
 
 public class ForEachStatement extends Statement {
-    public final static TokenRole FOR_KEYWORD_ROLE = ForStatement.FOR_KEYWORD_ROLE;
-    public final static TokenRole COLON_ROLE = new TokenRole(":", TokenRole.FLAG_OPERATOR);
+    public static final TokenRole FOR_KEYWORD_ROLE = ForStatement.FOR_KEYWORD_ROLE;
+    public static final TokenRole COLON_ROLE = new TokenRole(":", TokenRole.FLAG_OPERATOR);
 
     public ForEachStatement( int offset) {
         super( offset);

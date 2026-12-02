@@ -115,7 +115,7 @@ public final class Comparer {
         return true;
     }
 
-    private final static boolean deepEqualsCore(final Object e1, final Object e2) {
+    private static final boolean deepEqualsCore(final Object e1, final Object e2) {
         if (e1.getClass().isArray()) {
             if (e1 instanceof Object[] && e2 instanceof Object[]) {
                 return deepEquals((Object[]) e1, (Object[]) e2);

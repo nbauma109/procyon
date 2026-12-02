@@ -27,7 +27,7 @@ import java.util.Collections;
 import java.util.Iterator;
 
 public class BlockStatement extends Statement implements Iterable<Statement> {
-    public final static Role<Statement> STATEMENT_ROLE = new Role<>("Statement", Statement.class, Statement.NULL);
+    public static final Role<Statement> STATEMENT_ROLE = new Role<>("Statement", Statement.class, Statement.NULL);
 
     public BlockStatement() {
         super(Expression.MYSTERY_OFFSET);
@@ -86,7 +86,7 @@ public class BlockStatement extends Statement implements Iterable<Statement> {
 
     // <editor-fold defaultstate="collapsed" desc="Null BlockStatement">
 
-    public final static BlockStatement NULL = new NullBlockStatement();
+    public static final BlockStatement NULL = new NullBlockStatement();
 
     private static final class NullBlockStatement extends BlockStatement {
         @Override
@@ -113,7 +113,7 @@ public class BlockStatement extends Statement implements Iterable<Statement> {
         return new PatternPlaceholder(VerifyArgument.notNull(pattern, "pattern"));
     }
 
-    private final static class PatternPlaceholder extends BlockStatement {
+    private static final class PatternPlaceholder extends BlockStatement {
         final Pattern child;
 
         PatternPlaceholder(final Pattern child) {

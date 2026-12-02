@@ -17,7 +17,7 @@ package com.strobel.reflection;
  * @author strobelm
  */
 public class TargetInvocationException extends RuntimeException {
-    private final static String DefaultMessage = "Exception has been thrown by the target of an invocation.";
+    private static final String DefaultMessage = "Exception has been thrown by the target of an invocation.";
 
     public TargetInvocationException() {
         super(DefaultMessage);

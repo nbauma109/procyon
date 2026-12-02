@@ -12,7 +12,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 public final class PackageInfo {
-    public final static PackageInfo[] EMPTY = new PackageInfo[0];
+    public static final PackageInfo[] EMPTY = new PackageInfo[0];
 
     private final EnumSet<Flags.Flag> _flags;
     private final PackageReference _package;

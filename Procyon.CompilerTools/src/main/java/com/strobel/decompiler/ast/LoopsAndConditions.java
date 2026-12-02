@@ -620,7 +620,7 @@ final class LoopsAndConditions {
         return exitInfo;
     }
 
-    private final static class LoopExitInfo {
+    private static final class LoopExitInfo {
         Label exitLabel;
         final Set<ControlFlowNode> additionalNodes = new LinkedHashSet<>();
     }

@@ -792,7 +792,7 @@ public class DefiniteAssignmentAnalysis {
 
     // <editor-fold defaultstate="collapsed" desc="DefiniteAssignmentNode Class">
 
-    final static class DefiniteAssignmentNode extends ControlFlowNode {
+    static final class DefiniteAssignmentNode extends ControlFlowNode {
         private int _index;
         private DefiniteAssignmentStatus _nodeStatus;
 
@@ -830,7 +830,7 @@ public class DefiniteAssignmentAnalysis {
 
     // <editor-fold defaultstate="collapsed" desc="DerivedControlFlowGraphBuilder Class">
 
-    final static class DerivedControlFlowGraphBuilder extends ControlFlowGraphBuilder {
+    static final class DerivedControlFlowGraphBuilder extends ControlFlowGraphBuilder {
         @Override
         protected ControlFlowNode createNode(
             final Statement previousStatement,

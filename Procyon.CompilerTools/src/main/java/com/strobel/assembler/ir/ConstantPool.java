@@ -421,7 +421,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="Entry Base Class">
 
-    public static abstract class Entry {
+    public abstract static class Entry {
         public final int index;
 
         protected final ConstantPool owner;
@@ -452,7 +452,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         public abstract void accept(final Visitor visitor);
     }
 
-    public static abstract class ConstantEntry extends Entry {
+    public abstract static class ConstantEntry extends Entry {
         ConstantEntry(final ConstantPool owner) {
             super(owner);
         }
@@ -543,9 +543,9 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             return lookup[value];
         }
 
-        private final static Tag minTag;
-        private final static Tag maxTag;
-        private final static Tag[] lookup;
+        private static final Tag minTag;
+        private static final Tag maxTag;
+        private static final Tag[] lookup;
 
         static {
             final Tag[] values = Tag.values();
@@ -667,7 +667,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="Writer Class">
 
-    private final static class Writer implements Visitor {
+    private static final class Writer implements Visitor {
         private final Buffer codeStream;
 
         private Writer(final Buffer codeStream) {
@@ -872,7 +872,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
     }
 
-    public static abstract class ReferenceEntry extends Entry {
+    public abstract static class ReferenceEntry extends Entry {
         public final Tag tag;
         public final int typeInfoIndex;
         public final int nameAndTypeDescriptorIndex;

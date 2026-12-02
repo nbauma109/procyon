@@ -83,9 +83,9 @@ public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
 
     @SuppressWarnings("DuplicatedCode")
     protected final class LcdMHHelperBuilder {
-        final static String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
-        final static String F_DESC_ENSURE_HANDLE = "L" + T_DESC_METHOD_HANDLE + ";";
-        final static String M_DESC_ENSURE_HANDLE = "()" + F_DESC_ENSURE_HANDLE;
+        static final String T_DESC_METHOD_HANDLE = "java/lang/invoke/MethodHandle";
+        static final String F_DESC_ENSURE_HANDLE = "L" + T_DESC_METHOD_HANDLE + ";";
+        static final String M_DESC_ENSURE_HANDLE = "()" + F_DESC_ENSURE_HANDLE;
 
         final TypeDeclaration parentDeclaration;
         final TypeReference parentType;

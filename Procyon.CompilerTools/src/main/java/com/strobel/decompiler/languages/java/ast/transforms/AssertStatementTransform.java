@@ -35,8 +35,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
         super(context);
     }
 
-    private final static IfElseStatement ASSERT_PATTERN;
-    private final static AssignmentExpression ASSERTIONS_DISABLED_PATTERN;
+    private static final IfElseStatement ASSERT_PATTERN;
+    private static final AssignmentExpression ASSERTIONS_DISABLED_PATTERN;
 
     static {
         ASSERT_PATTERN = new IfElseStatement(

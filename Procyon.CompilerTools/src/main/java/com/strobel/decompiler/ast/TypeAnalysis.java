@@ -36,7 +36,7 @@ import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.ast.PatternMatching.*;
 
 public final class TypeAnalysis {
-    private final static int FLAG_BOOLEAN_PROHIBITED = 0x01;
+    private static final int FLAG_BOOLEAN_PROHIBITED = 0x01;
 
     private final List<ExpressionToInfer> _allExpressions = new ArrayList<>();
     private final Set<Variable> _singleStoreVariables = new LinkedHashSet<>();
@@ -3152,7 +3152,7 @@ public final class TypeAnalysis {
 
     // <editor-fold defaultstate="collapsed" desc="ExpressionToInfer Class">
 
-    final static class ExpressionToInfer {
+    static final class ExpressionToInfer {
         private final List<Variable> dependencies = new ArrayList<>();
 
         Expression expression;
@@ -3171,13 +3171,14 @@ public final class TypeAnalysis {
 
     // </editor-fold>
 
-    private final static class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
+    private static final class AddMappingsForArgumentVisitor extends DefaultTypeVisitor<Map<TypeReference, TypeReference>, Void> {
         private TypeReference argumentType;
 
         AddMappingsForArgumentVisitor(final TypeReference argumentType) {
             this.argumentType = VerifyArgument.notNull(argumentType, "argumentType");
         }
 
+        @Override
         public Void visit(final TypeReference t, final Map<TypeReference, TypeReference> map) {
             final TypeReference a = argumentType;
             t.accept(this, map);

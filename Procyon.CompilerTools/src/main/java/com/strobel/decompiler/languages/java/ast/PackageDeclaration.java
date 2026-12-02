@@ -102,7 +102,7 @@ public class PackageDeclaration extends AstNode {
 
     // <editor-fold defaultstate="collapsed" desc="Null PackageDeclaration">
 
-    public final static PackageDeclaration NULL = new NullPackageDeclaration();
+    public static final PackageDeclaration NULL = new NullPackageDeclaration();
 
     private static final class NullPackageDeclaration extends PackageDeclaration {
         @Override

@@ -27,7 +27,7 @@ import java.util.List;
  */
 @SuppressWarnings("unchecked")
 public class TypeList extends MemberList<Type<?>> {
-    private final static TypeList EMPTY = new TypeList();
+    private static final TypeList EMPTY = new TypeList();
 
     @SuppressWarnings("unchecked")
     public static TypeList empty() {

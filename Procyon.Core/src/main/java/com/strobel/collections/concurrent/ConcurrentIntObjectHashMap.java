@@ -505,7 +505,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
 
     // <editor-fold defaultstate="collapsed" desc="SimpleEntry Class">
 
-    private final static class SimpleEntry<V> implements IntObjectEntry<V> {
+    private static final class SimpleEntry<V> implements IntObjectEntry<V> {
         private final int _key;
         private final V _value;
 
@@ -528,7 +528,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
 
     // <editor-fold defaultstate="collapsed" desc="IntHashEntry Class">
 
-    private final static class IntHashEntry<V> {
+    private static final class IntHashEntry<V> {
         final int key;
         final IntHashEntry<V> next;
 

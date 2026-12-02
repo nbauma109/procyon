@@ -25,9 +25,9 @@ import java.util.Map;
 import static com.strobel.core.CollectionUtilities.*;
 
 public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> {
-    protected final static Map<String, String> GENERATED_METHOD_SIGNATURES;
+    protected static final Map<String, String> GENERATED_METHOD_SIGNATURES;
 
-    protected final static BlockStatement INVOKE_DYNAMIC_BODY = new BlockStatement(
+    protected static final BlockStatement INVOKE_DYNAMIC_BODY = new BlockStatement(
         new ReturnStatement(
             new NamedNode(
                 "invocation",
@@ -39,7 +39,7 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
         )
     );
 
-    protected final static ExpressionStatement ASSIGNMENT_PATTERN =
+    protected static final ExpressionStatement ASSIGNMENT_PATTERN =
         new ExpressionStatement(
             new AssignmentExpression(
                 new NamedNode(
@@ -54,14 +54,14 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
             )
         );
 
-    protected final static ExpressionStatement SUPER_CONSTRUCTOR_CALL =
+    protected static final ExpressionStatement SUPER_CONSTRUCTOR_CALL =
         new ExpressionStatement(
             new InvocationExpression(
                 new SuperReferenceExpression(Expression.MYSTERY_OFFSET)
             )
         );
 
-    protected final static ExpressionStatement THIS_CONSTRUCTOR_CALL =
+    protected static final ExpressionStatement THIS_CONSTRUCTOR_CALL =
         new ExpressionStatement(
             new InvocationExpression(
                 new ThisReferenceExpression(Expression.MYSTERY_OFFSET),
@@ -69,7 +69,7 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
             )
         );
 
-    protected final static MethodDeclaration ACCESSOR;
+    protected static final MethodDeclaration ACCESSOR;
 
     static {
         final HashMap<String, String> generatedMethodNames = new HashMap<>();
@@ -280,7 +280,7 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
         return null;
     }
 
-    protected final static class RecordState {
+    protected static final class RecordState {
         final @NotNull TypeDefinition recordDefinition;
         final @NotNull RecordAttribute recordAttribute;
         final @NotNull TypeDeclaration recordDeclaration;
@@ -404,7 +404,7 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
             }
         }
 
-        public final static class Constructor {
+        public static final class Constructor {
             final @NotNull ConstructorDeclaration constructor;
             final @NotNull Map<RecordComponentInfo, ParameterDeclaration> removableParameters;
             final @NotNull Map<RecordComponentInfo, ExpressionStatement> removableAssignments;
