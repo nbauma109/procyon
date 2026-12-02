@@ -3959,9 +3959,7 @@ public final class AstOptimizer {
             }
         }
 
-        for (int i = 0; i < codes.length; i++) {
-            body.remove(body.size() - 1);
-        }
+        body.subList(body.size() - codes.length, body.size()).clear();
     }
 
     static Expression makeLeftAssociativeShortCircuit(final AstCode code, final Expression left, final Expression right) {
