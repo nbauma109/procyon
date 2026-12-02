@@ -333,6 +333,7 @@ public class Flags {
     /**
      * Modifier masks.
      */
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int AccessFlags = PUBLIC | PROTECTED | PRIVATE;
     public static final int LocalClassFlags = FINAL | ABSTRACT | STRICTFP | ENUM | SYNTHETIC;
     public static final int MemberClassFlags = LocalClassFlags | INTERFACE | AccessFlags;
@@ -340,6 +341,7 @@ public class Flags {
     public static final int InterfaceVarFlags = FINAL | STATIC | PUBLIC;
     public static final int VarFlags = AccessFlags | FINAL | STATIC |
         VOLATILE | TRANSIENT | ENUM;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int ConstructorFlags = AccessFlags;
     public static final int InterfaceMethodFlags = ABSTRACT | PUBLIC;
     public static final int MethodFlags = AccessFlags | ABSTRACT | STATIC | NATIVE |

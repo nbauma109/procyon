@@ -591,6 +591,7 @@ public class Flags {
     /**
      * Modifier masks.
      */
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int ModuleFlags = ACC_OPEN | ACC_SYNTHETIC | ACC_MANDATED;
     public static final int RequiresFlags = ACC_TRANSITIVE | ACC_STATIC_PHASE | ACC_SYNTHETIC | ACC_MANDATED;
     public static final int ExportsOpensFlags = ACC_SYNTHETIC | ACC_MANDATED;
@@ -603,13 +604,17 @@ public class Flags {
     public static final int InterfaceVarFlags = FINAL | STATIC | PUBLIC;
     public static final int VarFlags = AccessFlags | FINAL | STATIC |
         VOLATILE | TRANSIENT | ENUM;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int ConstructorFlags = AccessFlags;
     public static final int InterfaceMethodFlags = ABSTRACT | PUBLIC;
     public static final int MethodFlags = AccessFlags | ABSTRACT | STATIC | NATIVE |
         SYNCHRONIZED | FINAL | STRICTFP;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final int RecordMethodFlags = AccessFlags | ABSTRACT | STATIC |
         SYNCHRONIZED | FINAL | STRICTFP;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long ExtendedInterfaceFlags = SEALED | NON_SEALED;
+    @SuppressWarnings("java:S115") // Preserve the published constant name.
     public static final long ExtendedStandardFlags = StandardFlags | DEFAULT | SEALED | NON_SEALED;
     public static final long ExtendedMemberClassFlags = MemberClassFlags | SEALED | NON_SEALED;
     public static final long ExtendedMemberStaticClassFlags = MemberStaticClassFlags | SEALED | NON_SEALED;
