@@ -437,34 +437,42 @@ public class StackMappingVisitor implements MethodVisitor {
 
         @Override
         public void visitConstant(final OpCode code, final TypeReference value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitConstant(final OpCode opCode, final MethodHandle value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitConstant(final OpCode code, final int value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitConstant(final OpCode code, final long value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitConstant(final OpCode code, final float value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitConstant(final OpCode code, final double value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitConstant(final OpCode code, final String value) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitBranch(final OpCode code, final Instruction target) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
@@ -497,34 +505,42 @@ public class StackMappingVisitor implements MethodVisitor {
 
         @Override
         public void visitVariable(final OpCode code, final VariableReference variable, final int operand) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitType(final OpCode code, final TypeReference type) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitMethod(final OpCode code, final MethodReference method) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitDynamicCallSite(final OpCode opCode, final DynamicCallSite callSite) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitField(final OpCode code, final FieldReference field) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitLabel(final Label label) {
+            // A label does not change the operand stack or local variables.
         }
 
         @Override
         public void visitSwitch(final OpCode code, final SwitchInfo switchInfo) {
+            // Instruction execution accounts for stack effects; no additional callback processing is needed.
         }
 
         @Override
         public void visitEnd() {
+            // Stack state is maintained as instructions are processed; no finalization is needed.
         }
 
         private final Stack<FrameValue> _temp = new Stack<>();

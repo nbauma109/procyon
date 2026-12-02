@@ -278,10 +278,12 @@ public class PlainTextOutput implements ITextOutput {
 
     @Override
     public void markFoldStart(final String collapsedText, final boolean defaultCollapsed) {
+        // Plain text output does not support folding metadata.
     }
 
     @Override
     public void markFoldEnd() {
+        // Plain text output does not support folding metadata.
     }
 
     @Override

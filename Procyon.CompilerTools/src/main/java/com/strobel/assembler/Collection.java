@@ -99,13 +99,21 @@ public class Collection<E> extends AbstractList<E> implements IFreezable {
                remove(index) != null;
     }
 
-    protected void afterAdd(final int index, final E e, final boolean appended) {}
+    protected void afterAdd(final int index, final E e, final boolean appended) {
+        // Subclasses may react to an inserted element; the base collection needs no additional action.
+    }
 
-    protected void beforeSet(final int index, final E e) {}
+    protected void beforeSet(final int index, final E e) {
+        // Subclasses may validate a replacement; the base collection needs no additional action.
+    }
 
-    protected void afterRemove(final int index, final E e) {}
+    protected void afterRemove(final int index, final E e) {
+        // Subclasses may react to a removed element; the base collection needs no additional action.
+    }
 
-    protected void beforeClear() {}
+    protected void beforeClear() {
+        // Subclasses may prepare for clearing; the base collection needs no additional action.
+    }
 
     // <editor-fold defaultstate="collapsed" desc="IFreezable Implementation">
 

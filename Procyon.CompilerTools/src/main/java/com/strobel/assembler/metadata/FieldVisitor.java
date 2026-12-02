@@ -32,14 +32,17 @@ public interface FieldVisitor {
     public static final FieldVisitor EMPTY = new FieldVisitor() {
         @Override
         public void visitAttribute(final SourceAttribute attribute) {
+            // The empty visitor intentionally discards field attributes.
         }
 
         @Override
         public void visitAnnotation(final CustomAnnotation annotation, final boolean visible) {
+            // The empty visitor intentionally discards field annotations.
         }
 
         @Override
         public void visitEnd() {
+            // The empty visitor retains no state to finalize.
         }
     };
 

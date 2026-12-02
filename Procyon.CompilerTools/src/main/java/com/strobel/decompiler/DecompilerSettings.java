@@ -52,6 +52,7 @@ public class DecompilerSettings {
     private boolean _arePreviewFeaturesEnabled;
 
     public DecompilerSettings() {
+        // Field initializers provide the default decompiler settings.
     }
 
     public final boolean getExcludeNestedTypes() {

@@ -308,5 +308,6 @@ public class ConstantPoolPrinter implements ConstantPool.Visitor {
 
     @Override
     public void visitEnd() {
+        // Each constant pool entry is printed as it is visited; no final output is needed.
     }
 }

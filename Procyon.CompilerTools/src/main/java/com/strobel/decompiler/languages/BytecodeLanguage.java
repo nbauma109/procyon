@@ -1757,6 +1757,7 @@ public class BytecodeLanguage extends Language {
 
         @Override
         public void visitLabel(final Label label) {
+            // Instruction offsets are printed with the instructions; no separate label output is needed.
         }
 
         @Override
@@ -1819,6 +1820,7 @@ public class BytecodeLanguage extends Language {
 
         @Override
         public void visitEnd() {
+            // Each instruction is printed during visitation; no final output is needed.
         }
     }
 

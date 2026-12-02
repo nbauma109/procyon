@@ -71,6 +71,7 @@ public class SwitchExpressionArm extends AstNode {
 
     private static final class NullSwitchExpressionArm extends SwitchExpressionArm {
         public NullSwitchExpressionArm() {
+            // The null sentinel needs no initialization beyond the inherited defaults.
         }
 
         @Override

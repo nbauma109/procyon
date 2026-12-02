@@ -592,74 +592,92 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         public static final Visitor EMPTY = new Visitor() {
             @Override
             public void visit(final Entry entry) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitTypeInfo(final TypeInfoEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitDoubleConstant(final DoubleConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitFieldReference(final FieldReferenceEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitFloatConstant(final FloatConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitIntegerConstant(final IntegerConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitInterfaceMethodReference(final InterfaceMethodReferenceEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitInvokeDynamicInfo(final InvokeDynamicInfoEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitLongConstant(final LongConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitNameAndTypeDescriptor(final NameAndTypeDescriptorEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitMethodReference(final MethodReferenceEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitMethodHandle(final MethodHandleEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitMethodType(final MethodTypeEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitStringConstant(final StringConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitUtf8StringConstant(final Utf8StringConstantEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitModule(final ModuleEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitPackage(final PackageEntry info) {
+                // The empty visitor intentionally discards this constant pool entry.
             }
 
             @Override
             public void visitEnd() {
+                // The empty visitor retains no state to finalize.
             }
         };
 
@@ -786,6 +804,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         @Override
         public void visitEnd() {
+            // All entries are written during visitation; no final bytes are needed.
         }
     }
 

@@ -25,10 +25,12 @@ public interface IMetadataResolver {
     public static final IMetadataResolver EMPTY = new IMetadataResolver() {
         @Override
         public void pushFrame(final IResolverFrame frame) {
+            // The empty resolver does not maintain resolution frames.
         }
 
         @Override
         public void popFrame() {
+            // The empty resolver does not maintain resolution frames.
         }
 
         @Override

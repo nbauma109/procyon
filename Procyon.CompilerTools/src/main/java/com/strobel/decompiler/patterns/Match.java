@@ -112,6 +112,7 @@ public final class Match {
 
                     @Override
                     public void remove() {
+                        // This iterator only traverses captured matches and does not modify the match results.
                     }
                 };
             }
