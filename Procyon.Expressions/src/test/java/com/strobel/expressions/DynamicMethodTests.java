@@ -97,7 +97,7 @@ public final class DynamicMethodTests extends AbstractExpressionTest {
         );
     }
 
-    private final static class MetaProperty {
+    private static final class MetaProperty {
         final String name;
         final Class<?> type;
 

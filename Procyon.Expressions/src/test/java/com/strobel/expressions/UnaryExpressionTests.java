@@ -136,7 +136,7 @@ public class UnaryExpressionTests extends AbstractExpressionTest {
     // <editor-fold defaultstate="collapsed" desc="TestNumber Class">
 
     private static final class TestNumber {
-        private final static Type<TestNumber> TYPE = Type.of(TestNumber.class);
+        private static final Type<TestNumber> TYPE = Type.of(TestNumber.class);
         private final int _value;
 
         public TestNumber(final int value) {

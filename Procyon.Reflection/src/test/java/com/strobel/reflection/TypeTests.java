@@ -42,7 +42,7 @@ public final class TypeTests {
 
     private static class StringList extends ArrayList<String> {}
 
-    private final static class ExtendsStringList extends StringList {}
+    private static final class ExtendsStringList extends StringList {}
 
     private static void assertSameType(final Type<?> expected, final Type<?> actual) {
         if (Helper.isSameType(expected, actual)) {

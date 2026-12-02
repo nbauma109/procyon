@@ -29,7 +29,7 @@ import static org.junit.Assert.*;
  * @author Mike Strobel
  */
 public abstract class AbstractExpressionTest {
-    private final static ThreadLocal<Queue<Object>> OUTPUT_QUEUE = new ThreadLocal<Queue<Object>>() {
+    private static final ThreadLocal<Queue<Object>> OUTPUT_QUEUE = new ThreadLocal<Queue<Object>>() {
         @Override
         protected Queue<Object> initialValue() {
             return new ArrayDeque<>();
@@ -105,7 +105,7 @@ public abstract class AbstractExpressionTest {
     }
 
     @SuppressWarnings("PackageVisibleField")
-    final static class OutputInfo {
+    static final class OutputInfo {
         final Queue<Object> outputQueue;
         final OutputRecorder recorder;
         final PrintStream recorderStream;

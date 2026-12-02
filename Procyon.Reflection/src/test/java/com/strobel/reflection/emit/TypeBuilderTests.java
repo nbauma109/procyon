@@ -37,7 +37,7 @@ import static org.junit.Assert.*;
 @SuppressWarnings("rawtypes")
 public final class TypeBuilderTests {
     @SuppressWarnings("unused")
-    public final static MethodHandles.Lookup PACKAGE_ACCESS = MethodHandles.lookup();
+    public static final MethodHandles.Lookup PACKAGE_ACCESS = MethodHandles.lookup();
 
     @Retention(RetentionPolicy.RUNTIME)
     @interface TestAnnotation {
