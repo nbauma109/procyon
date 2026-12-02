@@ -583,7 +583,6 @@ public class CodeGenerator {
         // verify this).  Since branches are relative instructions, label will be
         // replaced with the correct offset to branch during the fixup process.
 
-        final int tempVal = label.getLabelValue();
         final int fixupOrigin = _codeStream.getLength();
 
         emit(opCode);

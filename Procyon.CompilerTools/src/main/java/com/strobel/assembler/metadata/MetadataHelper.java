@@ -985,10 +985,9 @@ public final class MetadataHelper {
             TypeDefinition resolvedClassType;
             TypeDefinition resolvedType = baseType.resolve();
 
-            //noinspection UnusedAssignment
             if (resolvedType == null ||
                 (classType = resolvedType.getResolver().lookupType("java/lang/Class")) == null ||
-                (resolvedClassType = classType.resolve()) == null) {
+                classType.resolve() == null) {
 
                 resolvedType = originalMethod.getDeclaringType().resolve();
             }
