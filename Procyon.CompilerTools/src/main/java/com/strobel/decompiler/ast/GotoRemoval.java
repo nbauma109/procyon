@@ -617,7 +617,6 @@ final class GotoRemoval {
         final StrongBox<Label> target = new StrongBox<>();
         final Set<Node> visitedNodes = new LinkedHashSet<>();
 
-    outer:
         for (final Expression e : method.getSelfAndChildrenRecursive(Expression.class)) {
             if (matchGetOperand(e, AstCode.Goto, target)) {
                 visitedNodes.clear();
@@ -927,7 +926,7 @@ final class GotoRemoval {
 
                             if (parent instanceof CaseBlock && grandparent instanceof Switch) {
                                 final List<CaseBlock> blocks = ((Switch) grandparent).getCaseBlocks();
-                                final int caseIndex = blocks.indexOf((CaseBlock) parent);
+                                final int caseIndex = blocks.indexOf(parent);
 
                                 for (int i = caseIndex + 1; i < blocks.size(); i++) {
                                     final CaseBlock otherCase = blocks.get(i);

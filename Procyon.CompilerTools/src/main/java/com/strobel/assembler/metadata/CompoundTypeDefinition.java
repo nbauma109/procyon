@@ -9,7 +9,7 @@ import static com.strobel.assembler.metadata.CompoundTypeReference.append0;
 
 @SuppressWarnings("DuplicatedCode")
 public final class CompoundTypeDefinition extends TypeDefinition implements ICompoundType {
-    private @Nullable final TypeReference _underlyingType;
+    @Nullable private final TypeReference _underlyingType;
     private final TypeReference _baseType;
     private final List<TypeReference> _interfaces;
 

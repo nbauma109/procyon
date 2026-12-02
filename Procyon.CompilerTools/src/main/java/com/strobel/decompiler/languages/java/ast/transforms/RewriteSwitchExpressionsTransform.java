@@ -135,7 +135,7 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             }
             else {
                 for (final ControlFlowEdge edge : node.getOutgoing()) {
-                    if (edge.getTo() != null && edge.getTo().getOutgoing().size() != 0) {
+                    if (edge.getTo() != null && !edge.getTo().getOutgoing().isEmpty()) {
                         continue outer;
                     }
                 }

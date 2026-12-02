@@ -301,7 +301,7 @@ final class ConstantPool {
         public abstract <R, D> R accept(Visitor<R, D> visitor, D data);
     }
 
-    public static enum ReferenceKind {
+    public enum ReferenceKind {
         GetField(1, "getfield"),
         GetStatic(2, "getstatic"),
         PutField(3, "putfield"),
@@ -346,7 +346,7 @@ final class ConstantPool {
         }
     }
 
-    public static enum Tag {
+    public enum Tag {
         Utf8StringConstant(1),
         IntegerConstant(3),
         FloatConstant(4),

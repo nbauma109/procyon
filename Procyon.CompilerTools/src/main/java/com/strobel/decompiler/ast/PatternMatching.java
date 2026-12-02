@@ -208,7 +208,7 @@ public final class PatternMatching {
     }
 
     public static boolean matchNullOrEmpty(final Block block) {
-        return block == null || block.getBody().size() == 0;
+        return block == null || block.getBody().isEmpty();
     }
 
     public static boolean matchEmptyReturn(final Node node) {
@@ -454,14 +454,14 @@ public final class PatternMatching {
     public static boolean matchLast(final BasicBlock block, final AstCode code) {
         final List<Node> body = block.getBody();
 
-        return body.size() >= 1 &&
+        return !body.isEmpty() &&
                match(body.get(body.size() - 1), code);
     }
 
     public static boolean matchLast(final Block block, final AstCode code) {
         final List<Node> body = block.getBody();
 
-        return body.size() >= 1 &&
+        return !body.isEmpty() &&
                match(body.get(body.size() - 1), code);
     }
 
@@ -472,7 +472,7 @@ public final class PatternMatching {
 
         final List<Node> body = block.getBody();
 
-        if (body.size() >= 1 &&
+        if (!body.isEmpty() &&
             matchGetOperand(body.get(body.size() - 1), code, operand)) {
 
             return true;
@@ -489,7 +489,7 @@ public final class PatternMatching {
 
         final List<Node> body = block.getBody();
 
-        if (body.size() >= 1 &&
+        if (!body.isEmpty() &&
             matchGetOperand(body.get(body.size() - 1), code, operand)) {
 
             return true;
@@ -523,7 +523,7 @@ public final class PatternMatching {
         final StrongBox<? super T> operand,
         final StrongBox<Expression> argument) {
 
-        if (body.size() >= 1 &&
+        if (!body.isEmpty() &&
             matchGetArgument(body.get(body.size() - 1), code, operand, argument)) {
 
             return true;

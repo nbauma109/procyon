@@ -464,7 +464,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="ReferenceKind Enum">
 
-    public static enum ReferenceKind {
+    public enum ReferenceKind {
         GetField(1, "getfield"),
         GetStatic(2, "getstatic"),
         PutField(3, "putfield"),
@@ -513,7 +513,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
     // <editor-fold defaultstate="collapsed" desc="Tag Enum">
 
-    public static enum Tag {
+    public enum Tag {
         Utf8StringConstant(1),
         IntegerConstant(3),
         FloatConstant(4),

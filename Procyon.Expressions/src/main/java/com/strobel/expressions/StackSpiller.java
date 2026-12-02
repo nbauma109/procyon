@@ -1030,12 +1030,12 @@ final class StackSpiller {
     // DEPENDENT TYPES                                                                                                    //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    private static enum Stack {
+    private enum Stack {
         Empty,
         NonEmpty
     }
 
-    private static enum RewriteAction {
+    private enum RewriteAction {
         None(0),
         Copy(1),
         SpillStack(3);

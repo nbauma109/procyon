@@ -725,7 +725,7 @@ public class BytecodeLanguage extends Language {
             flagStrings.add(flag.toString());
         }
 
-        if (flagSet.size() > 0) {
+        if (!flagSet.isEmpty()) {
             for (int i = 0; i < flagStrings.size(); i++) {
                 output.writeKeyword(flagStrings.get(i));
                 output.write(' ');
@@ -859,7 +859,7 @@ public class BytecodeLanguage extends Language {
                 flagStrings.add(flag.toString());
             }
 
-            if (flagSet.size() > 0) {
+            if (!flagSet.isEmpty()) {
                 for (int i = 0; i < flagStrings.size(); i++) {
                     output.writeKeyword(flagStrings.get(i));
                     output.write(' ');

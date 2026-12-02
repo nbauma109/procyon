@@ -609,7 +609,8 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                 }
             }
 
-            int i, j;
+            int i;
+            int j;
 
             for (i = parametersStart, j = 0;
                  i < parameterList.size() && j < argumentList.size();

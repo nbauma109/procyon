@@ -534,7 +534,7 @@ public final class AstOptimizer {
                     }
                 }
 
-                if (body.size() >= 1 &&
+                if (!body.isEmpty() &&
                     matchGetArguments(body.get(body.size() - 1), AstCode.AThrow, a) &&
                     matchLoadAny(a.get(0), exceptionCopies)) {
 
@@ -2611,7 +2611,7 @@ public final class AstOptimizer {
         for (final Expression e : method.getSelfAndChildrenRecursive(Expression.class)) {
             if (matchGetArguments(e, AstCode.InvokeSpecial, ctor, args) &&
                 ctor.get().isConstructor() &&
-                args.size() > 0 &&
+                !args.isEmpty() &&
                 matchLoad(first(args), variable)) {
 
                 final Expression storeNew = newExpressions.get(variable.value);

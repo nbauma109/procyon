@@ -387,7 +387,7 @@ public final class TypeUtilities {
             final MethodReference method = reference instanceof MethodReference ? (MethodReference) reference : null;
             final int position = indexOf(((InvocationExpression) parent).getArguments(), expression);
 
-            if (method != null && position >= 0 && method.getParameters().size() > 0) {
+            if (method != null && position >= 0 && !method.getParameters().isEmpty()) {
                 final MethodDefinition resolved = method.resolve();
 
                 if (resolved != null &&

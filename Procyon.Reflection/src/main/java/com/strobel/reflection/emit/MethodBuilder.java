@@ -587,7 +587,8 @@ public final class MethodBuilder extends MethodInfo {
         Type<?>[] catchClass;
         int[] exceptionType;
         int numberOfCatches;
-        int startAddress, endAddress;
+        int startAddress;
+        int endAddress;
 
         _declaringType.verifyNotCreated();
 

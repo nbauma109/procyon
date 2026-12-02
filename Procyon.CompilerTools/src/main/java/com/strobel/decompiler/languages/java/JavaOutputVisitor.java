@@ -88,7 +88,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
                node.getParent() == containerStack.peek() ||
                containerStack.peek().getNodeType() == NodeType.PATTERN;
 
-        if (positionStack.size() > 0) {
+        if (!positionStack.isEmpty()) {
             writeSpecialsUpToNode(node);
         }
         containerStack.push(node);

@@ -126,14 +126,16 @@ public class Buffer {
         final byte[] byteBuffer = new byte[utfLength];
         final char[] charBuffer = new char[utfLength];
 
-        int ch, ch2, ch3;
+        int ch;
+        int ch2;
+        int ch3;
         int count = 0;
         int charactersRead = 0;
 
         read(byteBuffer, 0, utfLength);
 
         while (count < utfLength) {
-            ch = (int) byteBuffer[count] & 0xFF;
+            ch = byteBuffer[count] & 0xFF;
             if (ch > 127) {
                 break;
             }
@@ -142,7 +144,7 @@ public class Buffer {
         }
 
         while (count < utfLength) {
-            ch = (int) byteBuffer[count] & 0xff;
+            ch = byteBuffer[count] & 0xff;
 
             switch (ch & 0xE0) {
                 case 0x00:
@@ -166,7 +168,7 @@ public class Buffer {
                         throw new IllegalStateException("malformed input: partial character at end");
                     }
 
-                    ch2 = (int) byteBuffer[count - 1];
+                    ch2 = byteBuffer[count - 1];
 
                     if ((ch2 & 0xC0) != 0x80) {
                         throw new IllegalStateException("malformed input around byte " + count);
@@ -183,8 +185,8 @@ public class Buffer {
                         throw new IllegalStateException("malformed input: partial character at end");
                     }
 
-                    ch2 = (int) byteBuffer[count - 2];
-                    ch3 = (int) byteBuffer[count - 1];
+                    ch2 = byteBuffer[count - 2];
+                    ch3 = byteBuffer[count - 1];
 
                     if ((ch2 & 0xC0) != 0x80 || (ch3 & 0xC0) != 0x80) {
                         throw new IllegalStateException("malformed input around byte " + (count - 1));

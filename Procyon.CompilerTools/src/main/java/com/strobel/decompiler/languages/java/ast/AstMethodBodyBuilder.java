@@ -45,7 +45,6 @@ import java.util.function.UnaryOperator;
 import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.accepts;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.classVariables;
-import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.contains;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isApplicable;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isLessSpecific;
 import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.isOverloaded;
@@ -745,7 +744,7 @@ public class AstMethodBodyBuilder {
             arguments.add((Expression) transformExpression(e, false));
         }
 
-        final Expression arg1 = arguments.size() >= 1 ? arguments.get(0) : null;
+        final Expression arg1 = !arguments.isEmpty() ? arguments.get(0) : null;
         final Expression arg2 = arguments.size() >= 2 ? arguments.get(1) : null;
         final Expression arg3 = arguments.size() >= 3 ? arguments.get(2) : null;
 
@@ -3096,7 +3095,8 @@ public class AstMethodBodyBuilder {
 
         reconcileDependentArguments(method, parameters, originals, argumentTypes, arguments);
 
-        int first = 0, last = parameterCount - 1;
+        int first = 0;
+        int last = parameterCount - 1;
 
         while (first < parameterCount && parameters.get(first).isSynthetic()) {
             ++first;
