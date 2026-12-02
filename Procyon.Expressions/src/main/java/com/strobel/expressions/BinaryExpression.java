@@ -122,8 +122,8 @@ public class BinaryExpression extends Expression {
     }
 
     boolean isReferenceComparison() {
-        final Type left = _left.getType();
-        final Type right = _right.getType();
+        final Type<?> left = _left.getType();
+        final Type<?> right = _right.getType();
         final MethodInfo method = getMethod();
         final ExpressionType kind = getNodeType();
 

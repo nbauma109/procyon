@@ -398,7 +398,7 @@ public abstract class ExpressionVisitor {
         return after;
     }
 
-    private static void validateChildType(final Type before, final Type after, final String methodName) {
+    private static void validateChildType(final Type<?> before, final Type<?> after, final String methodName) {
         if (before.isPrimitive()) {
             if (before == after) {
                 // types are the same value type

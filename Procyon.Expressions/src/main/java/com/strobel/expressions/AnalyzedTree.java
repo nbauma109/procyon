@@ -25,7 +25,7 @@ final class AnalyzedTree {
     private DebugInfoGenerator _debugInfoGenerator;
 
     final Map<Object, CompilerScope> scopes = new HashMap<>();
-    final Map<LambdaExpression, BoundConstants> constants = new HashMap<>();
+    final Map<LambdaExpression<?>, BoundConstants> constants = new HashMap<>();
 
     DebugInfoGenerator getDebugInfoGenerator() {
         if (_debugInfoGenerator == null) {

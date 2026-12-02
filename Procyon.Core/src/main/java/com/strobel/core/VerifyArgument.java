@@ -199,7 +199,7 @@ public final class VerifyArgument {
             return collection;
         }
 
-        final Iterator iterator = collection.iterator();
+        final Iterator<?> iterator = collection.iterator();
 
         if (!iterator.hasNext()) {
             throw new IllegalArgumentException(

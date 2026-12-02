@@ -46,7 +46,7 @@ public class JavaTokenNode extends AstNode {
 
     @Override
     public String getText(final JavaFormattingOptions options) {
-        final Role role = getRole();
+        final Role<?> role = getRole();
 
         if (role instanceof TokenRole) {
             return ((TokenRole) role).getToken();

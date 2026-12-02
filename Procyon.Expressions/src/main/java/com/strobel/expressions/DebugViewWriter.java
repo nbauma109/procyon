@@ -37,12 +37,12 @@ final class DebugViewWriter extends ExpressionVisitor {
 
     // All the unique lambda expressions in the ET, will be used for displaying all
     // the lambda definitions.
-    private final Deque<LambdaExpression> _lambdas = new ArrayDeque<>();
+    private final Deque<LambdaExpression<?>> _lambdas = new ArrayDeque<>();
 
     // Associate every unique anonymous LambdaExpression in the tree with an integer.
     // The id is used to create a name for the anonymous lambda.
     //
-    private final Map<LambdaExpression, Integer> _lambdaIds = new IdentityHashMap<>();
+    private final Map<LambdaExpression<?>, Integer> _lambdaIds = new IdentityHashMap<>();
 
     // Associate every unique anonymous parameter or variable in the tree with an integer.
     // The id is used to create a name for the anonymous parameter or variable.
@@ -97,7 +97,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         return id;
     }
 
-    private int getLambdaId(final LambdaExpression le) {
+    private int getLambdaId(final LambdaExpression<?> le) {
         assert StringUtilities.isNullOrEmpty(le.getName());
         return getId(le, _lambdaIds);
     }
@@ -248,7 +248,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         }
     }
 
-    private void writeLambda(final LambdaExpression lambda) {
+    private void writeLambda(final LambdaExpression<?> lambda) {
         out(
             format(
                 ".Lambda %s<%s>",
@@ -398,7 +398,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         }
     }
 
-    private String getLambdaName(final LambdaExpression lambda) {
+    private String getLambdaName(final LambdaExpression<?> lambda) {
         if (StringUtilities.isNullOrEmpty(lambda.getName())) {
             return "#Lambda" + getLambdaId(lambda);
         }

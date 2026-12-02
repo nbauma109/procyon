@@ -110,7 +110,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
     }
 
     private void rehash() {
-        final IntHashEntry<?>[] oldTable = table;
+        final IntHashEntry<V>[] oldTable = table;
         final int oldCapacity = oldTable.length;
 
         if (oldCapacity >= MAXIMUM_CAPACITY) {
@@ -121,7 +121,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
         final IntHashEntry<V>[] newTable = (IntHashEntry<V>[])new IntHashEntry<?>[newCapacity];
         final int sizeMask = newCapacity - 1;
 
-        for (final IntHashEntry oldEntry : oldTable) {
+        for (final IntHashEntry<V> oldEntry : oldTable) {
             if (oldEntry == null) {
                 continue;
             }
@@ -201,7 +201,7 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
             else {
                 oldValue = null;
                 ++modCount;
-                t[index] = new IntHashEntry(key, first, value);
+                t[index] = new IntHashEntry<>(key, first, value);
                 count = c;
             }
 

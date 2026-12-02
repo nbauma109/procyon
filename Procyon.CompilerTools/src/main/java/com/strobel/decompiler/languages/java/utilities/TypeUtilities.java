@@ -41,7 +41,7 @@ public final class TypeUtilities {
     private static final String STRING_DESCRIPTOR = "java/lang/String";
 
     private static final Map<JvmType, Integer> TYPE_TO_RANK_MAP;
-    private static final Map<Class, TypeDefinition> BOXED_PRIMITIVES_BY_CLASS;
+    private static final Map<Class<?>, TypeDefinition> BOXED_PRIMITIVES_BY_CLASS;
 
     private static final int BYTE_RANK = 1;
     private static final int SHORT_RANK = 2;
@@ -56,7 +56,7 @@ public final class TypeUtilities {
 
     static {
         final Map<JvmType, Integer> rankMap = new EnumMap<>(JvmType.class);
-        final Map<Class, TypeDefinition> boxedPrimitivesByClass = new HashMap<>();
+        final Map<Class<?>, TypeDefinition> boxedPrimitivesByClass = new HashMap<>();
 
         rankMap.put(JvmType.Byte, BYTE_RANK);
         rankMap.put(JvmType.Short, SHORT_RANK);

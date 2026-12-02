@@ -126,7 +126,7 @@ public class ReadOnlyList<T> implements IReadOnlyList<T>, List<T>, RandomAccess 
         if (isEmpty()) {
             return (Iterator<T>) EMPTY_ITERATOR;
         }
-        return new ReadOnlyCollectionIterator(this);
+        return new ReadOnlyCollectionIterator<>(this);
     }
 
     @NotNull
