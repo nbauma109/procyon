@@ -528,7 +528,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             invert = false;
         }
 
-        return (Expression) e.replaceWith(
+        return e.replaceWith(
             input -> new ConditionalExpression(
                 (Expression) input,
                 new PrimitiveExpression(Expression.MYSTERY_OFFSET, invert ? 0 : 1),
