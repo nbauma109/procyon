@@ -14,7 +14,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  prepare:
+    uses: ./.github/workflows/prepare-gradle.yml
+
   test-and-coverage:
+    needs: prepare
     runs-on: ubuntu-latest
 
     steps:
@@ -27,30 +31,20 @@ jobs:
           distribution: temurin
           java-version: "8"
 
-      - name: Restore shared Gradle dependencies
-        id: gradle-dependencies
+      - name: Restore prepared Gradle dependencies
         uses: actions/cache/restore@v6
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/libs.versions.toml', '**/gradle.lockfile', '**/gradle/dependency-locks/*.lockfile') }}
-          restore-keys: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ needs.prepare.outputs.cache-key }}
+          fail-on-cache-miss: true
 
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
 
       - name: Run tests and generate merged JaCoCo report
-        run: ./gradlew --no-daemon clean test jacocoRootReport
-
-      - name: Save shared Gradle dependencies
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.gradle-dependencies.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper/dists
-          key: ${{ steps.gradle-dependencies.outputs.cache-primary-key }}
+        run: ./gradlew --no-daemon --offline clean test jacocoRootReport
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
