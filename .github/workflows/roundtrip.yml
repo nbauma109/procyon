@@ -30,8 +30,15 @@ jobs:
           distribution: temurin
           java-version: "8"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - name: Restore shared Gradle dependencies
+        id: gradle-dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/libs.versions.toml', '**/gradle.lockfile', '**/gradle/dependency-locks/*.lockfile') }}
+          restore-keys: gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Test the pipeline
         run: python3 -m unittest discover -s roundtrip -v
