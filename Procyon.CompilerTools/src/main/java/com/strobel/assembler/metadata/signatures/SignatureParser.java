@@ -56,6 +56,7 @@ public final class SignatureParser {
             }
         }
         catch (final ArrayIndexOutOfBoundsException ignored) {
+            // Treat an out-of-bounds position as the end of input.
         }
 
         return EOI;

@@ -26,6 +26,7 @@ public final class UnsafeAccess {
                 return _unsafe;
             }
             catch (final Throwable ignored) {
+                // Fall back to the singleton field if the accessor cannot be invoked.
             }
 
             final Field instanceField = unsafeClass.getDeclaredField("theUnsafe");

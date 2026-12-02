@@ -316,6 +316,7 @@ public class InputTypeLoader implements ITypeLoader {
             }
         }
         catch (IOException ignored) {
+            // Package location discovery is best-effort; retain the locations already found.
         }
     }
 

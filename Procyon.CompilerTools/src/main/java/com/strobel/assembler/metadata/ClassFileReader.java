@@ -1145,6 +1145,7 @@ public final class ClassFileReader extends MetadataReader {
             }
         }
         catch (final Throwable ignored) {
+            // Fall back to the type descriptor when the generic signature cannot be parsed.
         }
 
         return _parser.parseTypeSignature(fallback);
@@ -1350,6 +1351,7 @@ public final class ClassFileReader extends MetadataReader {
             }
         }
         catch (final Throwable ignored) {
+            // Retain the parsed method descriptor when the generic signature cannot be parsed.
         }
 
         return fallback;

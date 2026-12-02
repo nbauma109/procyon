@@ -981,6 +981,7 @@ final class ConstantPool {
                 out.writeUTF(value);
             }
             catch (IOException ignore) {
+                // Retain the size counted so far if UTF encoding fails.
             }
 
             return 1 + sizeOut.size;

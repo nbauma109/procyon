@@ -50,6 +50,7 @@ final class TypeParser {
             }
         }
         catch (ClassNotFoundException ignored) {
+            // Try parsing the value as a type signature instead of a class name.
         }
 
         return parseTopLevelSignature(value, new MutableInteger());

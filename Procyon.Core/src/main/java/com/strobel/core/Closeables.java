@@ -42,6 +42,7 @@ public final class Closeables {
                 closeable.close();
             }
             catch (Exception ignored) {
+                // Closing is best-effort so the caller can continue cleanup.
             }
         }
     }

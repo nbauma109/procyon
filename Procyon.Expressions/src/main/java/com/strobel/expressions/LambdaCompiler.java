@@ -3042,6 +3042,7 @@ final class LambdaCompiler {
             }
         }
         catch (final ReflectiveOperationException ignored) {
+            // Emit a field read when reflective constant extraction fails.
         }
 
         generator.getField(field);

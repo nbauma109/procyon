@@ -205,6 +205,7 @@ public final class PathHelper {
             }
 
             while (i > root && !isDirectorySeparator(normalizedPath.charAt(--i))) {
+                // Scan backward to the previous directory separator or the root.
             }
 
             return normalizedPath.substring(0, i);

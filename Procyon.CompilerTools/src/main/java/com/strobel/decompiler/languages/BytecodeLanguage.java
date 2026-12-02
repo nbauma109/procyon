@@ -667,6 +667,7 @@ public class BytecodeLanguage extends Language {
             return true;
         }
         catch (final Throwable ignored) {
+            // Try a dummy type reference when the descriptor cannot be parsed.
         }
 
         try {
@@ -674,6 +675,7 @@ public class BytecodeLanguage extends Language {
             return true;
         }
         catch (final Throwable ignored) {
+            // Fall back to plain error output when a reference cannot be written.
         }
 
         output.writeError(text);

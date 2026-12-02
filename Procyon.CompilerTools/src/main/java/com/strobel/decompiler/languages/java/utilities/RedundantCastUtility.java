@@ -767,6 +767,7 @@ public final class RedundantCastUtility {
             for (int i = parameters.size() - 1;
                  i >= 0 && parameters.get(i).isSynthetic();
                  i--, syntheticTrailingCount++) {
+                // Count trailing synthetic parameters in the loop update.
             }
 
             for (final Expression argument : arguments) {

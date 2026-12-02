@@ -540,7 +540,9 @@ public class Fences {
      */
     public static void reachabilityFence(final Object ref) {
         if (ref != null) {
-            synchronized (ref) {}
+            synchronized (ref) {
+                // Acquiring and releasing the monitor keeps the reference reachable.
+            }
         }
     }
 }
