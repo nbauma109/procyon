@@ -35,7 +35,7 @@ public final class StringUtilities {
         throw ContractUtils.unreachable();
     }
 
-    private static final StringComparator[] _comparators = new StringComparator[] { StringComparator.Ordinal, StringComparator.OrdinalIgnoreCase };
+    private static final StringComparator[] _comparators = { StringComparator.Ordinal, StringComparator.OrdinalIgnoreCase };
 
     public static boolean isNullOrEmpty(final String s) {
         return s == null || s.length() == 0;

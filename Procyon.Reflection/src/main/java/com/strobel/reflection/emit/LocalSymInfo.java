@@ -25,8 +25,4 @@ final class LocalSymInfo {
         final int endOffset) {
         // Local variable symbol information is not retained by this implementation.
     }
-
-    public void addPackageImport(final String packageName) {
-        // Package import symbol information is not retained by this implementation.
-    }
 }

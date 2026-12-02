@@ -392,7 +392,7 @@ public final class PathHelper {
         int lastSeparatorPosition = 0;
 
         if (isWindows &&
-            path.length() > 0 && (path.charAt(0) == DirectorySeparator || path.charAt(0) == AlternateDirectorySeparator)) {
+            !path.isEmpty() && (path.charAt(0) == DirectorySeparator || path.charAt(0) == AlternateDirectorySeparator)) {
             //
             // This code is here for Windows backwards compatibility reasons. It
             // ensures that "\\foo.cs\bar.cs" stays "\\foo.cs\bar.cs" instead of

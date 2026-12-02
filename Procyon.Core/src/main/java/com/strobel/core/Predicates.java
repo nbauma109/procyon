@@ -135,9 +135,11 @@ public final class Predicates {
      * @return a predicate who's result matches {@code Objects.equals(target, t)}
      */
     public static <T> Predicate<T> isEqual(final T target) {
-        if (null == target)
+        if (null == target) {
             return Predicates.isNull();
-            return target::equals;
+        }
+
+        return target::equals;
     }
 
     /**

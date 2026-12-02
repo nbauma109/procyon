@@ -48,7 +48,7 @@ public class MetadataSystem extends MetadataResolver {
         this(new ClasspathTypeLoader());
     }
 
-    // TODO: Restore the classpath constructor once explicit classpath loading is implemented.
+    // A classpath constructor depends on explicit classpath loading support.
     // Delegate to the existing type loader constructor so each metadata system keeps its
     // own type cache. Keep runtime class fallback explicit through a composite type loader,
     // and test resolution of dependencies and duplicate type names in separate classpaths.

@@ -738,7 +738,7 @@ public class AstMethodBodyBuilder {
             arguments.add((Expression) transformExpression(e, false));
         }
 
-        final Expression arg1 = !arguments.isEmpty() ? arguments.get(0) : null;
+        final Expression arg1 = arguments.isEmpty() ? null : arguments.get(0);
         final Expression arg2 = arguments.size() >= 2 ? arguments.get(1) : null;
         final Expression arg3 = arguments.size() >= 3 ? arguments.get(2) : null;
 

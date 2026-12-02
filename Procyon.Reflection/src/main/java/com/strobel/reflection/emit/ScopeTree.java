@@ -66,16 +66,6 @@ final class ScopeTree {
         _localSymInfos[i].addLocalSymInfo(name, signature, slot, startOffset, endOffset);
     }
 
-    void addPackageImportToCurrentScope(final String packageName) {
-        final int i = getCurrentActiveScopeIndex();
-
-        if (_localSymInfos[i] == null) {
-            _localSymInfos[i] = new LocalSymInfo();
-        }
-
-        _localSymInfos[i].addPackageImport(packageName);
-    }
-
     void addScopeInfo(final ScopeAction action, final int offset) {
         if (action == ScopeAction.Close && _openScopeCount <= 0) {
             throw new IllegalStateException("Tried to close unmatched symbol scope.");

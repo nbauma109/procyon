@@ -48,10 +48,10 @@ public class CodeGenerator {
     private static final String LOCAL_ARGUMENT_NAME = "local";
 
 
-    static final int DefaultSize = 64;
-    static final int DefaultFixupArraySize = 64;
-    static final int DefaultLabelArraySize = 16;
-    static final int DefaultExceptionArraySize = 8;
+    static final int DEFAULT_SIZE = 64;
+    static final int DEFAULT_FIXUP_ARRAY_SIZE = 64;
+    static final int DEFAULT_LABEL_ARRAY_SIZE = 16;
+    static final int DEFAULT_EXCEPTION_ARRAY_SIZE = 8;
 
     private static final int MIN_BYTE = 0x00;
     private static final int MAX_BYTE = 0xFF;
@@ -83,14 +83,14 @@ public class CodeGenerator {
     private int _maxMidStackCur = 0;    // Running count of the maximum stack size for the current basic block.
 
     public CodeGenerator(final MethodBuilder methodBuilder) {
-        this(methodBuilder, DefaultSize);
+        this(methodBuilder, DEFAULT_SIZE);
     }
 
     public CodeGenerator(final MethodBuilder methodBuilder, final int initialSize) {
         this.methodBuilder = VerifyArgument.notNull(methodBuilder, "methodBuilder");
 
-        if (initialSize < DefaultSize) {
-            _codeStream = new CodeStream(DefaultSize);
+        if (initialSize < DEFAULT_SIZE) {
+            _codeStream = new CodeStream(DEFAULT_SIZE);
         }
         else {
             _codeStream = new CodeStream(initialSize);
@@ -108,11 +108,11 @@ public class CodeGenerator {
     @SuppressWarnings("UnusedReturnValue")
     public Label beginExceptionBlock() {
         if (_exceptions == null) {
-            _exceptions = new __ExceptionInfo[DefaultExceptionArraySize];
+            _exceptions = new __ExceptionInfo[DEFAULT_EXCEPTION_ARRAY_SIZE];
         }
 
         if (_currentExceptionStack == null) {
-            _currentExceptionStack = new __ExceptionInfo[DefaultExceptionArraySize];
+            _currentExceptionStack = new __ExceptionInfo[DEFAULT_EXCEPTION_ARRAY_SIZE];
         }
 
         if (_exceptionCount >= _exceptions.length) {
@@ -249,7 +249,7 @@ public class CodeGenerator {
         // label within the stream, you must call markLabel().
 
         if (_labelList == null) {
-            _labelList = new int[DefaultLabelArraySize];
+            _labelList = new int[DEFAULT_LABEL_ARRAY_SIZE];
         }
 
         if (_labelCount >= _labelList.length) {
@@ -318,7 +318,7 @@ public class CodeGenerator {
         localCount++;
 
         if (locals == null) {
-            locals = new LocalBuilder[DefaultLabelArraySize];
+            locals = new LocalBuilder[DEFAULT_LABEL_ARRAY_SIZE];
         }
         else if (locals.length < localCount) {
             locals = enlargeArray(locals);
@@ -2651,7 +2651,7 @@ public class CodeGenerator {
         //
 
         if (_fixupData == null) {
-            _fixupData = new __FixupData[DefaultFixupArraySize];
+            _fixupData = new __FixupData[DEFAULT_FIXUP_ARRAY_SIZE];
         }
 
         if (_fixupCount >= _fixupData.length) {
@@ -2875,7 +2875,7 @@ public class CodeGenerator {
             }
 
             if (_unhandledExceptions == null) {
-                _unhandledExceptions = new Type<?>[DefaultExceptionArraySize];
+                _unhandledExceptions = new Type<?>[DEFAULT_EXCEPTION_ARRAY_SIZE];
                 _unhandledExceptions[_unhandledExceptionCount++] = thrownType;
                 return;
             }

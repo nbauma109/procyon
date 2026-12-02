@@ -5,6 +5,7 @@ import org.junit.Test;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.util.Arrays;
 import java.util.List;
 
 public class ArrayUtilitiesTest {
@@ -82,6 +83,22 @@ public class ArrayUtilitiesTest {
         Assert.assertEquals(2, unmodifiableList.size());
         Assert.assertEquals("x", unmodifiableList.get(0));
         Assert.assertEquals("y", unmodifiableList.get(1));
+    }
+
+    @Test
+    public void testUnmodifiableListEqualityAndHashCode() {
+        final List<String> first = ArrayUtilities.asUnmodifiableList("a", null, "b");
+        final List<String> second = ArrayUtilities.asUnmodifiableList("a", null, "b");
+        final List<String> standard = Arrays.asList("a", null, "b");
+
+        Assert.assertEquals(first, second);
+        Assert.assertEquals(first, standard);
+        Assert.assertEquals(standard, first);
+        Assert.assertEquals(standard.hashCode(), first.hashCode());
+        Assert.assertEquals(first.hashCode(), second.hashCode());
+        Assert.assertNotEquals(first, Arrays.asList("b", null, "a"));
+        Assert.assertNotEquals(first, ArrayUtilities.asUnmodifiableList("a"));
+        Assert.assertNotEquals(first, null);
     }
 
     @Test

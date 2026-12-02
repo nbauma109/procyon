@@ -28,15 +28,15 @@ final class __ExceptionInfo {
 
     static final int None             = 0x0000;
     static final int Filter           = 0x0001;
-    static final int Finally          = 0x0002;
+    static final int FINALLY          = 0x0002;
     static final int PreserveStack    = 0x0004;
 
     static final int State_Try = 0;
     static final int State_Filter =1;
     static final int State_Catch = 2;
     static final int State_Finally = 3;
-    static final int State_Fault = 4;
-    static final int State_Done = 5;
+    static final int STATE_FAULT = 4;
+    static final int STATE_DONE = 5;
 
     int    _startAddress;
     int[]  _filterAddress;
@@ -160,7 +160,7 @@ final class __ExceptionInfo {
             _currentState = State_Finally;
             _endFinally = finallyAddress;
         }
-        markHelper(finallyAddress, endCatchAddress, null, Finally);
+        markHelper(finallyAddress, endCatchAddress, null, FINALLY);
     }
 
     void done(final int endAddress) {
@@ -174,7 +174,7 @@ final class __ExceptionInfo {
             : UNSET_CATCH_END_MESSAGE;
 
         _catchEndAddress[_currentCatch - 1] = endAddress;
-        _currentState = State_Done;
+        _currentState = STATE_DONE;
     }
 
     int getStartAddress() {

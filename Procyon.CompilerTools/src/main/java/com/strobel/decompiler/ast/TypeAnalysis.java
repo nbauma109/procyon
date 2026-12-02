@@ -295,9 +295,8 @@ public final class TypeAnalysis {
             }
             if (expressionToInfer.expression.getCode() == AstCode.Store) {
                 final Object v = expressionToInfer.expression.getOperand();
-                // Ensure empty collection
-                if (v instanceof Variable) {
-                    groupedExpressions.get(v);
+                if (v instanceof Variable && !groupedExpressions.containsKey(v)) {
+                    groupedExpressions.put((Variable) v, new ArrayList<>());
                 }
             }
         }

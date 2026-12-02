@@ -34,7 +34,7 @@ public final class ClasspathTypeLoader implements ITypeLoader {
         _loader = ClassLoader.getSystemClassLoader();
     }
 
-    // TODO: Restore the explicit classpath constructor using public Java file and archive APIs.
+    // Explicit classpath support requires a constructor using public Java file and archive APIs.
     // Search directories and Java archives in the supplied path order without implicit
     // system classpath delegation. Define empty entries, manifest classpaths and multi-release
     // archive handling explicitly, and close streams and archives after each lookup.

@@ -651,6 +651,10 @@ public abstract class TypeReference extends MemberReference implements IGenericP
 
     @SuppressWarnings("unused")
     protected static final class TypeFunctions {
+        private TypeFunctions() {
+            throw ContractUtils.unsupported();
+        }
+
         public static final Accumulator<TypeReference, StringBuilder> APPEND_DESCRIPTION = (builder, item) -> item.appendDescription(builder);
 
         public static final Accumulator<TypeReference, StringBuilder> APPEND_BRIEF_DESCRIPTION = (builder, item) -> item.appendBriefDescription(builder);

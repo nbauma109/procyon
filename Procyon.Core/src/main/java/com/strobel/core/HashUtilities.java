@@ -23,7 +23,7 @@ public final class HashUtilities {
 
     private static final int HashPrime = 101;
     private static final int CombinedHashOffset = 5;
-    private static final int MaxPrimeArrayLength = 0x7FEFFFFD;
+    private static final int MAX_PRIME_ARRAY_LENGTH = 0x7FEFFFFD;
 
     private HashUtilities() {
         throw new UnsupportedOperationException();
@@ -364,9 +364,9 @@ public final class HashUtilities {
 
         // Allow the hashtables to grow to maximum possible size (~2G elements) before encoutering capacity overflow.
         // Note that this check works even when _items.Length overflowed thanks to the (uint) cast 
-        if (Math.abs(newSize) > MaxPrimeArrayLength && MaxPrimeArrayLength > oldSize) {
-            assert MaxPrimeArrayLength == getPrime(MaxPrimeArrayLength) : "Invalid MaxPrimeArrayLength";
-            return MaxPrimeArrayLength;
+        if (Math.abs(newSize) > MAX_PRIME_ARRAY_LENGTH && MAX_PRIME_ARRAY_LENGTH > oldSize) {
+            assert MAX_PRIME_ARRAY_LENGTH == getPrime(MAX_PRIME_ARRAY_LENGTH) : "Invalid MAX_PRIME_ARRAY_LENGTH";
+            return MAX_PRIME_ARRAY_LENGTH;
         }
 
         return getPrime(newSize);

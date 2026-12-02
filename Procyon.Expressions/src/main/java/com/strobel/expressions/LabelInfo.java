@@ -42,10 +42,10 @@ final class LabelInfo {
 
     // The blocks where this label is defined. If it has more than one item, 
     // the blocks can't be jumped to except from a child block
-    private final HashSet<LabelScopeInfo> _definitions = new HashSet<>();
+    private final HashSet<LabelScopeInfo> definitions = new HashSet<>();
 
     // Blocks that jump to this block
-    private final ArrayList<LabelScopeInfo> _references = new ArrayList<>();
+    private final ArrayList<LabelScopeInfo> references = new ArrayList<>();
 
     // True if this label is the last thing in this block
     // (meaning we can emit a direct return) 
@@ -84,8 +84,8 @@ final class LabelInfo {
     }
 
     final void reference(final LabelScopeInfo block) {
-        _references.add(block);
-        if (!_definitions.isEmpty()) {
+        references.add(block);
+        if (!definitions.isEmpty()) {
             validateJump(block);
         }
     }
@@ -100,15 +100,15 @@ final class LabelInfo {
             }
         }
 
-        _definitions.add(block);
+        definitions.add(block);
 
         assert block != null;
 
         block.addLabelInfo(_node, this);
 
         // Once defined, validate all jumps
-        if (_definitions.size() == 1) {
-            for (final LabelScopeInfo r : _references) {
+        if (definitions.size() == 1) {
+            for (final LabelScopeInfo r : references) {
                 validateJump(r);
             }
         }
@@ -132,7 +132,7 @@ final class LabelInfo {
 
         // look for a simple jump out
         for (LabelScopeInfo j = reference; j != null; j = j.parent) {
-            if (_definitions.contains(j)) {
+            if (definitions.contains(j)) {
                 // found it, jump is valid!
                 return;
             }
@@ -152,13 +152,13 @@ final class LabelInfo {
             throw Error.nonLocalJumpWithValue(_node.getName());
         }
 
-        if (_definitions.size() > 1) {
+        if (definitions.size() > 1) {
             assert _node != null;
             throw Error.ambiguousJump(_node.getName());
         }
 
         // We didn't find an outward jump. Look for a jump across blocks
-        final LabelScopeInfo def = CollectionUtilities.first(_definitions);
+        final LabelScopeInfo def = CollectionUtilities.first(definitions);
         final LabelScopeInfo common = Helpers.commonNode(
             def,
             reference,
@@ -193,7 +193,7 @@ final class LabelInfo {
 
     void validateFinish() {
         // Make sure that if this label was jumped to, it is also defined
-        if (!_references.isEmpty() && _definitions.isEmpty()) {
+        if (!references.isEmpty() && definitions.isEmpty()) {
             throw Error.labelTargetUndefined(_node.getName());
         }
     }

@@ -411,10 +411,9 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
         final Statement ps = node.getPreviousStatement();
         final Match m = ps != null ? resultDeclaration.match(ps) : Match.failure();
 
-        final VariableInitializer vi;
+        final VariableInitializer vi = m.success() ? first(m.<VariableInitializer>get(RESULT_INITIALIZER_NAME)) : null;
 
-        if (m.success() &&
-            info.resultVariable == (vi = first(m.<VariableInitializer>get(RESULT_INITIALIZER_NAME))).getUserData(Keys.VARIABLE)) {
+        if (vi != null && info.resultVariable == vi.getUserData(Keys.VARIABLE)) {
 
             info.rewrittenDeclaration = vi.getParent(VariableDeclarationStatement.class);
             vi.getInitializer().replaceWith(se);

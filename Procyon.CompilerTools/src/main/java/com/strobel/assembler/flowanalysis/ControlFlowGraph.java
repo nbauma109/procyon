@@ -277,7 +277,7 @@ public final class ControlFlowGraph {
         return name;
     }
 
-    private static final Pattern SAFE_PATTERN = Pattern.compile("^[\\w\\d]+$");
+    private static final Pattern SAFE_PATTERN = Pattern.compile("^\\w+$");
 
     private static String escapeGraphViz(final String text) {
         return escapeGraphViz(text, false);

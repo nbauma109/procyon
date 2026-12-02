@@ -2034,5 +2034,19 @@ public final class ArrayUtilities {
         public int size() {
             return _array.length;
         }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (other instanceof UnmodifiableArrayList<?>) {
+                return Arrays.equals(_array, ((UnmodifiableArrayList<?>) other)._array);
+            }
+
+            return super.equals(other);
+        }
+
+        @Override
+        public int hashCode() {
+            return Arrays.hashCode(_array);
+        }
     }
 }
