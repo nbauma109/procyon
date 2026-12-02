@@ -1416,14 +1416,14 @@ public final class TypeBuilder<T> extends Type<T> {
             final Object unsafe = UnsafeAccess.unsafe();
             final MethodHandle defineClass = defineClass();
 
-            _generatedClass = (Class<T>) defineClass.invokeExact((Object) unsafe,
-                                                                 (MethodHandles.Lookup) _packageAccess,
-                                                                 (String) fullName,
-                                                                 (byte[]) classBytes,
-                                                                 (int) 0,
-                                                                 (int) classBytes.length,
-                                                                 (ClassLoader) Thread.currentThread().getContextClassLoader(),
-                                                                 (ProtectionDomain) _protectionDomain);
+            _generatedClass = (Class<T>) defineClass.invokeExact(unsafe,
+                                                                 _packageAccess,
+                                                                 fullName,
+                                                                 classBytes,
+                                                                 0,
+                                                                 classBytes.length,
+                                                                 Thread.currentThread().getContextClassLoader(),
+                                                                 _protectionDomain);
 
             RuntimeHelpers.ensureClassInitialized(_generatedClass);
 

@@ -99,7 +99,7 @@ public class LambdaTransform extends ContextTrackingVisitor<Void> {
 
         for (ParameterDeclaration p = parameters.firstOrNullObject();
              p != null && !p.isNull() && a != null && !a.isNull();
-             p = (ParameterDeclaration) p.getNextSibling(p.getRole()), a = (Expression) a.getNextSibling(a.getRole())) {
+             p = p.getNextSibling(p.getRole()), a = a.getNextSibling(a.getRole())) {
 
             if (a instanceof IdentifierExpression) {
                 renamedVariables.put(p.getName(), (IdentifierExpression) a);

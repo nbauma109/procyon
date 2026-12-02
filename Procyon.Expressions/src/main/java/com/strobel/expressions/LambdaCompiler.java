@@ -293,7 +293,7 @@ final class LambdaCompiler {
         // 3. emit
         c.emitLambdaBody();
 
-        final Type<T> generatedType = (Type<T>) c.typeBuilder.createType();
+        final Type<T> generatedType = c.typeBuilder.createType();
         final Class<T> generatedClass = generatedType.getErasedClass();
 
         return c.createDelegate(generatedClass);

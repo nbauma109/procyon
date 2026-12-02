@@ -302,7 +302,7 @@ public final class TypeAnalysis {
                 final Object v = expressionToInfer.expression.getOperand();
                 // Ensure empty collection
                 if (v instanceof Variable) {
-                    groupedExpressions.get((Variable) v);
+                    groupedExpressions.get(v);
                 }
             }
         }

@@ -78,15 +78,15 @@ public class TypeList extends MemberList<Type<?>> {
     }
 
     public TypeList(final Type... elements) {
-        super((Class<Type<?>>) (Class) Type.class, elements);
+        super((Class<Type<?>>) (Class<?>) Type.class, elements);
     }
 
     public TypeList(final List<? extends Type<?>> elements) {
-        super((Class<Type<?>>) (Class) Type.class, elements);
+        super((Class<Type<?>>) (Class<?>) Type.class, elements);
     }
 
     public TypeList(final Type[] elements, final int offset, final int length) {
-        super((Class<Type<?>>) (Class) Type.class, elements, offset, length);
+        super((Class<Type<?>>) (Class<?>) Type.class, elements, offset, length);
     }
 
     @NotNull
