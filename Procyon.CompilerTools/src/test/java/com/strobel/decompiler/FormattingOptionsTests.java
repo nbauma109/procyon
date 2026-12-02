@@ -24,7 +24,7 @@ import static org.junit.Assert.*;
 @SuppressWarnings({ "UnusedDeclaration", "FieldMayBeFinal" })
 public class FormattingOptionsTests extends DecompilerTest {
     private static class Calls {
-        static int[] values = new int[] { 1, 2, 3 };
+        static int[] values = { 1, 2, 3 };
 
         Calls(final int a, final int b) {
             System.out.println(a + b);
@@ -141,6 +141,7 @@ public class FormattingOptionsTests extends DecompilerTest {
         int second;
 
         void run() {
+            // Empty on purpose: only the layout around it is tested.
         }
 
         static class Nested {
@@ -184,9 +185,11 @@ public class FormattingOptionsTests extends DecompilerTest {
         };
 
         void many(final String... values) {
+            // Empty on purpose: only the signature is tested.
         }
 
         void grid(final int[]... values) {
+            // Empty on purpose: only the signature is tested.
         }
 
         void collect(final boolean add, final java.util.List<Object> items) {
@@ -332,11 +335,11 @@ public class FormattingOptionsTests extends DecompilerTest {
     @Test
     public void testIndentBreakStatementsKeepsOtherStatements() {
         final SwitchSection section = new SwitchSection();
-        final BreakStatement yield = new BreakStatement(Expression.MYSTERY_OFFSET);
+        final BreakStatement valuedBreak = new BreakStatement(Expression.MYSTERY_OFFSET);
 
-        yield.setValue(new IdentifierExpression("v"));
+        valuedBreak.setValue(new IdentifierExpression("v"));
         section.getCaseLabels().add(new CaseLabel());
-        section.getStatements().add(yield);
+        section.getStatements().add(valuedBreak);
 
         final SwitchStatement statement = new SwitchStatement(new IdentifierExpression("a"));
 
@@ -349,7 +352,7 @@ public class FormattingOptionsTests extends DecompilerTest {
 
         assertEquals(expected, print(statement.clone(), options));
 
-        yield.getValue().remove();
+        valuedBreak.getValue().remove();
         options.IndentCaseBody = false;
 
         final String flat = print(statement.clone(), options);

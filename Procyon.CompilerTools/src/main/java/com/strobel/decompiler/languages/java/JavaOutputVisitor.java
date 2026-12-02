@@ -2764,14 +2764,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         final boolean wrapElements = policy.ArrayInitializerWrapping == Wrapping.WrapAlways;
-        final BraceStyle style;
-
-        if (policy.ArrayInitializerBraceStyle != BraceStyle.DoNotChange) {
-            style = policy.ArrayInitializerBraceStyle;
-        }
-        else {
-            style = wrapElements ? BraceStyle.NextLine : BraceStyle.BannerStyle;
-        }
+        final BraceStyle style = arrayInitializerBraceStyle(wrapElements);
 
         openBrace(style);
 
@@ -2804,6 +2797,14 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         closeBrace(style);
+    }
+
+    private BraceStyle arrayInitializerBraceStyle(final boolean wrapElements) {
+        if (policy.ArrayInitializerBraceStyle != BraceStyle.DoNotChange) {
+            return policy.ArrayInitializerBraceStyle;
+        }
+
+        return wrapElements ? BraceStyle.NextLine : BraceStyle.BannerStyle;
     }
 
     @Override
