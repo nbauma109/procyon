@@ -1613,20 +1613,10 @@ public final class MetadataHelper {
     }
 
     private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> CONTAINS_TYPE_CACHE =
-        new ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>>() {
-            @Override
-            protected final HashSet<Pair<TypeReference, TypeReference>> initialValue() {
-                return new HashSet<>();
-            }
-        };
+        ThreadLocal.withInitial(HashSet::new);
 
     private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> ADAPT_CACHE =
-        new ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>>() {
-            @Override
-            protected final HashSet<Pair<TypeReference, TypeReference>> initialValue() {
-                return new HashSet<>();
-            }
-        };
+        ThreadLocal.withInitial(HashSet::new);
 
     private static boolean containsTypeRecursive(final TypeReference t, final TypeReference s) {
         final HashSet<Pair<TypeReference, TypeReference>> cache = CONTAINS_TYPE_CACHE.get();
