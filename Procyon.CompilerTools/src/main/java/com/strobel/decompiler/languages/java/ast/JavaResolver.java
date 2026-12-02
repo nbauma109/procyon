@@ -275,14 +275,9 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 else if (result == null) {
                     result = childResult;
                 }
-                else if (result.isCompileTimeConstant() &&
-                         childResult.isCompileTimeConstant() &&
-                         Comparer.equals(result.getConstantValue(), childResult.getConstantValue())) {
-
-                    //noinspection UnnecessaryContinue
-                    continue;
-                }
-                else {
+                else if (!(result.isCompileTimeConstant() &&
+                           childResult.isCompileTimeConstant() &&
+                           Comparer.equals(result.getConstantValue(), childResult.getConstantValue()))) {
                     final TypeReference commonSuperType = doBinaryPromotion(result, childResult);
 
                     if (commonSuperType != null) {

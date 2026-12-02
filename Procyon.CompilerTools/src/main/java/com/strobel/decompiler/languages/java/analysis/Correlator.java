@@ -104,9 +104,6 @@ public final class Correlator {
                 if (member != null) {
                     members.add(member);
                 }
-
-                //noinspection UnnecessaryContinue
-                continue;
             }
         }
     }

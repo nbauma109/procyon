@@ -138,6 +138,7 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
      * Construct a list consisting of a given number of identical elements.
      * @param len  The number of elements in the list.
      * @param init The value of each element.
+     * @deprecated Use {@link Collections#nCopies(int, Object)} when a standard immutable list is sufficient.
      */
     @Deprecated
     public static <A> ImmutableList<A> fill(final int len, final A init) {

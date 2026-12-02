@@ -548,7 +548,6 @@ public final class ClassFileReader extends MetadataReader {
                     final byte[] blob = new byte[length];
                     buffer.read(blob, 0, blob.length);
                     attributes[i] = new BlobAttribute(name, blob, offset);
-                    continue;
                 }
             }
         }
@@ -931,8 +930,7 @@ public final class ClassFileReader extends MetadataReader {
 
     private boolean checkSealed0(final TypeReference type) {
         final TypeDefinition resolved = type != null ? type.resolve() : null;
-        final boolean isSealed = resolved != null && resolved.isSealed();
-        return isSealed;
+        return resolved != null && resolved.isSealed();
     }
 
     private void populateNamedInnerTypes() {

@@ -126,7 +126,6 @@ public class RewriteSwitchExpressionsTransform extends ContextTrackingVisitor<Vo
             }
             else if (ps instanceof ThrowStatement) {
                 throwStatements.add((ThrowStatement) ps);
-                continue;
             }
             else if (AstNode.isUnconditionalBranch(ps)) {
                 // FAIL: Can't break out of the switch except via `yield` or `throw`.

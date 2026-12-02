@@ -226,12 +226,6 @@ final class LoopsAndConditions {
                 }
             }
 
-            if (tryCatch.getFinallyBlock() != null &&
-                any(tryCatch.getFinallyBlock().getSelfAndChildrenRecursive(Expression.class), labelMatch)) {
-
-                return true;
-            }
-
             return true;
         }
 

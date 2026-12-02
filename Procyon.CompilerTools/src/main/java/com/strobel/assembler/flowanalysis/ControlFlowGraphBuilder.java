@@ -892,8 +892,8 @@ public final class ControlFlowGraphBuilder {
     }
 
     private static List<ExceptionHandler> coalesceExceptionHandlers(final List<ExceptionHandler> handlers) {
-        final ArrayList<ExceptionHandler> copy = new ArrayList<>(handlers);
-
+//        final ArrayList<ExceptionHandler> copy = new ArrayList<>(handlers);
+//
 //        for (int i = 0; i < copy.size(); i++) {
 //            final ExceptionHandler handler = copy.get(i);
 //
@@ -936,7 +936,7 @@ public final class ControlFlowGraphBuilder {
 //            }
 //        }
 
-        return copy;
+        return new ArrayList<>(handlers);
     }
 
     private final class CopyFinallySubGraphLogic {

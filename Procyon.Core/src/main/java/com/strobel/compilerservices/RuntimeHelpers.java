@@ -52,7 +52,6 @@ public final class RuntimeHelpers {
     private static final class LazyInit {
         static final MethodHandle ENSURE_INITIALIZED = makeEnsureInitialized();
 
-        @SuppressWarnings("UnnecessaryLocalVariable")
         private static MethodHandle makeEnsureInitialized() {
             final MethodHandles.Lookup lookup = MethodHandles.lookup();
 
@@ -62,9 +61,7 @@ public final class RuntimeHelpers {
 
                 if (!ensureClassInitialized.isAnnotationPresent(Deprecated.class)) {
                     final MethodHandle handle = lookup.unreflect(ensureClassInitialized);
-                    final MethodHandle boundHandle = MethodHandles.insertArguments(handle, 0, unsafe);
-
-                    return boundHandle;
+                    return MethodHandles.insertArguments(handle, 0, unsafe);
                 }
             }
             catch (final Throwable ignored) {

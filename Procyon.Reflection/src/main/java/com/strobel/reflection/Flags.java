@@ -333,18 +333,17 @@ public class Flags {
     /**
      * Modifier masks.
      */
-    public static final int
-        AccessFlags          = PUBLIC | PROTECTED | PRIVATE,
-        LocalClassFlags      = FINAL | ABSTRACT | STRICTFP | ENUM | SYNTHETIC,
-        MemberClassFlags     = LocalClassFlags | INTERFACE | AccessFlags,
-        ClassFlags           = LocalClassFlags | INTERFACE | PUBLIC | ANNOTATION,
-        InterfaceVarFlags    = FINAL | STATIC | PUBLIC,
-        VarFlags             = AccessFlags | FINAL | STATIC |
-                               VOLATILE | TRANSIENT | ENUM,
-        ConstructorFlags     = AccessFlags,
-        InterfaceMethodFlags = ABSTRACT | PUBLIC,
-        MethodFlags          = AccessFlags | ABSTRACT | STATIC | NATIVE |
-                               SYNCHRONIZED | FINAL | STRICTFP;
+    public static final int AccessFlags = PUBLIC | PROTECTED | PRIVATE;
+    public static final int LocalClassFlags = FINAL | ABSTRACT | STRICTFP | ENUM | SYNTHETIC;
+    public static final int MemberClassFlags = LocalClassFlags | INTERFACE | AccessFlags;
+    public static final int ClassFlags = LocalClassFlags | INTERFACE | PUBLIC | ANNOTATION;
+    public static final int InterfaceVarFlags = FINAL | STATIC | PUBLIC;
+    public static final int VarFlags = AccessFlags | FINAL | STATIC |
+        VOLATILE | TRANSIENT | ENUM;
+    public static final int ConstructorFlags = AccessFlags;
+    public static final int InterfaceMethodFlags = ABSTRACT | PUBLIC;
+    public static final int MethodFlags = AccessFlags | ABSTRACT | STATIC | NATIVE |
+        SYNCHRONIZED | FINAL | STRICTFP;
 
     public static final long LocalVarFlags = FINAL | PARAMETER;
 

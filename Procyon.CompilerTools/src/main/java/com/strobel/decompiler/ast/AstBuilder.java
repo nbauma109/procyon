@@ -3241,11 +3241,7 @@ public final class AstBuilder {
             if (result == BuiltinTypes.Null) {
                 result = t;
             }
-            else if (t == BuiltinTypes.Null) {
-                //noinspection UnnecessaryContinue
-                continue;
-            }
-            else {
+            else if (t != BuiltinTypes.Null) {
                 result = MetadataHelper.findCommonSuperType(result, t);
             }
         }

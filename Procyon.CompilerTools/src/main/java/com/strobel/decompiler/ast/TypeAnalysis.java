@@ -178,7 +178,9 @@ public final class TypeAnalysis {
             final List<Variable> parameters = lambda.getParameters();
 
             for (final Variable parameter : parameters) {
-                _assignmentExpressions.get(parameter);
+                if (!_doneInitializing && !_assignmentExpressions.containsKey(parameter)) {
+                    _assignmentExpressions.put(parameter, new ArrayList<>());
+                }
             }
         }
 
@@ -614,16 +616,10 @@ public final class TypeAnalysis {
                    (parameterType.isGenericType() || MetadataHelper.isRawType(parameterType));
         }
 
-        //noinspection RedundantIfStatement
-        if (variableDefinition != null &&
-            variableDefinition.isFromMetadata() &&
-            (variableDefinition.getVariableType().isGenericType() ? _preserveMetadataGenericTypes
-                                                                  : _preserveMetadataTypes)) {
-
-            return false;
-        }
-
-        return true;
+        return !(variableDefinition != null &&
+                 variableDefinition.isFromMetadata() &&
+                 (variableDefinition.getVariableType().isGenericType() ? _preserveMetadataGenericTypes
+                                                                       : _preserveMetadataTypes));
     }
 
     private static boolean shouldResetVariableType(
