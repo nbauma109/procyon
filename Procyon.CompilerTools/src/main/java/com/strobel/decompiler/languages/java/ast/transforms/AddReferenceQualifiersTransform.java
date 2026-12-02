@@ -180,10 +180,8 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
         final Set<String> topLevelTypeNames = new LinkedHashSet<>();
         final List<ImportDeclaration> importsToRemove = new ArrayList<>();
 
-        for (final AstNode m : node.getChildrenByRole(CompilationUnit.TYPE_ROLE)) {
-            if (m instanceof TypeDeclaration) {
-                topLevelTypeNames.add(((TypeDeclaration) m).getName());
-            }
+        for (final TypeDeclaration m : node.getChildrenByRole(CompilationUnit.TYPE_ROLE)) {
+            topLevelTypeNames.add(m.getName());
         }
 
         for (final ImportDeclaration d : node.getChildrenByRole(CompilationUnit.IMPORT_ROLE)) {
