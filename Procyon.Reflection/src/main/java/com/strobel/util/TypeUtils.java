@@ -333,7 +333,7 @@ public final class TypeUtils {
         final Type<?> boxedType = getBoxedTypeOrSelf(type);
         final Type<?> primitiveType = TypeUtils.getUnderlyingPrimitive(boxedType);
 
-        if (primitiveType == null) {
+        if (boxedType == null || primitiveType == null) {
             return null;
         }
 
@@ -354,7 +354,7 @@ public final class TypeUtils {
         final Type<?> boxedType = getBoxedTypeOrSelf(type);
         final Type<?> primitiveType= TypeUtils.getUnderlyingPrimitive(boxedType);
 
-        if (primitiveType == null) {
+        if (boxedType == null || primitiveType == null) {
             return null;
         }
 
