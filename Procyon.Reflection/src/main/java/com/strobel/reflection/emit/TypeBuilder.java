@@ -86,7 +86,7 @@ public final class TypeBuilder<T> extends Type<T> {
     private ReadOnlyList<AnnotationBuilder<? extends Annotation>> _annotations;
     private Map<Class<? extends Annotation>, AnnotationBuilder<? extends Annotation>> _annotationMap;
     private final ProtectionDomain _protectionDomain;
-    private final Class<T> _declarationSite;
+    private final Class<?> _declarationSite;
     private MethodHandles.Lookup _packageAccess;
 
     // <editor-fold defaultstate="collapsed" desc="Constructors and Initializers">
@@ -320,7 +320,7 @@ public final class TypeBuilder<T> extends Type<T> {
             return lookup;
         }
 
-        final Type<?> callerType = Type.of((Class<?>) _declarationSite);
+        final Type<?> callerType = Type.of(_declarationSite);
 
         lookup = tryResolvePackageAccessForClass(callerType);
 
