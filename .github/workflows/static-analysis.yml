@@ -89,7 +89,7 @@ jobs:
             ) 2>&1 | tee "$directory/local-$scope.log" || result=1
           done
           exit "$result"
-      - name: Compare S2259 findings with SonarCloud (master baseline)
+      - name: Compare findings with SonarCloud (master baseline)
         continue-on-error: true
         run: |
           directory="$RUNNER_TEMP/sonar-parity"
@@ -97,6 +97,9 @@ jobs:
             --local "$directory/local-master.log" \
             --revision "$(cat "$directory/local-master-revision.txt")" \
             | tee "$directory/s2259-parity.txt" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I .github/scripts/sonar_rule_parity.py --all \
+            --local "$directory/local-master.log" \
+            | tee "$directory/rule-parity.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload parity inventories
         if: '!cancelled()'
         uses: actions/upload-artifact@v7

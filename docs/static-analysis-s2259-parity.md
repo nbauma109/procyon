@@ -57,3 +57,28 @@ revision. Neither engine reports S2259 in `src/test`. Regenerate the comparison 
    plugin S2259 findings as advisory (`failOnViolation` stays false).
 4. Real fix in Procyon for either group: make the contract explicit (throw or return a sentinel instead
    of `return null`, or guard at the dereference).
+
+## General parity (all rules, same revision)
+
+`sonar_rule_parity.py --all` prints a per-rule table (plugin, SonarCloud, same file and line); the
+job summary shows it. On 785f7491: 2518 plugin findings, 4733 SonarCloud findings, 2149 on the same
+line. Most rules match exactly (e.g. S3776, S1186, S131, S1172, S135, S2160). The differences have
+four configuration-level causes, not engine bugs:
+
+1. **Rule parameters.** `gradle/static-analysis.gradle` overrides the naming formats of S100, S101,
+   S115, S116, S117, S119 and S3008 to fit Procyon's conventions, whereas the SonarCloud profile uses
+   the defaults. This accounts for almost all of the gap: S116 (1552), S115 (821 vs 6), S100 and S101
+   appear on SonarCloud only. Closing it means either setting the same formats in the SonarCloud
+   quality profile or running the parity comparison without the overrides.
+2. **Profile content.** Rules the plugin's `sonar-way` activates but the SonarCloud Java profile
+   ("Sonar way comprehensive", 671 rules) does not: S1104 (147), S1149 (40), S9412 (19), S1874, S3008.
+   Rules active only on SonarCloud and newer than the pinned SonarJava 8.6.0: S9439 (48), S9435,
+   S9362, S9434, S7158, S6539 (beta locally).
+3. **Rule replacement.** SonarCloud's newer analyzer reports S3599 where the pinned SonarJava reports
+   the deprecated S1171, on identical lines (CompilationUnit and InvokeDynamicRewriter initializers).
+   Other plugin-only rules with no SonarCloud counterpart (S1854, S1068, S5164, S1206, S3077, S3011,
+   S2095) were not investigated and may be further replacements or version differences.
+4. **Engine.** S2259 (above); small S125 and S1452 differences (classifier versions) are not analysed.
+
+Next steps: align the quality-profile parameters, then bump the adapter's pinned SonarJava, and
+re-run this table; remaining rows should be only the rules marked `*`.

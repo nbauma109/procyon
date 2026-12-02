@@ -29,9 +29,12 @@ def read_local(log, rule):
                 module = task.group(1)
                 continue
             match = FINDING.match(line)
-            if match and module and match.group(3) == rule:
+            if match and module and rule in (None, match.group(3)):
                 path = module + "/" + match.group(1)
-                findings.setdefault((path, int(match.group(2))), match.group(4))
+                key = (path, int(match.group(2)))
+                if rule is None:
+                    key += (match.group(3),)
+                findings.setdefault(key, match.group(4))
     return findings
 
 
@@ -41,14 +44,22 @@ def read_cloud(project, branch, rule):
     while True:
         query = urllib.parse.urlencode({
             "componentKeys": project, "branch": branch, "ps": 500, "p": page,
-            "resolved": "false", "rules": "java:%s,javabugs:%s" % (rule, rule)})
+            "resolved": "false"})
+        if rule:
+            query += "&" + urllib.parse.urlencode({"rules": "java:%s,javabugs:%s" % (rule, rule)})
         with urllib.request.urlopen("https://sonarcloud.io/api/issues/search?" + query, timeout=60) as response:
             data = json.load(response)
         issues = data.get("issues", [])
         for issue in issues:
-            if issue["rule"].split(":")[1] == rule:
+            repository, number = issue["rule"].split(":")
+            if repository not in ("java", "javabugs"):
+                continue
+            if rule in (None, number):
                 path = issue["component"].split(":", 1)[1]
-                findings.setdefault((path, issue.get("line", 0)), issue["message"])
+                key = (path, issue.get("line", 0))
+                if rule is None:
+                    key += (number,)
+                findings.setdefault(key, issue["message"])
         if not issues or page * 500 >= data["paging"]["total"] or page >= 20:
             return findings
         page += 1
@@ -61,20 +72,40 @@ def read_cloud_revision(project, branch):
     return analyses[0].get("revision") if analyses else None
 
 
+def summarize(local, cloud):
+    rules = {}
+    for index, findings in enumerate((local, cloud)):
+        for key in findings:
+            rules.setdefault(key[2], [0, 0, 0])[index] += 1
+    for key in set(local) & set(cloud):
+        rules[key[2]][2] += 1
+    print("| Rule | Plugin | SonarCloud | Same line |")
+    print("| --- | ---: | ---: | ---: |")
+    for rule, (mine, theirs, both) in sorted(rules.items(), key=lambda item: -(item[1][0] + item[1][1])):
+        flag = "" if mine == theirs == both else " *"
+        print("| %s%s | %d | %d | %d |" % (rule, flag, mine, theirs, both))
+    print("\nTotal plugin=%d cloud=%d same-line=%d" % (len(local), len(cloud), len(set(local) & set(cloud))))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--local", required=True, help="plugin log")
     parser.add_argument("--project", default="nbauma109_procyon")
     parser.add_argument("--branch", default="master")
     parser.add_argument("--rule", default="S2259")
+    parser.add_argument("--all", action="store_true", help="summarize every rule instead of one")
     parser.add_argument("--revision", help="revision the plugin log was produced from")
     args = parser.parse_args()
     analyzed = read_cloud_revision(args.project, args.branch)
     if args.revision and analyzed != args.revision:
         print("WARNING: SonarCloud last analyzed %s, plugin analyzed %s; differences may be line drift."
               % (analyzed, args.revision))
-    local = read_local(args.local, args.rule)
-    cloud = read_cloud(args.project, args.branch, args.rule)
+    rule = None if args.all else args.rule
+    local = read_local(args.local, rule)
+    cloud = read_cloud(args.project, args.branch, rule)
+    if args.all:
+        return summarize(local, cloud)
     both = sorted(set(local) & set(cloud))
     local_only = sorted(set(local) - set(cloud))
     cloud_only = sorted(set(cloud) - set(local))
