@@ -77,4 +77,7 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
-          args: -Dsonar.java.jdkHome=${{ env.JAVA_HOME }}
+          # On a pull request, the job fails with the quality gate.
+          args: >-
+            -Dsonar.java.jdkHome=${{ env.JAVA_HOME }}
+            -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}

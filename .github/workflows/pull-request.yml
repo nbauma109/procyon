@@ -1,8 +1,7 @@
 name: Pull request
 
-# Runs every check of a pull request, then joins them: once all have succeeded, a last job
-# comments on the pull request, so that tools which follow its comments learn of success and
-# not only of failures.
+# The flow of a pull request: each job produces one condition, its success, and a job starts only
+# once all the conditions it needs are there.  The last one requests the Codex review.
 on:
   pull_request:
 
@@ -39,95 +38,132 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/sonarcloud-issues.yml
 
-  # Skipped unless every job above succeeded.
-  all-green:
-    name: All checks green
-    needs: [ coverage, round-trip, static-analysis, jitpack, validation, sonarcloud-issues ]
+  # Codecov reports on its own, after the coverage job has uploaded to it.
+  codecov-gate:
+    name: Codecov gate
+    needs: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      checks: read
+    steps:
+      - name: Wait for Codecov to pass the patch and the project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          for attempt in $(seq 1 40); do
+            results="$(gh api --paginate "repos/${REPOSITORY}/commits/${SHA}/check-runs?per_page=100" \
+                --jq '.check_runs[] | select(.name == "codecov/patch" or .name == "codecov/project") | [.name, .status, .conclusion // "none"] | @tsv')"
+            if [[ "$(awk -F '\t' '$2 == "completed"' <<< "${results}" | cut -f 1 | sort -u | wc -l)" -eq 2 ]]; then
+              printf '%s\n' "${results}"
+              [[ -z "$(awk -F '\t' '$3 != "success"' <<< "${results}")" ]]
+              exit
+            fi
+
+            echo "Attempt ${attempt}: Codecov has not reported yet."
+            sleep 30
+          done
+          exit 1
+
+  # The coverage job waits for the quality gate, so the analysis is complete here.
+  sonar-gate:
+    name: SonarCloud gate
+    needs: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require that there is no open issue
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          issues="$(curl --fail --silent --show-error --retry 3 \
+              "https://sonarcloud.io/api/issues/search?componentKeys=${REPOSITORY/\//_}&pullRequest=${PULL_REQUEST}&issueStatuses=OPEN,CONFIRMED&ps=100")"
+          jq -r '.issues[] | "\(.component):\(.line) \(.rule) \(.message)"' <<< "${issues}"
+          jq --exit-status '.total == 0' <<< "${issues}" > /dev/null
+
+  # Resolving a thread starts nothing: rerun the failed jobs if that was all that was missing.
+  review-threads:
+    name: Review threads gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Require that every review thread is resolved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          unresolved="$(gh api graphql --paginate -F owner="${OWNER}" -F name="${REPOSITORY#*/}" -F number="${PULL_REQUEST}" \
+              -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $number) {
+                    reviewThreads(first: 100, after: $endCursor) {
+                      nodes { isResolved path comments(first: 1) { nodes { url } } }
+                      pageInfo { hasNextPage endCursor }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .path + " " + .comments.nodes[0].url')"
+          printf '%s\n' "${unresolved}"
+          [[ -z "${unresolved}" ]]
+
+  codex-review:
+    name: Request Codex review
+    needs:
+      - coverage
+      - codecov-gate
+      - sonar-gate
+      - sonarcloud-issues
+      - round-trip
+      - static-analysis
+      - jitpack
+      - validation
+      - review-threads
     if: >-
       success() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
-      checks: read
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPOSITORY: ${{ github.repository }}
-      PULL_REQUEST: ${{ github.event.pull_request.number }}
-      SHA: ${{ github.event.pull_request.head.sha }}
-      OWN_CHECK: All checks green
+      pull-requests: read
     steps:
-      # Codecov and SonarQube Cloud report on their own, after the jobs which upload to them.
-      - name: Wait for the checks of other applications
-        run: |
-          set -euo pipefail
-
-          for attempt in $(seq 1 50); do
-            results="$(gh api --paginate "repos/${REPOSITORY}/commits/${SHA}/check-runs?per_page=100" \
-                --jq '.check_runs[] | select(.name != env.OWN_CHECK) | [.name, .status, .conclusion // "none"] | @tsv')"
-            pending="$(awk -F '\t' '$2 != "completed"' <<< "${results}")"
-            for expected in "codecov/patch" "codecov/project" "SonarCloud Code Analysis"; do
-              if ! cut -f 1 <<< "${results}" | grep -qxF "${expected}"; then
-                pending+=$'\n'"${expected} has not reported"
-              fi
-            done
-
-            if [[ -z "${pending}" ]]; then
-              failed="$(awk -F '\t' '$3 !~ /^(success|neutral|skipped)$/' <<< "${results}")"
-              if [[ -n "${failed}" ]]; then
-                printf 'Not every check succeeded:\n%s\n' "${failed}"
-                exit 1
-              fi
-              echo "COUNT=$(wc -l <<< "${results}" | tr -d ' ')" >> "${GITHUB_ENV}"
-              exit 0
-            fi
-
-            printf 'Attempt %s, still waiting for:\n%s\n' "${attempt}" "${pending}"
-            sleep 30
-          done
-          exit 1
-
       # Codex only reviews on request of an account connected to it, which the account of the
-      # workflow is not: the owner's token posts the request, and nothing else.
-      - name: Comment on the pull request, requesting a Codex review
+      # workflow is not: the owner's token posts the request.
+      - name: Request the review
         env:
-          CODEX_GITHUB_TOKEN: ${{ secrets.CODEX_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.CODEX_GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
 
-          summary="All ${COUNT} checks have passed on ${SHA}."
-          comment() {
-            gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="$1"
-          }
-
-          # Reviews cost credits: only ask once there is nothing left to address.
-          issues="$(curl --fail --silent --show-error --retry 3 \
-              "https://sonarcloud.io/api/issues/search?componentKeys=${REPOSITORY/\//_}&pullRequest=${PULL_REQUEST}&issueStatuses=OPEN,CONFIRMED&ps=1" \
-              | jq '.total')"
-          threads="$(gh api graphql --paginate -F owner="${OWNER}" -F name="${REPOSITORY#*/}" -F number="${PULL_REQUEST}" \
-              -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
-                repository(owner: $owner, name: $name) {
-                  pullRequest(number: $number) {
-                    reviewThreads(first: 100, after: $endCursor) {
-                      nodes { isResolved }
-                      pageInfo { hasNextPage endCursor }
-                    }
-                  }
-                }
-              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | "open"')"
-          if [[ "${issues}" != 0 || -n "${threads}" ]]; then
-            comment "${summary} No Codex review was requested: open SonarCloud issues: ${issues}, unresolved review threads: $(grep -c open <<< "${threads}" || true)."
-            exit 0
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::error::The CODEX_GITHUB_TOKEN secret is not set."
+            exit 1
           fi
 
-          if [[ -z "${CODEX_GITHUB_TOKEN}" ]]; then
-            comment "${summary} No Codex review was requested, as the CODEX_GITHUB_TOKEN secret is not set."
-            exit 0
+          account="$(gh api user --jq .login)"
+          if [[ "${account}" != "${OWNER}" ]]; then
+            echo "::error::CODEX_GITHUB_TOKEN belongs to ${account}, not to ${OWNER}."
+            exit 1
           fi
 
+          # Rerunning jobs must not pay for a second review of the same commit.
           requested="$(gh api --paginate "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments?per_page=100" \
               --jq ".[] | select(.user.login == env.OWNER and (.body | startswith(\"@codex review\")) and (.body | contains(\"${SHA:0:8}\"))) | .id")"
           if [[ -n "${requested}" ]]; then
@@ -135,12 +171,6 @@ jobs:
             exit 0
           fi
 
-          account="$(GH_TOKEN="${CODEX_GITHUB_TOKEN}" gh api user --jq .login)"
-          if [[ "${account}" != "${OWNER}" ]]; then
-            echo "::error::CODEX_GITHUB_TOKEN belongs to ${account}, not to ${OWNER}."
-            exit 1
-          fi
+          gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="@codex review
 
-          GH_TOKEN="${CODEX_GITHUB_TOKEN}" comment "@codex review
-
-          ${summary} There are no open SonarCloud issues and no unresolved review threads."
+          All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
