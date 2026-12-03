@@ -89,8 +89,12 @@ jobs:
           jq --exit-status '.total == 0' <<< "${issues}" > /dev/null
 
   # Resolving a thread starts nothing: rerun the failed jobs if that was all that was missing.
+  # The threads which a push addresses are resolved after it, so they are read once the coverage
+  # job is over, whatever its result.
   review-threads:
     name: Review threads gate
+    needs: coverage
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
