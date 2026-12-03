@@ -158,7 +158,7 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "-sm", "--simplify-member-references" },
-        description = "Simplify type-qualified member references in Java output [EXPERIMENTAL].")
+        description = "Omit the types qualifying static field and method references where the simple name is equivalent.")
     private boolean _simplifyMemberReferences;
 
     @Parameter(
