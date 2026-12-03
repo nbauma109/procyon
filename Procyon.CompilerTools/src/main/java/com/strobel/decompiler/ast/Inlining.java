@@ -17,7 +17,10 @@
 package com.strobel.decompiler.ast;
 
 import com.strobel.annotations.NotNull;
+import com.strobel.assembler.metadata.DynamicCallSite;
 import com.strobel.assembler.metadata.MetadataHelper;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodHandle;
 import com.strobel.core.CollectionUtilities;
 import com.strobel.core.MutableInteger;
 import com.strobel.core.Predicate;
@@ -285,6 +288,13 @@ final class Inlining {
         }
 
         if (findLoadInNext((Expression) n, variable, inlinedExpression, parent, position) == Boolean.TRUE) {
+            if (inlinedExpression.getCode() != AstCode.Load && isLambdaCapture(parent.get())) {
+                //
+                // A lambda body refers to what it captures by name, and evaluates it each time it runs.
+                //
+                return false;
+            }
+
             if (!aggressive &&
                 !(variable.isGenerated() ||
                   notFromMetadata(variable) && matchReturnOrThrow(n) /* allow inline to return or throw */) &&
@@ -348,6 +358,26 @@ final class Inlining {
         }
 
         return false;
+    }
+
+    private static boolean isLambdaCapture(final Expression parent) {
+        if (parent.getCode() == AstCode.Bind) {
+            return true;
+        }
+
+        if (parent.getCode() != AstCode.InvokeDynamic) {
+            return false;
+        }
+
+        final List<Object> bootstrapArguments = ((DynamicCallSite) parent.getOperand()).getBootstrapArguments();
+
+        if (bootstrapArguments.size() < 3 || !(bootstrapArguments.get(1) instanceof MethodHandle)) {
+            return false;
+        }
+
+        final MethodDefinition target = ((MethodHandle) bootstrapArguments.get(1)).getMethod().resolve();
+
+        return target != null && target.isSynthetic();
     }
 
     private boolean notFromMetadata(final Variable variable) {

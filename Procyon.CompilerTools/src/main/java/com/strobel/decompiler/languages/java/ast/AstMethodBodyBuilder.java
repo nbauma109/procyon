@@ -725,6 +725,28 @@ public class AstMethodBodyBuilder {
     }
 
     @SuppressWarnings("ConstantConditions")
+    /**
+     * Makes the body of a lambda refer to the variables it captures.  Without debug information,
+     * the name of the synthetic parameter which receives one has nothing to do with its own.
+     */
+    private static void referToCapturedVariables(final Lambda lambda, final List<com.strobel.decompiler.ast.Expression> captures) {
+        final List<ParameterDefinition> parameters = lambda.getCapturedParameters();
+
+        if (parameters.isEmpty()) {
+            return;
+        }
+
+        for (final com.strobel.decompiler.ast.Expression e : lambda.getSelfAndChildrenRecursive(com.strobel.decompiler.ast.Expression.class)) {
+            if (e.getOperand() instanceof Variable) {
+                final int index = parameters.indexOf(((Variable) e.getOperand()).getOriginalParameter());
+
+                if (index >= 0) {
+                    e.setOperand(captures.get(index).getOperand());
+                }
+            }
+        }
+    }
+
     private AstNode transformByteCode(final com.strobel.decompiler.ast.Expression byteCode, final boolean isTopLevel) {
         final Object operand = byteCode.getOperand();
         final Label label = operand instanceof Label ? (Label) operand : null;
@@ -1078,6 +1100,8 @@ public class AstMethodBodyBuilder {
                         EntityDeclaration.addModifier(d, Flags.Flag.FINAL);
                     }
                 }
+
+                referToCapturedVariables(lambda, byteCode.getArguments());
 
                 final BlockStatement body = transformBlock(lambda.getBody());
 
