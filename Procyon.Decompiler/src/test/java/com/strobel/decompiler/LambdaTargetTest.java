@@ -1,7 +1,11 @@
 package com.strobel.decompiler;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import org.junit.Test;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Lambdas and method references for targets which have neither.
@@ -120,6 +124,71 @@ public class LambdaTargetTest extends RoundTripSupport {
         "        return new Sample().members();\n" +
         "    }\n" +
         "}\n";
+
+    private static final String BODIES =
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "\n" +
+        "public class Sample {\n" +
+        "    static String blocks(final int seed) {\n" +
+        "        final StringBuilder out = new StringBuilder();\n" +
+        "        Function<Integer, Integer> twice = x -> {\n" +
+        "            int doubled = x * 2;\n" +
+        "            if (doubled > seed) { return doubled; }\n" +
+        "            return doubled + seed;\n" +
+        "        };\n" +
+        "        Runnable note = () -> { out.append('n'); out.append(seed); };\n" +
+        "        note.run();\n" +
+        "        IntFunction<int[][][]> cube = int[][][]::new;\n" +
+        "        Function<? super String, ? extends Number> number = Integer::valueOf;\n" +
+        "        ToLongFunction<Integer> wide = Integer::longValue;\n" +
+        "        out.append(twice.apply(1)).append(cube.apply(2).length).append(number.apply(\"8\"));\n" +
+        "        out.append(wide.applyAsLong(9));\n" +
+        "        return out.toString();\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return blocks(1) + blocks(20);\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String KEPT =
+        "import java.io.Serializable;\n" +
+        "\n" +
+        "public class Sample {\n" +
+        "    interface Marker { }\n" +
+        "    public static String run() {\n" +
+        "        final StringBuilder out = new StringBuilder();\n" +
+        "        Runnable stored = (Runnable & Serializable) () -> out.append(\"s\");\n" +
+        "        Runnable marked = (Runnable & Marker) () -> out.append(\"m\");\n" +
+        "        stored.run();\n" +
+        "        marked.run();\n" +
+        "        return out.toString() + (stored instanceof Serializable) + (marked instanceof Marker);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void writesLambdasWithStatementBodiesAsAnonymousClasses() throws Exception {
+        for (final String debug : new String[] { "-g", "-g:none" }) {
+            final String code = assertRoundTripsOf(BODIES, debug, "--compiler-target", "1.7");
+
+            assertFalse(code, code.contains("->"));
+            assertFalse(code, code.contains("::"));
+        }
+    }
+
+    @Test
+    public void keepsLambdasWhichNeedMoreThanTheirInterface() throws Exception {
+        final File classes = compile("kept", "-g", KEPT);
+        final File sources = folder.newFolder("kept-sources");
+
+        decompile("--compiler-target", "1.7", "-o", sources.getAbsolutePath(),
+                  new File(classes, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("stored = () ->"));
+        assertTrue(code, code.contains("marked = () ->"));
+    }
 
     @Test
     public void writesLambdasAsAnonymousClassesForOldTargets() throws Exception {
