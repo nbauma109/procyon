@@ -1,7 +1,7 @@
 name: SonarCloud issues
 
 on:
-  pull_request:
+  workflow_call:
   workflow_dispatch:
     inputs:
       commit_sha:

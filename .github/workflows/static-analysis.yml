@@ -1,7 +1,7 @@
 name: Static analysis
 
 on:
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -38,7 +38,6 @@ jobs:
   sonar-parity:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
         with:

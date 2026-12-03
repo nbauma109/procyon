@@ -40,7 +40,8 @@ and `logs/`.
 
 ## Continuous integration
 
-The `Decompiler round trip` workflow runs on every pull request and push to `master`. It
+The `Decompiler round trip` workflow runs on every push to `master`, and on every pull request
+into it as part of the `Pull request` workflow. It
 builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel
 and without bisection: one with the default settings and one with the decompiler options of
 the `options` variant of the workflow. Each job publishes its report in the job summary and as an artifact.
