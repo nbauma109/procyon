@@ -3,9 +3,11 @@ package com.strobel.decompiler;
 import com.strobel.decompiler.languages.LineNumberPosition;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 
 import static org.junit.Assert.*;
 
@@ -46,6 +48,19 @@ public class LineStretchingTests {
     public void removesTheBlankLineAfterATypeHeaderBeforeAnOverrideAnnotation() throws Exception {
         final String result = stretch("class A {\n\n    @Override\n    void a() {\n        b();", 4, 5);
         assertEquals(lines("class A {", "    @Override", "    void a() {", "        b();"), result);
+    }
+
+    @Test
+    public void givesUpAStrayAnchorRatherThanAllThoseAfterIt() throws Exception {
+        final String result = stretch("a();\nb();\nc();\nd();\ne();", new int[] { 1, 50, 3, 4, 5 });
+        assertEquals(lines("a();", "b();", "c();", "d();", "e();"), result);
+    }
+
+    @Test
+    public void joinsWhereItHelpsTheMostAnchors() throws Exception {
+        // Only a line saved before c() brings it and all those after it back to their numbers.
+        final String result = stretch("a();\nx();\nb();\nc();\nd();", new int[] { 1, 2, 3, 3, 4 });
+        assertEquals(lines("a();", "x();", "b();  c();", "d();"), result);
     }
 
     private static String lines(final String... lines) {
@@ -93,6 +108,19 @@ public class LineStretchingTests {
             Collections.singletonList(new LineNumberPosition(4, 4, 1)),
             EnumSet.of(LineNumberOption.LEADING_COMMENTS)).reformatFile();
         assertEquals(Arrays.asList("     /*", " * note", " */", "/*4*/b();"), Arrays.asList(result.split("\\R")));
+    }
+
+    /**
+     * Stretches code each line of which has a known original number.
+     */
+    private static String stretch(final String source, final int[] originalLines) throws Exception {
+        final List<LineNumberPosition> positions = new ArrayList<>();
+
+        for (int i = 0; i < originalLines.length; i++) {
+            positions.add(new LineNumberPosition(originalLines[i], i + 1, 1));
+        }
+
+        return new InMemoryLineNumberFormatter(source, positions, EnumSet.of(LineNumberOption.STRETCHED)).reformatFile();
     }
 
     private static String stretch(final String source, final int originalLine, final int emittedLine) throws Exception {

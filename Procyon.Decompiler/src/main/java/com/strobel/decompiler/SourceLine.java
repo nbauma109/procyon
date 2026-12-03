@@ -52,6 +52,17 @@ final class SourceLine {
         return _startState == State.CODE;
     }
 
+    /**
+     * Whether another line may be appended to this one without changing the meaning of either.
+     */
+    boolean canBeFollowed() {
+        return _endState != State.TEXT_BLOCK && (_lineComment < 0 || _text.indexOf("*/", _lineComment + 2) < 0);
+    }
+
+    boolean endsWithLineComment() {
+        return _lineComment >= 0;
+    }
+
     boolean isBlank() {
         return _startState != State.TEXT_BLOCK && _text.trim().isEmpty();
     }

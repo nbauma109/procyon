@@ -434,7 +434,7 @@ public class DecompilerDriver {
 
             final StretchedSource compact = stretch(type, options, lineNumberOptions);
 
-            return compact.overflow < first.overflow ? compact.code : first.code;
+            return compact.cost < first.cost ? compact.code : first.code;
         }
         finally {
             settings.setMergeVariables(mergeVariables);
@@ -461,16 +461,18 @@ public class DecompilerDriver {
         );
         final String code = formatter.reformatFile();
 
-        return new StretchedSource(code, formatter.getOverflow());
+        return new StretchedSource(code, formatter.getOverflow(), formatter.getCost());
     }
 
     private static final class StretchedSource {
         final String code;
         final int overflow;
+        final long cost;
 
-        StretchedSource(final String code, final int overflow) {
+        StretchedSource(final String code, final int overflow, final long cost) {
             this.code = code;
             this.overflow = overflow;
+            this.cost = cost;
         }
     }
 
