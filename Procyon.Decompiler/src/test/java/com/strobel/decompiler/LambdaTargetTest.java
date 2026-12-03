@@ -166,6 +166,99 @@ public class LambdaTargetTest extends RoundTripSupport {
         "    }\n" +
         "}\n";
 
+    private static final String THROWING =
+        "import java.io.IOException;\n" +
+        "import java.util.concurrent.Callable;\n" +
+        "public class Sample {\n" +
+        "    interface Action<X extends Exception> { void run() throws X; }\n" +
+        "    static String fail() throws IOException { throw new IOException(\"ref\"); }\n" +
+        "    public static String run() {\n" +
+        "        Callable<String> lambda = () -> { throw new IOException(\"body\"); };\n" +
+        "        Callable<String> reference = Sample::fail;\n" +
+        "        Action<IOException> action = () -> { fail(); };\n" +
+        "        StringBuilder out = new StringBuilder();\n" +
+        "        try { lambda.call(); } catch (Exception e) { out.append(e.getMessage()); }\n" +
+        "        try { reference.call(); } catch (Exception e) { out.append(e.getMessage()); }\n" +
+        "        try { action.run(); } catch (Exception e) { out.append(e.getMessage()); }\n" +
+        "        return out.toString();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void declaresTheExceptionsOfTheImplementedMethod() throws Exception {
+        assertRoundTripsOf(THROWING, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(THROWING, "-g:none", "--compiler-target", "1.7");
+    }
+
+    private static final String REASSIGNED =
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public static String run() {\n" +
+        "        IntUnaryOperator next = x -> { x++; return x; };\n" +
+        "        UnaryOperator<String> twice = s -> { s += s; return s; };\n" +
+        "        return \"\" + next.applyAsInt(1) + twice.apply(\"a\");\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void leavesReassignedParametersAssignable() throws Exception {
+        assertRoundTripsOf(REASSIGNED, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(REASSIGNED, "-g:none", "--compiler-target", "1.7");
+    }
+
+    private static final String SHADOWED =
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    interface Numbered { int value = 9; int number(); }\n" +
+        "    static String get() { return \"outer\"; }\n" +
+        "    static int value() { return 1; }\n" +
+        "    public static String run() {\n" +
+        "        Supplier<String> call = () -> get();\n" +
+        "        final int value = value();\n" +
+        "        Numbered numbered = () -> value;\n" +
+        "        return call.get() + numbered.number();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheMeaningOfNamesTheInterfaceWouldHide() throws Exception {
+        assertRoundTripsOf(SHADOWED, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(SHADOWED, "-g:none", "--compiler-target", "1.7");
+    }
+
+    private static final String COVARIANT =
+        "public class Sample {\n" +
+        "    interface A { Object get(); }\n" +
+        "    interface B { String get(); }\n" +
+        "    interface C extends A, B { }\n" +
+        "    public static String run() {\n" +
+        "        C c = () -> \"ok\";\n" +
+        "        return c.get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void implementsTheMostSpecificOfTheInheritedMethods() throws Exception {
+        assertRoundTripsOf(COVARIANT, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(COVARIANT, "-g:none", "--compiler-target", "1.7");
+    }
+
+    private static final String SPECIALIZING =
+        "import java.util.function.Function;\n" +
+        "public class Sample {\n" +
+        "    interface F extends Function<String, String> { }\n" +
+        "    static F trimming() { return x -> x.trim(); }\n" +
+        "    public static String run() {\n" +
+        "        return trimming().apply(\" t \");\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void implementsTheInterfaceAskedForRatherThanItsParent() throws Exception {
+        assertRoundTripsOf(SPECIALIZING, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(SPECIALIZING, "-g:none", "--compiler-target", "1.7");
+    }
+
     @Test
     public void writesLambdasWithStatementBodiesAsAnonymousClasses() throws Exception {
         for (final String debug : new String[] { "-g", "-g:none" }) {

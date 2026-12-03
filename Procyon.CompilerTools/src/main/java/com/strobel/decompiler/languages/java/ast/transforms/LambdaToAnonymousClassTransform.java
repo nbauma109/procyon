@@ -70,6 +70,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         TypeReference type;
         String name;
         final List<TypeReference> parameterTypes = new ArrayList<>();
+        final List<TypeReference> thrownTypes = new ArrayList<>();
         /** The last parameter of the implemented method, if it takes a variable number of arguments. */
         ParameterDefinition variableParameter;
         TypeReference returnType;
@@ -77,17 +78,25 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final List<TypeReference> expectedTypes = new ArrayList<>();
     }
 
-    private Function describe(final Expression node) {
+    /**
+     * Describes the method an anonymous class has to implement in place of an expression.
+     *
+     * @param code the part of the expression which is to move into the new class
+     * @return the description, or null if the expression has to stay as it is
+     */
+    private Function describe(final Expression node, final AstNode code) {
         final DynamicCallSite callSite = node.getUserData(Keys.DYNAMIC_CALL_SITE);
 
         if (callSite == null || callSite.getBootstrapArguments().size() < 3 || needsMarkers(callSite)) {
             return null;
         }
 
+        // The type inferred for the expression may be a mere parent of the interface asked for.
+        final TypeReference requestedType = callSite.getMethodType().getReturnType();
         TypeReference functionType = node.getUserData(Keys.TYPE_REFERENCE);
 
-        if (functionType == null) {
-            functionType = callSite.getMethodType().getReturnType();
+        if (functionType == null || !isSameErasure(functionType, requestedType)) {
+            functionType = requestedType;
         }
 
         final TypeDefinition definition = functionType != null ? functionType.resolve() : null;
@@ -95,17 +104,19 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final Object instantiated = callSite.getBootstrapArguments().get(2);
 
         if (definition == null || !definition.isInterface() ||
-            !(erased instanceof IMethodSignature) || !(instantiated instanceof IMethodSignature)) {
+            !(erased instanceof IMethodSignature) || !(instantiated instanceof IMethodSignature) ||
+            hidesNamesOf(code, definition)) {
 
             return null;
         }
 
         final TypeReference contextType = contextType(node, definition);
         final TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
-        final MethodReference method = asMemberOf(
-            findFunctionMethod(definition, callSite.getMethodName(), (IMethodSignature) erased),
-            parameterized
-        );
+        // Without type arguments, a generic interface can only be implemented as a raw type.
+        final TypeReference implemented = parameterized != null ? parameterized
+                                                                : definition.isGenericDefinition() ? null : definition;
+        final MethodReference declaration = findFunctionMethod(definition, callSite.getMethodName(), (IMethodSignature) erased);
+        final MethodReference method = asMemberOf(declaration, implemented);
 
         if (method == null) {
             return null;
@@ -117,10 +128,12 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         function.name = callSite.getMethodName();
 
         for (final ParameterDefinition parameter : method.getParameters()) {
-            function.parameterTypes.add(declarable(parameter.getParameterType(), parameterized == null));
+            function.parameterTypes.add(declarable(parameter.getParameterType(), implemented == null));
         }
 
-        function.returnType = declarable(method.getReturnType(), parameterized == null);
+        addThrownTypes(function, declaration, implemented);
+
+        function.returnType = declarable(method.getReturnType(), implemented == null);
         function.variableParameter = variableParameter(method);
 
         for (final ParameterDefinition parameter : ((IMethodSignature) instantiated).getParameters()) {
@@ -247,21 +260,153 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final String name,
         final IMethodSignature signature) {
 
+        MethodReference result = null;
+
         for (final MethodReference method : MetadataHelper.findMethods(type, MetadataFilters.<MemberReference>matchName(name))) {
             final MethodDefinition definition = method.resolve();
 
+            // Of methods inherited from several interfaces, the one with the narrowest result implements all.
             if (definition != null &&
                 definition.isAbstract() &&
                 !definition.isStatic() &&
                 !definition.isDefault() &&
                 definition.getGenericParameters().isEmpty() &&
-                definition.getParameters().size() == signature.getParameters().size()) {
+                definition.getParameters().size() == signature.getParameters().size() &&
+                (result == null || returnsNarrower(method, result))) {
 
-                return method;
+                result = method;
             }
         }
 
+        return result;
+    }
+
+    private static boolean returnsNarrower(final MethodReference method, final MethodReference other) {
+        final TypeReference type = MetadataHelper.erase(method.getReturnType());
+        final TypeReference otherType = MetadataHelper.erase(other.getReturnType());
+
+        return !MetadataHelper.isSameType(type, otherType) && MetadataHelper.isAssignableFrom(otherType, type);
+    }
+
+    private static void addThrownTypes(
+        final Function function,
+        final MethodReference method,
+        final TypeReference implemented) {
+
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null) {
+            return;
+        }
+
+        final TypeReference owner = implemented != null ? MetadataHelper.asSuper(definition.getDeclaringType(), implemented)
+                                                        : null;
+
+        final List<TypeReference> thrownTypes = new ArrayList<>(definition.getThrownTypes());
+
+        // The erasure of a type variable may be listed besides the variable itself.
+        for (final TypeReference thrown : definition.getThrownTypes()) {
+            if (thrown.isGenericParameter()) {
+                final TypeReference erasure = MetadataHelper.erase(thrown);
+
+                for (int i = thrownTypes.size() - 1; i >= 0; i--) {
+                    if (!thrownTypes.get(i).isGenericParameter() && MetadataHelper.isSameType(thrownTypes.get(i), erasure)) {
+                        thrownTypes.remove(i);
+                    }
+                }
+            }
+        }
+
+        for (final TypeReference thrown : thrownTypes) {
+            function.thrownTypes.add(thrownAs(thrown, definition.getDeclaringType(), owner));
+        }
+    }
+
+    /**
+     * Returns a thrown type of an interface method as seen from the type arguments of its interface.
+     */
+    private static TypeReference thrownAs(final TypeReference thrown, final TypeReference declaringType, final TypeReference owner) {
+        if (!thrown.isGenericParameter()) {
+            return thrown;
+        }
+
+        if (owner instanceof IGenericInstance) {
+            final List<GenericParameter> parameters = declaringType.resolve().getGenericParameters();
+
+            for (int i = 0; i < parameters.size(); i++) {
+                if (parameters.get(i).getName().equals(thrown.getName())) {
+                    return ((IGenericInstance) owner).getTypeArguments().get(i);
+                }
+            }
+        }
+
+        return MetadataHelper.erase(thrown);
+    }
+
+    /**
+     * Within an anonymous class, the members of its interface come before the variables and the
+     * unqualified methods around it.  Code using such a name would change its meaning there.
+     */
+    private static boolean hidesNamesOf(final AstNode code, final TypeDefinition type) {
+        final Set<String> fields = new HashSet<>();
+        final Set<String> methods = new HashSet<>();
+
+        collectMemberNames(type, fields, methods);
+
+        final Set<String> own = new HashSet<>();
+
+        for (final AstNode n : code.getDescendantsAndSelf()) {
+            if (n instanceof ParameterDeclaration) {
+                own.add(((ParameterDeclaration) n).getName());
+            }
+            else if (n instanceof VariableInitializer) {
+                own.add(((VariableInitializer) n).getName());
+            }
+        }
+
+        for (final AstNode n : code.getDescendantsAndSelf()) {
+            final boolean isInvoked = n.getParent() instanceof InvocationExpression && n.getRole() == Roles.TARGET_EXPRESSION;
+            final String name = unqualifiedName(n);
+
+            if (name != null &&
+                (isInvoked ? methods.contains(name) || Enclosing.isObjectMethod(name)
+                           : fields.contains(name) && !own.contains(name))) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static String unqualifiedName(final AstNode node) {
+        if (node instanceof IdentifierExpression) {
+            return ((IdentifierExpression) node).getIdentifier();
+        }
+
+        if (node instanceof MemberReferenceExpression && ((MemberReferenceExpression) node).getTarget().isNull()) {
+            return ((MemberReferenceExpression) node).getMemberName();
+        }
+
         return null;
+    }
+
+    private static void collectMemberNames(final TypeDefinition type, final Set<String> fields, final Set<String> methods) {
+        if (type == null) {
+            return;
+        }
+
+        for (final FieldDefinition field : type.getDeclaredFields()) {
+            fields.add(field.getName());
+        }
+
+        for (final MethodDefinition method : type.getDeclaredMethods()) {
+            methods.add(method.getName());
+        }
+
+        for (final TypeReference parent : MetadataHelper.getInterfaces(type)) {
+            collectMemberNames(parent.resolve(), fields, methods);
+        }
     }
 
     private static TypeReference declarable(final TypeReference type, final boolean raw) {
@@ -288,7 +433,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        final Function function = describe(node);
+        final Function function = describe(node, node.getBody());
 
         if (function == null || node.getParameters().size() != function.parameterTypes.size()) {
             return null;
@@ -326,9 +471,11 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             final TypeReference expected = definition != null ? definition.getParameterType()
                                                               : function.expectedTypes.get(i);
             final String name = parameter.getName();
+            // A variable which is assigned to is not captured anywhere, so it need not be final.
+            final boolean isAssigned = isAssigned(node.getBody(), name);
 
             if (isSameErasure(declared, expected)) {
-                method.getParameters().add(declareParameter(name, function, i));
+                method.getParameters().add(declareParameter(name, function, i, !isAssigned));
             }
             else {
                 final String argumentName = unusedName(PARAMETER_PREFIX + i, usedNames);
@@ -338,13 +485,49 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                     cast(expected, declared, new IdentifierExpression(Expression.MYSTERY_OFFSET, argumentName))
                 );
 
-                local.addModifier(Flags.Flag.FINAL);
-                method.getParameters().add(declareParameter(argumentName, function, i));
+                if (!isAssigned) {
+                    local.addModifier(Flags.Flag.FINAL);
+                }
+
+                method.getParameters().add(declareParameter(argumentName, function, i, true));
                 body.getStatements().add(local);
             }
 
             i++;
         }
+    }
+
+    private static boolean isAssigned(final AstNode node, final String name) {
+        if (node instanceof TypeDeclaration) {
+            return false;
+        }
+
+        if (node instanceof AssignmentExpression && isNamed(((AssignmentExpression) node).getLeft(), name)) {
+            return true;
+        }
+
+        if (node instanceof UnaryOperatorExpression) {
+            final UnaryOperatorType operator = ((UnaryOperatorExpression) node).getOperator();
+
+            if ((operator == UnaryOperatorType.INCREMENT || operator == UnaryOperatorType.DECREMENT ||
+                 operator == UnaryOperatorType.POST_INCREMENT || operator == UnaryOperatorType.POST_DECREMENT) &&
+                isNamed(((UnaryOperatorExpression) node).getExpression(), name)) {
+
+                return true;
+            }
+        }
+
+        for (AstNode child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (isAssigned(child, name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isNamed(final Expression expression, final String name) {
+        return expression instanceof IdentifierExpression && name.equals(((IdentifierExpression) expression).getIdentifier());
     }
 
     private static void moveBody(final AstNode lambdaBody, final Function function, final BlockStatement target) {
@@ -427,7 +610,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        final Function function = describe(node);
+        final Function function = describe(node, qualifier);
 
         if (function == null || !fits(reference, function.parameterTypes.size())) {
             return null;
@@ -441,7 +624,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             final String name = unusedName(PARAMETER_PREFIX + i, usedNames);
 
             parameterNames.add(name);
-            method.getParameters().add(declareParameter(name, function, i));
+            method.getParameters().add(declareParameter(name, function, i, true));
         }
 
         makeCapturedVariablesFinal(node);
@@ -701,10 +884,19 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         method.setReturnType(makeType(function.returnType));
         declareModifier(method, Flags.Flag.PUBLIC);
 
+        for (final TypeReference thrown : function.thrownTypes) {
+            method.addChild(makeType(thrown), Roles.THROWN_TYPE);
+        }
+
         return method;
     }
 
-    private ParameterDeclaration declareParameter(final String name, final Function function, final int index) {
+    private ParameterDeclaration declareParameter(
+        final String name,
+        final Function function,
+        final int index,
+        final boolean isFinal) {
+
         final ParameterDeclaration parameter = new ParameterDeclaration(name, makeType(function.parameterTypes.get(index)));
 
         // The definition tells the output that the parameter is written with an ellipsis.
@@ -712,7 +904,9 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             parameter.putUserData(Keys.PARAMETER_DEFINITION, function.variableParameter);
         }
 
-        declareModifier(parameter, Flags.Flag.FINAL);
+        if (isFinal) {
+            declareModifier(parameter, Flags.Flag.FINAL);
+        }
 
         return parameter;
     }
@@ -1042,7 +1236,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             }
         }
 
-        private static boolean isObjectMethod(final String name) {
+        static boolean isObjectMethod(final String name) {
             return "equals".equals(name) || "hashCode".equals(name) || "toString".equals(name) ||
                    "getClass".equals(name) || "clone".equals(name) || "finalize".equals(name) ||
                    "notify".equals(name) || "notifyAll".equals(name) || "wait".equals(name);
