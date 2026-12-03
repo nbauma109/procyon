@@ -91,3 +91,11 @@ The adapter (`3c008351`) runs selected JDT cleanups without an Eclipse installat
 `gradle/eclipse-cleanups.xml` enables `cleanup.array_with_curly`, which the comparison script counts
 as `S9439`. The adapter reports that on `d7658621` it matched all 48 SonarCloud findings on the same
 line, plus 30 zero-length creations (`new T[0]`) that `S9439` does not report.
+
+## SonarCloud analysis mode
+
+The figures above come from SonarCloud's Automatic Analysis. In that mode the Java analyzer runs only
+rules from its own "Sonar way" list, whatever the quality profile activates, so rules such as `S1104`
+and `S1149` never raise issues. The Coverage workflow now runs the scanner on compiled classes instead
+(`sonar-project.properties`) once the `SONAR_TOKEN` secret exists and Automatic Analysis is turned off
+in the project settings. Counts are expected to change with that switch, so take a new baseline.
