@@ -335,15 +335,16 @@ public class DecompilerDriver {
         // Line numbers are applied to the whole source, which has to be buffered when writing to the console.
         final boolean bufferForConsole = !writeToFile && !lineNumberOptions.isEmpty();
 
-        final Writer writer = bufferForConsole ? new StringWriter() : createWriter(resolvedType, settings);
+        final Writer writer = createWriter(resolvedType, settings);
+        final Writer sink = bufferForConsole ? new StringWriter() : writer;
         final PlainTextOutput output;
 
         if (writeToFile || bufferForConsole) {
-            output = new PlainTextOutput(writer);
+            output = new PlainTextOutput(sink);
         }
         else {
             output = new AnsiTextOutput(
-                writer,
+                sink,
                 commandLineOptions.getUseLightColorScheme() ? AnsiTextOutput.ColorScheme.LIGHT
                                                             : AnsiTextOutput.ColorScheme.DARK
             );
@@ -364,14 +365,14 @@ public class DecompilerDriver {
         final TypeDecompilationResults results;
 
         if (stretch) {
-            writer.write(decompileStretched(resolvedType, options, lineNumberOptions));
+            sink.write(decompileStretched(resolvedType, options, lineNumberOptions));
             results = null;
         }
         else {
             results = settings.getLanguage().decompileType(resolvedType, output, options);
         }
 
-        writer.flush();
+        sink.flush();
 
         if (writeToFile) {
             writer.close();
@@ -395,11 +396,9 @@ public class DecompilerDriver {
             Files.write(outputFile.toPath(), reformattedFile.getBytes(charset));
         }
         else {
-            final Writer console = createWriter(resolvedType, settings);
-
-            console.write(stretch ? writer.toString()
-                                  : addLineNumbers(writer.toString(), results, lineNumberOptions));
-            console.flush();
+            writer.write(stretch ? sink.toString()
+                                 : addLineNumbers(sink.toString(), results, lineNumberOptions));
+            writer.flush();
         }
     }
 
