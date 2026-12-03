@@ -23,7 +23,10 @@ import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.languages.java.ast.*;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -239,24 +242,39 @@ final class StaticReferenceSimplifier {
                 return false;
             }
 
-            final Set<String> visible = new HashSet<>();
+            final Map<String, MethodDefinition> visible = new HashMap<>();
 
             if (!collectMethods(type, name, visible, new HashSet<String>(), type)) {
                 return false;
             }
 
             if (!visible.isEmpty()) {
-                final Set<String> expected = new HashSet<>();
+                final Map<String, MethodDefinition> expected = new HashMap<>();
                 final TypeDefinition declaringType = definition.getDeclaringType();
 
                 return collectMethods(declaringType, name, expected, new HashSet<String>(), declaringType) &&
-                       visible.equals(expected);
+                       visible.keySet().equals(expected.keySet()) &&
+                       (MetadataHelper.isSameType(type, declaringType) || areStatic(visible.values()));
             }
 
             scope = enclosingType(type);
         }
 
         return false;
+    }
+
+    /**
+     * Inherited instance methods may take more specific parameters than in the type declaring
+     * them, and be preferred over the static method for it.
+     */
+    private static boolean areStatic(final Collection<MethodDefinition> methods) {
+        for (final MethodDefinition method : methods) {
+            if (!method.isStatic()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -267,7 +285,7 @@ final class StaticReferenceSimplifier {
     private static boolean collectMethods(
         final TypeDefinition type,
         final String name,
-        final Set<String> methods,
+        final Map<String, MethodDefinition> methods,
         final Set<String> visited,
         final TypeDefinition startingType) {
 
@@ -286,7 +304,7 @@ final class StaticReferenceSimplifier {
                 (type == startingType ||
                  isInherited(method, type, startingType) && !(method.isStatic() && type.isInterface()))) {
 
-                methods.add(type.getInternalName() + method.getErasedSignature());
+                methods.put(type.getInternalName() + method.getErasedSignature(), method);
             }
         }
 

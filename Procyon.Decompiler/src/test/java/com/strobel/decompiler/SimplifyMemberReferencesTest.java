@@ -156,6 +156,25 @@ public class SimplifyMemberReferencesTest extends RoundTripSupport {
         assertTrue(code, code.contains("Sample.yield()"));
     }
 
+    private static final String SPECIALIZED =
+        "public class Sample {\n" +
+        "    static class Generic<T> {\n" +
+        "        String pick(T t) { return \"instance\"; }\n" +
+        "        static String pick(CharSequence s) { return \"static\"; }\n" +
+        "    }\n" +
+        "    static class Special extends Generic<String> {\n" +
+        "        static String call() { return Generic.pick(\"x\"); }\n" +
+        "    }\n" +
+        "    public static String run() { return Special.call(); }\n" +
+        "}\n";
+
+    @Test
+    public void keepsQualifiersOfCallsWhichInheritedInstanceOverloadsCouldTakeOver() throws Exception {
+        final String code = assertRoundTripsOf(SPECIALIZED, "-g", "--simplify-member-references");
+
+        assertTrue(code, code.contains("Generic.pick(\"x\")"));
+    }
+
     @Test
     public void keepsQualifiersHiddenByLoopAndCatchVariables() throws Exception {
         final String code = assertRoundTripsOf(SHADOWING, "-g", "--simplify-member-references");
