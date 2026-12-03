@@ -31,7 +31,8 @@ The test runs following the baseline time out after three times its duration plu
 minutes (at most `--test-timeout`), as a decompiler bug can make a test loop forever.
 
 Useful options: `--skip-tests` (stop after recompilation), `--no-bisect`, `--jobs`,
-`--jar` (decompile with another Procyon build); see `--help`.
+`--jar` (decompile with another Procyon build), `--decompiler-option` (pass an option on to
+the decompiler, e.g. `--decompiler-option=--merge-variables`; repeatable); see `--help`.
 
 Results are written to `build/roundtrip/`: `report.md` for the run, and for each project
 `report.json` (with the complete `javac` output of every failure), `decompiled/` sources
@@ -40,8 +41,9 @@ and `logs/`.
 ## Continuous integration
 
 The `Decompiler round trip` workflow runs on every pull request and push to `master`. It
-builds the decompiler once, then runs one job per project of `projects.json`, in parallel,
-without bisection. Each job publishes its report in the job summary and as an artifact.
+builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel
+and without bisection: one with the default settings and one with the decompiler options of
+the `options` variant of the workflow. Each job publishes its report in the job summary and as an artifact.
 A job fails when its pipeline cannot complete (clone, build or baseline tests);
 recompilation failures and test regressions are reported without failing it.
 

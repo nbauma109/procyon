@@ -347,8 +347,9 @@ class Project:
             for relative in list_classes(self.original):
                 jar.write(os.path.join(self.original, relative), relative)
         classpath = os.pathsep.join([self.options.jar] + self.dependencies)
-        command = [self.options.java, "-cp", classpath, "com.strobel.decompiler.DecompilerDriver",
-                   "-jar", archive, "-o", output]
+        command = [self.options.java, "-cp", classpath, "com.strobel.decompiler.DecompilerDriver"]
+        command.extend(self.options.decompiler_options)
+        command.extend(["-jar", archive, "-o", output])
         code, _ = run(command, log=self.log("decompile"), timeout=self.options.decompile_timeout)
         if code != 0:
             self.step("decompiler exited with code %d, see %s" % (code, self.log("decompile")))
@@ -495,6 +496,8 @@ def parse_arguments(argv):
     parser.add_argument("--work-dir", default=os.path.join(ROOT, "build", "roundtrip"))
     parser.add_argument("--jar", default=find_decompiler_jar(), help="Procyon decompiler jar")
     parser.add_argument("--java", default=java_tool("java"))
+    parser.add_argument("--decompiler-option", dest="decompiler_options", action="append", default=[],
+                        help="option passed on to the decompiler, e.g. --decompiler-option=--stretch-lines (repeatable)")
     parser.add_argument("--javac", default=java_tool("javac"))
     parser.add_argument("--maven", default="mvn")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)

@@ -62,7 +62,8 @@ jobs:
           path: build/Procyon.Decompiler/libs/procyon-decompiler-*.jar
           if-no-files-found: error
 
-  # One job per project of roundtrip/projects.json, all running in parallel.
+  # Two jobs per project of roundtrip/projects.json, with and without decompiler options,
+  # all running in parallel.
   round-trip:
     needs: decompiler
     runs-on: ubuntu-latest
@@ -71,6 +72,11 @@ jobs:
       fail-fast: false
       matrix:
         project: ${{ fromJSON(needs.decompiler.outputs.projects) }}
+        variant: [ default, options ]
+        include:
+          - variant: options
+            decompiler-options: >-
+              --decompiler-option=--merge-variables
 
     steps:
       - name: Checkout
@@ -98,12 +104,13 @@ jobs:
       - name: Run the round trip
         env:
           PROJECT: ${{ matrix.project }}
+          DECOMPILER_OPTIONS: ${{ matrix.decompiler-options }}
         run: |
           jar="$(find decompiler -name 'procyon-decompiler-*.jar' | head -n 1)"
           # Maven Central may answer "429 Too Many Requests" to the parallel jobs: try again later.
           for attempt in 1 2 3; do
             # Bisection takes hours on projects with many regressions: run it locally.
-            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --no-bisect --test-timeout 900; then
+            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --no-bisect --test-timeout 900 ${DECOMPILER_OPTIONS}; then
               exit 0
             fi
             if (( attempt < 3 )); then
@@ -125,7 +132,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: roundtrip-${{ matrix.project }}
+          name: roundtrip-${{ matrix.project }}-${{ matrix.variant }}
           path: |
             build/roundtrip/report.md
             build/roundtrip/*/report.json

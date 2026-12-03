@@ -36,9 +36,8 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "-mv", "--merge-variables" },
-        description = "Attempt to merge as many variables as possible.  This may lead to fewer declarations, " +
-                      "but at the expense of inlining and useful naming.  This feature is experimental and " +
-                      "may be removed or become the standard behavior in future releases.")
+        description = "Merge primitive variables sharing a local slot when debug information is missing.  This " +
+                      "leads to fewer declarations, but at the expense of inlining and useful naming.")
     private boolean _mergeVariables;
 
     @Parameter(
