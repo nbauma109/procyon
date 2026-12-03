@@ -3278,6 +3278,10 @@ public class AstMethodBodyBuilder {
         final TypeReference target = parameterType.getElementType();
         final TypeReference element = arrayType.getElementType();
 
+        if (target == null || element == null) {
+            return true;
+        }
+
         // A type variable never stands for a primitive type.
         if (target.isPrimitive()) {
             return false;
