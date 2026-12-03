@@ -12,6 +12,8 @@
 package com.strobel.decompiler;
 
 import com.strobel.decompiler.languages.LineNumberPosition;
+import com.strobel.decompiler.languages.java.BraceEnforcement;
+import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,6 +31,10 @@ import java.util.TreeMap;
  * line breaking of Knuth and Plass, the cheapest way through the whole file is found by dynamic
  * programming, the state being the drift of the last anchor: the number of lines it is below its
  * original line, or above it if negative.
+ * <p>
+ * Line numbers come before formatting preferences: any edit may undo one if that brings anchors to
+ * their lines.  Preferences only make the edits which go against them dearer, so that others are
+ * tried first.
  */
 final class LineStretcher {
 
@@ -48,6 +54,8 @@ final class LineStretcher {
 
     static final int BLANK_LINE = 1;
     static final int OPENING_BRACE_JOINED = 3;
+    /** An {@code else}, {@code catch}, {@code finally} or {@code while} moved up to the brace before it. */
+    static final int CONTINUATION_JOINED = 3;
     static final int OVERRIDE_ANNOTATION = 4;
     static final int SEPARATING_BLANK_LINE = 6;
     static final int OPTIONAL_BRACES = 7;
@@ -55,6 +63,10 @@ final class LineStretcher {
     static final int AFTER_BRACE_JOINED = 10;
     static final int STATEMENTS_JOINED = 12;
     static final int COMMENT_REWRITTEN = 14;
+    /** Added to the price of moving up a keyword which was asked to be on a new line. */
+    static final int AGAINST_PLACEMENT = 2;
+    /** The price of dropping braces which were asked to be added: more than joining statements. */
+    static final int ENFORCED_BRACES = 13;
 
     /** How far above its line an anchor may be left, to make room for what follows. */
     private static final int MAXIMUM_ADVANCE = 12;
@@ -119,11 +131,17 @@ final class LineStretcher {
     private final List<SourceLine> _source;
     private final List<Segment> _segments = new ArrayList<>();
     private final boolean[] _isAnchor;
+    private final JavaFormattingOptions _preferences;
     private long _cost;
     private int _overflow;
 
-    LineStretcher(final List<SourceLine> source, final List<LineNumberPosition> positions) {
+    LineStretcher(
+        final List<SourceLine> source,
+        final List<LineNumberPosition> positions,
+        final JavaFormattingOptions preferences) {
+
         _source = source;
+        _preferences = preferences;
         _isAnchor = new boolean[source.size()];
 
         int start = 0;
@@ -203,8 +221,12 @@ final class LineStretcher {
 
         final int join = joinCost(index);
 
-        if (closesOptionalBlock(index) && (join < 0 || OPTIONAL_BRACES < join)) {
-            return new Edit(index, Kind.DROP_BRACES, OPTIONAL_BRACES);
+        if (closesOptionalBlock(index)) {
+            final int drop = bracesCost(trimmed(headerLine(index)));
+
+            if (join < 0 || drop < join) {
+                return new Edit(index, Kind.DROP_BRACES, drop);
+            }
         }
 
         return join < 0 ? null : new Edit(index, Kind.JOIN, join);
@@ -230,20 +252,20 @@ final class LineStretcher {
             rewritesComment |= previous.endsWithLineComment();
 
             if (!previous.isBlank() && !isOverrideAnnotation(i)) {
-                return joinCost(trimmed(index), trimmed(i), rewritesComment);
+                return rewritesComment ? COMMENT_REWRITTEN : joinCost(trimmed(index), trimmed(i));
             }
         }
 
         return -1;
     }
 
-    private static int joinCost(final String line, final String previous, final boolean rewritesComment) {
-        if (rewritesComment) {
-            return COMMENT_REWRITTEN;
-        }
-
+    private int joinCost(final String line, final String previous) {
         if ("{".equals(line)) {
             return OPENING_BRACE_JOINED;
+        }
+
+        if (previous.endsWith("}") && JavaLines.isContinuation(line)) {
+            return askedOnNewLine(line) ? CONTINUATION_JOINED + AGAINST_PLACEMENT : CONTINUATION_JOINED;
         }
 
         if (line.startsWith("}")) {
@@ -251,6 +273,51 @@ final class LineStretcher {
         }
 
         return previous.endsWith("{") ? AFTER_BRACE_JOINED : STATEMENTS_JOINED;
+    }
+
+    private boolean askedOnNewLine(final String continuation) {
+        if (_preferences == null) {
+            return false;
+        }
+
+        if (continuation.startsWith("else if")) {
+            return _preferences.PlaceElseIfOnNewLine || _preferences.PlaceElseOnNewLine;
+        }
+
+        if (continuation.startsWith("else")) {
+            return _preferences.PlaceElseOnNewLine;
+        }
+
+        if (continuation.startsWith("catch")) {
+            return _preferences.PlaceCatchOnNewLine;
+        }
+
+        if (continuation.startsWith("finally")) {
+            return _preferences.PlaceFinallyOnNewLine;
+        }
+
+        return _preferences.PlaceWhileOnNewLine;
+    }
+
+    private int bracesCost(final String header) {
+        return _preferences != null && enforcement(header) == BraceEnforcement.AddBraces ? ENFORCED_BRACES
+                                                                                         : OPTIONAL_BRACES;
+    }
+
+    private BraceEnforcement enforcement(final String header) {
+        if (header.contains("else") || header.startsWith("if")) {
+            return _preferences.IfElseBraceEnforcement;
+        }
+
+        if (header.startsWith("while")) {
+            return _preferences.WhileBraceEnforcement;
+        }
+
+        //
+        // Only the header of a for-each loop has no semicolons.
+        //
+        return header.indexOf(';') < 0 ? _preferences.ForEachBraceEnforcement
+                                       : _preferences.ForBraceEnforcement;
     }
 
     private boolean isOverrideAnnotation(final int index) {
@@ -296,12 +363,36 @@ final class LineStretcher {
         }
 
         final String body = trimmed(index - 1);
+        final int header = headerLine(index);
+
+        if (header < 0 || !JavaLines.canStandWithoutBraces(body)) {
+            return false;
+        }
+
+        final String text = trimmed(header);
 
         return _source.get(index - 1).startsInCode() &&
-               _source.get(index - 2).startsInCode() &&
-               body.endsWith(";") &&
-               !JavaLines.isDeclaration(body) &&
-               JavaLines.isOptionalBlockHeader(trimmed(index - 2));
+               _source.get(header).startsInCode() &&
+               _source.get(braceLine(index)).startsInCode() &&
+               JavaLines.isOptionalBlockHeader(header == braceLine(index) ? text : text + " {");
+    }
+
+    /**
+     * Returns the line with the brace opening the block around a single statement which the given
+     * line closes.
+     */
+    private static int braceLine(final int closing) {
+        return closing - 2;
+    }
+
+    /**
+     * Returns the line with the header of that block, which comes before the brace if the latter is
+     * on a line of its own, or a negative number if there is none.
+     */
+    private int headerLine(final int closing) {
+        final int brace = braceLine(closing);
+
+        return "{".equals(trimmed(brace)) ? brace - 1 : brace;
     }
 
     private String trimmed(final int index) {
@@ -450,8 +541,17 @@ final class LineStretcher {
     private void dropBraces(final Kind[] chosen) {
         for (int i = 0; i < chosen.length; i++) {
             if (chosen[i] == Kind.DROP_BRACES) {
-                _source.get(i - 2).removeOpeningBrace();
+                final int brace = braceLine(i);
+
+                _source.get(brace).removeOpeningBrace();
                 _overflow++;
+
+                //
+                // Moving up a brace which had its own line now amounts to removing that line.
+                //
+                if (chosen[brace] == Kind.JOIN && _source.get(brace).isBlank()) {
+                    chosen[brace] = Kind.REMOVE;
+                }
             }
         }
     }

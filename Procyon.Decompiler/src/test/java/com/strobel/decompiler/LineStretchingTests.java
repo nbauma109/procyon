@@ -1,6 +1,8 @@
 package com.strobel.decompiler;
 
 import com.strobel.decompiler.languages.LineNumberPosition;
+import com.strobel.decompiler.languages.java.BraceEnforcement;
+import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -58,6 +60,14 @@ public class LineStretchingTests {
     }
 
     @Test
+    public void keepsTheBracesWhichThePrinterWouldNotRemove() throws Exception {
+        for (final String statement : new String[] { "assert b;", "yield 1;" }) {
+            final String result = stretch("if (a) {\n    " + statement + "\n}\nc();", 3, 4);
+            assertTrue(result, result.contains("{") && result.contains("}"));
+        }
+    }
+
+    @Test
     public void omitsAnOverrideAnnotationWhichWouldCostTheLineSeparatingMethods() throws Exception {
         final String result = stretch("    }\n\n    @Override\n    void a() {\n        b();", 4, 5);
         assertEquals(lines("    }", "", "    void a() {", "        b();"), result);
@@ -86,6 +96,61 @@ public class LineStretchingTests {
         // Only a line saved before c() brings it and all those after it back to their numbers.
         final String result = stretch("a();\nx();\nb();\nc();\nd();", new int[] { 1, 2, 3, 3, 4 });
         assertEquals(lines("a();", "x();", "b();  c();", "d();"), result);
+    }
+
+    @Test
+    public void omitsBracesWrittenOnTheirOwnLines() throws Exception {
+        final String result = stretch("if (a)\n{\n    b();\n}\nc();", 3, 5);
+        assertEquals(lines("if (a)", "    b();", "c();"), result);
+    }
+
+    @Test
+    public void omitsTheBracesOfAnElseBlockWrittenAfterItsClosingBrace() throws Exception {
+        final String result = stretch("if (a) {\n    b();\n} else {\n    c();\n}\nd();", 5, 6);
+        assertEquals(lines("if (a) {", "    b();", "} else", "    c();", "d();"), result);
+    }
+
+    @Test
+    public void movesABraceUpWhenOnlyOneLineIsMissingFromABlockWithBracesOnTheirOwnLines() throws Exception {
+        final String result = stretch("if (a)\n{\n    b();\n}\nc();", 4, 5);
+        assertEquals(lines("if (a)  {", "    b();", "}", "c();"), result);
+    }
+
+    @Test
+    public void omitsTheBracesOfAnElseWrittenOnItsOwnLines() throws Exception {
+        final String result = stretch("}\nelse\n{\n    c();\n}\nd();", 3, 6);
+        assertEquals(lines("}  else", "    c();", "d();"), result);
+    }
+
+    @Test
+    public void joinsStatementsRatherThanDroppingBracesWhichWereAskedFor() throws Exception {
+        final JavaFormattingOptions preferences = JavaFormattingOptions.createDefault();
+        preferences.IfElseBraceEnforcement = BraceEnforcement.AddBraces;
+
+        final String result = stretch("x();\ny();\nif (a) {\n    b();\n}\nc();", 5, 6, preferences);
+
+        assertEquals(lines("x();", "y();", "if (a) {", "    b();  }", "c();"), result);
+    }
+
+    @Test
+    public void movesUpAnElseBeforeJoiningStatements() throws Exception {
+        final String result = stretch("x();\ny();\n}\nelse {\n    c();", 4, 5);
+        assertEquals(lines("x();", "y();", "}  else {", "    c();"), result);
+    }
+
+    private static String stretch(
+        final String source,
+        final int originalLine,
+        final int emittedLine,
+        final JavaFormattingOptions preferences) throws Exception {
+
+        final AbstractLineNumberFormatter formatter = new InMemoryLineNumberFormatter(source,
+            Collections.singletonList(new LineNumberPosition(originalLine, emittedLine, 1)),
+            EnumSet.of(LineNumberOption.STRETCHED));
+
+        formatter.setPreferences(preferences);
+
+        return formatter.reformatFile();
     }
 
     private static String lines(final String... lines) {
