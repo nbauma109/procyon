@@ -1974,8 +1974,8 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         try {
             startNode(node);
 
-            final boolean isTrulyAnonymous = type != null &&
-                                             type.isAnonymous() &&
+            // A class made up by the decompiler for a lambda has no definition.
+            final boolean isTrulyAnonymous = (type == null || type.isAnonymous()) &&
                                              node.getParent() instanceof AnonymousObjectCreationExpression;
 
             final ClassType classType = node.getClassType();
@@ -2227,7 +2227,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         if (node.getParent() instanceof ParameterDeclaration) {
             final ParameterDefinition parameter = node.getParent().getUserData(Keys.PARAMETER_DEFINITION);
 
-            if (parameter.getPosition() == parameter.getMethod().getParameters().size() - 1 &&
+            // The parameters of methods added by transforms have no definition.
+            if (parameter != null &&
+                parameter.getPosition() == parameter.getMethod().getParameters().size() - 1 &&
                 parameter.getParameterType().isArray() &&
                 parameter.getMethod() instanceof MethodReference) {
 
