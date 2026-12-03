@@ -39,6 +39,7 @@ public class DecompilerSettings {
     private boolean _isUnicodeOutputEnabled;
     private boolean _includeErrorDiagnostics = true;
     private boolean _mergeVariables;
+    private boolean _stretchLines;
     private boolean _disableForEachTransforms;
     private JavaFormattingOptions _javaFormattingOptions;
     private BytecodeOutputOptions _bytecodeOutputOptions;
@@ -255,5 +256,16 @@ public class DecompilerSettings {
         final DecompilerSettings settings = new DecompilerSettings();
         settings.setJavaFormattingOptions(JavaFormattingOptions.createDefault());
         return settings;
+    }
+
+    public final boolean getStretchLines() {
+        return _stretchLines;
+    }
+
+    /**
+     * Prepares the Java code for its lines being moved to their original numbers.
+     */
+    public final void setStretchLines(final boolean stretchLines) {
+        _stretchLines = stretchLines;
     }
 }

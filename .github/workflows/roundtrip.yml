@@ -77,6 +77,7 @@ jobs:
             decompiler-options: >-
               --decompiler-option=--merge-variables
               --decompiler-option=--simplify-member-references
+              --decompiler-option=--stretch-lines
               --decompiler-option=--compiler-target
               --decompiler-option=1.7
 

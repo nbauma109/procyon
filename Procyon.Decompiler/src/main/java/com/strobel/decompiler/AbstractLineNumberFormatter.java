@@ -25,13 +25,14 @@ import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.Iterator;
 import java.util.List;
 
 public abstract class AbstractLineNumberFormatter {
 
     private final List<LineNumberPosition> _positions;
     private final EnumSet<LineNumberOption> _options;
+    private int _overflow;
+    private long _cost;
 
     /**
      * Constructs an instance.
@@ -59,6 +60,22 @@ public abstract class AbstractLineNumberFormatter {
             emitFormatted(brokenLines, lineBrokenPositions, sw);
             return sw.toString();
         }
+    }
+
+    /**
+     * Tells how short of room the last call to {@link #reformatFile()} was: the number of joined
+     * lines, dropped braces and lines of known number left below it.
+     */
+    int getOverflow() {
+        return _overflow;
+    }
+
+    /**
+     * The price of the compromises made by the last call to {@link #reformatFile()}, for comparing
+     * layouts of the same code.
+     */
+    long getCost() {
+        return _cost;
     }
 
     /**
@@ -131,93 +148,79 @@ public abstract class AbstractLineNumberFormatter {
     protected abstract BufferedReader createReader() throws IOException;
 
     private void emitFormatted(List<String> brokenLines, List<LineNumberPosition> lineBrokenPositions, Writer writer) {
-        int globalOffset = 0;
-        int numLinesRead = 0;
-        Iterator<String> lines = brokenLines.iterator();
+        final List<SourceLine> source = scan(brokenLines);
+        final List<OutputLine> output;
 
-        int maxLineNo = LineNumberPosition.computeMaxLineNumber(lineBrokenPositions);
-        try (LineNumberPrintWriter w = new LineNumberPrintWriter(maxLineNo, writer)) {
+        _overflow = 0;
+        _cost = 0;
+
+        if (_options.contains(LineNumberOption.STRETCHED)) {
+            final LineStretcher stretcher = new LineStretcher(source, lineBrokenPositions);
+
+            output = stretcher.stretch();
+            _overflow = stretcher.getOverflow();
+            _cost = stretcher.getCost();
+        }
+        else {
+            output = number(source, lineBrokenPositions);
+        }
+
+        print(output, LineNumberPosition.computeMaxLineNumber(lineBrokenPositions), writer);
+    }
+
+    /**
+     * Gives the lines of known position their original numbers, leaving the layout alone.
+     */
+    private static List<OutputLine> number(final List<SourceLine> source, final List<LineNumberPosition> positions) {
+        final List<OutputLine> output = new ArrayList<>(source.size());
+
+        for (final SourceLine line : source) {
+            output.add(new OutputLine(line));
+        }
+
+        int consumed = 0;
+
+        for (final LineNumberPosition pos : positions) {
+            final int anchorIndex = pos.getEmittedLine() - 1;
+
+            if (anchorIndex >= consumed && anchorIndex < source.size()) {
+                output.get(anchorIndex).lineNumber = pos.getOriginalLine();
+                consumed = anchorIndex + 1;
+            }
+        }
+
+        return output;
+    }
+
+    private static List<SourceLine> scan(final List<String> lines) {
+        final List<SourceLine> result = new ArrayList<>(lines.size());
+        SourceLine.State state = SourceLine.State.CODE;
+
+        for (final String text : lines) {
+            final SourceLine line = new SourceLine(text, state);
+            result.add(line);
+            state = line.endState();
+        }
+
+        return result;
+    }
+
+    private void print(final List<OutputLine> output, final int maxLineNumber, final Writer writer) {
+        try (LineNumberPrintWriter w = new LineNumberPrintWriter(maxLineNumber, writer)) {
 
             // Suppress all line numbers if we weren't asked to show them.
             if (!_options.contains(LineNumberOption.LEADING_COMMENTS)) {
                 w.suppressLineNumbers();
             }
 
-            // Suppress stretching if we weren't asked to do it.
-            boolean doStretching = (_options.contains(LineNumberOption.STRETCHED));
-
-            for (LineNumberPosition pos : lineBrokenPositions) {
-                int nextTarget = pos.getOriginalLine();
-                int nextActual = pos.getEmittedLine();
-                int requiredAdjustment = (nextTarget - nextActual - globalOffset);
-
-                if (doStretching && requiredAdjustment < 0) {
-                    // We currently need to remove newlines to squeeze things together.
-                    // prefer to remove empty lines,
-                    // 1. read all lines before nextActual and remove empty lines as needed
-                    List<String> stripped = new ArrayList<>();
-                    while (numLinesRead < nextActual - 1) {
-                        String line = lines.next();
-                        numLinesRead++;
-                        if ((requiredAdjustment < 0) && line.trim().isEmpty()) {
-                            requiredAdjustment++;
-                            globalOffset--;
-                        } else {
-                            stripped.add(line);
-                        }
-                    }
-                    // 2. print non empty lines while stripping further as needed
-                    int lineNoToPrint = (stripped.size() + requiredAdjustment <= 0) 
-                        ? nextTarget : LineNumberPrintWriter.NO_LINE_NUMBER;
-                    for (String line : stripped) {
-                        if (requiredAdjustment < 0) {
-                            w.print(lineNoToPrint, line);
-                            w.print("  ");
-                            requiredAdjustment++;
-                            globalOffset--;
-                        } else {
-                            w.println(lineNoToPrint, line);
-                        }
-                    }
-                    // 3. read and print next actual
-                    String line = lines.next();
-                    numLinesRead++;
-                    if (requiredAdjustment < 0) {
-                        w.print(nextTarget, line);
-                        w.print("  ");
-                        globalOffset--;
-                    } else {
-                        w.println(nextTarget, line);
-                    }
-
-                } else {
-                    while (numLinesRead < nextActual) {
-                        String line = lines.next();
-                        numLinesRead++;
-                        boolean isLast = (numLinesRead >= nextActual);
-                        int lineNoToPrint = isLast ? nextTarget : LineNumberPrintWriter.NO_LINE_NUMBER;
-
-                        if (requiredAdjustment > 0 && doStretching) {
-                            // We currently need to inject newlines to space things out.
-                            do {
-                                w.println("");
-                                requiredAdjustment--;
-                                globalOffset++;
-                            } while (isLast && requiredAdjustment > 0);
-                            w.println(lineNoToPrint, line);
-                        } else {
-                            // No tweaks needed-- we are on the ball.
-                            w.println(lineNoToPrint, line);
-                        }
-                    }
+            for (final OutputLine line : output) {
+                if (line.source.startsInCode()) {
+                    w.println(line.lineNumber, line.source.text());
                 }
-            }
-
-            // Finish out the file.
-            String line;
-            while (lines.hasNext()) {
-                line = lines.next();
-                w.println(line);
+                else {
+                    // A line number comment would become part of a text block or end a block comment.
+                    w.printUnnumbered(line.source.text());
+                }
             }
         }
     }
