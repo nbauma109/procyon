@@ -2684,6 +2684,9 @@ public final class AstBuilder {
             }
         }
 
+        final Set<ByteCode> capturedLoads = _context.getSettings().getMergeVariables() ? findCapturedLoads(body)
+                                                                                      : Collections.<ByteCode>emptySet();
+
         for (final VariableReference vRef : varReferences) {
             //
             // Find all definitions of and references to this variable.
@@ -2723,6 +2726,7 @@ public final class AstBuilder {
             }
 
             List<VariableInfo> newVariables;
+            VariableInfo parameterVariable = null;
 //            boolean fromUnknownDefinition = false;
 //
 //            if (_optimize) {
@@ -2759,7 +2763,6 @@ public final class AstBuilder {
                 newVariables = new ArrayList<>();
 
                 boolean parameterVariableAdded = false;
-                VariableInfo parameterVariable = null;
 
                 if (parameter != null) {
                     final Variable variable = new Variable();
@@ -3002,49 +3005,7 @@ public final class AstBuilder {
             }
 
             if (_context.getSettings().getMergeVariables()) {
-                //
-                // Experiment: attempt to reduce the number of disjoint variables in the absence of debug info by
-                // merging primitive variables with adjacent lifespans and matching types.
-                //
-
-                for (final VariableInfo variable : newVariables) {
-                    variable.recomputeLifetime();
-                }
-
-                Collections.sort(
-                    newVariables,
-                    (@NotNull final VariableInfo o1, @NotNull final VariableInfo o2) -> o1.lifetime.compareTo(o2.lifetime)
-                );
-
-            outer:
-                for (int j = 0; j < newVariables.size() - 1; j++) {
-                    final VariableInfo prev = newVariables.get(j);
-
-                    if (!prev.variable.getType().isPrimitive() ||
-                        prev.variable.getOriginalVariable() != null && prev.variable.getOriginalVariable().isFromMetadata()) {
-
-                        continue;
-                    }
-
-                    for (int k = j + 1; k < newVariables.size(); k++) {
-                        final VariableInfo next = newVariables.get(k);
-
-                        if (next.variable.getOriginalVariable().isFromMetadata() ||
-                            !MetadataHelper.isSameType(prev.variable.getType(), next.variable.getType()) ||
-                            mightBeBoolean(prev) != mightBeBoolean(next)) {
-
-                            continue outer;
-                        }
-
-                        prev.definitions.addAll(next.definitions);
-                        prev.references.addAll(next.references);
-
-                        newVariables.remove(k--);
-
-                        prev.lifetime.setStart(Math.min(prev.lifetime.getStart(), next.lifetime.getStart()));
-                        prev.lifetime.setEnd(Math.max(prev.lifetime.getEnd(), next.lifetime.getEnd()));
-                    }
-                }
+                mergeAdjacentVariables(newVariables, parameterVariable, capturedLoads);
             }
 
             //
@@ -3158,77 +3119,275 @@ public final class AstBuilder {
         return Collections.singletonList(variableInfo);
     }
 
-    private boolean mightBeBoolean(final VariableInfo info) {
+    /**
+     * Reduces the number of disjoint variables in the absence of debug information by merging the
+     * primitive variables of a local slot which have adjacent lifespans and matching types.  The
+     * variables of a slot never hold live values at the same time, so merging them cannot change
+     * the behaviour of the method.  A variable captured by a lambda or a local class has to stay
+     * apart, however, as it must remain effectively final.
+     */
+    private void mergeAdjacentVariables(
+        final List<VariableInfo> variables,
+        final VariableInfo parameterVariable,
+        final Set<ByteCode> capturedLoads) {
+
+        for (final VariableInfo variable : variables) {
+            variable.recomputeLifetime();
+        }
+
+        Collections.sort(
+            variables,
+            (@NotNull final VariableInfo o1, @NotNull final VariableInfo o2) -> o1.lifetime.compareTo(o2.lifetime)
+        );
+
+        for (int j = 0; j < variables.size() - 1; j++) {
+            final VariableInfo prev = variables.get(j);
+
+            if (!prev.variable.getType().isPrimitive() || !canMerge(prev, parameterVariable, capturedLoads)) {
+                continue;
+            }
+
+            final BooleanKind kind = booleanKind(prev);
+
+            while (kind != BooleanKind.AMBIGUOUS &&
+                   j + 1 < variables.size() &&
+                   canMerge(variables.get(j + 1), parameterVariable, capturedLoads) &&
+                   isSameKind(prev, kind, variables.get(j + 1))) {
+
+                merge(prev, variables.remove(j + 1));
+            }
+        }
+    }
+
+    private boolean isSameKind(final VariableInfo variable, final BooleanKind kind, final VariableInfo other) {
+        return MetadataHelper.isSameType(variable.variable.getType(), other.variable.getType()) &&
+               booleanKind(other) == kind;
+    }
+
+    private static void merge(final VariableInfo target, final VariableInfo source) {
+        target.definitions.addAll(source.definitions);
+        target.references.addAll(source.references);
+
+        target.lifetime.setStart(Math.min(target.lifetime.getStart(), source.lifetime.getStart()));
+        target.lifetime.setEnd(Math.max(target.lifetime.getEnd(), source.lifetime.getEnd()));
+    }
+
+    private static boolean canMerge(
+        final VariableInfo info,
+        final VariableInfo parameterVariable,
+        final Set<ByteCode> capturedLoads) {
+
+        final VariableDefinition original = info.variable.getOriginalVariable();
+
+        return info != parameterVariable &&
+               (original == null || !original.isFromMetadata()) &&
+               Collections.disjoint(info.references, capturedLoads);
+    }
+
+    /**
+     * Finds the instructions loading the values which are captured by lambdas and local classes.
+     */
+    private static Set<ByteCode> findCapturedLoads(final List<ByteCode> body) {
+        final Set<ByteCode> result = new HashSet<>();
+
+        for (final ByteCode byteCode : body) {
+            if (!capturesArguments(byteCode)) {
+                continue;
+            }
+
+            final StackSlot[] stack = byteCode.stackBefore;
+            final int popCount = byteCode.popCount >= 0 ? byteCode.popCount : stack.length;
+
+            for (int i = stack.length - popCount; i < stack.length; i++) {
+                Collections.addAll(result, stack[i].definitions);
+            }
+        }
+
+        return result;
+    }
+
+    private static boolean capturesArguments(final ByteCode byteCode) {
+        if (byteCode.code == AstCode.InvokeDynamic) {
+            return true;
+        }
+
+        if (byteCode.code != AstCode.InvokeSpecial || !(byteCode.operand instanceof MethodReference)) {
+            return false;
+        }
+
+        final MethodReference method = (MethodReference) byteCode.operand;
+
+        if (!method.isConstructor()) {
+            return false;
+        }
+
+        final TypeDefinition type = method.getDeclaringType().resolve();
+
+        return type != null && (type.isAnonymous() || type.isLocalClass());
+    }
+
+    private enum BooleanKind {
+        /** Holds values which cannot all be booleans, or which are used as numbers. */
+        NUMBER,
+        /** Holds only values which can be booleans, at least one of which is certainly one. */
+        BOOLEAN,
+        /** Holds only the constants 0 and 1, which says nothing about the type of the variable. */
+        AMBIGUOUS
+    }
+
+    private BooleanKind booleanKind(final VariableInfo info) {
         //
-        // Perform (limited) analysis to determine if a variable might be a boolean, in which
-        // case we may not merge it with another variable which is suspected to not be a boolean.
+        // Perform (limited) analysis to tell the booleans from the integers, as the bytecode does
+        // not distinguish them.  A variable which cannot be told apart may not be merged at all.
         //
 
         final TypeReference type = info.variable.getType();
 
         if (type == BuiltinTypes.Boolean) {
-            return true;
+            return BooleanKind.BOOLEAN;
         }
 
         if (type != BuiltinTypes.Integer) {
-            return false;
-        }
-
-        for (final ByteCode b : info.definitions) {
-            if (b.code != AstCode.Store || b.stackBefore.length < 1) {
-                return false;
-            }
-
-            final StackSlot value = b.stackBefore[b.stackBefore.length - 1];
-
-            for (final ByteCode d : value.definitions) {
-                switch (d.code) {
-                    case LdC: {
-                        if (!Objects.equals(d.operand, 0) && !Objects.equals(d.operand, 1)) {
-                            return false;
-                        }
-                        break;
-                    }
-
-                    case GetField:
-                    case GetStatic: {
-                        if (((FieldReference) d.operand).getFieldType() != BuiltinTypes.Boolean) {
-                            return false;
-                        }
-                        break;
-                    }
-
-                    case LoadElement: {
-                        if (d.instruction.getOpCode() != OpCode.BALOAD) {
-                            return false;
-                        }
-                        break;
-                    }
-
-                    case InvokeVirtual:
-                    case InvokeSpecial:
-                    case InvokeStatic:
-                    case InvokeInterface: {
-                        if (((MethodReference) d.operand).getReturnType() != BuiltinTypes.Boolean) {
-                            return false;
-                        }
-                        break;
-                    }
-
-                    default: {
-                        return false;
-                    }
-                }
-            }
+            return BooleanKind.NUMBER;
         }
 
         for (final ByteCode r : info.references) {
             if (r.code == AstCode.Inc) {
+                return BooleanKind.NUMBER;
+            }
+        }
+
+        final BooleanEvidence evidence = new BooleanEvidence();
+
+        for (final ByteCode b : info.definitions) {
+            if (!mightStoreBoolean(b, evidence)) {
+                return BooleanKind.NUMBER;
+            }
+        }
+
+        return evidence.certain ? BooleanKind.BOOLEAN : BooleanKind.AMBIGUOUS;
+    }
+
+    private static final class BooleanEvidence {
+        final Set<ByteCode> visited = new HashSet<>();
+        boolean certain;
+    }
+
+    private boolean mightStoreBoolean(final ByteCode b, final BooleanEvidence evidence) {
+        if (b.code != AstCode.Store || b.stackBefore.length < 1) {
+            return false;
+        }
+
+        if (!evidence.visited.add(b)) {
+            return true;
+        }
+
+        return mightBeBooleanValue(b.stackBefore[b.stackBefore.length - 1], evidence);
+    }
+
+    private boolean mightBeBooleanValue(final StackSlot value, final BooleanEvidence evidence) {
+        for (final ByteCode d : value.definitions) {
+            if (!mightProduceBoolean(d, evidence)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private boolean mightProduceBoolean(final ByteCode d, final BooleanEvidence evidence) {
+        switch (d.code) {
+            case Load:
+                return mightLoadBoolean(d, evidence);
+
+            case LdC:
+                return Objects.equals(d.operand, 0) || Objects.equals(d.operand, 1);
+
+            case Dup:
+                return d.stackBefore.length > 0 &&
+                       mightBeBooleanValue(d.stackBefore[d.stackBefore.length - 1], evidence);
+
+            case And:
+            case Or:
+            case Xor:
+                return d.stackBefore.length > 1 &&
+                       mightBeBooleanValue(d.stackBefore[d.stackBefore.length - 1], evidence) &&
+                       mightBeBooleanValue(d.stackBefore[d.stackBefore.length - 2], evidence);
+
+            case InstanceOf:
+                return certainBoolean(true, evidence);
+
+            case GetField:
+            case GetStatic:
+                return certainBoolean(((FieldReference) d.operand).getFieldType() == BuiltinTypes.Boolean, evidence);
+
+            case LoadElement:
+                // The same instruction loads the elements of byte and boolean arrays.
+                return d.instruction.getOpCode() == OpCode.BALOAD;
+
+            case InvokeVirtual:
+            case InvokeSpecial:
+            case InvokeStatic:
+            case InvokeInterface:
+                return certainBoolean(((MethodReference) d.operand).getReturnType() == BuiltinTypes.Boolean, evidence);
+
+            default:
+                return false;
+        }
+    }
+
+    private static boolean certainBoolean(final boolean isBoolean, final BooleanEvidence evidence) {
+        evidence.certain |= isBoolean;
+        return isBoolean;
+    }
+
+    private boolean mightLoadBoolean(final ByteCode load, final BooleanEvidence evidence) {
+        final int slot = loadedSlot(load);
+
+        if (slot < 0) {
+            return false;
+        }
+
+        final ByteCode[] definitions = load.variablesBefore[slot].definitions;
+
+        if (definitions.length == 0) {
+            for (final ParameterDefinition parameter : _context.getCurrentMethod().getParameters()) {
+                if (parameter.getSlot() == slot) {
+                    return certainBoolean(parameter.getParameterType() == BuiltinTypes.Boolean, evidence);
+                }
+            }
+
+            return false;
+        }
+
+        for (final ByteCode definition : definitions) {
+            if (!mightStoreBoolean(definition, evidence)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int loadedSlot(final ByteCode load) {
+        if (load.operand instanceof VariableReference) {
+            return ((VariableReference) load.operand).getSlot();
+        }
+
+        // The operand has already been replaced if the slot it refers to was processed earlier.
+        if (load.operand instanceof Variable) {
+            final Variable variable = (Variable) load.operand;
+
+            if (variable.getOriginalParameter() != null) {
+                return variable.getOriginalParameter().getSlot();
+            }
+
+            if (variable.getOriginalVariable() != null) {
+                return variable.getOriginalVariable().getSlot();
+            }
+        }
+
+        return -1;
     }
 
     private TypeReference mergeVariableType(final List<VariableInfo> info) {
