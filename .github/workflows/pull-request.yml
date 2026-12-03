@@ -173,4 +173,4 @@ jobs:
 
           gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="@codex review
 
-          All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
+          ✅ All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
