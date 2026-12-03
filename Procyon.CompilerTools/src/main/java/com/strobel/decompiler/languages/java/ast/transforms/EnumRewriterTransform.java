@@ -40,9 +40,11 @@ public class EnumRewriterTransform implements IAstTransform {
 
     @Override
     public void run(final AstNode compilationUnit) {
-        if (_context.isSupported(LanguageFeature.ENUM_CLASSES)) {
-            compilationUnit.acceptVisitor(new Visitor(_context), null);
-        }
+        //
+        // Enum classes are always declared as such, whatever the target: their generated members
+        // are not valid in an enum declaration.
+        //
+        compilationUnit.acceptVisitor(new Visitor(_context), null);
     }
 
     private static final class Visitor extends ContextTrackingVisitor<Void> {

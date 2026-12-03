@@ -92,9 +92,49 @@ public enum CompilerTarget {
     JDK16("16", 60, 0),
 
     /**
-     * JDK 16.
+     * JDK 17.
      */
-    JDK17("17", 61, 0);
+    JDK17("17", 61, 0),
+
+    /**
+     * JDK 18.
+     */
+    JDK18("18", 62, 0),
+
+    /**
+     * JDK 19.
+     */
+    JDK19("19", 63, 0),
+
+    /**
+     * JDK 20.
+     */
+    JDK20("20", 64, 0),
+
+    /**
+     * JDK 21.
+     */
+    JDK21("21", 65, 0),
+
+    /**
+     * JDK 22.
+     */
+    JDK22("22", 66, 0),
+
+    /**
+     * JDK 23.
+     */
+    JDK23("23", 67, 0),
+
+    /**
+     * JDK 24.
+     */
+    JDK24("24", 68, 0),
+
+    /**
+     * JDK 25.
+     */
+    JDK25("25", 69, 0);
 
     private static final CompilerTarget[] VALUES = values();
     private static final CompilerTarget MIN = VALUES[0];
@@ -119,6 +159,7 @@ public enum CompilerTarget {
         tab.put("6", JDK1_6);
         tab.put("7", JDK1_7);
         tab.put("8", JDK1_8);
+        tab.put("1.9", JDK9);
     }
 
     public final String name;
@@ -163,40 +204,23 @@ public enum CompilerTarget {
 
     @Nullable
     private static CompilerTarget tryParseVersion(final String s) {
-        final int end = s.length();
-        final int minorDelimiter = s.indexOf('.');
+        // Early access builds are versioned like "21-ea".
+        final int suffix = s.indexOf('-');
+        final String version = suffix < 0 ? s : s.substring(0, suffix);
+        final int minorDelimiter = version.indexOf('.');
 
         if (minorDelimiter < 0) {
-            if (end < 1 || !Character.isDigit(s.charAt(0))) {
-                return null;
-            }
-            return tab.get(s);
+            return tab.get(version);
         }
-        else {
-            final int finalDelimiter = minorDelimiter < end - 1 ? s.indexOf('.', minorDelimiter + 1) : end;
 
-            if (finalDelimiter > minorDelimiter) {
-                final CompilerTarget majorMinor = tab.get(s.substring(0, finalDelimiter));
+        final int finalDelimiter = version.indexOf('.', minorDelimiter + 1);
+        final CompilerTarget majorMinor = tab.get(finalDelimiter < 0 ? version : version.substring(0, finalDelimiter));
 
-                if (majorMinor != null) {
-                    return majorMinor;
-                }
-            }
-
-            return tab.get(s.substring(0, minorDelimiter));
+        if (majorMinor != null) {
+            return majorMinor;
         }
-    }
 
-    private static int parse(final String s, final int start, final int end) {
-        try {
-            if (start > 0 || end < s.length() - 1)
-                return Integer.parseInt(s.substring(start, end));
-
-            return Integer.parseInt(s);
-        }
-        catch (final NumberFormatException e) {
-            return -1;
-        }
+        return tab.get(version.substring(0, minorDelimiter));
     }
 
     /**
