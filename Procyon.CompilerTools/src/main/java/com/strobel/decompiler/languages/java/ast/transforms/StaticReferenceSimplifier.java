@@ -13,6 +13,7 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.FieldReference;
+import com.strobel.assembler.metadata.IMemberDefinition;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.MethodDefinition;
@@ -24,8 +25,6 @@ import com.strobel.decompiler.languages.java.ast.*;
 
 import java.util.HashSet;
 import java.util.Set;
-
-import static com.strobel.core.CollectionUtilities.first;
 
 /**
  * Decides whether the type qualifying a reference to a static member may be omitted without
@@ -105,16 +104,85 @@ final class StaticReferenceSimplifier {
             return false;
         }
 
-        final NameResolveResult result = JavaNameResolver.resolve(name, node);
+        //
+        // A simple field name is looked up in the innermost enclosing type which has a field of
+        // that name, whether or not it can be used from here.
+        //
+        TypeReference scope = currentType;
 
-        if (!result.hasMatch() || result.isAmbiguous()) {
+        while (scope != null) {
+            final TypeDefinition type = scope.resolve();
+            final Set<String> visible = new HashSet<>();
+
+            if (type == null || !collectFields(type, name, visible, new HashSet<String>(), type)) {
+                return false;
+            }
+
+            if (!visible.isEmpty()) {
+                return visible.size() == 1 && visible.contains(definition.getDeclaringType().getInternalName());
+            }
+
+            scope = enclosingType(type);
+        }
+
+        return false;
+    }
+
+    /**
+     * Collects the types declaring the fields with the given name which are members of a type.
+     *
+     * @return whether the whole hierarchy could be inspected
+     */
+    private static boolean collectFields(
+        final TypeDefinition type,
+        final String name,
+        final Set<String> declaringTypes,
+        final Set<String> visited,
+        final TypeDefinition startingType) {
+
+        if (type == null) {
             return false;
         }
 
-        final Object resolved = first(result.getCandidates());
+        if (!visited.add(type.getInternalName())) {
+            return true;
+        }
 
-        return resolved instanceof FieldReference &&
-               MetadataHelper.isSameType(((FieldReference) resolved).getDeclaringType(), definition.getDeclaringType());
+        for (final FieldDefinition field : type.getDeclaredFields()) {
+            if (StringUtilities.equals(field.getName(), name) && !field.isSynthetic()) {
+                // A declared field hides those of the supertypes, even where it is not inherited.
+                if (type == startingType || isInherited(field, type, startingType)) {
+                    declaringTypes.add(type.getInternalName());
+                }
+                return true;
+            }
+        }
+
+        final TypeReference baseType = type.getBaseType();
+
+        if (baseType != null && !collectFields(baseType.resolve(), name, declaringTypes, visited, startingType)) {
+            return false;
+        }
+
+        for (final TypeReference interfaceType : MetadataHelper.getInterfaces(type)) {
+            if (!collectFields(interfaceType.resolve(), name, declaringTypes, visited, startingType)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean isInherited(final IMemberDefinition member, final TypeDefinition declaringType, final TypeDefinition heir) {
+        return member.isPublic() ||
+               member.isProtected() ||
+               !member.isPrivate() && StringUtilities.equals(declaringType.getPackageName(), heir.getPackageName());
+    }
+
+    private static TypeReference enclosingType(final TypeDefinition type) {
+        final MethodReference declaringMethod = type.getDeclaringMethod();
+
+        return declaringMethod != null ? declaringMethod.getDeclaringType() : type.getDeclaringType();
     }
 
     private static boolean canRemoveMethodQualifier(
@@ -125,8 +193,10 @@ final class StaticReferenceSimplifier {
         final MethodDefinition definition = method.resolve();
         final String name = node.getMemberName();
 
+        // Since Java 14, a method named 'yield' can only be invoked through a qualifier.
         if (definition == null ||
             !definition.isStatic() ||
+            "yield".equals(name) ||
             !StringUtilities.equals(definition.getName(), name) ||
             !(node.getParent() instanceof InvocationExpression) ||
             node.getRole() != Roles.TARGET_EXPRESSION ||
@@ -150,7 +220,7 @@ final class StaticReferenceSimplifier {
 
             final Set<String> visible = new HashSet<>();
 
-            if (!collectMethods(type, name, visible, new HashSet<String>(), true)) {
+            if (!collectMethods(type, name, visible, new HashSet<String>(), type)) {
                 return false;
             }
 
@@ -158,13 +228,11 @@ final class StaticReferenceSimplifier {
                 final Set<String> expected = new HashSet<>();
                 final TypeDefinition declaringType = definition.getDeclaringType();
 
-                return collectMethods(declaringType, name, expected, new HashSet<String>(), true) &&
+                return collectMethods(declaringType, name, expected, new HashSet<String>(), declaringType) &&
                        visible.equals(expected);
             }
 
-            final MethodReference declaringMethod = type.getDeclaringMethod();
-
-            scope = declaringMethod != null ? declaringMethod.getDeclaringType() : type.getDeclaringType();
+            scope = enclosingType(type);
         }
 
         return false;
@@ -180,7 +248,7 @@ final class StaticReferenceSimplifier {
         final String name,
         final Set<String> methods,
         final Set<String> visited,
-        final boolean isStartingType) {
+        final TypeDefinition startingType) {
 
         if (type == null) {
             return false;
@@ -194,7 +262,8 @@ final class StaticReferenceSimplifier {
             // Static interface methods are not inherited.
             if (StringUtilities.equals(method.getName(), name) &&
                 !method.isSynthetic() &&
-                (isStartingType || !method.isPrivate() && !(method.isStatic() && type.isInterface()))) {
+                (type == startingType ||
+                 isInherited(method, type, startingType) && !(method.isStatic() && type.isInterface()))) {
 
                 methods.add(type.getInternalName() + method.getErasedSignature());
             }
@@ -202,12 +271,12 @@ final class StaticReferenceSimplifier {
 
         final TypeReference baseType = type.getBaseType();
 
-        if (baseType != null && !collectMethods(baseType.resolve(), name, methods, visited, false)) {
+        if (baseType != null && !collectMethods(baseType.resolve(), name, methods, visited, startingType)) {
             return false;
         }
 
         for (final TypeReference interfaceType : MetadataHelper.getInterfaces(type)) {
-            if (!collectMethods(interfaceType.resolve(), name, methods, visited, false)) {
+            if (!collectMethods(interfaceType.resolve(), name, methods, visited, startingType)) {
                 return false;
             }
         }

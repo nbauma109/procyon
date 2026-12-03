@@ -116,6 +116,39 @@ public class SimplifyMemberReferencesTest extends RoundTripSupport {
         "class Missing { static int value = 3; }\n" +
         "interface Absent { }\n";
 
+    private static final String UNREACHABLE =
+        "public class Sample {\n" +
+        "    static int shared = 1;\n" +
+        "    static class Counted { static int count = 7; }\n" +
+        "    static class Hider extends Counted {\n" +
+        "        int count = 100;\n" +
+        "        static int read() { return Counted.count; }\n" +
+        "    }\n" +
+        "    static class Secret {\n" +
+        "        private static int value = 42;\n" +
+        "        private static int twice() { return 2; }\n" +
+        "    }\n" +
+        "    static class Heir extends Secret {\n" +
+        "        static int read() { return Secret.value + Secret.twice() + Sample.shared; }\n" +
+        "    }\n" +
+        "    static int yield() { return 5; }\n" +
+        "    static class Caller { static int call() { return Sample.yield(); } }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + Hider.read() + Heir.read() + Caller.call() + new Hider().count;\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsQualifiersWithoutWhichTheMemberIsOutOfReach() throws Exception {
+        assertRoundTripsOf(UNREACHABLE, "-g:none", "--simplify-member-references");
+
+        final String code = assertRoundTripsOf(UNREACHABLE, "-g", "--simplify-member-references");
+
+        assertTrue(code, code.contains("Counted.count"));
+        assertTrue(code, code.contains("Secret.value + Secret.twice() + shared"));
+        assertTrue(code, code.contains("Sample.yield()"));
+    }
+
     @Test
     public void keepsQualifiersHiddenByLoopAndCatchVariables() throws Exception {
         final String code = assertRoundTripsOf(SHADOWING, "-g", "--simplify-member-references");
