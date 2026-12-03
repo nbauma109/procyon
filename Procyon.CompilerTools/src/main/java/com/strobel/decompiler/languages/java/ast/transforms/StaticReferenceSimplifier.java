@@ -174,9 +174,30 @@ final class StaticReferenceSimplifier {
     }
 
     private static boolean isInherited(final IMemberDefinition member, final TypeDefinition declaringType, final TypeDefinition heir) {
-        return member.isPublic() ||
-               member.isProtected() ||
-               !member.isPrivate() && StringUtilities.equals(declaringType.getPackageName(), heir.getPackageName());
+        if (member.isPublic() || member.isProtected()) {
+            return true;
+        }
+
+        if (member.isPrivate()) {
+            return false;
+        }
+
+        //
+        // A package-private member is only inherited through classes of its own package.
+        //
+        TypeDefinition type = heir;
+
+        while (type != null && StringUtilities.equals(type.getPackageName(), declaringType.getPackageName())) {
+            if (StringUtilities.equals(type.getInternalName(), declaringType.getInternalName())) {
+                return true;
+            }
+
+            final TypeReference baseType = type.getBaseType();
+
+            type = baseType != null ? baseType.resolve() : null;
+        }
+
+        return false;
     }
 
     private static TypeReference enclosingType(final TypeDefinition type) {

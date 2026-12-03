@@ -1,9 +1,17 @@
 package com.strobel.decompiler;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import javax.tools.ToolProvider;
 import org.junit.Test;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -172,5 +180,63 @@ public class SimplifyMemberReferencesTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("Sample.total() + Missing.value"));
         assertTrue(code, code.contains("return Sample.total();"));
+    }
+
+    @Test
+    public void keepsQualifiersOfPackagePrivateMembersLostOnTheWayDownTheHierarchy() throws Exception {
+        final File sources = folder.newFolder("packages-java");
+        final File classes = folder.newFolder("packages");
+        final File a = write(sources, "p/A.java",
+            "package p; public class A { static int value = 1; static int read() { return 2; } }");
+        final File b = write(sources, "q/B.java", "package q; public class B extends p.A { }");
+        final File c = write(sources, "p/C.java",
+            "package p; public class C extends q.B { public static int both() { return A.value + A.read(); } }");
+
+        javac(classes, a, b, c);
+
+        final File decompiled = folder.newFolder("packages-sources");
+
+        // Only as a whole archive are all the classes of the hierarchy found.
+        decompile("--simplify-member-references", "-jar", jar(classes, "p/A.class", "q/B.class", "p/C.class").getAbsolutePath(),
+                  "-o", decompiled.getAbsolutePath());
+
+        final File result = new File(decompiled, "p/C.java");
+        final String code = new String(Files.readAllBytes(result.toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("A.value + A.read()"));
+        javac(folder.newFolder("packages-recompiled"), a, b, result);
+    }
+
+    private File jar(final File root, final String... entries) throws IOException {
+        final File archive = folder.newFile("packages.jar");
+
+        try (final JarOutputStream jar = new JarOutputStream(Files.newOutputStream(archive.toPath()))) {
+            for (final String entry : entries) {
+                jar.putNextEntry(new JarEntry(entry));
+                Files.copy(new File(root, entry).toPath(), jar);
+                jar.closeEntry();
+            }
+        }
+
+        return archive;
+    }
+
+    private static File write(final File root, final String path, final String code) throws IOException {
+        final File file = new File(root, path);
+
+        Files.createDirectories(file.getParentFile().toPath());
+        Files.write(file.toPath(), code.getBytes(StandardCharsets.UTF_8));
+
+        return file;
+    }
+
+    private static void javac(final File output, final File... sources) {
+        final List<String> arguments = new ArrayList<>(Arrays.asList("-nowarn", "-d", output.getPath()));
+
+        for (final File source : sources) {
+            arguments.add(source.getPath());
+        }
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, arguments.toArray(new String[0])));
     }
 }
