@@ -89,7 +89,58 @@ jobs:
           done
           exit 1
 
-      - name: Comment on the pull request
+      # Codex only reviews on request of an account connected to it, which the account of the
+      # workflow is not: the owner's token posts the request, and nothing else.
+      - name: Comment on the pull request, requesting a Codex review
+        env:
+          CODEX_GITHUB_TOKEN: ${{ secrets.CODEX_GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
         run: |
-          gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent \
-              -f body="All ${COUNT} checks have passed on ${SHA}."
+          set -euo pipefail
+
+          summary="All ${COUNT} checks have passed on ${SHA}."
+          comment() {
+            gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="$1"
+          }
+
+          # Reviews cost credits: only ask once there is nothing left to address.
+          issues="$(curl --fail --silent --show-error --retry 3 \
+              "https://sonarcloud.io/api/issues/search?componentKeys=${REPOSITORY/\//_}&pullRequest=${PULL_REQUEST}&issueStatuses=OPEN,CONFIRMED&ps=1" \
+              | jq '.total')"
+          threads="$(gh api graphql --paginate -F owner="${OWNER}" -F name="${REPOSITORY#*/}" -F number="${PULL_REQUEST}" \
+              -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $number) {
+                    reviewThreads(first: 100, after: $endCursor) {
+                      nodes { isResolved }
+                      pageInfo { hasNextPage endCursor }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | "open"')"
+          if [[ "${issues}" != 0 || -n "${threads}" ]]; then
+            comment "${summary} No Codex review was requested: open SonarCloud issues: ${issues}, unresolved review threads: $(grep -c open <<< "${threads}" || true)."
+            exit 0
+          fi
+
+          if [[ -z "${CODEX_GITHUB_TOKEN}" ]]; then
+            comment "${summary} No Codex review was requested, as the CODEX_GITHUB_TOKEN secret is not set."
+            exit 0
+          fi
+
+          requested="$(gh api --paginate "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments?per_page=100" \
+              --jq ".[] | select(.user.login == env.OWNER and (.body | startswith(\"@codex review\")) and (.body | contains(\"${SHA:0:8}\"))) | .id")"
+          if [[ -n "${requested}" ]]; then
+            echo "A Codex review of ${SHA} was already requested."
+            exit 0
+          fi
+
+          account="$(GH_TOKEN="${CODEX_GITHUB_TOKEN}" gh api user --jq .login)"
+          if [[ "${account}" != "${OWNER}" ]]; then
+            echo "::error::CODEX_GITHUB_TOKEN belongs to ${account}, not to ${OWNER}."
+            exit 1
+          fi
+
+          GH_TOKEN="${CODEX_GITHUB_TOKEN}" comment "@codex review
+
+          ${summary} There are no open SonarCloud issues and no unresolved review threads."
