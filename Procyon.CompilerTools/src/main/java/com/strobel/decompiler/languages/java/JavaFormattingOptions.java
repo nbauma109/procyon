@@ -19,14 +19,14 @@ package com.strobel.decompiler.languages.java;
 @SuppressWarnings("PublicField")
 public class JavaFormattingOptions {
     public boolean IndentNamespaceBody;
-    public boolean IndentClassBody;
-    public boolean IndentInterfaceBody;
-    public boolean IndentEnumBody;
-    public boolean IndentMethodBody;
-    public boolean IndentBlocks;
+    public boolean IndentClassBody = true;
+    public boolean IndentInterfaceBody = true;
+    public boolean IndentEnumBody = true;
+    public boolean IndentMethodBody = true;
+    public boolean IndentBlocks = true;
     public boolean IndentSwitchBody;
     public boolean IndentCaseBody;
-    public boolean IndentBreakStatements;
+    public boolean IndentBreakStatements = true;
     public boolean AlignEmbeddedUsingStatements;
     public boolean AlignEmbeddedIfStatements;
     public BraceStyle AnonymousClassBraceStyle = BraceStyle.DoNotChange;
@@ -93,7 +93,7 @@ public class JavaFormattingOptions {
     public boolean SpaceBeforeCatchParentheses;
     public boolean SpaceBeforeSwitchParentheses;
     public boolean SpaceBeforeSynchronizedParentheses;
-    public boolean SpaceBeforeUsingParentheses;
+    public boolean SpaceBeforeUsingParentheses = true;
     public boolean SpaceAroundAssignment;
     public boolean SpaceAroundLogicalOperator;
     public boolean SpaceAroundEqualityOperator;
@@ -131,7 +131,7 @@ public class JavaFormattingOptions {
     public boolean SpaceBeforeArrayDeclarationBrackets;
     public boolean SpaceInNamedArgumentAfterDoubleColon;
     public int BlankLinesAfterPackageDeclaration;
-    public int BlankLinesAfterImports;
+    public int BlankLinesAfterImports = 1;
     public int BlankLinesBeforeFirstDeclaration;
     public int BlankLinesBetweenTypes;
     public int BlankLinesBetweenFields;
@@ -171,7 +171,7 @@ public class JavaFormattingOptions {
         options.PlaceFinallyOnNewLine = false;
         options.PlaceWhileOnNewLine = false;
         options.ArrayInitializerWrapping = Wrapping.WrapIfTooLong;
-        options.ArrayInitializerBraceStyle = BraceStyle.EndOfLine;
+        options.ArrayInitializerBraceStyle = BraceStyle.DoNotChange;
 
         options.SpaceBeforeMethodCallParentheses = false;
         options.SpaceBeforeMethodDeclarationParentheses = false;
@@ -221,7 +221,7 @@ public class JavaFormattingOptions {
         options.SpaceAfterConditionalOperatorSeparator = true;
 
         options.SpacesWithinBrackets = false;
-        options.SpacesBeforeBrackets = true;
+        options.SpacesBeforeBrackets = false;
         options.SpaceBeforeBracketComma = false;
         options.SpaceAfterBracketComma = true;
 
@@ -229,7 +229,7 @@ public class JavaFormattingOptions {
         options.SpaceAfterForSemicolon = true;
         options.SpaceAfterTypecast = false;
 
-        options.AlignEmbeddedIfStatements = true;
+        options.AlignEmbeddedIfStatements = false;
         options.AlignEmbeddedUsingStatements = true;
         options.SpaceBeforeMethodDeclarationParameterComma = false;
         options.SpaceAfterMethodDeclarationParameterComma = true;
@@ -241,7 +241,7 @@ public class JavaFormattingOptions {
         options.SpaceBeforeIndexerDeclarationBracket = true;
         options.SpaceWithinIndexerDeclarationBracket = false;
         options.SpaceBeforeIndexerDeclarationParameterComma = false;
-        options.SpaceInNamedArgumentAfterDoubleColon = true;
+        options.SpaceInNamedArgumentAfterDoubleColon = false;
 
         options.SpaceAfterIndexerDeclarationParameterComma = true;
 
@@ -257,7 +257,7 @@ public class JavaFormattingOptions {
 
         options.SpaceWithinRecordDeclarationParentheses = false;
 
-        options.KeepCommentsAtFirstColumn = true;
+        options.KeepCommentsAtFirstColumn = false;
 
         return options;
     }
