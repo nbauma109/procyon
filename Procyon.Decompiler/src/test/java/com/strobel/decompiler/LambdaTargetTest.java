@@ -303,6 +303,27 @@ public class LambdaTargetTest extends RoundTripSupport {
         assertRoundTripsOf(OVERLOADED, "-g:none", "--compiler-target", "1.7");
     }
 
+    private static final String HOSTED =
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public static String run() {\n" +
+        "        Object host = new Object() {\n" +
+        "            boolean negate() { return true; }\n" +
+        "            public String toString() {\n" +
+        "                Predicate<String> f = x -> this.negate();\n" +
+        "                return \"\" + f.test(\"a\");\n" +
+        "            }\n" +
+        "        };\n" +
+        "        return host.toString();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheEnclosingMemberWhichTheInterfaceWouldHide() throws Exception {
+        assertRoundTripsOf(HOSTED, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(HOSTED, "-g:none", "--compiler-target", "1.7");
+    }
+
     @Test
     public void writesLambdasWithStatementBodiesAsAnonymousClasses() throws Exception {
         for (final String debug : new String[] { "-g", "-g:none" }) {

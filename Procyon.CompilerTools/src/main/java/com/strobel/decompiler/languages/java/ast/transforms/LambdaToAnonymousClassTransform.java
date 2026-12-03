@@ -481,16 +481,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         collectMemberNames(type, fields, methods);
 
-        final Set<String> own = new HashSet<>();
-
-        for (final AstNode n : code.getDescendantsAndSelf()) {
-            if (n instanceof ParameterDeclaration) {
-                own.add(((ParameterDeclaration) n).getName());
-            }
-            else if (n instanceof VariableInitializer) {
-                own.add(((VariableInitializer) n).getName());
-            }
-        }
+        final Set<String> own = declaredNames(code);
 
         for (final AstNode n : code.getDescendantsAndSelf()) {
             final boolean isInvoked = n.getParent() instanceof InvocationExpression && n.getRole() == Roles.TARGET_EXPRESSION;
@@ -501,6 +492,40 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                            : fields.contains(name) && !own.contains(name))) {
 
                 return true;
+            }
+        }
+
+        // Within an anonymous class, nothing can name the instance whose member the interface hides.
+        return Enclosing.of(code)._isAnonymous && usesHiddenMember(code, fields, methods);
+    }
+
+    private static Set<String> declaredNames(final AstNode code) {
+        final Set<String> names = new HashSet<>();
+
+        for (final AstNode n : code.getDescendantsAndSelf()) {
+            if (n instanceof ParameterDeclaration) {
+                names.add(((ParameterDeclaration) n).getName());
+            }
+            else if (n instanceof VariableInitializer) {
+                names.add(((VariableInitializer) n).getName());
+            }
+        }
+
+        return names;
+    }
+
+    private static boolean usesHiddenMember(final AstNode code, final Set<String> fields, final Set<String> methods) {
+        for (final AstNode n : code.getDescendantsAndSelf()) {
+            if (n instanceof MemberReferenceExpression &&
+                ((MemberReferenceExpression) n).getTarget() instanceof ThisReferenceExpression &&
+                ((ThisReferenceExpression) ((MemberReferenceExpression) n).getTarget()).getTarget().isNull()) {
+
+                final String name = ((MemberReferenceExpression) n).getMemberName();
+                final boolean isInvoked = n.getParent() instanceof InvocationExpression && n.getRole() == Roles.TARGET_EXPRESSION;
+
+                if (isInvoked ? methods.contains(name) : fields.contains(name)) {
+                    return true;
+                }
             }
         }
 
@@ -979,10 +1004,11 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final String name = unusedName(RECEIVER_NAME, usedNames);
         final FieldDeclaration field = new FieldDeclaration();
-        final TypeReference type = MetadataHelper.erase(target.getDeclaringType());
 
         field.setName(name);
-        field.setReturnType(makeType(type));
+        // A cast states the type arguments, which the declaring type of the method lacks.
+        field.setReturnType(receiver instanceof CastExpression ? ((CastExpression) receiver).getType().clone()
+                                                               : makeType(MetadataHelper.erase(target.getDeclaringType())));
         declareModifier(field, Flags.Flag.PRIVATE);
         declareModifier(field, Flags.Flag.FINAL);
         field.getVariables().add(new VariableInitializer(name, receiver.clone()));
