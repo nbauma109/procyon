@@ -34,16 +34,16 @@ public abstract class AbstractLineNumberFormatter {
 
     private static final Pattern CONTINUATION_HEADER = Pattern.compile("^(\\}|else\\b|catch\\b|finally\\b).*");
 
-    /** The headers of the blocks whose braces may be omitted around a single simple statement. */
-    private static final Pattern OPTIONAL_BLOCK_HEADER = Pattern.compile(
-        "^(\\}\\s*)?(else\\s+if\\s*\\(.*\\)|else|if\\s*\\(.*\\)|for\\s*\\(.*\\)|while\\s*\\(.*\\))\\s*\\{$"
-    );
+    /** The headers of the conditional blocks and loops, without the braces around them. */
+    private static final Pattern CONDITIONAL_HEADER = Pattern.compile("^(else\\s+if|if|for|while)\\s*\\(.*\\)$");
 
-    /** A declaration may not be the body of a statement which has no braces. */
-    private static final Pattern DECLARATION = Pattern.compile(
-        "^(@.*|(final\\s+)?(?!(return|throw|yield|break|continue|assert)\\b)[\\w$.]+(\\s*<.*>)?(\\s*\\[\\s*\\])*" +
-        "\\s+[\\w$]+(\\s*\\[\\s*\\])*\\s*(=(?!=)|;|,).*)"
-    );
+    private static final Pattern JUMP = Pattern.compile("^(return|throw|yield|break|continue|assert)\\b.*");
+
+    private static final Pattern TYPE_ARGUMENTS = Pattern.compile("<[^<>]*>");
+
+    private static final Pattern ARRAY_BRACKETS = Pattern.compile("\\[\\s*\\]");
+
+    private static final Pattern VARIABLE = Pattern.compile("^[\\w$.]+\\s+[\\w$]+\\s*([;,]|=(?!=)).*");
 
     private final List<LineNumberPosition> _positions;
     private final EnumSet<LineNumberOption> _options;
@@ -214,46 +214,76 @@ public abstract class AbstractLineNumberFormatter {
         int excess = output.size() + segment.size() - wantedLine;
 
         if (excess < 0) {
-            int gap = paddingIndex(segment);
-
-            //
-            // Never insert lines inside a text block.
-            //
-            while (gap > 0 && !segment.get(gap).source.startsInCode()) {
-                gap--;
-            }
-
-            for (; excess < 0; excess++) {
-                segment.add(gap, new OutputLine(new SourceLine("", SourceLine.State.CODE)));
-            }
+            pad(segment, -excess);
         }
         else {
-            //
-            // Prefer removing blank lines to joining lines.
-            //
-            for (int i = 0; excess > 0 && i < segment.size() - 1; i++) {
-                if (segment.get(i).source.isBlank()) {
-                    segment.remove(i--);
-                    excess--;
-                }
-            }
-
-            _overflow += Math.max(excess, 0);
-
-            excess -= removeOptionalBraces(output, segment, excess);
-
-            for (int i = segment.size() - 1; excess > 0 && i >= 0; i--) {
-                final OutputLine previous = i > 0 ? segment.get(i - 1)
-                                                  : output.isEmpty() ? null : output.get(output.size() - 1);
-
-                if (previous != null && previous.tryAppend(segment.get(i))) {
-                    segment.remove(i);
-                    excess--;
-                }
-            }
+            squeeze(output, segment, excess);
         }
 
         output.addAll(segment);
+    }
+
+    private static void pad(final List<OutputLine> segment, final int missing) {
+        int gap = paddingIndex(segment);
+
+        //
+        // Never insert lines inside a text block.
+        //
+        while (gap > 0 && !segment.get(gap).source.startsInCode()) {
+            gap--;
+        }
+
+        for (int i = 0; i < missing; i++) {
+            segment.add(gap, new OutputLine(new SourceLine("", SourceLine.State.CODE)));
+        }
+    }
+
+    private void squeeze(final List<OutputLine> output, final List<OutputLine> segment, final int excess) {
+        //
+        // Prefer removing blank lines to joining lines.
+        //
+        int remaining = excess - removeBlankLines(segment, excess);
+
+        _overflow += Math.max(remaining, 0);
+
+        remaining -= removeOptionalBraces(output, segment, remaining);
+
+        joinLines(output, segment, remaining);
+    }
+
+    /**
+     * Removes blank lines from a segment, as far as lines are missing.
+     *
+     * @return the number of lines saved
+     */
+    private static int removeBlankLines(final List<OutputLine> segment, final int excess) {
+        int saved = 0;
+        int i = 0;
+
+        while (saved < excess && i < segment.size() - 1) {
+            if (segment.get(i).source.isBlank()) {
+                segment.remove(i);
+                saved++;
+            }
+            else {
+                i++;
+            }
+        }
+
+        return saved;
+    }
+
+    private static void joinLines(final List<OutputLine> output, final List<OutputLine> segment, final int excess) {
+        int remaining = excess;
+
+        for (int i = segment.size() - 1; remaining > 0 && i >= 0; i--) {
+            final OutputLine previous = lineBefore(output, segment, i - 1);
+
+            if (previous != null && previous.tryAppend(segment.get(i))) {
+                segment.remove(i);
+                remaining--;
+            }
+        }
     }
 
     /**
@@ -279,20 +309,27 @@ public abstract class AbstractLineNumberFormatter {
             return header;
         }
 
-        for (int i = anchor - 1; i >= 0; i--) {
-            if (segment.get(i).source.isBlank() && segment.get(i).source.startsInCode()) {
-                return i;
-            }
+        return lastBlankLine(segment, anchor);
+    }
+
+    /**
+     * Returns the index of the last blank line before the given one, or that index if there is none.
+     */
+    private static int lastBlankLine(final List<OutputLine> segment, final int end) {
+        int i = end - 1;
+
+        while (i >= 0 && !(segment.get(i).source.isBlank() && segment.get(i).source.startsInCode())) {
+            i--;
         }
 
-        return anchor;
+        return i >= 0 ? i : end;
     }
 
     private static boolean isMemberHeader(final String line) {
         return line.indexOf('(') >= 0 &&
                !TYPE_HEADER.matcher(line).find() &&
                !CONTINUATION_HEADER.matcher(line).matches() &&
-               !OPTIONAL_BLOCK_HEADER.matcher(line.endsWith("{") ? line : line + " {").matches();
+               !isOptionalBlockHeader(line.endsWith("{") ? line : line + " {");
     }
 
     /**
@@ -302,36 +339,82 @@ public abstract class AbstractLineNumberFormatter {
      */
     private static int removeOptionalBraces(final List<OutputLine> output, final List<OutputLine> segment, final int excess) {
         int saved = 0;
+        int i = 0;
 
-        for (int i = 0; saved < excess && i < segment.size() - 1; i++) {
-            final OutputLine closing = segment.get(i);
-
-            if (closing.lineNumber != LineNumberPrintWriter.NO_LINE_NUMBER || !"}".equals(closing.trimmed())) {
-                continue;
-            }
-
-            final OutputLine statement = lineBefore(output, segment, i - 1);
-            final OutputLine header = lineBefore(output, segment, i - 2);
-
-            if (statement == null || header == null || statement.joined ||
-                !statement.source.startsInCode() || !header.source.startsInCode()) {
-
-                continue;
-            }
-
-            final String body = statement.trimmed();
-
-            if (body.endsWith(";") &&
-                !DECLARATION.matcher(body).matches() &&
-                OPTIONAL_BLOCK_HEADER.matcher(header.trimmed()).matches()) {
-
-                header.source.removeOpeningBrace();
-                segment.remove(i--);
+        while (saved < excess && i < segment.size() - 1) {
+            if (closesOptionalBlock(output, segment, i)) {
+                lineBefore(output, segment, i - 2).source.removeOpeningBrace();
+                segment.remove(i);
                 saved++;
+            }
+            else {
+                i++;
             }
         }
 
         return saved;
+    }
+
+    /**
+     * Whether a line closes a block around a single statement, which does not need its braces.
+     */
+    private static boolean closesOptionalBlock(final List<OutputLine> output, final List<OutputLine> segment, final int index) {
+        final OutputLine closing = segment.get(index);
+
+        if (closing.lineNumber != LineNumberPrintWriter.NO_LINE_NUMBER || !"}".equals(closing.trimmed())) {
+            return false;
+        }
+
+        final OutputLine statement = lineBefore(output, segment, index - 1);
+        final OutputLine header = lineBefore(output, segment, index - 2);
+
+        if (statement == null || header == null || statement.joined ||
+            !statement.source.startsInCode() || !header.source.startsInCode()) {
+
+            return false;
+        }
+
+        final String body = statement.trimmed();
+
+        return body.endsWith(";") && !isDeclaration(body) && isOptionalBlockHeader(header.trimmed());
+    }
+
+    /**
+     * Whether the braces of the block a line opens may be omitted around a single simple statement.
+     */
+    private static boolean isOptionalBlockHeader(final String line) {
+        if (!line.endsWith("{")) {
+            return false;
+        }
+
+        String header = line.substring(line.startsWith("}") ? 1 : 0, line.length() - 1).trim();
+
+        return "else".equals(header) || CONDITIONAL_HEADER.matcher(header).matches();
+    }
+
+    /**
+     * Whether a statement may declare something, as such a statement may not be the body of one
+     * which has no braces.
+     */
+    private static boolean isDeclaration(final String statement) {
+        if (statement.startsWith("@")) {
+            return true;
+        }
+
+        String text = statement.startsWith("final ") ? statement.substring("final ".length()).trim() : statement;
+
+        if (JUMP.matcher(text).matches()) {
+            return false;
+        }
+
+        String erased = ARRAY_BRACKETS.matcher(text).replaceAll("");
+
+        while (!erased.equals(text)) {
+            text = erased;
+            erased = ARRAY_BRACKETS.matcher(TYPE_ARGUMENTS.matcher(text).replaceAll("")).replaceAll("");
+        }
+
+        return VARIABLE.matcher(text).matches();
     }
 
     /**

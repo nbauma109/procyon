@@ -70,6 +70,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         TypeReference type;
         String name;
         final List<TypeReference> parameterTypes = new ArrayList<>();
+        /** The last parameter of the implemented method, if it takes a variable number of arguments. */
+        ParameterDefinition variableParameter;
         TypeReference returnType;
         /** The types the implementation expects, which may be more specific than the declared ones. */
         final List<TypeReference> expectedTypes = new ArrayList<>();
@@ -100,19 +102,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final TypeReference contextType = contextType(node, definition);
         final TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
-        MethodReference method = findFunctionMethod(definition, callSite.getMethodName(), (IMethodSignature) erased);
-
-        if (method == null) {
-            return null;
-        }
-
-        if (parameterized != null) {
-            final TypeReference owner = MetadataHelper.asSuper(method.getDeclaringType(), parameterized);
-
-            if (owner != null && !MetadataHelper.isRawType(owner)) {
-                method = MetadataHelper.asMemberOf(method, owner);
-            }
-        }
+        final MethodReference method = asMemberOf(
+            findFunctionMethod(definition, callSite.getMethodName(), (IMethodSignature) erased),
+            parameterized
+        );
 
         if (method == null) {
             return null;
@@ -128,6 +121,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         function.returnType = declarable(method.getReturnType(), parameterized == null);
+        function.variableParameter = variableParameter(method);
 
         for (final ParameterDefinition parameter : ((IMethodSignature) instantiated).getParameters()) {
             function.expectedTypes.add(parameter.getParameterType());
@@ -143,6 +137,33 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return function;
+    }
+
+    private static ParameterDefinition variableParameter(final MethodReference method) {
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null || !definition.isVarArgs() || definition.getParameters().isEmpty()) {
+            return null;
+        }
+
+        return definition.getParameters().get(definition.getParameters().size() - 1);
+    }
+
+    /**
+     * Returns a method as seen from the given type arguments of its interface, if there are any.
+     */
+    private static MethodReference asMemberOf(final MethodReference method, final TypeReference parameterized) {
+        if (method == null || parameterized == null) {
+            return method;
+        }
+
+        final TypeReference owner = MetadataHelper.asSuper(method.getDeclaringType(), parameterized);
+
+        if (owner == null || MetadataHelper.isRawType(owner)) {
+            return method;
+        }
+
+        return MetadataHelper.asMemberOf(method, owner);
     }
 
     private static Expression detach(final Expression node) {
@@ -273,17 +294,33 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        final Set<String> usedNames = namesAround(node);
         final MethodDeclaration method = declareMethod(function);
         final BlockStatement body = new BlockStatement();
-        final List<ParameterDeclaration> lambdaParameters = new ArrayList<>();
+
+        declareParameters(node, function, method, body);
+        makeCapturedVariablesFinal(node);
+        enclosing.qualify(node.getBody());
+        moveBody(node.getBody(), function, body);
+        method.setBody(body);
+
+        return replace(node, function, method);
+    }
+
+    /**
+     * Declares the parameters of the method implementing a lambda.  Where the interface declares a
+     * less specific type than the lambda expects, a local variable with the expected type receives
+     * the value.
+     */
+    private void declareParameters(
+        final LambdaExpression node,
+        final Function function,
+        final MethodDeclaration method,
+        final BlockStatement body) {
+
+        final Set<String> usedNames = namesAround(node);
+        int i = 0;
 
         for (final ParameterDeclaration parameter : node.getParameters()) {
-            lambdaParameters.add(parameter);
-        }
-
-        for (int i = 0; i < lambdaParameters.size(); i++) {
-            final ParameterDeclaration parameter = lambdaParameters.get(i);
             final TypeReference declared = function.parameterTypes.get(i);
             final ParameterDefinition definition = parameter.getUserData(Keys.PARAMETER_DEFINITION);
             final TypeReference expected = definition != null ? definition.getParameterType()
@@ -291,7 +328,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             final String name = parameter.getName();
 
             if (isSameErasure(declared, expected)) {
-                method.getParameters().add(declareParameter(name, declared));
+                method.getParameters().add(declareParameter(name, function, i));
             }
             else {
                 final String argumentName = unusedName(PARAMETER_PREFIX + i, usedNames);
@@ -302,64 +339,88 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 );
 
                 local.addModifier(Flags.Flag.FINAL);
-                method.getParameters().add(declareParameter(argumentName, declared));
+                method.getParameters().add(declareParameter(argumentName, function, i));
                 body.getStatements().add(local);
             }
+
+            i++;
         }
+    }
 
-        makeCapturedVariablesFinal(node);
-        enclosing.qualify(node.getBody());
-
-        final AstNode lambdaBody = node.getBody();
-
+    private static void moveBody(final AstNode lambdaBody, final Function function, final BlockStatement target) {
         lambdaBody.remove();
 
-        if (lambdaBody instanceof BlockStatement) {
-            final List<Statement> statements = new ArrayList<>();
-
-            for (final Statement statement : ((BlockStatement) lambdaBody).getStatements()) {
-                statements.add(statement);
-            }
-
-            for (final Statement statement : statements) {
-                statement.remove();
-                body.getStatements().add(statement);
-            }
-        }
-        else {
-            body.getStatements().add(complete((Expression) lambdaBody, function));
+        if (!(lambdaBody instanceof BlockStatement)) {
+            target.getStatements().add(complete((Expression) lambdaBody, function));
+            return;
         }
 
-        method.setBody(body);
+        final List<Statement> statements = new ArrayList<>();
 
-        return replace(node, function, method);
+        for (final Statement statement : ((BlockStatement) lambdaBody).getStatements()) {
+            statements.add(statement);
+        }
+
+        for (final Statement statement : statements) {
+            statement.remove();
+            target.getStatements().add(statement);
+        }
     }
 
     // </editor-fold>
 
     // <editor-fold defaultstate="collapsed" desc="Method References">
 
+    private static final class Reference {
+        /** The referenced method, or null for the constructor of an array. */
+        MethodReference target;
+        MethodDefinition definition;
+        boolean isType;
+        boolean isConstructor;
+        boolean isArray;
+        /** Whether the receiver of the method is the first parameter of the function. */
+        boolean isUnbound;
+    }
+
+    private static Reference referenceOf(final MethodGroupExpression node) {
+        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final Expression qualifier = node.getTarget();
+        final Reference reference = new Reference();
+
+        reference.isType = qualifier instanceof TypeReferenceExpression;
+        reference.isConstructor = "new".equals(node.getMethodName());
+        reference.isArray = reference.isType && reference.isConstructor &&
+                            ((TypeReferenceExpression) qualifier).getType() instanceof ComposedType;
+
+        if (reference.isArray) {
+            return reference;
+        }
+
+        if (!(member instanceof MethodReference)) {
+            return null;
+        }
+
+        reference.target = (MethodReference) member;
+        reference.definition = reference.target.resolve();
+
+        if (reference.definition != null && reference.definition.isSynthetic()) {
+            return null;
+        }
+
+        reference.isUnbound = reference.isType && !reference.isConstructor &&
+                              reference.definition != null && !reference.definition.isStatic();
+
+        return reference;
+    }
+
     private AnonymousObjectCreationExpression rewriteMethodGroup(final MethodGroupExpression node) {
-        final MemberReference reference = node.getUserData(Keys.MEMBER_REFERENCE);
+        final Reference reference = referenceOf(node);
+
+        if (reference == null) {
+            return null;
+        }
 
         final Expression qualifier = node.getTarget();
-        final boolean isType = qualifier instanceof TypeReferenceExpression;
-        final boolean isConstructor = "new".equals(node.getMethodName());
-        final boolean isArray = isType && isConstructor &&
-                                ((TypeReferenceExpression) qualifier).getType() instanceof ComposedType;
-
-        if (!isArray && !(reference instanceof MethodReference) || context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
-            return null;
-        }
-
-        final MethodReference target = isArray ? null : (MethodReference) reference;
-        final MethodDefinition definition = target != null ? target.resolve() : null;
-
-        if (definition != null && definition.isSynthetic()) {
-            return null;
-        }
-
-        final boolean isUnbound = isType && !isConstructor && definition != null && !definition.isStatic();
         final Enclosing enclosing = Enclosing.of(node);
 
         if (!enclosing.canMove(qualifier, node.getMethodName())) {
@@ -368,20 +429,19 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final Function function = describe(node);
 
-        if (function == null) {
+        if (function == null || !fits(reference, function.parameterTypes.size())) {
             return null;
         }
 
         final Set<String> usedNames = namesAround(node);
         final MethodDeclaration method = declareMethod(function);
-        final List<Expression> arguments = new ArrayList<>();
         final List<String> parameterNames = new ArrayList<>();
 
         for (int i = 0; i < function.parameterTypes.size(); i++) {
             final String name = unusedName(PARAMETER_PREFIX + i, usedNames);
 
             parameterNames.add(name);
-            method.getParameters().add(declareParameter(name, function.parameterTypes.get(i)));
+            method.getParameters().add(declareParameter(name, function, i));
         }
 
         makeCapturedVariablesFinal(node);
@@ -391,92 +451,153 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         // The qualifier may have been replaced while qualifying it.
         //
         final Expression receiver = node.getTarget();
+        final List<Expression> arguments = arguments(reference, function, parameterNames);
         final List<EntityDeclaration> members = new ArrayList<>();
-        final int first = isUnbound ? 1 : 0;
-
-        if (isUnbound && parameterNames.isEmpty()) {
-            return null;
-        }
-
-        for (int i = first; i < parameterNames.size(); i++) {
-            arguments.add(isArray ? new IdentifierExpression(Expression.MYSTERY_OFFSET, parameterNames.get(i))
-                                  : argument(function, i, parameterNames.get(i), target, definition, i - first));
-        }
-
         final Expression invocation;
 
-        if (isArray) {
-            if (arguments.size() != 1) {
-                return null;
-            }
-
-            final ArrayCreationExpression array = new ArrayCreationExpression(Expression.MYSTERY_OFFSET);
-            AstType elementType = ((TypeReferenceExpression) receiver).getType().clone();
-            int rank = 0;
-
-            if (elementType instanceof ComposedType) {
-                for (final ArraySpecifier ignored : ((ComposedType) elementType).getArraySpecifiers()) {
-                    rank++;
-                }
-
-                elementType = ((ComposedType) elementType).getBaseType().clone();
-            }
-
-            array.setType(elementType);
-            array.getDimensions().add(arguments.get(0));
-
-            for (int i = 1; i < rank; i++) {
-                array.getAdditionalArraySpecifiers().add(new ArraySpecifier());
-            }
-
-            invocation = array;
+        if (reference.isArray) {
+            invocation = createArray((TypeReferenceExpression) receiver, arguments.get(0));
         }
-        else if (isConstructor) {
-            final ObjectCreationExpression creation = new ObjectCreationExpression(
-                Expression.MYSTERY_OFFSET,
-                ((TypeReferenceExpression) receiver).getType().clone()
-            );
-
-            creation.getArguments().addAll(arguments);
-            creation.putUserData(Keys.MEMBER_REFERENCE, target);
-            invocation = creation;
+        else if (reference.isConstructor) {
+            invocation = createObject((TypeReferenceExpression) receiver, reference.target, arguments);
         }
         else {
-            final Expression invocationTarget;
+            final Expression target = invocationTarget(reference, receiver, function, parameterNames, usedNames, members);
+            final InvocationExpression call = target.invoke(node.getMethodName(), arguments.toArray(new Expression[0]));
 
-            if (isUnbound) {
-                final TypeReference declared = function.parameterTypes.get(0);
-                Expression instance = new IdentifierExpression(Expression.MYSTERY_OFFSET, parameterNames.get(0));
-
-                if (!MetadataHelper.isAssignableFrom(MetadataHelper.erase(target.getDeclaringType()),
-                                                     MetadataHelper.erase(declared))) {
-
-                    instance = cast(function.expectedTypes.get(0), declared, instance);
-                }
-
-                invocationTarget = instance;
-            }
-            else if (isType || isStable(receiver)) {
-                invocationTarget = receiver.clone();
-            }
-            else {
-                invocationTarget = storeReceiver(receiver, target, usedNames, members);
-            }
-
-            if (!isType && !(receiver instanceof ThisReferenceExpression) && !(receiver instanceof SuperReferenceExpression)) {
-                members.add(nullCheck(invocationTarget.clone()));
-            }
-
-            final InvocationExpression call = invocationTarget.invoke(node.getMethodName(), arguments.toArray(new Expression[0]));
-
-            call.putUserData(Keys.MEMBER_REFERENCE, target);
-            call.getTarget().putUserData(Keys.MEMBER_REFERENCE, target);
+            call.putUserData(Keys.MEMBER_REFERENCE, reference.target);
+            call.getTarget().putUserData(Keys.MEMBER_REFERENCE, reference.target);
             invocation = call;
         }
 
+        method.setBody(bodyReturning(invocation, resultType(reference, function), function));
+        members.add(method);
+
+        return replace(node, function, members.toArray(new EntityDeclaration[0]));
+    }
+
+    private static boolean fits(final Reference reference, final int parameterCount) {
+        if (reference.isArray) {
+            return parameterCount == 1;
+        }
+
+        return !reference.isUnbound || parameterCount > 0;
+    }
+
+    private List<Expression> arguments(
+        final Reference reference,
+        final Function function,
+        final List<String> parameterNames) {
+
+        final List<Expression> arguments = new ArrayList<>();
+        final int first = reference.isUnbound ? 1 : 0;
+
+        for (int i = first; i < parameterNames.size(); i++) {
+            arguments.add(
+                reference.isArray ? new IdentifierExpression(Expression.MYSTERY_OFFSET, parameterNames.get(i))
+                                  : argument(function, i, parameterNames.get(i), reference, i - first)
+            );
+        }
+
+        return arguments;
+    }
+
+    private static Expression createArray(final TypeReferenceExpression qualifier, final Expression length) {
+        final ArrayCreationExpression array = new ArrayCreationExpression(Expression.MYSTERY_OFFSET);
+        AstType elementType = qualifier.getType().clone();
+        int rank = 0;
+
+        if (elementType instanceof ComposedType) {
+            for (final ArraySpecifier ignored : ((ComposedType) elementType).getArraySpecifiers()) {
+                rank++;
+            }
+
+            elementType = ((ComposedType) elementType).getBaseType().clone();
+        }
+
+        array.setType(elementType);
+        array.getDimensions().add(length);
+
+        for (int i = 1; i < rank; i++) {
+            array.getAdditionalArraySpecifiers().add(new ArraySpecifier());
+        }
+
+        return array;
+    }
+
+    private static Expression createObject(
+        final TypeReferenceExpression qualifier,
+        final MethodReference constructor,
+        final List<Expression> arguments) {
+
+        final ObjectCreationExpression creation = new ObjectCreationExpression(
+            Expression.MYSTERY_OFFSET,
+            qualifier.getType().clone()
+        );
+
+        creation.getArguments().addAll(arguments);
+        creation.putUserData(Keys.MEMBER_REFERENCE, constructor);
+
+        return creation;
+    }
+
+    /**
+     * Returns the expression a referenced method is invoked on, adding the members needed to
+     * evaluate it as the method reference did.
+     */
+    private Expression invocationTarget(
+        final Reference reference,
+        final Expression receiver,
+        final Function function,
+        final List<String> parameterNames,
+        final Set<String> usedNames,
+        final List<EntityDeclaration> members) {
+
+        if (reference.isUnbound) {
+            final TypeReference declared = function.parameterTypes.get(0);
+            final Expression instance = new IdentifierExpression(Expression.MYSTERY_OFFSET, parameterNames.get(0));
+
+            if (MetadataHelper.isAssignableFrom(MetadataHelper.erase(reference.target.getDeclaringType()),
+                                                MetadataHelper.erase(declared))) {
+
+                return instance;
+            }
+
+            return cast(function.expectedTypes.get(0), declared, instance);
+        }
+
+        if (reference.isType) {
+            return receiver.clone();
+        }
+
+        final Expression target = isStable(receiver) ? receiver.clone()
+                                                     : storeReceiver(receiver, reference.target, usedNames, members);
+
+        if (!(receiver instanceof ThisReferenceExpression) && !(receiver instanceof SuperReferenceExpression)) {
+            members.add(nullCheck(target.clone()));
+        }
+
+        return target;
+    }
+
+    private static TypeReference resultType(final Reference reference, final Function function) {
+        if (reference.isArray) {
+            return function.returnType;
+        }
+
+        if (reference.isConstructor) {
+            return reference.target.getDeclaringType();
+        }
+
+        return reference.target.getReturnType();
+    }
+
+    private BlockStatement bodyReturning(
+        final Expression invocation,
+        final TypeReference returned,
+        final Function function) {
+
         final BlockStatement body = new BlockStatement();
-        final TypeReference returned = isArray ? function.returnType
-                                               : isConstructor ? target.getDeclaringType() : target.getReturnType();
 
         if (function.returnType.getSimpleType() != JvmType.Void &&
             !returned.isPrimitive() &&
@@ -490,23 +611,20 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             body.getStatements().add(complete(invocation, function));
         }
 
-        method.setBody(body);
-        members.add(method);
-
-        return replace(node, function, members.toArray(new EntityDeclaration[0]));
+        return body;
     }
 
     private Expression argument(
         final Function function,
         final int index,
         final String name,
-        final MethodReference target,
-        final MethodDefinition definition,
+        final Reference reference,
         final int targetIndex) {
 
+        final MethodDefinition definition = reference.definition;
         final TypeReference declared = function.parameterTypes.get(index);
         final TypeReference expected = function.expectedTypes.get(index);
-        final List<ParameterDefinition> parameters = target.getParameters();
+        final List<ParameterDefinition> parameters = reference.target.getParameters();
         Expression argument = new IdentifierExpression(Expression.MYSTERY_OFFSET, name);
 
         if (targetIndex >= parameters.size() ||
@@ -586,8 +704,13 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return method;
     }
 
-    private ParameterDeclaration declareParameter(final String name, final TypeReference type) {
-        final ParameterDeclaration parameter = new ParameterDeclaration(name, makeType(type));
+    private ParameterDeclaration declareParameter(final String name, final Function function, final int index) {
+        final ParameterDeclaration parameter = new ParameterDeclaration(name, makeType(function.parameterTypes.get(index)));
+
+        // The definition tells the output that the parameter is written with an ellipsis.
+        if (function.variableParameter != null && function.variableParameter.getPosition() == index) {
+            parameter.putUserData(Keys.PARAMETER_DEFINITION, function.variableParameter);
+        }
 
         declareModifier(parameter, Flags.Flag.FINAL);
 
@@ -716,49 +839,94 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
     private static void makeDeclarationFinal(final AstNode use, final String name) {
         for (AstNode child = use, n = use.getParent(); n != null && !n.isNull(); child = n, n = n.getParent()) {
-            if (n instanceof BlockStatement || n instanceof ForStatement || n instanceof SwitchSection) {
-                for (AstNode s = child; s != null; s = s.getPreviousSibling()) {
-                    if (s instanceof VariableDeclarationStatement && declares((VariableDeclarationStatement) s, name)) {
-                        final VariableDeclarationStatement declaration = (VariableDeclarationStatement) s;
-
-                        if (!declaration.getModifiers().contains(Flags.Flag.FINAL)) {
-                            declaration.addModifier(Flags.Flag.FINAL);
-                        }
-
-                        return;
-                    }
-                }
-            }
-            else if (n instanceof ForEachStatement && name.equals(((ForEachStatement) n).getVariableName())) {
-                final ForEachStatement loop = (ForEachStatement) n;
-
-                if (!loop.getVariableModifiers().contains(Flags.Flag.FINAL)) {
-                    loop.addVariableModifier(Flags.Flag.FINAL);
-                }
-
+            if (finalizeDeclaration(n, child, name)) {
                 return;
-            }
-            else if (n instanceof CatchClause && name.equals(((CatchClause) n).getVariableName())) {
-                final CatchClause clause = (CatchClause) n;
-
-                if (!clause.getVariableModifiers().contains(Flags.Flag.FINAL)) {
-                    clause.addVariableModifier(Flags.Flag.FINAL);
-                }
-
-                return;
-            }
-            else if (n instanceof EntityDeclaration || n instanceof LambdaExpression) {
-                for (final ParameterDeclaration parameter : n.getChildrenByRole(Roles.PARAMETER)) {
-                    if (name.equals(parameter.getName())) {
-                        if (n instanceof EntityDeclaration && !parameter.hasModifier(Flags.Flag.FINAL)) {
-                            declareModifier(parameter, Flags.Flag.FINAL);
-                        }
-
-                        return;
-                    }
-                }
             }
         }
+    }
+
+    /**
+     * Makes the variable of the given name final if the node, reached from one of its children,
+     * declares it.
+     *
+     * @return whether the node declares the variable
+     */
+    private static boolean finalizeDeclaration(final AstNode node, final AstNode child, final String name) {
+        if (node instanceof BlockStatement || node instanceof ForStatement || node instanceof SwitchSection) {
+            return finalizeLocal(child, name);
+        }
+
+        if (node instanceof ForEachStatement) {
+            return finalizeLoopVariable((ForEachStatement) node, name);
+        }
+
+        if (node instanceof CatchClause) {
+            return finalizeCaughtVariable((CatchClause) node, name);
+        }
+
+        if (node instanceof EntityDeclaration || node instanceof LambdaExpression) {
+            return finalizeParameter(node, name);
+        }
+
+        return false;
+    }
+
+    private static boolean finalizeLocal(final AstNode last, final String name) {
+        for (AstNode s = last; s != null; s = s.getPreviousSibling()) {
+            if (s instanceof VariableDeclarationStatement && declares((VariableDeclarationStatement) s, name)) {
+                final VariableDeclarationStatement declaration = (VariableDeclarationStatement) s;
+
+                if (!declaration.getModifiers().contains(Flags.Flag.FINAL)) {
+                    declaration.addModifier(Flags.Flag.FINAL);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean finalizeLoopVariable(final ForEachStatement loop, final String name) {
+        if (!name.equals(loop.getVariableName())) {
+            return false;
+        }
+
+        if (!loop.getVariableModifiers().contains(Flags.Flag.FINAL)) {
+            loop.addVariableModifier(Flags.Flag.FINAL);
+        }
+
+        return true;
+    }
+
+    private static boolean finalizeCaughtVariable(final CatchClause clause, final String name) {
+        if (!name.equals(clause.getVariableName())) {
+            return false;
+        }
+
+        for (final JavaModifierToken modifier : clause.getVariableModifiers()) {
+            if (modifier.getModifier() == Flags.Flag.FINAL) {
+                return true;
+            }
+        }
+
+        clause.addVariableModifier(Flags.Flag.FINAL);
+
+        return true;
+    }
+
+    private static boolean finalizeParameter(final AstNode owner, final String name) {
+        for (final ParameterDeclaration parameter : owner.getChildrenByRole(Roles.PARAMETER)) {
+            if (name.equals(parameter.getName())) {
+                if (owner instanceof EntityDeclaration && !parameter.hasModifier(Flags.Flag.FINAL)) {
+                    declareModifier(parameter, Flags.Flag.FINAL);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean declares(final VariableDeclarationStatement statement, final String name) {

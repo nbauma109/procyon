@@ -40,7 +40,7 @@ final class StaticReferenceSimplifier {
             return false;
         }
 
-        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final MemberReference member = referencedMember(node);
 
         if (member instanceof FieldReference) {
             return canRemoveFieldQualifier(node, (FieldReference) member, currentType);
@@ -51,6 +51,19 @@ final class StaticReferenceSimplifier {
         }
 
         return false;
+    }
+
+    /**
+     * The method named by the target of a call is recorded on the call itself.
+     */
+    private static MemberReference referencedMember(final MemberReferenceExpression node) {
+        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null && node.getRole() == Roles.TARGET_EXPRESSION && node.getParent() instanceof InvocationExpression) {
+            return node.getParent().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        return member;
     }
 
     /**
@@ -126,7 +139,9 @@ final class StaticReferenceSimplifier {
         // A simple method name is looked up in the innermost enclosing type which has a method of
         // that name, so that type must offer exactly the methods which the qualifier offered.
         //
-        for (TypeReference scope = currentType; scope != null; ) {
+        TypeReference scope = currentType;
+
+        while (scope != null) {
             final TypeDefinition type = scope.resolve();
 
             if (type == null) {
@@ -231,6 +246,22 @@ final class StaticReferenceSimplifier {
      * errs on the side of caution by ignoring where exactly the variable is in scope.
      */
     private static boolean declaresVariable(final AstNode node, final String name) {
+        final AstNode member = outermostMember(node);
+
+        if (member == null) {
+            return false;
+        }
+
+        for (final AstNode n : member.getDescendantsAndSelf()) {
+            if (declares(n, name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static AstNode outermostMember(final AstNode node) {
         AstNode member = null;
 
         for (AstNode n = node; n != null && !n.isNull(); n = n.getParent()) {
@@ -239,21 +270,14 @@ final class StaticReferenceSimplifier {
             }
         }
 
-        if (member == null) {
-            return false;
-        }
+        return member;
+    }
 
-        for (final AstNode n : member.getDescendantsAndSelf()) {
-            if (n instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) n).getName()) ||
-                n instanceof VariableInitializer && name.equals(((VariableInitializer) n).getName()) ||
-                n instanceof ForEachStatement && name.equals(((ForEachStatement) n).getVariableName()) ||
-                n instanceof CatchClause && name.equals(((CatchClause) n).getVariableName()) ||
-                n instanceof InstanceOfExpression && name.equals(((InstanceOfExpression) n).getIdentifier().getName())) {
-
-                return true;
-            }
-        }
-
-        return false;
+    private static boolean declares(final AstNode node, final String name) {
+        return node instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) node).getName()) ||
+               node instanceof VariableInitializer && name.equals(((VariableInitializer) node).getName()) ||
+               node instanceof ForEachStatement && name.equals(((ForEachStatement) node).getVariableName()) ||
+               node instanceof CatchClause && name.equals(((CatchClause) node).getVariableName()) ||
+               node instanceof InstanceOfExpression && name.equals(((InstanceOfExpression) node).getIdentifier().getName());
     }
 }

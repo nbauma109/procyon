@@ -3149,29 +3149,27 @@ public final class AstBuilder {
 
             final BooleanKind kind = booleanKind(prev);
 
-            if (kind == BooleanKind.AMBIGUOUS) {
-                continue;
-            }
+            while (kind != BooleanKind.AMBIGUOUS &&
+                   j + 1 < variables.size() &&
+                   canMerge(variables.get(j + 1), parameterVariable, capturedLoads) &&
+                   isSameKind(prev, kind, variables.get(j + 1))) {
 
-            while (j + 1 < variables.size()) {
-                final VariableInfo next = variables.get(j + 1);
-
-                if (!canMerge(next, parameterVariable, capturedLoads) ||
-                    !MetadataHelper.isSameType(prev.variable.getType(), next.variable.getType()) ||
-                    booleanKind(next) != kind) {
-
-                    break;
-                }
-
-                prev.definitions.addAll(next.definitions);
-                prev.references.addAll(next.references);
-
-                variables.remove(j + 1);
-
-                prev.lifetime.setStart(Math.min(prev.lifetime.getStart(), next.lifetime.getStart()));
-                prev.lifetime.setEnd(Math.max(prev.lifetime.getEnd(), next.lifetime.getEnd()));
+                merge(prev, variables.remove(j + 1));
             }
         }
+    }
+
+    private boolean isSameKind(final VariableInfo variable, final BooleanKind kind, final VariableInfo other) {
+        return MetadataHelper.isSameType(variable.variable.getType(), other.variable.getType()) &&
+               booleanKind(other) == kind;
+    }
+
+    private static void merge(final VariableInfo target, final VariableInfo source) {
+        target.definitions.addAll(source.definitions);
+        target.references.addAll(source.references);
+
+        target.lifetime.setStart(Math.min(target.lifetime.getStart(), source.lifetime.getStart()));
+        target.lifetime.setEnd(Math.max(target.lifetime.getEnd(), source.lifetime.getEnd()));
     }
 
     private static boolean canMerge(

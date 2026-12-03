@@ -35,7 +35,6 @@ import com.strobel.decompiler.languages.BytecodeLanguage;
 import com.strobel.decompiler.languages.BytecodeOutputOptions;
 import com.strobel.decompiler.languages.Languages;
 import com.strobel.decompiler.languages.java.JavaLanguage;
-import com.strobel.decompiler.languages.LineNumberPosition;
 import com.strobel.decompiler.languages.TypeDecompilationResults;
 import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 import com.strobel.io.PathHelper;
@@ -333,25 +332,6 @@ public class DecompilerDriver {
         final boolean writeToFile = !StringUtilities.isNullOrWhitespace(settings.getOutputDirectory());
         final EnumSet<LineNumberOption> lineNumberOptions = lineNumberOptions(commandLineOptions, settings);
 
-        if (lineNumberOptions.contains(LineNumberOption.STRETCHED)) {
-            if (writeToFile) {
-                System.out.printf("Decompiling %s...%n", typeName);
-            }
-
-            final String code = decompileStretched(resolvedType, options, lineNumberOptions);
-
-            final Writer target = createWriter(resolvedType, settings);
-
-            target.write(code);
-            target.flush();
-
-            if (writeToFile) {
-                target.close();
-            }
-
-            return;
-        }
-
         // Line numbers are applied to the whole source, which has to be buffered when writing to the console.
         final boolean bufferForConsole = !writeToFile && !lineNumberOptions.isEmpty();
 
@@ -379,7 +359,17 @@ public class DecompilerDriver {
             System.out.printf("Decompiling %s...%n", typeName);
         }
 
-        final TypeDecompilationResults results = settings.getLanguage().decompileType(resolvedType, output, options);
+        // Stretched code is reformatted before being written, as this may take several attempts.
+        final boolean stretch = lineNumberOptions.contains(LineNumberOption.STRETCHED);
+        final TypeDecompilationResults results;
+
+        if (stretch) {
+            writer.write(decompileStretched(resolvedType, options, lineNumberOptions));
+            results = null;
+        }
+        else {
+            results = settings.getLanguage().decompileType(resolvedType, output, options);
+        }
 
         writer.flush();
 
@@ -387,18 +377,15 @@ public class DecompilerDriver {
             writer.close();
         }
 
-        if (lineNumberOptions.isEmpty()) {
+        if (lineNumberOptions.isEmpty() || stretch && writeToFile) {
             return;
         }
-
-        // Reformat the source to include the line number information.
-        final List<LineNumberPosition> lineNumberPositions = results.getLineNumberPositions();
 
         if (writeToFile) {
             final File outputFile = ((FileOutputWriter) writer).getFile();
             final LineNumberFormatter lineFormatter = new LineNumberFormatter(
                 outputFile,
-                lineNumberPositions,
+                results.getLineNumberPositions(),
                 lineNumberOptions
             );
 
@@ -410,9 +397,18 @@ public class DecompilerDriver {
         else {
             final Writer console = createWriter(resolvedType, settings);
 
-            console.write(new InMemoryLineNumberFormatter(writer.toString(), lineNumberPositions, lineNumberOptions).reformatFile());
+            console.write(stretch ? writer.toString()
+                                  : addLineNumbers(writer.toString(), results, lineNumberOptions));
             console.flush();
         }
+    }
+
+    private static String addLineNumbers(
+        final String code,
+        final TypeDecompilationResults results,
+        final EnumSet<LineNumberOption> lineNumberOptions) throws IOException {
+
+        return new InMemoryLineNumberFormatter(code, results.getLineNumberPositions(), lineNumberOptions).reformatFile();
     }
 
     /**

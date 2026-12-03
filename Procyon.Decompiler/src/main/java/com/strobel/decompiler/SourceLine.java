@@ -60,7 +60,13 @@ final class SourceLine {
      * Removes the brace which ends a line opening a block.
      */
     void removeOpeningBrace() {
-        _text = _text.substring(0, _text.lastIndexOf('{')).replaceAll("\\s+$", "");
+        int end = _text.lastIndexOf('{');
+
+        while (end > 0 && Character.isWhitespace(_text.charAt(end - 1))) {
+            end--;
+        }
+
+        _text = _text.substring(0, end);
         scan();
     }
 
@@ -102,51 +108,77 @@ final class SourceLine {
     }
 
     private void scan() {
-        State state = _startState;
-
         _lineComment = -1;
+        _endState = _startState;
 
-        final int length = _text.length();
+        int i = 0;
 
-        for (int i = 0; i < length; i++) {
-            final char c = _text.charAt(i);
-
-            if (state == State.BLOCK_COMMENT) {
-                if (_text.startsWith("*/", i)) {
-                    state = State.CODE;
-                    i++;
-                }
+        while (i < _text.length()) {
+            if (_endState == State.BLOCK_COMMENT) {
+                i = scanBlockComment(i);
             }
-            else if (state == State.TEXT_BLOCK) {
-                if (c == '\\') {
-                    i++;
-                }
-                else if (_text.startsWith("\"\"\"", i)) {
-                    state = State.CODE;
-                    i += 2;
-                }
+            else if (_endState == State.TEXT_BLOCK) {
+                i = scanTextBlock(i);
             }
-            else if (_text.startsWith("//", i)) {
-                _lineComment = i;
-                break;
-            }
-            else if (_text.startsWith("/*", i)) {
-                state = State.BLOCK_COMMENT;
-                i++;
-            }
-            else if (_text.startsWith("\"\"\"", i)) {
-                state = State.TEXT_BLOCK;
-                i += 2;
-            }
-            else if (c == '"' || c == '\'') {
-                while (++i < length && _text.charAt(i) != c) {
-                    if (_text.charAt(i) == '\\') {
-                        i++;
-                    }
-                }
+            else {
+                i = scanCode(i);
             }
         }
+    }
 
-        _endState = state;
+    /**
+     * Each of these methods reads what starts at the given index and returns the next one.
+     */
+    private int scanBlockComment(final int i) {
+        if (_text.startsWith("*/", i)) {
+            _endState = State.CODE;
+            return i + 2;
+        }
+
+        return i + 1;
+    }
+
+    private int scanTextBlock(final int i) {
+        if (_text.charAt(i) == '\\') {
+            return i + 2;
+        }
+
+        if (_text.startsWith("\"\"\"", i)) {
+            _endState = State.CODE;
+            return i + 3;
+        }
+
+        return i + 1;
+    }
+
+    private int scanCode(final int i) {
+        if (_text.startsWith("//", i)) {
+            _lineComment = i;
+            return _text.length();
+        }
+
+        if (_text.startsWith("/*", i)) {
+            _endState = State.BLOCK_COMMENT;
+            return i + 2;
+        }
+
+        if (_text.startsWith("\"\"\"", i)) {
+            _endState = State.TEXT_BLOCK;
+            return i + 3;
+        }
+
+        final char c = _text.charAt(i);
+
+        return c == '"' || c == '\'' ? endOfLiteral(i, c) : i + 1;
+    }
+
+    private int endOfLiteral(final int start, final char quote) {
+        int i = start + 1;
+
+        while (i < _text.length() && _text.charAt(i) != quote) {
+            i += _text.charAt(i) == '\\' ? 2 : 1;
+        }
+
+        return i + 1;
     }
 }

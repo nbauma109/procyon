@@ -2227,7 +2227,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         if (node.getParent() instanceof ParameterDeclaration) {
             final ParameterDefinition parameter = node.getParent().getUserData(Keys.PARAMETER_DEFINITION);
 
-            if (parameter.getPosition() == parameter.getMethod().getParameters().size() - 1 &&
+            // The parameters of methods added by transforms have no definition.
+            if (parameter != null &&
+                parameter.getPosition() == parameter.getMethod().getParameters().size() - 1 &&
                 parameter.getParameterType().isArray() &&
                 parameter.getMethod() instanceof MethodReference) {
 

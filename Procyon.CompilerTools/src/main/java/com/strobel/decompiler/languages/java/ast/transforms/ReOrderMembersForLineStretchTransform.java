@@ -107,12 +107,7 @@ public class ReOrderMembersForLineStretchTransform extends ContextTrackingVisito
                 }
             }
             else if (member instanceof MethodDeclaration) {
-                if (previous > 0) {
-                    result.put(member, previous);
-                }
-                else {
-                    pending.add(member);
-                }
+                placeWithoutCode(member, previous, result, pending);
             }
             else {
                 result.put(member, Integer.MAX_VALUE);
@@ -124,6 +119,20 @@ public class ReOrderMembersForLineStretchTransform extends ContextTrackingVisito
         }
 
         return result;
+    }
+
+    private static void placeWithoutCode(
+        final EntityDeclaration method,
+        final int previous,
+        final Map<EntityDeclaration, Integer> positions,
+        final List<EntityDeclaration> pending) {
+
+        if (previous > 0) {
+            positions.put(method, previous);
+        }
+        else {
+            pending.add(method);
+        }
     }
 
     private static int firstLine(final EntityDeclaration member) {

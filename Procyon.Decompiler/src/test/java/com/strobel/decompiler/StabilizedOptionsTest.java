@@ -138,6 +138,194 @@ public class StabilizedOptionsTest {
         "    }\n" +
         "}\n";
 
+    private static final String STATICS =
+        "public class Sample {\n" +
+        "    static int count;\n" +
+        "    static final int LIMIT;\n" +
+        "    static {\n" +
+        "        Sample.count = 2;\n" +
+        "        LIMIT = Sample.count + 1;\n" +
+        "    }\n" +
+        "    static int total() { return 1; }\n" +
+        "    static String join(String a) { return a; }\n" +
+        "    static class Base {\n" +
+        "        static String kind() { return \"base\"; }\n" +
+        "    }\n" +
+        "    static class Derived extends Base {\n" +
+        "        String describe() { return Derived.kind() + Base.kind() + Sample.total(); }\n" +
+        "    }\n" +
+        "    static class Hiding {\n" +
+        "        static int total() { return 20; }\n" +
+        "        int both() { return total() + Sample.total() + Hiding.total(); }\n" +
+        "    }\n" +
+        "    static class Plain {\n" +
+        "        int use() { return Sample.total() + Sample.join(\"ab\").length() + Plain.own(); }\n" +
+        "        static int own() { return 3; }\n" +
+        "    }\n" +
+        "    interface Named {\n" +
+        "        static String label() { return \"n\"; }\n" +
+        "        default String full() { return Named.label() + Sample.total(); }\n" +
+        "    }\n" +
+        "    static class Impl implements Named {\n" +
+        "        String both() { return Named.label() + full(); }\n" +
+        "    }\n" +
+        "    static int local() {\n" +
+        "        class Loc {\n" +
+        "            int go() { return Sample.total() + Sample.count; }\n" +
+        "        }\n" +
+        "        return new Loc().go();\n" +
+        "    }\n" +
+        "    static int shadow(int count) {\n" +
+        "        Sample.count = count + Sample.count;\n" +
+        "        return Sample.count + count;\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return new Derived().describe() + new Hiding().both() + new Plain().use() + new Impl().both()\n" +
+        "            + local() + shadow(5) + LIMIT + Sample.<String>pick(\"z\") + Math.max(1, 2) + Integer.toString(4);\n" +
+        "    }\n" +
+        "    static <T> T pick(T t) { return t; }\n" +
+        "}\n";
+
+    private static final String REFERENCES =
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "\n" +
+        "public class Sample {\n" +
+        "    private final String name = \"sample\";\n" +
+        "    interface Many { String of(String... parts); }\n" +
+        "    interface Sink<T> { void accept(T value); }\n" +
+        "    static String all(String... parts) { return Arrays.toString(parts); }\n" +
+        "    static class Base {\n" +
+        "        String hello(String s) { return \"base \" + s; }\n" +
+        "    }\n" +
+        "    static class Derived extends Base {\n" +
+        "        @Override String hello(String s) { return \"derived \" + s; }\n" +
+        "        String both() {\n" +
+        "            Function<String, String> parent = super::hello;\n" +
+        "            Function<String, String> own = this::hello;\n" +
+        "            return parent.apply(\"a\") + own.apply(\"b\");\n" +
+        "        }\n" +
+        "    }\n" +
+        "    String members() {\n" +
+        "        final StringBuilder out = new StringBuilder();\n" +
+        "        IntFunction<int[][]> grid = int[][]::new;\n" +
+        "        IntFunction<String[]> row = String[]::new;\n" +
+        "        out.append(grid.apply(2).length).append(row.apply(3).length);\n" +
+        "        Supplier<Integer> bound = \"abcd\"::length;\n" +
+        "        Supplier<String> fresh = new StringBuilder(\"xy\")::toString;\n" +
+        "        out.append(bound.get()).append(fresh.get());\n" +
+        "        Many many = Sample::all;\n" +
+        "        out.append(many.of(\"p\", \"q\"));\n" +
+        "        Function<Integer, Integer> abs = Math::abs;\n" +
+        "        BiFunction<String, String, Boolean> same = String::equalsIgnoreCase;\n" +
+        "        Function<CharSequence, String> text = Object::toString;\n" +
+        "        Function<String, Object> parsed = Integer::valueOf;\n" +
+        "        ToIntFunction<String> size = String::length;\n" +
+        "        out.append(abs.apply(-3)).append(same.apply(\"a\", \"A\")).append(text.apply(\"t\")).append(parsed.apply(\"7\"));\n" +
+        "        out.append(size.applyAsInt(\"four\"));\n" +
+        "        Sink<Object> sink = out::append;\n" +
+        "        sink.accept(\"!\");\n" +
+        "        String[] list = { \"b\", \"a\" };\n" +
+        "        Comparator<? super String> order = String::compareTo;\n" +
+        "        Arrays.sort(list, order);\n" +
+        "        Arrays.asList(list).forEach(out::append);\n" +
+        "        try {\n" +
+        "            throw new IllegalStateException(\"boom\");\n" +
+        "        }\n" +
+        "        catch (IllegalStateException e) {\n" +
+        "            Supplier<String> first = () -> e.getMessage();\n" +
+        "            Supplier<String> second = () -> e.getMessage().concat(\"?\");\n" +
+        "            out.append(first.get()).append(second.get());\n" +
+        "        }\n" +
+        "        for (String item : list) {\n" +
+        "            Supplier<String> one = () -> item;\n" +
+        "            Supplier<String> two = () -> item.concat(item);\n" +
+        "            out.append(one.get()).append(two.get());\n" +
+        "        }\n" +
+        "        for (int i = 0; i < 2; i++) {\n" +
+        "            final int copy = i * 2;\n" +
+        "            Supplier<String> number = () -> String.valueOf(copy + name.length());\n" +
+        "            out.append(number.get());\n" +
+        "        }\n" +
+        "        task(out);\n" +
+        "        out.append(new Derived().both());\n" +
+        "        return out.toString();\n" +
+        "    }\n" +
+        "    static void task(final StringBuilder out) {\n" +
+        "        Runnable task = new Runnable() {\n" +
+        "            private String suffix = \"#\";\n" +
+        "            @Override public void run() {\n" +
+        "                Supplier<String> inner = () -> this.suffix;\n" +
+        "                Consumer<String> add = s -> out.append(s);\n" +
+        "                add.accept(inner.get());\n" +
+        "            }\n" +
+        "        };\n" +
+        "        task.run();\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return new Sample().members();\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String FLAGS =
+        "public class Sample {\n" +
+        "    static boolean flag(int n) { return n % 2 == 0; }\n" +
+        "    static boolean[] flags = new boolean[] { true, false };\n" +
+        "    static boolean state;\n" +
+        "    static String mix(int n, Object o, boolean given) {\n" +
+        "        StringBuilder out = new StringBuilder();\n" +
+        "        {\n" +
+        "            boolean a = flag(n);\n" +
+        "            boolean b = flags[0];\n" +
+        "            boolean c = a & b;\n" +
+        "            boolean d = a | given;\n" +
+        "            boolean e = c ^ d;\n" +
+        "            out.append(c).append(d).append(e);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            boolean f = o instanceof String;\n" +
+        "            boolean g = state;\n" +
+        "            out.append(f).append(g);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            boolean h = n > 3 ? flag(n) : given;\n" +
+        "            boolean i = state = h;\n" +
+        "            out.append(h).append(i);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            int j = n & 1;\n" +
+        "            int k = n | j;\n" +
+        "            out.append(j).append(k);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            boolean m = !given;\n" +
+        "            for (int x = 0; x < n; x++) {\n" +
+        "                m = !m;\n" +
+        "            }\n" +
+        "            out.append(m);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            int q = 0;\n" +
+        "            if (n > 2) {\n" +
+        "                q = 1;\n" +
+        "            }\n" +
+        "            out.append(q + n);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            long big = n * 2L;\n" +
+        "            out.append(big);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            long other = n * 3L;\n" +
+        "            out.append(other);\n" +
+        "        }\n" +
+        "        return out.toString();\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return mix(5, \"s\", true) + mix(2, 1, false);\n" +
+        "    }\n" +
+        "}\n";
+
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
 
@@ -157,7 +345,7 @@ public class StabilizedOptionsTest {
         assertTrue(code, code.contains("count + Sample.count"));
         assertTrue(code, code.contains("Sample.this.value + count + Sample.name()") ||
                          code.contains("Sample.this.value + count + name()"));
-        assertTrue(code, code.contains("Base.name() + Sample.name()"));
+        assertTrue(code, code.contains("return name() + Sample.name();"));
     }
 
     @Test
@@ -232,6 +420,31 @@ public class StabilizedOptionsTest {
         }
     }
 
+    @Test
+    public void simplifiesStaticReferencesFromNestedTypes() throws Exception {
+        assertRoundTripsOf(STATICS, "-g:none", "--simplify-member-references");
+
+        final String code = assertRoundTripsOf(STATICS, "-g", "--simplify-member-references");
+
+        assertTrue(code, code.contains("total() + Sample.total()"));
+    }
+
+    @Test
+    public void writesMethodReferencesAsAnonymousClassesForOldTargets() throws Exception {
+        for (final String debug : new String[] { "-g", "-g:none" }) {
+            final String code = assertRoundTripsOf(REFERENCES, debug, "--compiler-target", "1.7");
+
+            assertFalse(code, code.contains("::"));
+            assertFalse(code, code.contains("final final"));
+        }
+    }
+
+    @Test
+    public void keepsBooleansApartFromNumbersWhenMergingVariables() throws Exception {
+        assertRoundTripsOf(FLAGS, "-g:none", "--merge-variables");
+        assertRoundTripsOf(FLAGS, "-g", "--merge-variables");
+    }
+
     private String assertRoundTrips(final String debug, final String... options) throws Exception {
         return assertRoundTripsOf(SOURCE, debug, options);
     }
@@ -280,8 +493,8 @@ public class StabilizedOptionsTest {
         final PrintStream console = System.out;
         final ByteArrayOutputStream printed = new ByteArrayOutputStream();
 
-        try {
-            System.setOut(new PrintStream(printed, true, "UTF-8"));
+        try (final PrintStream capture = new PrintStream(printed, true, "UTF-8")) {
+            System.setOut(capture);
             DecompilerDriver.main(arguments);
         }
         finally {
