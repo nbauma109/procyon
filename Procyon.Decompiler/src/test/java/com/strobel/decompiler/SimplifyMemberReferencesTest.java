@@ -1,5 +1,8 @@
 package com.strobel.decompiler;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import org.junit.Test;
 import static org.junit.Assert.assertTrue;
 
@@ -75,5 +78,67 @@ public class SimplifyMemberReferencesTest extends RoundTripSupport {
         final String code = assertRoundTripsOf(STATICS, "-g", "--simplify-member-references");
 
         assertTrue(code, code.contains("total() + Sample.total()"));
+    }
+
+    private static final String SHADOWING =
+        "import java.lang.annotation.Retention;\n" +
+        "import java.lang.annotation.RetentionPolicy;\n" +
+        "public class Sample {\n" +
+        "    static int count = 2;\n" +
+        "    static int failure = 4;\n" +
+        "    enum Mode { FAST }\n" +
+        "    @Retention(RetentionPolicy.RUNTIME) @interface Tag { Mode value(); }\n" +
+        "    @Tag(Mode.FAST) static class Tagged { }\n" +
+        "    static int each(int[] values) {\n" +
+        "        int sum = 0;\n" +
+        "        for (int count : values) { sum += count + Sample.count; }\n" +
+        "        return sum;\n" +
+        "    }\n" +
+        "    static int caught(Object o) {\n" +
+        "        try { return o.hashCode() * 0; }\n" +
+        "        catch (NullPointerException failure) { return Sample.failure + failure.getStackTrace().length * 0; }\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + each(new int[] { 1, 3 }) + caught(null) + Tagged.class.getAnnotation(Tag.class).value();\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String INCOMPLETE =
+        "public class Sample {\n" +
+        "    static int total() { return 1; }\n" +
+        "    static class Child extends Missing {\n" +
+        "        static int go() { return Sample.total() + Missing.value; }\n" +
+        "    }\n" +
+        "    static class Impl implements Absent {\n" +
+        "        static int go() { return Sample.total(); }\n" +
+        "    }\n" +
+        "}\n" +
+        "class Missing { static int value = 3; }\n" +
+        "interface Absent { }\n";
+
+    @Test
+    public void keepsQualifiersHiddenByLoopAndCatchVariables() throws Exception {
+        final String code = assertRoundTripsOf(SHADOWING, "-g", "--simplify-member-references");
+
+        assertTrue(code, code.contains("Sample.count"));
+        assertTrue(code, code.contains("Sample.failure"));
+    }
+
+    @Test
+    public void keepsQualifiersWhenAHierarchyCannotBeInspected() throws Exception {
+        final File classes = compile("incomplete", "-g", INCOMPLETE);
+
+        Files.delete(new File(classes, "Missing.class").toPath());
+        Files.delete(new File(classes, "Absent.class").toPath());
+
+        final File sources = folder.newFolder("incomplete-sources");
+
+        decompile("--simplify-member-references", "-o", sources.getAbsolutePath(),
+                  new File(classes, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("Sample.total() + Missing.value"));
+        assertTrue(code, code.contains("return Sample.total();"));
     }
 }

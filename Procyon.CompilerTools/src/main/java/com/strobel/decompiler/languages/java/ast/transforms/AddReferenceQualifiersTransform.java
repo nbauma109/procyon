@@ -74,12 +74,6 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
             final IdentifierExpression identifier = new IdentifierExpression(reference.getOffset(), reference.getMemberName());
 
             identifier.copyUserDataFrom(reference);
-
-            for (final AstType typeArgument : reference.getTypeArguments()) {
-                typeArgument.remove();
-                identifier.addChild(typeArgument, Roles.TYPE_ARGUMENT);
-            }
-
             reference.replaceWith(identifier);
         }
     }
