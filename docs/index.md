@@ -5,8 +5,8 @@
   1. Core Framework
   2. [Reflection Framework](https://github.com/mstrobel/procyon/wiki/Reflection-Framework)
   3. [Expressions Framework](https://github.com/mstrobel/procyon/wiki/Expressions-Framework)
-  4. Compiler Toolset (Experimental)
-  5. [Java Decompiler](https://github.com/mstrobel/procyon/wiki/Java-Decompiler) (Experimental)
+  4. Compiler Toolset
+  5. [Java Decompiler](https://github.com/mstrobel/procyon/wiki/Java-Decompiler)
 
 The Procyon libraries are available from **Maven Central** under group ID `org.bitbucket.mstrobel`.
 

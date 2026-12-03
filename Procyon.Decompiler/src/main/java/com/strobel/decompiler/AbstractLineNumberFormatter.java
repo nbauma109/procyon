@@ -25,13 +25,29 @@ import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public abstract class AbstractLineNumberFormatter {
 
+    private static final Pattern TYPE_HEADER = Pattern.compile("\\b(class|interface|enum|record)\\s+[\\w$]+");
+
+    private static final Pattern CONTINUATION_HEADER = Pattern.compile("^(\\}|else\\b|catch\\b|finally\\b).*");
+
+    /** The headers of the blocks whose braces may be omitted around a single simple statement. */
+    private static final Pattern OPTIONAL_BLOCK_HEADER = Pattern.compile(
+        "^(\\}\\s*)?(else\\s+if\\s*\\(.*\\)|else|if\\s*\\(.*\\)|for\\s*\\(.*\\)|while\\s*\\(.*\\))\\s*\\{$"
+    );
+
+    /** A declaration may not be the body of a statement which has no braces. */
+    private static final Pattern DECLARATION = Pattern.compile(
+        "^(@.*|(final\\s+)?(?!(return|throw|yield|break|continue|assert)\\b)[\\w$.]+(\\s*<.*>)?(\\s*\\[\\s*\\])*" +
+        "\\s+[\\w$]+(\\s*\\[\\s*\\])*\\s*(=(?!=)|;|,).*)"
+    );
+
     private final List<LineNumberPosition> _positions;
     private final EnumSet<LineNumberOption> _options;
+    private int _overflow;
 
     /**
      * Constructs an instance.
@@ -59,6 +75,14 @@ public abstract class AbstractLineNumberFormatter {
             emitFormatted(brokenLines, lineBrokenPositions, sw);
             return sw.toString();
         }
+    }
+
+    /**
+     * Tells how short of room the last call to {@link #reformatFile()} was: the number of lines
+     * which did not fit even after removing the blank ones, summed over the line number positions.
+     */
+    int getOverflow() {
+        return _overflow;
     }
 
     /**
@@ -131,94 +155,244 @@ public abstract class AbstractLineNumberFormatter {
     protected abstract BufferedReader createReader() throws IOException;
 
     private void emitFormatted(List<String> brokenLines, List<LineNumberPosition> lineBrokenPositions, Writer writer) {
-        int globalOffset = 0;
-        int numLinesRead = 0;
-        Iterator<String> lines = brokenLines.iterator();
+        final boolean stretch = _options.contains(LineNumberOption.STRETCHED);
+        final List<SourceLine> source = scan(brokenLines);
+        final List<OutputLine> output = new ArrayList<>(source.size());
 
-        int maxLineNo = LineNumberPosition.computeMaxLineNumber(lineBrokenPositions);
-        try (LineNumberPrintWriter w = new LineNumberPrintWriter(maxLineNo, writer)) {
+        int consumed = 0;
+
+        _overflow = 0;
+
+        for (final LineNumberPosition pos : lineBrokenPositions) {
+            final int anchorIndex = pos.getEmittedLine() - 1;
+
+            if (anchorIndex < consumed || anchorIndex >= source.size()) {
+                continue;
+            }
+
+            final List<OutputLine> segment = new ArrayList<>(anchorIndex - consumed + 1);
+
+            while (consumed <= anchorIndex) {
+                segment.add(new OutputLine(source.get(consumed++)));
+            }
+
+            segment.get(segment.size() - 1).lineNumber = pos.getOriginalLine();
+
+            if (stretch) {
+                fit(output, segment, pos.getOriginalLine());
+            }
+            else {
+                output.addAll(segment);
+            }
+        }
+
+        while (consumed < source.size()) {
+            output.add(new OutputLine(source.get(consumed++)));
+        }
+
+        print(output, LineNumberPosition.computeMaxLineNumber(lineBrokenPositions), writer);
+    }
+
+    private static List<SourceLine> scan(final List<String> lines) {
+        final List<SourceLine> result = new ArrayList<>(lines.size());
+        SourceLine.State state = SourceLine.State.CODE;
+
+        for (final String text : lines) {
+            final SourceLine line = new SourceLine(text, state);
+            result.add(line);
+            state = line.endState();
+        }
+
+        return result;
+    }
+
+    /**
+     * Appends a segment ending with a line whose position is known, spacing it out or squeezing it
+     * together so that its last line ends up as close as possible to the wanted line number.
+     */
+    private void fit(final List<OutputLine> output, final List<OutputLine> segment, final int wantedLine) {
+        int excess = output.size() + segment.size() - wantedLine;
+
+        if (excess < 0) {
+            int gap = paddingIndex(segment);
+
+            //
+            // Never insert lines inside a text block.
+            //
+            while (gap > 0 && !segment.get(gap).source.startsInCode()) {
+                gap--;
+            }
+
+            for (; excess < 0; excess++) {
+                segment.add(gap, new OutputLine(new SourceLine("", SourceLine.State.CODE)));
+            }
+        }
+        else {
+            //
+            // Prefer removing blank lines to joining lines.
+            //
+            for (int i = 0; excess > 0 && i < segment.size() - 1; i++) {
+                if (segment.get(i).source.isBlank()) {
+                    segment.remove(i--);
+                    excess--;
+                }
+            }
+
+            _overflow += Math.max(excess, 0);
+
+            excess -= removeOptionalBraces(output, segment, excess);
+
+            for (int i = segment.size() - 1; excess > 0 && i >= 0; i--) {
+                final OutputLine previous = i > 0 ? segment.get(i - 1)
+                                                  : output.isEmpty() ? null : output.get(output.size() - 1);
+
+                if (previous != null && previous.tryAppend(segment.get(i))) {
+                    segment.remove(i);
+                    excess--;
+                }
+            }
+        }
+
+        output.addAll(segment);
+    }
+
+    /**
+     * Chooses where to insert the blank lines which move the last line of a segment down.  They go
+     * above the signature of the method which starts there, otherwise at the last blank line.
+     */
+    private static int paddingIndex(final List<OutputLine> segment) {
+        final int anchor = segment.size() - 1;
+        int header = anchor - 1;
+
+        if (header >= 0 && "{".equals(segment.get(header).trimmed())) {
+            header--;
+        }
+        else if (header < 0 || !segment.get(header).trimmed().endsWith("{")) {
+            header = -1;
+        }
+
+        if (header >= 0 && isMemberHeader(segment.get(header).trimmed())) {
+            while (header > 0 && segment.get(header - 1).trimmed().startsWith("@")) {
+                header--;
+            }
+
+            return header;
+        }
+
+        for (int i = anchor - 1; i >= 0; i--) {
+            if (segment.get(i).source.isBlank() && segment.get(i).source.startsInCode()) {
+                return i;
+            }
+        }
+
+        return anchor;
+    }
+
+    private static boolean isMemberHeader(final String line) {
+        return line.indexOf('(') >= 0 &&
+               !TYPE_HEADER.matcher(line).find() &&
+               !CONTINUATION_HEADER.matcher(line).matches() &&
+               !OPTIONAL_BLOCK_HEADER.matcher(line.endsWith("{") ? line : line + " {").matches();
+    }
+
+    /**
+     * Omits the braces around single statements, as far as lines are missing.
+     *
+     * @return the number of lines saved
+     */
+    private static int removeOptionalBraces(final List<OutputLine> output, final List<OutputLine> segment, final int excess) {
+        int saved = 0;
+
+        for (int i = 0; saved < excess && i < segment.size() - 1; i++) {
+            final OutputLine closing = segment.get(i);
+
+            if (closing.lineNumber != LineNumberPrintWriter.NO_LINE_NUMBER || !"}".equals(closing.trimmed())) {
+                continue;
+            }
+
+            final OutputLine statement = lineBefore(output, segment, i - 1);
+            final OutputLine header = lineBefore(output, segment, i - 2);
+
+            if (statement == null || header == null || statement.joined ||
+                !statement.source.startsInCode() || !header.source.startsInCode()) {
+
+                continue;
+            }
+
+            final String body = statement.trimmed();
+
+            if (body.endsWith(";") &&
+                !DECLARATION.matcher(body).matches() &&
+                OPTIONAL_BLOCK_HEADER.matcher(header.trimmed()).matches()) {
+
+                header.source.removeOpeningBrace();
+                segment.remove(i--);
+                saved++;
+            }
+        }
+
+        return saved;
+    }
+
+    /**
+     * Returns a line relative to the start of a segment, looking back into the output for negative
+     * indices.
+     */
+    private static OutputLine lineBefore(final List<OutputLine> output, final List<OutputLine> segment, final int index) {
+        if (index >= 0) {
+            return segment.get(index);
+        }
+
+        final int outputIndex = output.size() + index;
+
+        return outputIndex >= 0 ? output.get(outputIndex) : null;
+    }
+
+    private void print(final List<OutputLine> output, final int maxLineNumber, final Writer writer) {
+        try (LineNumberPrintWriter w = new LineNumberPrintWriter(maxLineNumber, writer)) {
 
             // Suppress all line numbers if we weren't asked to show them.
             if (!_options.contains(LineNumberOption.LEADING_COMMENTS)) {
                 w.suppressLineNumbers();
             }
 
-            // Suppress stretching if we weren't asked to do it.
-            boolean doStretching = (_options.contains(LineNumberOption.STRETCHED));
-
-            for (LineNumberPosition pos : lineBrokenPositions) {
-                int nextTarget = pos.getOriginalLine();
-                int nextActual = pos.getEmittedLine();
-                int requiredAdjustment = (nextTarget - nextActual - globalOffset);
-
-                if (doStretching && requiredAdjustment < 0) {
-                    // We currently need to remove newlines to squeeze things together.
-                    // prefer to remove empty lines,
-                    // 1. read all lines before nextActual and remove empty lines as needed
-                    List<String> stripped = new ArrayList<>();
-                    while (numLinesRead < nextActual - 1) {
-                        String line = lines.next();
-                        numLinesRead++;
-                        if ((requiredAdjustment < 0) && line.trim().isEmpty()) {
-                            requiredAdjustment++;
-                            globalOffset--;
-                        } else {
-                            stripped.add(line);
-                        }
-                    }
-                    // 2. print non empty lines while stripping further as needed
-                    int lineNoToPrint = (stripped.size() + requiredAdjustment <= 0) 
-                        ? nextTarget : LineNumberPrintWriter.NO_LINE_NUMBER;
-                    for (String line : stripped) {
-                        if (requiredAdjustment < 0) {
-                            w.print(lineNoToPrint, line);
-                            w.print("  ");
-                            requiredAdjustment++;
-                            globalOffset--;
-                        } else {
-                            w.println(lineNoToPrint, line);
-                        }
-                    }
-                    // 3. read and print next actual
-                    String line = lines.next();
-                    numLinesRead++;
-                    if (requiredAdjustment < 0) {
-                        w.print(nextTarget, line);
-                        w.print("  ");
-                        globalOffset--;
-                    } else {
-                        w.println(nextTarget, line);
-                    }
-
-                } else {
-                    while (numLinesRead < nextActual) {
-                        String line = lines.next();
-                        numLinesRead++;
-                        boolean isLast = (numLinesRead >= nextActual);
-                        int lineNoToPrint = isLast ? nextTarget : LineNumberPrintWriter.NO_LINE_NUMBER;
-
-                        if (requiredAdjustment > 0 && doStretching) {
-                            // We currently need to inject newlines to space things out.
-                            do {
-                                w.println("");
-                                requiredAdjustment--;
-                                globalOffset++;
-                            } while (isLast && requiredAdjustment > 0);
-                            w.println(lineNoToPrint, line);
-                        } else {
-                            // No tweaks needed-- we are on the ball.
-                            w.println(lineNoToPrint, line);
-                        }
-                    }
+            for (final OutputLine line : output) {
+                if (line.source.startsInCode()) {
+                    w.println(line.lineNumber, line.source.text());
+                }
+                else {
+                    // A line number comment would become part of a text block or end a block comment.
+                    w.printUnnumbered(line.source.text());
                 }
             }
+        }
+    }
 
-            // Finish out the file.
-            String line;
-            while (lines.hasNext()) {
-                line = lines.next();
-                w.println(line);
+    private static final class OutputLine {
+        final SourceLine source;
+        int lineNumber = LineNumberPrintWriter.NO_LINE_NUMBER;
+        boolean joined;
+
+        OutputLine(final SourceLine source) {
+            this.source = source;
+        }
+
+        String trimmed() {
+            return source.text().trim();
+        }
+
+        boolean tryAppend(final OutputLine next) {
+            if (!source.tryAppend(next.source)) {
+                return false;
             }
+
+            joined = true;
+
+            if (lineNumber == LineNumberPrintWriter.NO_LINE_NUMBER) {
+                lineNumber = next.lineNumber;
+            }
+
+            return true;
         }
     }
 

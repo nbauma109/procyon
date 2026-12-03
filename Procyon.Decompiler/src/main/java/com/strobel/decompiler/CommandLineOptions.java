@@ -16,7 +16,9 @@
 
 package com.strobel.decompiler;
 
+import com.beust.jcommander.IParameterValidator;
 import com.beust.jcommander.Parameter;
+import com.beust.jcommander.ParameterException;
 import com.strobel.assembler.metadata.CompilerTarget;
 
 import java.util.ArrayList;
@@ -36,9 +38,8 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "-mv", "--merge-variables" },
-        description = "Attempt to merge as many variables as possible.  This may lead to fewer declarations, " +
-                      "but at the expense of inlining and useful naming.  This feature is experimental and " +
-                      "may be removed or become the standard behavior in future releases.")
+        description = "Merge primitive variables sharing a local slot when debug information is missing.  This " +
+                      "leads to fewer declarations, but at the expense of inlining and useful naming.")
     private boolean _mergeVariables;
 
     @Parameter(
@@ -118,12 +119,12 @@ public class CommandLineOptions {
 
     @Parameter(
 	       names = { "-ln", "--with-line-numbers" },
-        description = "Include line numbers in raw bytecode mode; supports Java mode with -o only.")
+        description = "Include line numbers in Java and raw bytecode output.")
     private boolean _includeLineNumbers;
 
     @Parameter(
         names = { "-sl", "--stretch-lines" },
-        description = "Stretch Java lines to match original line numbers (only in combination with -o) [EXPERIMENTAL].")
+        description = "Stretch Java lines to match original line numbers, on a best effort basis. When short of room, variables are merged, imports collapsed and optional braces dropped.")
     private boolean _stretchLines;
     
     @Parameter(
@@ -159,17 +160,19 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "-sm", "--simplify-member-references" },
-        description = "Simplify type-qualified member references in Java output [EXPERIMENTAL].")
+        description = "Omit the types qualifying static field and method references where the simple name is equivalent.")
     private boolean _simplifyMemberReferences;
 
     @Parameter(
         names = { "--text-block-line-min" },
-        description = "Specify the minimum number of line breaks before string literals are rendered as text blocksDefault is 3; set to 0 to disable text blocks.")
+        description = "Specify the minimum number of line breaks before string literals are rendered as text blocks.  Default is 3; set to 0 to disable text blocks.")
     private int _textBlockLineMinimum = 3;
 
     @Parameter(
         names = { "--compiler-target" },
-        description = "Explicitly specify the language version to decompile for, e.g., 1.7, 1.8, 8, 9, etc. [EXPERIMENTAL, INCOMPLETE]")
+        validateWith = CompilerTargetValidator.class,
+        description = "Decompile for the given language version, e.g., 1.7, 8 or 17, instead of the version of each " +
+                      "class file.  Newer constructs are expanded where possible; records and enums are kept.")
     private String _compilerTargetOverride;
 
     @Parameter(
@@ -442,5 +445,22 @@ public class CommandLineOptions {
 
     public final void setCompilerTargetOverride(final CompilerTarget compilerTargetOverride) {
         _compilerTargetOverride = compilerTargetOverride != null ? compilerTargetOverride.name : null;
+    }
+
+    public static final class CompilerTargetValidator implements IParameterValidator {
+        @Override
+        public void validate(final String name, final String value) {
+            if (CompilerTarget.lookup(value) == null) {
+                throw new ParameterException(
+                    String.format(
+                        "Unknown value \"%s\" for %s; expected a Java version from %s to %s.",
+                        value,
+                        name,
+                        CompilerTarget.MIN().name,
+                        CompilerTarget.MAX().name
+                    )
+                );
+            }
+        }
     }
 }
