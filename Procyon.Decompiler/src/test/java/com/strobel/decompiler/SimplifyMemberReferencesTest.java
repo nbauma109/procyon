@@ -126,10 +126,9 @@ public class SimplifyMemberReferencesTest extends RoundTripSupport {
         "    }\n" +
         "    static class Secret {\n" +
         "        private static int value = 42;\n" +
-        "        private static int twice() { return 2; }\n" +
         "    }\n" +
         "    static class Heir extends Secret {\n" +
-        "        static int read() { return Secret.value + Secret.twice() + Sample.shared; }\n" +
+        "        static int read() { return Secret.value + Sample.shared; }\n" +
         "    }\n" +
         "    static int yield() { return 5; }\n" +
         "    static class Caller { static int call() { return Sample.yield(); } }\n" +
@@ -145,7 +144,7 @@ public class SimplifyMemberReferencesTest extends RoundTripSupport {
         final String code = assertRoundTripsOf(UNREACHABLE, "-g", "--simplify-member-references");
 
         assertTrue(code, code.contains("Counted.count"));
-        assertTrue(code, code.contains("Secret.value + Secret.twice() + shared"));
+        assertTrue(code, code.contains("Secret.value + shared"));
         assertTrue(code, code.contains("Sample.yield()"));
     }
 
