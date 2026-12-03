@@ -91,14 +91,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        // The type inferred for the expression may be a mere parent of the interface asked for.
-        final TypeReference requestedType = callSite.getMethodType().getReturnType();
-        TypeReference functionType = node.getUserData(Keys.TYPE_REFERENCE);
-
-        if (functionType == null || !isSameErasure(functionType, requestedType)) {
-            functionType = requestedType;
-        }
-
+        final TypeReference functionType = functionalType(node, callSite);
         final TypeDefinition definition = functionType != null ? functionType.resolve() : null;
         final Object erased = callSite.getBootstrapArguments().get(0);
         final Object instantiated = callSite.getBootstrapArguments().get(2);
@@ -112,9 +105,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final TypeReference contextType = contextType(node, definition);
         final TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
-        // Without type arguments, a generic interface can only be implemented as a raw type.
-        final TypeReference implemented = parameterized != null ? parameterized
-                                                                : definition.isGenericDefinition() ? null : definition;
+        final TypeReference implemented = implementedType(definition, parameterized);
         final MethodReference declaration = findFunctionMethod(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference method = asMemberOf(declaration, implemented);
 
@@ -150,6 +141,29 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return function;
+    }
+
+    /**
+     * The type inferred for an expression may be a mere parent of the interface its call site asks
+     * for.
+     */
+    private static TypeReference functionalType(final Expression node, final DynamicCallSite callSite) {
+        final TypeReference requested = callSite.getMethodType().getReturnType();
+        final TypeReference inferred = node.getUserData(Keys.TYPE_REFERENCE);
+
+        return inferred != null && isSameErasure(inferred, requested) ? inferred : requested;
+    }
+
+    /**
+     * Returns the type the method of an interface is seen from, or null if the interface can only
+     * be implemented as a raw type, being generic and without type arguments.
+     */
+    private static TypeReference implementedType(final TypeDefinition definition, final TypeReference parameterized) {
+        if (parameterized != null) {
+            return parameterized;
+        }
+
+        return definition.isGenericDefinition() ? null : definition;
     }
 
     private static ParameterDefinition variableParameter(final MethodReference method) {
