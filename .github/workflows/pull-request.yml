@@ -1,0 +1,95 @@
+name: Pull request
+
+# Runs every check of a pull request, then joins them: once all have succeeded, a last job
+# comments on the pull request, so that tools which follow its comments learn of success and
+# not only of failures.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    if: github.base_ref == 'master'
+    uses: ./.github/workflows/coverage.yml
+    secrets: inherit
+
+  round-trip:
+    if: github.base_ref == 'master'
+    uses: ./.github/workflows/roundtrip.yml
+
+  static-analysis:
+    uses: ./.github/workflows/static-analysis.yml
+
+  jitpack:
+    uses: ./.github/workflows/jitpack.yml
+
+  validation:
+    uses: ./.github/workflows/gradle-wrapper-validation.yml
+
+  sonarcloud-issues:
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/sonarcloud-issues.yml
+
+  # Skipped unless every job above succeeded.
+  all-green:
+    name: All checks green
+    needs: [ coverage, round-trip, static-analysis, jitpack, validation, sonarcloud-issues ]
+    if: >-
+      success() &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      checks: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      OWN_CHECK: All checks green
+    steps:
+      # Codecov and SonarQube Cloud report on their own, after the jobs which upload to them.
+      - name: Wait for the checks of other applications
+        run: |
+          set -euo pipefail
+
+          for attempt in $(seq 1 50); do
+            results="$(gh api --paginate "repos/${REPOSITORY}/commits/${SHA}/check-runs?per_page=100" \
+                --jq '.check_runs[] | select(.name != env.OWN_CHECK) | [.name, .status, .conclusion // "none"] | @tsv')"
+            pending="$(awk -F '\t' '$2 != "completed"' <<< "${results}")"
+            for expected in "codecov/patch" "codecov/project" "SonarCloud Code Analysis"; do
+              if ! cut -f 1 <<< "${results}" | grep -qxF "${expected}"; then
+                pending+=$'\n'"${expected} has not reported"
+              fi
+            done
+
+            if [[ -z "${pending}" ]]; then
+              failed="$(awk -F '\t' '$3 !~ /^(success|neutral|skipped)$/' <<< "${results}")"
+              if [[ -n "${failed}" ]]; then
+                printf 'Not every check succeeded:\n%s\n' "${failed}"
+                exit 1
+              fi
+              echo "COUNT=$(wc -l <<< "${results}" | tr -d ' ')" >> "${GITHUB_ENV}"
+              exit 0
+            fi
+
+            printf 'Attempt %s, still waiting for:\n%s\n' "${attempt}" "${pending}"
+            sleep 30
+          done
+          exit 1
+
+      - name: Comment on the pull request
+        run: |
+          gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent \
+              -f body="All ${COUNT} checks have passed on ${SHA}."
