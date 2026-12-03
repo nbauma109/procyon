@@ -589,6 +589,16 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         return BraceEnforcement.DoNotChange;
     }
 
+    private BraceEnforcement embeddedBraceEnforcement(final AstNode parent) {
+        if (parent instanceof IfElseStatement) {
+            return policy.IfElseBraceEnforcement;
+        }
+        if (parent instanceof WhileStatement) {
+            return policy.WhileBraceEnforcement;
+        }
+        return loopBraceEnforcement(parent);
+    }
+
     /**
      * Returns the only statement of a block if it neither declares anything nor can capture a following {@code else},
      * and the block holds no comment; otherwise returns {@code null}.
@@ -1094,47 +1104,33 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         startNode(node);
 
         final BraceStyle style;
-        final BraceEnforcement braceEnforcement;
         final AstNode parent = node.getParent();
         final Iterable<AstNode> children = node.getChildren();
 
         if (parent instanceof ConstructorDeclaration) {
             style = policy.ConstructorBraceStyle;
-            braceEnforcement = BraceEnforcement.AddBraces;
         }
         else if (parent instanceof MethodDeclaration) {
             style = policy.MethodBraceStyle;
-            braceEnforcement = BraceEnforcement.AddBraces;
+        }
+        else if (policy.StatementBraceStyle == BraceStyle.EndOfLine && !any(children)) {
+            style = BraceStyle.BannerStyle;
         }
         else {
-            if (policy.StatementBraceStyle == BraceStyle.EndOfLine && !any(children)) {
-                style = BraceStyle.BannerStyle;
-                braceEnforcement = BraceEnforcement.AddBraces;
-            }
-            else {
-                style = policy.StatementBraceStyle;
-
-                if (parent instanceof IfElseStatement) {
-                    braceEnforcement = policy.IfElseBraceEnforcement;
-                }
-                else if (parent instanceof WhileStatement) {
-                    braceEnforcement = policy.WhileBraceEnforcement;
-                }
-                else {
-                    braceEnforcement = BraceEnforcement.AddBraces;
-                }
-            }
+            style = policy.StatementBraceStyle;
         }
 
+        final boolean removeBraces = embeddedBraceEnforcement(parent) == BraceEnforcement.RemoveBraces;
         final Statement inlineStatement = inlineIfStatement(node);
 
-        if (inlineStatement != null && braceEnforcement != BraceEnforcement.RemoveBraces) {
+        if (inlineStatement != null && !removeBraces) {
             writeInlineBlock(inlineStatement);
             endNode(node);
             return null;
         }
 
-        if (loopBraceEnforcement(parent) == BraceEnforcement.RemoveBraces) {
+        // Braces can only go around a single statement without which the code keeps its meaning.
+        if (removeBraces) {
             final Statement soleStatement = soleSimpleStatement(node);
 
             if (soleStatement != null) {
@@ -1144,16 +1140,11 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             }
         }
 
-        final boolean addBraces;
         final boolean indentBody = parent instanceof ConstructorDeclaration || parent instanceof MethodDeclaration
                                    ? policy.IndentMethodBody
                                    : policy.IndentBlocks;
 
-        addBraces = braceEnforcement != BraceEnforcement.RemoveBraces;
-
-        if (addBraces) {
-            openBrace(style, indentBody);
-        }
+        openBrace(style, indentBody);
 
         for (final AstNode child : children) {
             if (child instanceof Statement || child instanceof TypeDeclaration) {
@@ -1161,9 +1152,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             }
         }
 
-        if (addBraces) {
-            closeBrace(style, indentBody);
-        }
+        closeBrace(style, indentBody);
 
         if (!(parent instanceof Expression || parent instanceof DoWhileStatement)) {
             if ((parent.getNextSibling() != null && parent.getNextSibling().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) || (node.getRole() == TryCatchStatement.TRY_BLOCK_ROLE && node.getNextSibling().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE)) {

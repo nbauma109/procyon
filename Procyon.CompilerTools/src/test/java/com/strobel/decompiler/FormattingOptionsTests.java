@@ -422,6 +422,84 @@ public class FormattingOptionsTests extends DecompilerTest {
     }
 
     @Test
+    public void testIfElseAndWhileBraceEnforcementRemoveBracesAroundSoleStatement() {
+        final JavaFormattingOptions options = with(
+            o -> {
+                o.IfElseBraceEnforcement = BraceEnforcement.RemoveBraces;
+                o.WhileBraceEnforcement = BraceEnforcement.RemoveBraces;
+            }
+        );
+
+        final IfElseStatement condition = new IfElseStatement(
+            new IdentifierExpression("x"),
+            new BlockStatement(call("a")),
+            new BlockStatement(call("b"))
+        );
+
+        assertEquals("if (x)\n    a();\nelse\n    b();\n", print(condition, options));
+
+        final WhileStatement loop = new WhileStatement(new IdentifierExpression("x"));
+        loop.setEmbeddedStatement(new BlockStatement(call("a")));
+
+        assertEquals("while (x)\n    a();\n", print(loop, options));
+    }
+
+    @Test
+    public void testIfElseBraceEnforcementKeepsRequiredBraces() {
+        final JavaFormattingOptions options = with(o -> o.IfElseBraceEnforcement = BraceEnforcement.RemoveBraces);
+        final BlockStatement commented = new BlockStatement(call("a"));
+
+        commented.insertChildBefore(commented.getStatements().firstOrNullObject(), new Comment(" why"), Roles.COMMENT);
+
+        final TypeDeclaration localClass = new TypeDeclaration();
+
+        localClass.setClassType(ClassType.CLASS);
+        localClass.setName("Local");
+
+        final BlockStatement[] blocks = {
+            new BlockStatement(),
+            new BlockStatement(call("a"), call("b")),
+            new BlockStatement(new VariableDeclarationStatement(new SimpleType("T"), "y")),
+            new BlockStatement(new LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, localClass)),
+            commented
+        };
+
+        for (final BlockStatement block : blocks) {
+            final IfElseStatement statement = new IfElseStatement(new IdentifierExpression("x"), block);
+
+            assertEquals(print(statement.clone(), JavaFormattingOptions.createDefault()), print(statement, options));
+        }
+    }
+
+    @Test
+    public void testIfElseBraceEnforcementDoesNotRebindElse() {
+        final IfElseStatement statement = new IfElseStatement(
+            new IdentifierExpression("x"),
+            new BlockStatement(new IfElseStatement(new IdentifierExpression("y"), new BlockStatement(call("a")))),
+            new BlockStatement(call("c"))
+        );
+
+        assertEquals(
+            "if (x) {\n    if (y)\n        a();\n} else\n    c();\n",
+            print(statement, with(o -> o.IfElseBraceEnforcement = BraceEnforcement.RemoveBraces))
+        );
+    }
+
+    @Test
+    public void testWhileBraceEnforcementKeepsRequiredBraces() {
+        final JavaFormattingOptions options = with(o -> o.WhileBraceEnforcement = BraceEnforcement.RemoveBraces);
+        final WhileStatement loop = new WhileStatement(new IdentifierExpression("x"));
+
+        loop.setEmbeddedStatement(new BlockStatement(call("a"), call("b")));
+
+        assertEquals("while (x) {\n    a();\n    b();\n}\n", print(loop.clone(), options));
+
+        loop.setEmbeddedStatement(new BlockStatement());
+
+        assertEquals(print(loop.clone(), JavaFormattingOptions.createDefault()), print(loop, options));
+    }
+
+    @Test
     public void testLoopBraceEnforcementRemovesBracesAroundJumps() {
         final JavaFormattingOptions options = JavaFormattingOptions.createDefault();
 
