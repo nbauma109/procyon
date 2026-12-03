@@ -106,6 +106,22 @@ public class StabilizedOptionsTest {
         "    }\n" +
         "}\n";
 
+    private static final String OVERRIDES =
+        "public class Sample {\n" +
+        "    public static Object run() {\n" +
+        "        return new Sample().toString() + new Sample().hashCode();\n" +
+        "    }\n" +
+        "\n" +
+        "    public String toString() {\n" +
+        "        return \"x\";\n" +
+        "    }\n" +
+        "\n" +
+        "    @Override\n" +
+        "    public int hashCode() {\n" +
+        "        return 1;\n" +
+        "    }\n" +
+        "}\n";
+
     private static final String CROWDED =
         "import java.util.List;\n" +
         "import java.util.ArrayList;\n" +
@@ -405,6 +421,16 @@ public class StabilizedOptionsTest {
 
         assertTrue(code, code.contains("import java.util.*;"));
         assertEquals(code, lineOf(CROWDED, "return \"\" + sum(5);"), lineOf(code, "return \"\" + sum(5);"));
+    }
+
+    @Test
+    public void writesOverrideAnnotationsOnlyWhereTheLinesAllowThemWhileStretching() throws Exception {
+        final String code = assertRoundTripsOf(OVERRIDES, "-g", "--stretch-lines");
+
+        assertEquals(code, 1, code.split("@Override", -1).length - 1);
+        assertTrue(code, code.indexOf("toString() {") < code.indexOf("@Override"));
+        assertEquals(code, lineOf(OVERRIDES, "return \"x\";"), lineOf(code, "return \"x\";"));
+        assertEquals(code, lineOf(OVERRIDES, "return 1;"), lineOf(code, "return 1;"));
     }
 
     @Test

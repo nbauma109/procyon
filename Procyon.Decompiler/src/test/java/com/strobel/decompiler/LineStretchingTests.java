@@ -30,6 +30,24 @@ public class LineStretchingTests {
         assertTrue(result, result.contains("{") && result.contains("}"));
     }
 
+    @Test
+    public void omitsAnOverrideAnnotationWhichWouldCostTheLineSeparatingMethods() throws Exception {
+        final String result = stretch("    }\n\n    @Override\n    void a() {\n        b();", 4, 5);
+        assertEquals(lines("    }", "", "    void a() {", "        b();"), result);
+    }
+
+    @Test
+    public void keepsAnOverrideAnnotationForWhichThereIsRoom() throws Exception {
+        final String result = stretch("    }\n\n    @Override\n    void a() {\n        b();", 5, 5);
+        assertEquals(lines("    }", "", "    @Override", "    void a() {", "        b();"), result);
+    }
+
+    @Test
+    public void removesTheBlankLineAfterATypeHeaderBeforeAnOverrideAnnotation() throws Exception {
+        final String result = stretch("class A {\n\n    @Override\n    void a() {\n        b();", 4, 5);
+        assertEquals(lines("class A {", "    @Override", "    void a() {", "        b();"), result);
+    }
+
     private static String lines(final String... lines) {
         return String.join(NEWLINE, lines) + NEWLINE;
     }

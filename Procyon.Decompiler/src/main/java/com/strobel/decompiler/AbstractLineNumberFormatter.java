@@ -240,37 +240,20 @@ public abstract class AbstractLineNumberFormatter {
 
     private void squeeze(final List<OutputLine> output, final List<OutputLine> segment, final int excess) {
         //
-        // Prefer removing blank lines to joining lines.
+        // Prefer removing blank lines to joining lines.  However, when keeping an override
+        // annotation would cost the blank line which separates two members, it is more likely
+        // that the annotation was not in the sources.
         //
-        int remaining = excess - removeBlankLines(segment, excess);
+        int remaining = excess - removeBlankLines(output, segment, excess, true);
+
+        remaining -= removeOverrideAnnotations(segment, remaining);
+        remaining -= removeBlankLines(output, segment, remaining, false);
 
         _overflow += Math.max(remaining, 0);
 
         remaining -= removeOptionalBraces(output, segment, remaining);
 
         joinLines(output, segment, remaining);
-    }
-
-    /**
-     * Removes blank lines from a segment, as far as lines are missing.
-     *
-     * @return the number of lines saved
-     */
-    private static int removeBlankLines(final List<OutputLine> segment, final int excess) {
-        int saved = 0;
-        int i = 0;
-
-        while (saved < excess && i < segment.size() - 1) {
-            if (segment.get(i).source.isBlank()) {
-                segment.remove(i);
-                saved++;
-            }
-            else {
-                i++;
-            }
-        }
-
-        return saved;
     }
 
     private static void joinLines(final List<OutputLine> output, final List<OutputLine> segment, final int excess) {
@@ -284,6 +267,80 @@ public abstract class AbstractLineNumberFormatter {
                 remaining--;
             }
         }
+    }
+
+    /**
+     * Removes blank lines from a segment, as far as lines are missing.
+     *
+     * @return the number of lines saved
+     */
+    private static int removeBlankLines(
+        final List<OutputLine> output,
+        final List<OutputLine> segment,
+        final int excess,
+        final boolean keepSeparators) {
+
+        int saved = 0;
+        int i = 0;
+
+        while (saved < excess && i < segment.size() - 1) {
+            if (segment.get(i).source.isBlank() && (!keepSeparators || !separatesOverridingMember(output, segment, i))) {
+                segment.remove(i);
+                saved++;
+            }
+            else {
+                i++;
+            }
+        }
+
+        return saved;
+    }
+
+    /**
+     * Whether a blank line stands between the end of a member and the annotations of a method
+     * which include an override annotation.
+     */
+    private static boolean separatesOverridingMember(
+        final List<OutputLine> output,
+        final List<OutputLine> segment,
+        final int blank) {
+
+        final OutputLine previous = lineBefore(output, segment, blank - 1);
+
+        if (previous == null || !previous.trimmed().endsWith("}") && !previous.trimmed().endsWith(";")) {
+            return false;
+        }
+
+        for (int i = blank + 1; i < segment.size() && segment.get(i).trimmed().startsWith("@"); i++) {
+            if (isOverrideAnnotation(segment.get(i))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Omits override annotations, which the decompiler adds wherever they are allowed, as far as
+     * lines are missing.
+     *
+     * @return the number of lines saved
+     */
+    private static int removeOverrideAnnotations(final List<OutputLine> segment, final int excess) {
+        int saved = 0;
+
+        for (int i = segment.size() - 2; saved < excess && i >= 0; i--) {
+            if (isOverrideAnnotation(segment.get(i))) {
+                segment.remove(i);
+                saved++;
+            }
+        }
+
+        return saved;
+    }
+
+    private static boolean isOverrideAnnotation(final OutputLine line) {
+        return line.source.startsInCode() && "@Override".equals(line.trimmed());
     }
 
     /**

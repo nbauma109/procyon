@@ -124,7 +124,7 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "-sl", "--stretch-lines" },
-        description = "Stretch Java lines to match original line numbers, on a best effort basis. When short of room, variables are merged, imports collapsed and optional braces dropped.")
+        description = "Stretch Java lines to match original line numbers, on a best effort basis. When short of room, variables are merged, imports collapsed, and @Override annotations and optional braces dropped.")
     private boolean _stretchLines;
     
     @Parameter(
