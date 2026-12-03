@@ -3258,12 +3258,44 @@ public class AstMethodBodyBuilder {
         }
 
         if (returnType.containsGenericParameters()) {
-            return returnType.isArray() ||
-                   parameterType.isGenericParameter() ||
-                   MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), MetadataHelper.erase(returnType));
+            return returnType.isArray() ? canHoldArray(parameterType, returnType)
+                                        : parameterType.isGenericParameter() || isRawAssignable(parameterType, returnType);
         }
 
         return argumentType == null || accepts(parameterType, argumentType);
+    }
+
+    /** Tells whether a parameter may take an array whose element type depends on type variables. */
+    private static boolean canHoldArray(final TypeReference parameterType, final TypeReference arrayType) {
+        if (parameterType.isGenericParameter()) {
+            return true;
+        }
+
+        if (!parameterType.isArray()) {
+            return isRawAssignable(parameterType, arrayType);
+        }
+
+        final TypeReference target = parameterType.getElementType();
+        final TypeReference element = arrayType.getElementType();
+
+        // A type variable never stands for a primitive type.
+        if (target.isPrimitive()) {
+            return false;
+        }
+
+        if (element.isArray()) {
+            return canHoldArray(target, element);
+        }
+
+        if (element.isGenericParameter()) {
+            return isWithinBound(target, element);
+        }
+
+        return target.isGenericParameter() || isRawAssignable(target, element);
+    }
+
+    private static boolean isRawAssignable(final TypeReference target, final TypeReference source) {
+        return MetadataHelper.isAssignableFrom(MetadataHelper.erase(target), MetadataHelper.erase(source));
     }
 
     /**

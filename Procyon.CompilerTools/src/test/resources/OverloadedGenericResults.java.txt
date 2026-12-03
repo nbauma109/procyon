@@ -40,10 +40,38 @@ public class OverloadedGenericResults {
         System.out.println("number " + number + " " + text);
     }
 
+    @SuppressWarnings("unchecked")
+    static <T> T[] array() {
+        return (T[]) new Object[2];
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T extends Number> T[] numbers() {
+        return (T[]) new Number[3];
+    }
+
+    static void qux(final String text, final Object[] values) {
+        System.out.println("text " + text + " " + values.length);
+    }
+
+    static void qux(final Integer number, final String text) {
+        System.out.println("number " + number + " " + text);
+    }
+
+    static void quux(final String text, final Number[] values) {
+        System.out.println("text " + text + " " + values.length);
+    }
+
+    static void quux(final Integer number, final String[] texts) {
+        System.out.println("number " + number + " " + texts.length);
+    }
+
     public static void main(final String[] args) {
         foo(make(x -> x.trim()), 1);
         bar(make(x -> x.trim()), id(1));
         bar(make(x -> x.trim()), id(id(2)));
         baz(make(x -> x.trim()), number());
+        qux(make(x -> x.trim()), array());
+        quux(make(x -> x.trim()), numbers());
     }
 }
