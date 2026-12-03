@@ -24,6 +24,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # SonarQube Cloud needs the history to date issues and find new code.
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -53,3 +56,26 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
           verbose: true
+
+      - name: Check for the SonarQube Cloud token
+        id: sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::SONAR_TOKEN is not available, so the SonarQube Cloud analysis is skipped."
+          fi
+
+      - name: Collect libraries for SonarQube Cloud
+        if: steps.sonar.outputs.enabled == 'true'
+        run: ./gradlew --no-daemon --offline sonarLibraries
+
+      - name: Analyze with SonarQube Cloud
+        if: steps.sonar.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.java.jdkHome=${{ env.JAVA_HOME }}

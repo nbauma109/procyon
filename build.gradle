@@ -236,6 +236,21 @@ subprojects {
     }
 }
 
+// Collects the external dependencies where the SonarQube Cloud scanner expects them.
+task sonarLibraries(type: Sync) {
+    description = 'Copies the external dependencies of all subprojects for the SonarQube Cloud analysis.'
+    into layout.buildDirectory.dir('sonar-libs')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    subprojects.each { analyzedProject ->
+        from(analyzedProject.provider {
+            analyzedProject.configurations.testRuntimeClasspath.incoming.artifactView {
+                componentFilter { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+            }.files
+        })
+    }
+}
+
 task jacocoRootReport(type: JacocoReport) {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = 'Generates an aggregate report from all subprojects'
