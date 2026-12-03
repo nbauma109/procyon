@@ -1680,24 +1680,18 @@ public final class TypeAnalysis {
 
                     List<ParameterDefinition> methodParameters = boundMethod.getParameters();
 
-                    final int argumentCount = Math.min(arguments.size(), methodParameters.size());
-
                     TypeReference inferredReturnType = null;
 
                     if (forceInferChildren) {
-                        for (int i = 0; i < argumentCount; i++) {
-                            final Expression argument = arguments.get(i);
-
-                            inferTypeForExpression(
-                                argument,
-                                methodParameters.get(i).getParameterType()
-                            );
+                        //
+                        // The arguments are the captured variables, not those of the function.
+                        //
+                        for (final Expression argument : arguments) {
+                            inferTypeForExpression(argument, null);
                         }
 
-                        final List<Variable> lambdaParameters = lambda.getParameters();
-
-                        for (int i = 0, n = lambdaParameters.size(); i < n; i++) {
-                            invalidateDependentExpressions(expression, lambdaParameters.get(i));
+                        for (final Variable parameter : parameters) {
+                            invalidateDependentExpressions(expression, parameter);
                         }
 
                         final Predicate<Node> nonLambda = n -> n == lambda || !(n instanceof Lambda);
@@ -1727,9 +1721,6 @@ public final class TypeAnalysis {
                         final Map<TypeReference, TypeReference> oldMappings = new HashMap<>();
                         final Map<TypeReference, TypeReference> newMappings = new HashMap<>();
 
-                        final List<ParameterDefinition> p = boundMethod.getParameters();
-                        final List<ParameterDefinition> rp = r != null ? r.getParameters() : method.getParameters();
-
                         final TypeReference returnType = r != null ? r.getReturnType()
                                                                    : method.getReturnType();
 
@@ -1750,21 +1741,6 @@ public final class TypeAnalysis {
                                 );
 
                                 newMappings.putAll(returnMappings);
-                            }
-                        }
-
-                        for (int i = 0, j = Math.max(0, parameters.size() - arguments.size()); i < arguments.size(); i++, j++) {
-                            final Expression argument = arguments.get(i);
-                            final TypeReference rType = rp.get(j).getParameterType();
-                            final TypeReference pType = p.get(j).getParameterType();
-                            final TypeReference aType = argument.getInferredType();
-
-                            if (pType != null && rType.containsGenericParameters()) {
-                                new AddMappingsForArgumentVisitor(pType).visit(rType, oldMappings);
-                            }
-
-                            if (aType != null && rType.containsGenericParameters()) {
-                                new AddMappingsForArgumentVisitor(aType).visit(rType, newMappings);
                             }
                         }
 

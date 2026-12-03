@@ -19,16 +19,19 @@ package com.strobel.decompiler.ast;
 import com.strobel.assembler.Collection;
 import com.strobel.assembler.metadata.DynamicCallSite;
 import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.decompiler.DecompilerHelpers;
 import com.strobel.decompiler.ITextOutput;
 import com.strobel.decompiler.NameSyntax;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 public class Lambda extends Node {
     private final Collection<Variable> _parameters = new Collection<>();
+    private final List<ParameterDefinition> _capturedParameters = new ArrayList<>();
     private Variable[] _variableMap = Variable.EMPTY_VARIABLES;
 
     private DynamicCallSite _callSite;
@@ -53,6 +56,14 @@ public class Lambda extends Node {
 
     public final List<Variable> getParameters() {
         return _parameters;
+    }
+
+    /**
+     * The parameters of the synthetic method which stand for variables of the enclosing method,
+     * in the order of the arguments of the expression which binds this lambda.
+     */
+    public final List<ParameterDefinition> getCapturedParameters() {
+        return _capturedParameters;
     }
 
     public final DynamicCallSite getCallSite() {
