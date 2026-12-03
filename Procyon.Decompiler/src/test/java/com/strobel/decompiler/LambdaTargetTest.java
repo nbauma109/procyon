@@ -259,6 +259,50 @@ public class LambdaTargetTest extends RoundTripSupport {
         assertRoundTripsOf(SPECIALIZING, "-g:none", "--compiler-target", "1.7");
     }
 
+    private static final String SHARED_THROWS =
+        "import java.io.*;\n" +
+        "import java.sql.SQLException;\n" +
+        "public class Sample {\n" +
+        "    interface A { void run() throws IOException; }\n" +
+        "    interface B { void run() throws SQLException; }\n" +
+        "    interface C extends A, B { }\n" +
+        "    interface D { void load() throws IOException; }\n" +
+        "    interface E { void load() throws FileNotFoundException, SQLException; }\n" +
+        "    interface F extends D, E { }\n" +
+        "    public static String run() {\n" +
+        "        final StringBuilder out = new StringBuilder();\n" +
+        "        C quiet = () -> { out.append(\"quiet\"); };\n" +
+        "        F narrow = () -> { throw new FileNotFoundException(\"narrow\"); };\n" +
+        "        quiet.run();\n" +
+        "        try { narrow.load(); } catch (FileNotFoundException e) { out.append(e.getMessage()); }\n" +
+        "        return out.toString();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void declaresOnlyTheExceptionsWhichAllInheritedMethodsAllow() throws Exception {
+        assertRoundTripsOf(SHARED_THROWS, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(SHARED_THROWS, "-g:none", "--compiler-target", "1.7");
+    }
+
+    private static final String OVERLOADED =
+        "public class Sample {\n" +
+        "    interface Empty {\n" +
+        "        boolean equals(Object value);\n" +
+        "        boolean equals(String value);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        Empty empty = s -> s.isEmpty();\n" +
+        "        return \"\" + empty.equals(\"\") + empty.equals(\"a\");\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void implementsTheMethodWithTheParametersOfTheLambda() throws Exception {
+        assertRoundTripsOf(OVERLOADED, "-g", "--compiler-target", "1.7");
+        assertRoundTripsOf(OVERLOADED, "-g:none", "--compiler-target", "1.7");
+    }
+
     @Test
     public void writesLambdasWithStatementBodiesAsAnonymousClasses() throws Exception {
         for (final String debug : new String[] { "-g", "-g:none" }) {

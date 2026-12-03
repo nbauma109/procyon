@@ -106,7 +106,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final TypeReference contextType = contextType(node, definition);
         final TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
         final TypeReference implemented = implementedType(definition, parameterized);
-        final MethodReference declaration = findFunctionMethod(definition, callSite.getMethodName(), (IMethodSignature) erased);
+        final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
+        final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
         final MethodReference method = asMemberOf(declaration, implemented);
 
         if (method == null) {
@@ -122,7 +123,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             function.parameterTypes.add(declarable(parameter.getParameterType(), implemented == null));
         }
 
-        addThrownTypes(function, declaration, implemented);
+        function.thrownTypes.addAll(allowedThrownTypes(declarations, method, implemented));
 
         function.returnType = declarable(method.getReturnType(), implemented == null);
         function.variableParameter = variableParameter(method);
@@ -269,30 +270,89 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return definition.makeGenericType(arguments);
     }
 
-    private static MethodReference findFunctionMethod(
+    private static List<MethodReference> abstractMethods(
         final TypeDefinition type,
         final String name,
         final IMethodSignature signature) {
 
+        final List<MethodReference> result = new ArrayList<>();
+
+        collectAbstractMethods(type, name, signature.getParameters().size(), new HashSet<String>(), result);
+
+        return result;
+    }
+
+    /**
+     * Collects every declaration, as a lookup by signature would pass over all but one of those
+     * which several interfaces declare alike.
+     */
+    private static void collectAbstractMethods(
+        final TypeDefinition type,
+        final String name,
+        final int parameterCount,
+        final Set<String> visited,
+        final List<MethodReference> result) {
+
+        if (type == null || !visited.add(type.getInternalName())) {
+            return;
+        }
+
+        for (final MethodDefinition method : type.getDeclaredMethods()) {
+            if (method.getName().equals(name) &&
+                method.isAbstract() &&
+                !method.isStatic() &&
+                method.getGenericParameters().isEmpty() &&
+                method.getParameters().size() == parameterCount) {
+
+                result.add(method);
+            }
+        }
+
+        for (final TypeReference parent : MetadataHelper.getInterfaces(type)) {
+            collectAbstractMethods(parent.resolve(), name, parameterCount, visited, result);
+        }
+    }
+
+    /**
+     * Chooses the declaration which the anonymous class is to implement: one with the parameters of
+     * the call site, if there is one, and among several the one with the narrowest result, which
+     * implements them all.
+     */
+    private static MethodReference findFunctionMethod(final List<MethodReference> methods, final IMethodSignature signature) {
+        final List<MethodReference> candidates = new ArrayList<>();
+
+        for (final MethodReference method : methods) {
+            if (haveSameParameters(method, signature)) {
+                candidates.add(method);
+            }
+        }
+
         MethodReference result = null;
 
-        for (final MethodReference method : MetadataHelper.findMethods(type, MetadataFilters.<MemberReference>matchName(name))) {
-            final MethodDefinition definition = method.resolve();
-
-            // Of methods inherited from several interfaces, the one with the narrowest result implements all.
-            if (definition != null &&
-                definition.isAbstract() &&
-                !definition.isStatic() &&
-                !definition.isDefault() &&
-                definition.getGenericParameters().isEmpty() &&
-                definition.getParameters().size() == signature.getParameters().size() &&
-                (result == null || returnsNarrower(method, result))) {
-
+        for (final MethodReference method : candidates.isEmpty() ? methods : candidates) {
+            if (result == null || returnsNarrower(method, result)) {
                 result = method;
             }
         }
 
         return result;
+    }
+
+    private static boolean haveSameParameters(final IMethodSignature first, final IMethodSignature second) {
+        final List<ParameterDefinition> parameters = first.getParameters();
+        final List<ParameterDefinition> others = second.getParameters();
+
+        if (parameters.size() != others.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < parameters.size(); i++) {
+            if (!isSameErasure(parameters.get(i).getParameterType(), others.get(i).getParameterType())) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static boolean returnsNarrower(final MethodReference method, final MethodReference other) {
@@ -302,38 +362,92 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return !MetadataHelper.isSameType(type, otherType) && MetadataHelper.isAssignableFrom(otherType, type);
     }
 
-    private static void addThrownTypes(
-        final Function function,
-        final MethodReference method,
+    /**
+     * Returns the exceptions an implementation may declare: those which every declaration of the
+     * implemented method allows.
+     */
+    private static List<TypeReference> allowedThrownTypes(
+        final List<MethodReference> declarations,
+        final MethodReference implementedMethod,
         final TypeReference implemented) {
 
+        final List<List<TypeReference>> clauses = new ArrayList<>();
+
+        for (final MethodReference declaration : declarations) {
+            if (haveSameParameters(asMemberOf(declaration, implemented), implementedMethod)) {
+                clauses.add(thrownTypes(declaration, implemented));
+            }
+        }
+
+        final List<TypeReference> result = new ArrayList<>();
+
+        for (final List<TypeReference> clause : clauses) {
+            for (final TypeReference thrown : clause) {
+                if (isAllowedByAll(thrown, clauses) && !containsType(result, thrown)) {
+                    result.add(thrown);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static boolean isAllowedByAll(final TypeReference thrown, final List<List<TypeReference>> clauses) {
+        for (final List<TypeReference> clause : clauses) {
+            boolean isAllowed = false;
+
+            for (final TypeReference allowed : clause) {
+                isAllowed |= MetadataHelper.isSameType(allowed, thrown) || MetadataHelper.isAssignableFrom(allowed, thrown);
+            }
+
+            if (!isAllowed) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean containsType(final List<TypeReference> types, final TypeReference type) {
+        for (final TypeReference other : types) {
+            if (MetadataHelper.isSameType(other, type)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<TypeReference> thrownTypes(final MethodReference method, final TypeReference implemented) {
+        final List<TypeReference> result = new ArrayList<>();
         final MethodDefinition definition = method.resolve();
 
         if (definition == null) {
-            return;
+            return result;
         }
 
         final TypeReference owner = implemented != null ? MetadataHelper.asSuper(definition.getDeclaringType(), implemented)
                                                         : null;
-
-        final List<TypeReference> thrownTypes = new ArrayList<>(definition.getThrownTypes());
+        final List<TypeReference> declared = new ArrayList<>(definition.getThrownTypes());
 
         // The erasure of a type variable may be listed besides the variable itself.
         for (final TypeReference thrown : definition.getThrownTypes()) {
             if (thrown.isGenericParameter()) {
                 final TypeReference erasure = MetadataHelper.erase(thrown);
 
-                for (int i = thrownTypes.size() - 1; i >= 0; i--) {
-                    if (!thrownTypes.get(i).isGenericParameter() && MetadataHelper.isSameType(thrownTypes.get(i), erasure)) {
-                        thrownTypes.remove(i);
+                for (int i = declared.size() - 1; i >= 0; i--) {
+                    if (!declared.get(i).isGenericParameter() && MetadataHelper.isSameType(declared.get(i), erasure)) {
+                        declared.remove(i);
                     }
                 }
             }
         }
 
-        for (final TypeReference thrown : thrownTypes) {
-            function.thrownTypes.add(thrownAs(thrown, definition.getDeclaringType(), owner));
+        for (final TypeReference thrown : declared) {
+            result.add(thrownAs(thrown, definition.getDeclaringType(), owner));
         }
+
+        return result;
     }
 
     /**
