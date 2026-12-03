@@ -425,7 +425,7 @@ final class LineStretcher {
 
     // <editor-fold defaultstate="collapsed" desc="Layout">
 
-    private List<OutputLine> apply(final State[] path) {
+    private Kind[] chooseEdits(final State[] path) {
         final Kind[] chosen = new Kind[_source.size()];
 
         _cost = path.length == 0 ? 0 : path[path.length - 1].cost;
@@ -441,15 +441,25 @@ final class LineStretcher {
             }
         }
 
-        //
-        // Braces have to go before any line is appended to the headers which open them.
-        //
+        return chosen;
+    }
+
+    /**
+     * Braces have to go before any line is appended to the headers which open them.
+     */
+    private void dropBraces(final Kind[] chosen) {
         for (int i = 0; i < chosen.length; i++) {
             if (chosen[i] == Kind.DROP_BRACES) {
                 _source.get(i - 2).removeOpeningBrace();
                 _overflow++;
             }
         }
+    }
+
+    private List<OutputLine> apply(final State[] path) {
+        final Kind[] chosen = chooseEdits(path);
+
+        dropBraces(chosen);
 
         final List<OutputLine> output = new ArrayList<>(_source.size());
         int consumed = 0;
