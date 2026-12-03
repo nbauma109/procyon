@@ -106,13 +106,6 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
     }
 
     @Override
-    public void run(final AstNode compilationUnit) {
-        if (context.isSupported(LanguageFeature.RECORD_CLASSES)) {
-            super.run(compilationUnit);
-        }
-    }
-
-    @Override
     protected Void visitTypeDeclarationOverride(final TypeDeclaration typeDeclaration, final Void p) {
         final RecordState oldRecord = _currentRecord;
 

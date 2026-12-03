@@ -16,7 +16,9 @@
 
 package com.strobel.decompiler;
 
+import com.beust.jcommander.IParameterValidator;
 import com.beust.jcommander.Parameter;
+import com.beust.jcommander.ParameterException;
 import com.strobel.assembler.metadata.CompilerTarget;
 
 import java.util.ArrayList;
@@ -168,7 +170,9 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "--compiler-target" },
-        description = "Explicitly specify the language version to decompile for, e.g., 1.7, 1.8, 8, 9, etc. [EXPERIMENTAL, INCOMPLETE]")
+        validateWith = CompilerTargetValidator.class,
+        description = "Decompile for the given language version, e.g., 1.7, 8 or 17, instead of the version of each " +
+                      "class file.  Newer constructs are expanded where possible; records and enums are kept.")
     private String _compilerTargetOverride;
 
     @Parameter(
@@ -441,5 +445,22 @@ public class CommandLineOptions {
 
     public final void setCompilerTargetOverride(final CompilerTarget compilerTargetOverride) {
         _compilerTargetOverride = compilerTargetOverride != null ? compilerTargetOverride.name : null;
+    }
+
+    public static final class CompilerTargetValidator implements IParameterValidator {
+        @Override
+        public void validate(final String name, final String value) {
+            if (CompilerTarget.lookup(value) == null) {
+                throw new ParameterException(
+                    String.format(
+                        "Unknown value \"%s\" for %s; expected a Java version from %s to %s.",
+                        value,
+                        name,
+                        CompilerTarget.MIN().name,
+                        CompilerTarget.MAX().name
+                    )
+                );
+            }
+        }
     }
 }
