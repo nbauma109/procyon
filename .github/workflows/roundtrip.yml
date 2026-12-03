@@ -77,6 +77,7 @@ jobs:
           - variant: options
             decompiler-options: >-
               --decompiler-option=--merge-variables
+              --decompiler-option=--simplify-member-references
 
     steps:
       - name: Checkout

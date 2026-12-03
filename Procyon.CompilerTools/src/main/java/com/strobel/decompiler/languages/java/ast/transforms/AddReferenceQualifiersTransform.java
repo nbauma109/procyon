@@ -16,8 +16,6 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
-import com.strobel.assembler.metadata.FieldReference;
-import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
@@ -72,15 +70,11 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
 
     private void removeQualifiersWherePossible() {
         for (final AstNode candidate : _removeQualifierCandidates) {
-            if (candidate instanceof MemberReferenceExpression) {
-                final FieldReference field = (FieldReference) candidate.getUserData(Keys.MEMBER_REFERENCE);
+            final MemberReferenceExpression reference = (MemberReferenceExpression) candidate;
+            final IdentifierExpression identifier = new IdentifierExpression(reference.getOffset(), reference.getMemberName());
 
-                if (field != null) {
-                    final IdentifierExpression identifier = new IdentifierExpression(((Expression) candidate).getOffset(), field.getName());
-                    identifier.copyUserDataFrom(candidate);
-                    candidate.replaceWith(identifier);
-                }
-            }
+            identifier.copyUserDataFrom(reference);
+            reference.replaceWith(identifier);
         }
     }
 
@@ -201,21 +195,8 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
 
     @Override
     public Void visitMemberReferenceExpression(final MemberReferenceExpression node, final Void data) {
-        if (_simplifyMemberReferences) {
-            final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
-
-            if (member instanceof FieldReference &&
-                context.getCurrentType() != null &&
-                MetadataHelper.isEnclosedBy(context.getCurrentType(), member.getDeclaringType())) {
-
-                final Object resolvedObject = resolveName(node, member.getName(), NameResolveMode.EXPRESSION);
-
-                if (resolvedObject instanceof FieldReference &&
-                    MetadataHelper.isSameType(((FieldReference) resolvedObject).getDeclaringType(), member.getDeclaringType())) {
-
-                    _removeQualifierCandidates.add(node);
-                }
-            }
+        if (_simplifyMemberReferences && StaticReferenceSimplifier.canRemoveQualifier(node, context.getCurrentType())) {
+            _removeQualifierCandidates.add(node);
         }
 
         return super.visitMemberReferenceExpression(node, data);
