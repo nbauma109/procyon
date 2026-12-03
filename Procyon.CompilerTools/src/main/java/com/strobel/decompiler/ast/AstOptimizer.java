@@ -3465,10 +3465,6 @@ public final class AstOptimizer {
 
         @Override
         public boolean run(final List<Node> body, final Expression head, final int position) {
-            if (!context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
-                return false;
-            }
-
             final StrongBox<DynamicCallSite> c = new StrongBox<>();
             final List<Expression> a = new ArrayList<>();
 
