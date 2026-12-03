@@ -9,6 +9,38 @@ import static org.junit.Assert.assertTrue;
  * The --stretch-lines option.
  */
 public class StretchLinesTest extends RoundTripSupport {
+    private static final String CROWDED =
+        "import java.util.List;\n" +
+        "import java.util.ArrayList;\n" +
+        "import java.util.Map;\n" +
+        "import java.util.HashMap;\n" +
+        "public class Sample {\n" +
+        "    static int sum(int n) { List<Integer> l = new ArrayList<Integer>(); Map<Integer, Integer> m = new HashMap<Integer, Integer>();\n" +
+        "        for (int i = 0; i < n; i++) { l.add(i); }\n" +
+        "        if (l.size() > 2) { m.put(1, 2); } else { m.put(2, 3); } return l.size() + m.size(); }\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + sum(5);\n" +
+        "    }\n" +
+        "}\n";
+
     private static final String OVERRIDES =
         "public class Sample {\n" +
         "    public static Object run() {\n" +
@@ -55,5 +87,13 @@ public class StretchLinesTest extends RoundTripSupport {
         assertTrue(code, code.indexOf("toString() {") < code.indexOf("@Override"));
         assertEquals(code, lineOf(OVERRIDES, "return \"x\";"), lineOf(code, "return \"x\";"));
         assertEquals(code, lineOf(OVERRIDES, "return 1;"), lineOf(code, "return 1;"));
+    }
+
+    @Test
+    public void shortensCrowdedCodeWhileStretching() throws Exception {
+        final String code = assertRoundTripsOf(CROWDED, "-g", "--stretch-lines");
+
+        assertTrue(code, code.contains("import java.util.*;"));
+        assertEquals(code, lineOf(CROWDED, "return \"\" + sum(5);"), lineOf(code, "return \"\" + sum(5);"));
     }
 }

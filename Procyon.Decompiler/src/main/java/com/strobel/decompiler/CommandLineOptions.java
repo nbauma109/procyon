@@ -124,7 +124,7 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "-sl", "--stretch-lines" },
-        description = "Stretch Java lines to match original line numbers, on a best effort basis. When short of room, @Override annotations and optional braces are dropped and lines joined.")
+        description = "Stretch Java lines to match original line numbers, on a best effort basis. When short of room, variables are merged, imports collapsed, and @Override annotations and optional braces dropped.")
     private boolean _stretchLines;
     
     @Parameter(
@@ -165,7 +165,7 @@ public class CommandLineOptions {
 
     @Parameter(
         names = { "--text-block-line-min" },
-        description = "Specify the minimum number of line breaks before string literals are rendered as text blocksDefault is 3; set to 0 to disable text blocks.")
+        description = "Specify the minimum number of line breaks before string literals are rendered as text blocks.  Default is 3; set to 0 to disable text blocks.")
     private int _textBlockLineMinimum = 3;
 
     @Parameter(
