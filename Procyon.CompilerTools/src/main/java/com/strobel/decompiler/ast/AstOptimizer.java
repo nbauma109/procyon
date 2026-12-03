@@ -3570,20 +3570,32 @@ public final class AstOptimizer {
 
                 final List<Expression> arguments = site.getArguments();
 
+                final List<Expression> capturedLoads = new ArrayList<>();
+
                 for (int i = 0; i < arguments.size(); i++) {
                     final Variable v = lambdaParameters.get(0);
+                    final ParameterDefinition parameter = v.getOriginalParameter();
+                    final Expression argument = arguments.get(i).clone();
 
                     v.setOriginalParameter(null);
                     v.setGenerated(true);
-
-                    final Expression argument = arguments.get(i).clone();
-
-                    nodes.add(new Expression(AstCode.Store, v, argument.getOffset(), argument));
-
                     lambdaParameters.remove(0);
+
+                    if (parameters.contains(parameter) && match(argument, AstCode.Load)) {
+                        lambda.getCapturedParameters().add(parameter);
+                        capturedLoads.add(argument);
+                    }
+                    else {
+                        nodes.add(new Expression(AstCode.Store, v, argument.getOffset(), argument));
+                    }
                 }
 
+                //
+                // The captured variables remain arguments of the binding, which keeps their uses
+                // visible to the optimization of the enclosing method.
+                //
                 arguments.clear();
+                arguments.addAll(capturedLoads);
                 nodes.addAll(AstBuilder.build(methodBody, true, innerContext));
                 body.getBody().addAll(nodes);
 
