@@ -1026,7 +1026,7 @@ final class LambdaCompiler {
         if (b.getMethod() != null) {
             throw Error.andAlsoCannotProvideMethod();
         }
-        else if (b.getLeft().getType() == Types.Boolean) {
+        else if (b.getLeft().getType() == Types.Boolean || b.getRight().getType() == Types.Boolean) {
             emitUnboxingAndAlso(b);
         }
         else {
@@ -1098,6 +1098,7 @@ final class LambdaCompiler {
         generator.emitBoolean(false);
 
         generator.markLabel(exit);
+        generator.emitConversion(PrimitiveTypes.Boolean, b.getType());
     }
 
     // </editor-fold>
@@ -1110,7 +1111,7 @@ final class LambdaCompiler {
         if (b.getMethod() != null) {
             throw Error.orElseCannotProvideMethod();
         }
-        else if (b.getLeft().getType() == Types.Boolean) {
+        else if (b.getLeft().getType() == Types.Boolean || b.getRight().getType() == Types.Boolean) {
             emitUnboxingOrElse(b);
         }
         else {
@@ -1182,6 +1183,7 @@ final class LambdaCompiler {
         generator.emitBoolean(true);
 
         generator.markLabel(exit);
+        generator.emitConversion(PrimitiveTypes.Boolean, b.getType());
     }
 
     // </editor-fold>
@@ -1506,7 +1508,8 @@ final class LambdaCompiler {
             case Divide:
             case Modulo:
             case LeftShift:
-            case RightShift: {
+            case RightShift:
+            case UnsignedRightShift: {
                 emitUnboxingBinaryArithmetic(op, leftType, rightType, resultType);
                 break;
             }
@@ -1737,6 +1740,7 @@ final class LambdaCompiler {
             case And:
             case AndAlso: {
                 switch (operandType.getKind()) {
+                    case BOOLEAN:
                     case BYTE:
                     case SHORT:
                     case INT:
@@ -1783,6 +1787,7 @@ final class LambdaCompiler {
 
             case ExclusiveOr: {
                 switch (operandType.getKind()) {
+                    case BOOLEAN:
                     case BYTE:
                     case SHORT:
                     case INT:
@@ -1876,6 +1881,7 @@ final class LambdaCompiler {
             case Or:
             case OrElse: {
                 switch (operandType.getKind()) {
+                    case BOOLEAN:
                     case BYTE:
                     case SHORT:
                     case INT:

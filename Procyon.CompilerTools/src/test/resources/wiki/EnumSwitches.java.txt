@@ -1,0 +1,20 @@
+public class EnumSwitches {
+    public enum Color { RED, BLUE, GREEN }
+
+    static String describe(final Color color) {
+        switch (color) {
+            case BLUE:
+                return "hi";
+            case RED:
+                return "go away";
+            default:
+                return "?";
+        }
+    }
+
+    public static void main(final String[] args) {
+        for (final Color color : Color.values()) {
+            System.out.println(describe(color));
+        }
+    }
+}

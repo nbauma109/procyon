@@ -42,6 +42,8 @@ public final class Keys {
     public static final Key<java.util.List<TypeReference>> WIDENED_BOUNDS = Key.create("WidenedBounds");
     public static final Key<TypeReference> WIDENED_TYPE = Key.create("WidenedType");
     public static final Key<TypeReference> SELECTS_OVERLOAD = Key.create("SelectsOverload");
+    /** Marks a cast without which the call it is an argument of would be ambiguous. */
+    public static final Key<Boolean> DISAMBIGUATES_CALL = Key.create("DisambiguatesCall");
     /** Marks a cast added to the result of an invocation. */
     public static final Key<Boolean> RESULT_CAST = Key.create("ResultCast");
     /** Marks an invocation whose receiver has other type arguments than those it was inferred with. */

@@ -65,6 +65,9 @@ public final class Comparer {
         if (o1 == null) {
             return o2 == null ? 0 : -1;
         }
+        if (o2 == null) {
+            return 1;
+        }
         return o1.compareTo(o2);
     }
 
@@ -178,7 +181,7 @@ public final class Comparer {
         }
 
         if (b instanceof Comparable && bClass.isAssignableFrom(aClass)) {
-            return ((Comparable<Object>) b).compareTo(a);
+            return Integer.compare(0, ((Comparable<Object>) b).compareTo(a));
         }
 
         throw new IllegalArgumentException("Values must be comparable.");

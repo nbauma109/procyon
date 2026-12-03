@@ -1505,8 +1505,9 @@ public class CodeGenerator {
                     emitString((String)value);
                     return true;
                 }
-                if (unboxedType.isEnum()) {
-                    getField(unboxedType.getField(value.toString()));
+                if (value instanceof Enum<?>) {
+                    final Enum<?> constant = (Enum<?>) value;
+                    getField(Type.of(constant.getDeclaringClass()).getField(constant.name()));
                     return true;
                 }
                 return false;
@@ -1902,7 +1903,6 @@ public class CodeGenerator {
         final Label end = defineLabel();
 
         emitStore(sourceLocal);
-        emitStore(targetLocal);
 
         // test source value for null
         emitLoad(sourceLocal);
@@ -2380,9 +2380,15 @@ public class CodeGenerator {
             intKeys,
             new SwitchCallback() {
                 @Override
-                public void emitCase(final int key, final Label ignore) {
+                public void emitCase(final int key, final Label ignore) throws Exception {
                     final List<String> bucket = buckets.get(key);
-                    stringSwitchHelper(bucket, callback, defaultLabel, breakTarget, 0);
+                    if (key == 0) {
+                        pop();
+                        callback.emitCase(bucket.get(0), breakTarget);
+                    }
+                    else {
+                        stringSwitchHelper(bucket, callback, defaultLabel, breakTarget, 0);
+                    }
                 }
 
                 @Override

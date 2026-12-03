@@ -1,0 +1,13 @@
+import java.util.stream.IntStream;
+public class LambdasAndMethodReferences {
+    public static void main(final String[] args) {
+        final String[] words = { "one", "two", "three", "four", "five" };
+        final StringBuilder result = IntStream
+            .range(0, 5)
+            .collect(
+                StringBuilder::new,
+                (sb, i) -> sb.append(sb.length() > 0 ? ", " : "").append(words[i]),
+                (a, b) -> {});
+        System.out.println(result);
+    }
+}

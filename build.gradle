@@ -251,6 +251,20 @@ task sonarLibraries(type: Sync) {
     }
 }
 
+configurations {
+    roundTripCoverageAgent
+}
+
+dependencies {
+    roundTripCoverageAgent "org.jacoco:org.jacoco.agent:${jacoco.toolVersion}:runtime"
+}
+
+tasks.register('prepareRoundTripCoverageAgent', Copy) {
+    from configurations.roundTripCoverageAgent
+    into layout.buildDirectory.dir('roundtrip-agent')
+    rename { 'jacocoagent.jar' }
+}
+
 task jacocoRootReport(type: JacocoReport) {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = 'Generates an aggregate report from all subprojects'
@@ -265,6 +279,10 @@ task jacocoRootReport(type: JacocoReport) {
         classDirectories.from coveredProject.sourceSets.main.output.classesDirs
         sourceDirectories.from coveredProject.sourceSets.main.allSource.srcDirs
         additionalSourceDirs.from coveredProject.sourceSets.main.allSource.srcDirs
+    }
+
+    if (project.hasProperty('roundTripCoverageDirectory')) {
+        executionData.from(fileTree(dir: project.property('roundTripCoverageDirectory'), include: '**/*.exec'))
     }
 
     reports {

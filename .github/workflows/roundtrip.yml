@@ -52,13 +52,15 @@ jobs:
       - name: Build the decompiler
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --offline :Procyon.Decompiler:jar
+          ./gradlew --no-daemon --offline :Procyon.Decompiler:jar prepareRoundTripCoverageAgent
 
       - name: Share the decompiler
         uses: actions/upload-artifact@v7
         with:
           name: decompiler
-          path: build/Procyon.Decompiler/libs/procyon-decompiler-*.jar
+          path: |
+            build/Procyon.Decompiler/libs/procyon-decompiler-*.jar
+            build/roundtrip-agent/jacocoagent.jar
           if-no-files-found: error
 
   # Two jobs per project of roundtrip/projects.json, with and without decompiler options,
@@ -107,10 +109,12 @@ jobs:
           DECOMPILER_OPTIONS: ${{ matrix.decompiler-options }}
         run: |
           jar="$(find decompiler -name 'procyon-decompiler-*.jar' | head -n 1)"
+          agent="$(find decompiler -name 'jacocoagent.jar' | head -n 1)"
+          test -f "$agent"
           # Maven Central may answer "429 Too Many Requests" to the parallel jobs: try again later.
           for attempt in 1 2 3; do
             # Bisection takes hours on projects with many regressions: run it locally.
-            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --no-bisect --test-timeout 900 ${DECOMPILER_OPTIONS}; then
+            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --coverage-agent "$agent" --coverage-data "$PWD/roundtrip.exec" --no-bisect --test-timeout 900 ${DECOMPILER_OPTIONS}; then
               exit 0
             fi
             if (( attempt < 3 )); then
@@ -139,3 +143,67 @@ jobs:
             build/roundtrip/*/logs/
             build/roundtrip/*/decompiled/
           if-no-files-found: ignore
+
+      - name: Upload round-trip execution data
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundtrip-coverage-${{ matrix.project }}-${{ matrix.variant }}
+          path: roundtrip.exec
+          if-no-files-found: error
+
+  aggregate-coverage:
+    needs: [prepare, decompiler, round-trip]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Restore prepared Gradle dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ needs.prepare.outputs.cache-key }}
+          fail-on-cache-miss: true
+
+      - name: Download round-trip execution data
+        uses: actions/download-artifact@v4
+        with:
+          pattern: roundtrip-coverage-*
+          path: roundtrip-coverage
+
+      - name: Generate combined coverage report
+        env:
+          PROJECTS: ${{ needs.decompiler.outputs.projects }}
+        run: |
+          # Each project runs twice, with and without decompiler options.
+          expected="$(jq 'length * 2' <<< "$PROJECTS")"
+          actual="$(find roundtrip-coverage -name '*.exec' -type f -size +0c | wc -l)"
+          test "$actual" -eq "$expected"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --offline clean test jacocoRootReport -ProundTripCoverageDirectory="$PWD/roundtrip-coverage"
+
+      - name: Archive combined JaCoCo report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-combined-report
+          path: build/reports/jacoco/jacocoRootReport/
+          if-no-files-found: error
+
+      - name: Summarize uncovered source files
+        run: python3 roundtrip/coverage_summary.py build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload combined coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: "build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml"
+          disable_search: true
+          fail_ci_if_error: true
+          verbose: true

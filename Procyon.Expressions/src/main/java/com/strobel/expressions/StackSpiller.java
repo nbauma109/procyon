@@ -1225,6 +1225,7 @@ final class StackSpiller {
         private void ensureDone() {
             // done adding arguments, build the comma if necessary 
             if (!_done) {
+                assert _expressionsCount == _expressions.length;
                 _done = true;
 
                 if (_action == RewriteAction.SpillStack) {
@@ -1257,7 +1258,6 @@ final class StackSpiller {
             ensureDone();
 
             if (_action == RewriteAction.SpillStack) {
-                assert(_comma.size() == _expressions.length + 1);
                 _comma.add(expr);
                 final Expression[] expressions = _comma.toArray(new Expression[_comma.size()]);
                 expr = makeBlock(new ExpressionList<>(expressions));

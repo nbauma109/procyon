@@ -1,0 +1,36 @@
+import java.util.Iterator;
+public class NamedLocalTypes {
+    private boolean x = true;
+
+    public Iterable<String> make(final boolean z) {
+        final class MethodScopedClass implements Iterable<String> {
+            private final boolean y = z;
+
+            @Override
+            public Iterator<String> iterator() {
+                return new Iterator<String>() {
+                    @Override
+                    public boolean hasNext() {
+                        return x && y;
+                    }
+
+                    @Override
+                    public String next() {
+                        return null;
+                    }
+
+                    @Override
+                    public void remove() {
+                    }
+                };
+            }
+        }
+        System.out.println(new MethodScopedClass().y);
+        return new MethodScopedClass();
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(new NamedLocalTypes().make(true).iterator().hasNext());
+        System.out.println(new NamedLocalTypes().make(false).iterator().hasNext());
+    }
+}

@@ -1,0 +1,22 @@
+public class StringSwitches {
+    static String describe(final String s) {
+        switch (s.toLowerCase()) {
+            case "1":
+            case "2":
+            case "3":
+                return s;
+            case "aa":
+            case "bB":
+            case "bb":
+                return s.toUpperCase();
+            default:
+                return "default " + s;
+        }
+    }
+
+    public static void main(final String[] args) {
+        for (final String s : new String[] { "1", "3", "Aa", "BB", "other" }) {
+            System.out.println(describe(s));
+        }
+    }
+}

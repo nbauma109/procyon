@@ -48,6 +48,16 @@ jobs:
       - name: Run tests and generate merged JaCoCo report
         run: ./gradlew --no-daemon --offline clean test jacocoRootReport
 
+      - name: Archive unit-test JaCoCo report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-unit-report
+          path: build/reports/jacoco/jacocoRootReport/
+          if-no-files-found: error
+
+      - name: Summarize uncovered source files
+        run: python3 roundtrip/coverage_summary.py build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:

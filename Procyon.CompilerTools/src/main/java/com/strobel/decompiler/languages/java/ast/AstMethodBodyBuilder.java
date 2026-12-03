@@ -3092,7 +3092,24 @@ public class AstMethodBodyBuilder {
                 argumentTypes
             );
 
-            if (boundType != null) {
+            if (boundType == null &&
+                isAmbiguousForOverloads(
+                    method,
+                    resolvedReceiver != null ? resolvedReceiver.getType() : null,
+                    i,
+                    originals,
+                    argumentTypes,
+                    resolver
+                )) {
+
+                final Expression cast = argument instanceof CastExpression
+                                        ? argument
+                                        : new CastExpression(_astBuilder.convertType(pType, options), argument);
+
+                cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
+                arguments.set(i, cast);
+            }
+            else if (boundType != null) {
                 final ConvertTypeOptions boundOptions = new ConvertTypeOptions();
                 boundOptions.setIncludeIntersectionTypes(true);
                 final CastExpression cast = new CastExpression(_astBuilder.convertType(boundType, boundOptions), argument);
@@ -3133,6 +3150,223 @@ public class AstMethodBodyBuilder {
         }
 
         return arguments.subList(first, last + 1);
+    }
+
+    /**
+     * Tells whether an argument is the result of a generic method whose type only lambdas and method
+     * references determine, passed to a method which another overload could take it as well.  The
+     * compiler does not consider those before choosing: {@code println(make(StringBuilder::new))} is
+     * ambiguous.
+     */
+    private boolean isAmbiguousForOverloads(
+        final MethodReference method,
+        final TypeReference receiverType,
+        final int position,
+        final List<Expression> arguments,
+        final Map<Integer, TypeReference> argumentTypes,
+        final JavaResolver resolver) {
+
+        final Expression value = withoutCast(arguments.get(position));
+
+        if (!(value instanceof InvocationExpression) || method == null) {
+            return false;
+        }
+
+        final TypeReference parameterType = method.getParameters().get(position).getParameterType();
+        final MemberReference invoked = value.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (parameterType.isPrimitive() || parameterType.containsGenericParameters() ||
+            !(invoked instanceof MethodReference) || !isOverloaded(method)) {
+
+            return false;
+        }
+
+        final MethodDefinition definition = ((MethodReference) invoked).resolve();
+
+        if (definition == null || !isTypedByFunctionsOnly(definition, (InvocationExpression) value)) {
+            return false;
+        }
+
+        return any(
+            overloads(method),
+            other -> {
+                final TypeReference otherType = other.getParameters().get(position).getParameterType();
+
+                return !otherType.isPrimitive() &&
+                       !MetadataHelper.isAssignableFrom(otherType, parameterType) &&
+                       isAccessible(other) &&
+                       isAccessibleThrough(other, receiverType) &&
+                       acceptsOtherArguments(other, method, position, arguments, argumentTypes, resolver);
+            }
+        );
+    }
+
+    /** Tells whether the remaining arguments leave an overload applicable. */
+    private static boolean acceptsOtherArguments(
+        final MethodReference candidate,
+        final MethodReference method,
+        final int position,
+        final List<Expression> arguments,
+        final Map<Integer, TypeReference> argumentTypes,
+        final JavaResolver resolver) {
+
+        for (int i = 0, n = arguments.size(); i < n; i++) {
+            if (i != position &&
+                !canTake(
+                    candidate.getParameters().get(i).getParameterType(),
+                    arguments.get(i),
+                    argumentTypes.get(method.getParameters().get(i).getPosition()),
+                    resolver
+                )) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Tells whether a parameter may take an argument.  The result of a generic method depends on the
+     * parameter it is passed to, but only as far as the arguments of that method allow.
+     */
+    private static boolean canTake(
+        final TypeReference parameterType,
+        final Expression argument,
+        final TypeReference argumentType,
+        final JavaResolver resolver) {
+
+        final Expression value = withoutCast(argument);
+        final MemberReference invoked = value.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (!(value instanceof InvocationExpression) || !(invoked instanceof MethodReference)) {
+            return argumentType == null || accepts(parameterType, argumentType);
+        }
+
+        final MethodDefinition definition = ((MethodReference) invoked).resolve();
+
+        if (definition == null) {
+            return true;
+        }
+
+        final TypeReference returnType = definition.getReturnType();
+
+        if (returnType.isGenericParameter()) {
+            return !definition.getGenericParameters().contains(returnType) ||
+                   isWithinBound(parameterType, returnType) &&
+                   canBind(parameterType, definition, (InvocationExpression) value, resolver);
+        }
+
+        if (returnType.containsGenericParameters()) {
+            return returnType.isArray() ||
+                   parameterType.isGenericParameter() ||
+                   MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), MetadataHelper.erase(returnType));
+        }
+
+        return argumentType == null || accepts(parameterType, argumentType);
+    }
+
+    /**
+     * Tells whether some type may be both within the bound of a type variable and passed to a
+     * parameter.  Two classes only share a subtype when one of them extends the other.
+     */
+    private static boolean isWithinBound(final TypeReference parameterType, final TypeReference variable) {
+        if (parameterType.isGenericParameter()) {
+            return true;
+        }
+
+        final TypeReference bound = MetadataHelper.erase(variable);
+        final TypeReference target = MetadataHelper.erase(MetadataHelper.getBoxedTypeOrSelf(parameterType));
+
+        return MetadataHelper.isAssignableFrom(bound, target) ||
+               MetadataHelper.isAssignableFrom(target, bound) ||
+               !target.isArray() && (isInterfaceOrUnknown(bound) || isInterfaceOrUnknown(target));
+    }
+
+    private static boolean isInterfaceOrUnknown(final TypeReference type) {
+        final TypeDefinition definition = type.resolve();
+
+        return definition == null || definition.isInterface();
+    }
+
+    /** Tells whether a parameter may take whatever the arguments of a generic method make it return. */
+    private static boolean canBind(
+        final TypeReference parameterType,
+        final MethodDefinition method,
+        final InvocationExpression invocation,
+        final JavaResolver resolver) {
+
+        final List<ParameterDefinition> parameters = method.getParameters();
+        final List<Expression> arguments = toList(invocation.getArguments());
+
+        if (parameters.size() != arguments.size()) {
+            return true;
+        }
+
+        for (int i = 0, n = parameters.size(); i < n; i++) {
+            if (MetadataHelper.isSameType(parameters.get(i).getParameterType(), method.getReturnType())) {
+                final ResolveResult result = resolver.apply(arguments.get(i));
+
+                if (!canTake(parameterType, arguments.get(i), result != null ? result.getType() : null, resolver)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static Expression withoutCast(final Expression expression) {
+        return expression instanceof CastExpression ? ((CastExpression) expression).getExpression()
+                                                    : expression;
+    }
+
+    private static boolean isTypedByFunctionsOnly(final MethodDefinition method, final InvocationExpression invocation) {
+        final TypeReference returnType = method.getReturnType();
+
+        if (!returnType.isGenericParameter() || !method.getGenericParameters().contains(returnType)) {
+            return false;
+        }
+
+        final List<ParameterDefinition> parameters = method.getParameters();
+        final List<Expression> arguments = toList(invocation.getArguments());
+
+        if (parameters.size() != arguments.size()) {
+            return false;
+        }
+
+        boolean typedByFunction = false;
+
+        for (int i = 0; i < parameters.size(); i++) {
+            final TypeReference type = parameters.get(i).getParameterType();
+
+            if (MetadataHelper.isSameType(type, returnType)) {
+                return false;
+            }
+
+            if (type instanceof IGenericInstance &&
+                any(((IGenericInstance) type).getTypeArguments(), t -> mentions(t, returnType))) {
+
+                final Expression argument = arguments.get(i);
+
+                if (!(argument instanceof LambdaExpression) && !(argument instanceof MethodGroupExpression)) {
+                    return false;
+                }
+
+                typedByFunction = true;
+            }
+        }
+
+        return typedByFunction;
+    }
+
+    private static boolean mentions(final TypeReference type, final TypeReference variable) {
+        if (!type.isWildcardType()) {
+            return type == variable;
+        }
+
+        return type.hasExtendsBound() && mentions(type.getExtendsBound(), variable) ||
+               type.hasSuperBound() && mentions(type.getSuperBound(), variable);
     }
 
     /**

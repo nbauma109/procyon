@@ -1,0 +1,34 @@
+import java.util.Iterator;
+public class AnonymousLocalTypes {
+    private boolean x = true;
+
+    public Iterable<String> make(final boolean z) {
+        return new Iterable<String>() {
+            private final boolean y = z;
+
+            @Override
+            public Iterator<String> iterator() {
+                return new Iterator<String>() {
+                    @Override
+                    public boolean hasNext() {
+                        return x && y;
+                    }
+
+                    @Override
+                    public String next() {
+                        return null;
+                    }
+
+                    @Override
+                    public void remove() {
+                    }
+                };
+            }
+        };
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(new AnonymousLocalTypes().make(true).iterator().hasNext());
+        System.out.println(new AnonymousLocalTypes().make(false).iterator().hasNext());
+    }
+}

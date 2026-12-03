@@ -1,0 +1,191 @@
+package com.strobel.decompiler;
+
+import com.strobel.assembler.InputTypeLoader;
+import com.strobel.assembler.ir.ConstantPool;
+import com.strobel.assembler.ir.OpCode;
+import com.strobel.assembler.metadata.ArrayTypeLoader;
+import com.strobel.assembler.metadata.Buffer;
+import com.strobel.assembler.metadata.CompositeTypeLoader;
+import com.strobel.assembler.metadata.MetadataParser;
+import com.strobel.assembler.metadata.TypeReference;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import java.io.File;
+import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+
+import static org.junit.Assert.*;
+
+public class GeneratedClassRoundTripTests extends DecompilerTest {
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void decompilesInitializersWithoutLineNumberTables() throws Exception {
+        final String name = "StrippedFixture";
+        final String source =
+            "public class StrippedFixture {\n" +
+            "    private static int seed;\n" +
+            "    private int value;\n" +
+            "    static { seed = 7; }\n" +
+            "    public StrippedFixture(int input) { this.value = input * seed; }\n" +
+            "    public int read() { return value; }\n" +
+            "}\n";
+        final File original = compile(name, source);
+        final byte[] bytecode = Files.readAllBytes(new File(original, name + ".class").toPath());
+        final String decompiled = decompile(name, bytecode);
+        assertTrue(decompiled, decompiled.contains("seed = 7"));
+        assertTrue(decompiled, decompiled.contains("this.value ="));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Class<?> originalType = first.loadClass(name);
+            final Class<?> recompiledType = second.loadClass(name);
+            for (final int value : new int[]{-3, 0, 6}) {
+                final Object expected = originalType.getConstructor(int.class).newInstance(value);
+                final Object actual = recompiledType.getConstructor(int.class).newInstance(value);
+                assertEquals(value * 7, originalType.getMethod("read").invoke(expected));
+                assertEquals(originalType.getMethod("read").invoke(expected),
+                    recompiledType.getMethod("read").invoke(actual));
+            }
+        }
+    }
+
+    @Test
+    public void recompilesAndExecutesMethodHandleConstants() throws Throwable {
+        final String name = "HandleFixture";
+        final byte[] bytecode = methodHandleClass(name);
+        final File original = temporaryFolder.newFolder();
+        Files.write(new File(original, name + ".class").toPath(), bytecode);
+
+        final String decompiled = decompile(name, bytecode);
+        assertTrue(decompiled, decompiled.contains(".findStatic(Integer.class, \"parseInt\", type)"));
+        assertTrue(decompiled, decompiled.contains(".findVirtual(String.class, \"length\", type)"));
+        assertTrue(decompiled, decompiled.contains(".findConstructor(StringBuilder.class, type)"));
+        assertTrue(decompiled, decompiled.contains("HANDLE = handle;"));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Class<?> originalType = first.loadClass(name);
+            final Class<?> recompiledType = second.loadClass(name);
+            assertHandleResult(originalType, recompiledType, "staticHandle", 42, "42");
+            assertHandleResult(originalType, recompiledType, "virtualHandle", 5, "hello");
+            assertHandleResult(originalType, recompiledType, "duplicateHandle", -7, "-7");
+            final MethodHandle originalConstructor = handle(originalType, "constructorHandle");
+            final MethodHandle recompiledConstructor = handle(recompiledType, "constructorHandle");
+            assertEquals(originalConstructor.type(), recompiledConstructor.type());
+            final StringBuilder expected = (StringBuilder) originalConstructor.invokeExact();
+            final StringBuilder actual = (StringBuilder) recompiledConstructor.invokeExact();
+            assertEquals(expected.length(), actual.length());
+        }
+    }
+
+    private File compile(final String name, final String source) throws IOException {
+        final File directory = temporaryFolder.newFolder();
+        final File file = new File(directory, name + ".java");
+        Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull("A Java development kit is required.", compiler);
+        assertEquals(source, 0, compiler.run(null, null, null, "-g:none", "-source", "8",
+            "-target", "8", "-d", directory.getPath(), file.getPath()));
+        return directory;
+    }
+
+    private static URLClassLoader loader(final File directory) throws IOException {
+        return new URLClassLoader(new URL[]{directory.toURI().toURL()}, null);
+    }
+
+    private static String decompile(final String name, final byte[] bytecode) {
+        final DecompilerSettings settings = defaultSettings();
+        settings.setTypeLoader(new CompositeTypeLoader(new ArrayTypeLoader(bytecode), new InputTypeLoader()));
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(name, output, settings);
+        return output.toString();
+    }
+
+    private static MethodHandle handle(final Class<?> type, final String name) throws Exception {
+        return (MethodHandle) type.getMethod(name).invoke(null);
+    }
+
+    private static void assertHandleResult(final Class<?> original, final Class<?> recompiled,
+                                           final String name, final Object expected,
+                                           final Object argument) throws Throwable {
+        final MethodHandle originalHandle = handle(original, name);
+        final MethodHandle recompiledHandle = handle(recompiled, name);
+        assertEquals(originalHandle.type(), recompiledHandle.type());
+        assertEquals(expected, originalHandle.invokeWithArguments(argument));
+        assertEquals(expected, recompiledHandle.invokeWithArguments(argument));
+    }
+
+    private static byte[] methodHandleClass(final String name) {
+        final ConstantPool pool = new ConstantPool();
+        final MetadataParser parser = new MetadataParser();
+        final int thisClass = pool.getTypeInfo(parser.parseTypeDescriptor(name)).index;
+        final int superClass = pool.getTypeInfo(parser.parseTypeDescriptor("java/lang/Object")).index;
+        final int descriptor = pool.getUtf8StringConstant("()Ljava/lang/invoke/MethodHandle;").index;
+        final int code = pool.getUtf8StringConstant("Code").index;
+        final int staticHandle = constant(pool, parser, "java/lang/Integer", "parseInt",
+            "(Ljava/lang/String;)I", ConstantPool.ReferenceKind.InvokeStatic);
+        final int virtualHandle = constant(pool, parser, "java/lang/String", "length",
+            "()I", ConstantPool.ReferenceKind.InvokeVirtual);
+        final int constructorHandle = constant(pool, parser, "java/lang/StringBuilder", "<init>",
+            "()V", ConstantPool.ReferenceKind.NewInvokeSpecial);
+        final String[] methods = {"staticHandle", "virtualHandle", "constructorHandle", "duplicateHandle"};
+        final int[] handles = {staticHandle, virtualHandle, constructorHandle, staticHandle};
+        final int[] names = new int[methods.length];
+        for (int index = 0; index < methods.length; index++) {
+            names[index] = pool.getUtf8StringConstant(methods[index]).index;
+        }
+
+        final Buffer buffer = new Buffer(0);
+        buffer.writeInt(0xCAFEBABE).writeShort(0).writeShort(52);
+        pool.write(buffer);
+        buffer.writeShort(0x0021).writeShort(thisClass).writeShort(superClass);
+        buffer.writeShort(0).writeShort(0).writeShort(names.length);
+        for (int index = 0; index < names.length; index++) {
+            writeHandleMethod(buffer, names[index], descriptor, code, handles[index], index != methods.length - 1);
+        }
+        buffer.writeShort(0);
+        return Arrays.copyOf(buffer.array(), buffer.position());
+    }
+
+    private static int constant(final ConstantPool pool, final MetadataParser parser, final String owner,
+                                final String name, final String descriptor, final ConstantPool.ReferenceKind kind) {
+        final TypeReference type = parser.parseTypeDescriptor(owner);
+        final int reference = pool.getMethodReference(parser.parseMethod(type, name, descriptor)).index;
+        return new ConstantPool.MethodHandleEntry(pool, kind, reference).index;
+    }
+
+    private static void writeHandleMethod(final Buffer buffer, final int name, final int descriptor,
+                                          final int code, final int handle, final boolean wide) {
+        buffer.writeShort(0x0009).writeShort(name).writeShort(descriptor).writeShort(1);
+        final int codeLength;
+        if (wide) {
+            codeLength = 4;
+        }
+        else {
+            codeLength = 3;
+        }
+        buffer.writeShort(code).writeInt(12 + codeLength);
+        buffer.writeShort(1).writeShort(0).writeInt(codeLength);
+        if (wide) {
+            buffer.writeByte(OpCode.LDC_W.getCode()).writeShort(handle);
+        }
+        else {
+            buffer.writeByte(OpCode.LDC.getCode()).writeByte(handle);
+        }
+        buffer.writeByte(OpCode.ARETURN.getCode());
+        buffer.writeShort(0).writeShort(0);
+    }
+}

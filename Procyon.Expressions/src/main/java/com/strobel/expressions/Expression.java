@@ -407,7 +407,7 @@ public abstract class Expression {
         final ConstructorInfo constructor = type.getConstructor(BindingFlags.AllDeclared, parameterTypes);
 
         if (constructor != null) {
-            return makeNew(constructor, ExpressionList.empty());
+            return makeNew(constructor, parameters);
         }
 
         throw Error.couldNotResolveConstructor(type, parameterTypes);
@@ -1644,7 +1644,7 @@ public abstract class Expression {
             final Type<?> leftType = left.getType();
             final Type<?> rightType = right.getType();
 
-            if (TypeUtils.isArithmetic(leftType) && TypeUtils.isIntegral(rightType)) {
+            if (TypeUtils.isIntegral(leftType) && TypeUtils.isIntegral(rightType)) {
                 return new SimpleBinaryExpression(ExpressionType.LeftShift, left, right, performBinaryNumericPromotion(leftType, rightType));
             }
 
@@ -1666,7 +1666,7 @@ public abstract class Expression {
             final Type<?> leftType = left.getType();
             final Type<?> rightType = right.getType();
 
-            if (TypeUtils.isArithmetic(leftType) && TypeUtils.isIntegral(rightType)) {
+            if (TypeUtils.isIntegral(leftType) && TypeUtils.isIntegral(rightType)) {
                 return new SimpleBinaryExpression(ExpressionType.RightShift, left, right, performBinaryNumericPromotion(leftType, rightType));
             }
 
@@ -1688,7 +1688,7 @@ public abstract class Expression {
             final Type<?> leftType = left.getType();
             final Type<?> rightType = right.getType();
 
-            if (TypeUtils.isArithmetic(leftType) && TypeUtils.isIntegral(rightType)) {
+            if (TypeUtils.isIntegral(leftType) && TypeUtils.isIntegral(rightType)) {
                 return new SimpleBinaryExpression(ExpressionType.UnsignedRightShift, left, right, performBinaryNumericPromotion(leftType, rightType));
             }
 
@@ -2170,8 +2170,7 @@ public abstract class Expression {
         final Type<?> rightType = right.getType();
 
         if (method == null) {
-            if (TypeUtils.hasIdentityPrimitiveOrBoxingConversion(leftType, rightType) &&
-                TypeUtils.isArithmetic(leftType)) {
+            if (isShiftable(leftType, rightType)) {
                 // conversion is not supported for binary ops on arithmetic types without operator overloading
                 if (conversion != null) {
                     throw Error.conversionIsNotSupportedForArithmeticTypes();
@@ -2206,8 +2205,7 @@ public abstract class Expression {
         final Type<?> rightType = right.getType();
 
         if (method == null) {
-            if (TypeUtils.hasIdentityPrimitiveOrBoxingConversion(leftType, rightType) &&
-                TypeUtils.isArithmetic(leftType)) {
+            if (isShiftable(leftType, rightType)) {
                 // conversion is not supported for binary ops on arithmetic types without operator overloading
                 if (conversion != null) {
                     throw Error.conversionIsNotSupportedForArithmeticTypes();
@@ -2242,8 +2240,7 @@ public abstract class Expression {
         final Type<?> rightType = right.getType();
 
         if (method == null) {
-            if (TypeUtils.hasIdentityPrimitiveOrBoxingConversion(leftType, rightType) &&
-                TypeUtils.isArithmetic(leftType)) {
+            if (isShiftable(leftType, rightType)) {
                 // conversion is not supported for binary ops on arithmetic types without operator overloading
                 if (conversion != null) {
                     throw Error.conversionIsNotSupportedForArithmeticTypes();
@@ -4108,6 +4105,21 @@ public abstract class Expression {
             }
         }
         return null;
+    }
+
+    /**
+     * Tells whether a value can be shifted in place: the shift count must be integral, and must not widen
+     * the shifted value, which has to be stored back into its own type.
+     */
+    private static boolean isShiftable(final Type<?> leftType, final Type<?> rightType) {
+        if (!TypeUtils.isIntegral(leftType) || !TypeUtils.isIntegral(rightType)) {
+            return false;
+        }
+
+        final Type<?> shifted = TypeUtils.getUnderlyingPrimitiveOrSelf(leftType);
+        final Type<?> count = TypeUtils.getUnderlyingPrimitiveOrSelf(rightType);
+
+        return performBinaryNumericPromotion(shifted, count) == performBinaryNumericPromotion(shifted, shifted);
     }
 
     static Type<?> performBinaryNumericPromotion(final Type<?> leftType, final Type<?> rightType) {
