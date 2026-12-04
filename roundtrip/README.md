@@ -43,8 +43,8 @@ and `logs/`.
 The `Decompiler round trip` workflow runs on every push to `master`, and on every pull request
 into it as part of the `Pull request` workflow. It
 builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel
-and without bisection: one with the default settings and one with the decompiler options of
-the `options` variant of the workflow. Each job publishes its report in the job summary and as an artifact.
+and without bisection: one with the default settings and one with `--merge-variables`,
+`--simplify-member-references`, `--stretch-lines` and `--compiler-target 1.7`. Each job publishes its report in the job summary and as an artifact.
 A job fails when its pipeline cannot complete (clone, build or baseline tests);
 recompilation failures and test regressions are reported without failing it.
 

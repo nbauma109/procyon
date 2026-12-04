@@ -365,7 +365,7 @@ public class DecompilerDriver {
         final TypeDecompilationResults results;
 
         if (stretch) {
-            sink.write(stretch(resolvedType, options, lineNumberOptions));
+            sink.write(decompileStretched(resolvedType, options, lineNumberOptions));
             results = null;
         }
         else {
@@ -411,9 +411,45 @@ public class DecompilerDriver {
     }
 
     /**
-     * Decompiles a type with its lines at their original numbers.
+     * Decompiles a type with its lines at their original numbers.  If the code does not fit that
+     * way, it is decompiled again with the options which make it shorter.
      */
-    private static String stretch(
+    private static String decompileStretched(
+        final TypeDefinition type,
+        final DecompilationOptions options,
+        final EnumSet<LineNumberOption> lineNumberOptions) throws IOException {
+
+        final DecompilerSettings settings = options.getSettings();
+        final StretchedSource first = stretch(type, options, lineNumberOptions);
+        final boolean mergeVariables = settings.getMergeVariables();
+        final boolean forceExplicitImports = settings.getForceExplicitImports();
+
+        if (first.overflow == 0) {
+            return first.code;
+        }
+
+        // Imports of whole packages may make a name ambiguous.
+        final boolean collapseImports = forceExplicitImports && CollapsibleImports.areUnambiguous(first.code, type);
+
+        if (mergeVariables && !collapseImports) {
+            return first.code;
+        }
+
+        try {
+            settings.setMergeVariables(true);
+            settings.setForceExplicitImports(forceExplicitImports && !collapseImports);
+
+            final StretchedSource compact = stretch(type, options, lineNumberOptions);
+
+            return compact.cost < first.cost ? compact.code : first.code;
+        }
+        finally {
+            settings.setMergeVariables(mergeVariables);
+            settings.setForceExplicitImports(forceExplicitImports);
+        }
+    }
+
+    private static StretchedSource stretch(
         final TypeDefinition type,
         final DecompilationOptions options,
         final EnumSet<LineNumberOption> lineNumberOptions) throws IOException {
@@ -430,7 +466,21 @@ public class DecompilerDriver {
             results.getLineNumberPositions(),
             lineNumberOptions
         );
-        return formatter.reformatFile();
+        final String code = formatter.reformatFile();
+
+        return new StretchedSource(code, formatter.getOverflow(), formatter.getCost());
+    }
+
+    private static final class StretchedSource {
+        final String code;
+        final int overflow;
+        final long cost;
+
+        StretchedSource(final String code, final int overflow, final long cost) {
+            this.code = code;
+            this.overflow = overflow;
+            this.cost = cost;
+        }
     }
 
     private static EnumSet<LineNumberOption> lineNumberOptions(
