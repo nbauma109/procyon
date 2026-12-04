@@ -555,10 +555,15 @@ public final class MetadataHelper {
         switch (targetJvmType) {
             case Float:
             case Double:
-                return sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
+                // Every integral type widens to either floating point type, possibly losing precision.
+                return sourceJvmType.isIntegral() || sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
 
             case Byte:
             case Short:
+                return sourceJvmType != JvmType.Character &&
+                       sourceJvmType.isIntegral() &&
+                       sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
+
             case Integer:
             case Long:
                 return sourceJvmType.isIntegral() &&
