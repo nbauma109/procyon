@@ -190,6 +190,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return Type.of(Object.class);
     }
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeList _interfaces;
 
     public TypeList getInterfaces() {
@@ -1163,6 +1164,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return t;
     }
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile ErasedType<T> _erasedType;
 
     public final Type<?> getErasedType() {
@@ -1885,6 +1887,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     // TYPE HIERARCHY AND MEMBER RESOLUTION INFO                                                                          //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile RuntimeTypeCache<T> _cache;
 
     final RuntimeTypeCache<T> getCache() {

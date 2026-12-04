@@ -1651,6 +1651,7 @@ final class Helper {
         }
     };
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private static volatile Type<?> _arraySuperType;
 
     private static Type<?> arraySuperType() {

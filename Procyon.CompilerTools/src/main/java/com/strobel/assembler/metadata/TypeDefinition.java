@@ -58,6 +58,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     private long _flags;
     private int _compilerVersion;
     private List<Enum<?>> _enumConstants;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeReference _rawType;
     private MethodReference _declaringMethod;
     private ConstantPool _constantPool;

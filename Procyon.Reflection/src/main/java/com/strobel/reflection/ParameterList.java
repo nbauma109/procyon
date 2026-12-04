@@ -30,6 +30,7 @@ public final class ParameterList extends ReadOnlyList<ParameterInfo> {
         return EMPTY;
     }
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeList _parameterTypes;
 
     public TypeList getParameterTypes() {

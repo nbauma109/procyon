@@ -34,7 +34,9 @@ class GenericParameter<T> extends Type<T> {
     private Type<?> _lowerBound;
     private MethodInfo _declaringMethod;
     private Type<?> _declaringType;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile Class<T> _erasedClass;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeVariable<?> _typeVariable;
 
     GenericParameter(final String name, final TypeVariable<?> typeVariable, final int position) {

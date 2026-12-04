@@ -12,6 +12,7 @@ public final class SignatureType {
     private final Type<?> _returnType;
     private final TypeList _parameterTypes;
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile SignatureType _erasedSignature;
 
     public SignatureType(final Type<?> returnType, final TypeList parameterTypes) {

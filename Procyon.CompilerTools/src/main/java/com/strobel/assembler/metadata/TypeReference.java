@@ -32,6 +32,7 @@ public abstract class TypeReference extends MemberReference implements IGenericP
 
     private String _name;
     private TypeReference _declaringType;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile ArrayType _arrayType;
 
     public TypeReference() {

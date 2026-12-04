@@ -22,6 +22,7 @@ import javax.lang.model.type.TypeKind;
 class WildcardType<T> extends Type<T> {
     private final Type<T> _extendsBound;
     private final Type<?> _superBound;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile Class<T> _erasedClass;
 
     WildcardType(final Type<T> extendsBound, final Type<?> superBound) {

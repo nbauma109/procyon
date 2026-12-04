@@ -33,6 +33,7 @@ public final class AnnotationBuilder<A extends Annotation> {
     private final MethodList _attributes;
     private final ReadOnlyList<Object> _values;
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile A _bakedAnnotation;
 
     private AnnotationBuilder(

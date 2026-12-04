@@ -75,10 +75,15 @@ final class RuntimeTypeCache<T> {
     private String _internalName;
     private String _genericSignature;
     private Package _package;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MemberInfoCache<RuntimeMethodInfo> _methodCache;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MemberInfoCache<RuntimeConstructorInfo> _constructorCache;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MemberInfoCache<RuntimeFieldInfo> _fieldCache;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MemberInfoCache<Type<?>> _interfaceCache;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MemberInfoCache<Type<?>> _nestedTypeCache;
 
 //    private static HashMap<RuntimeMethodInfo, RuntimeMethodInfo> _methodInstantiations;
@@ -1468,11 +1473,17 @@ final class RuntimeType<T> extends Type<T> {
     private final TypeBindings _typeBindings;
     private final TypeBindings _allBindings;
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile Type<? super T> _baseType;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeList _interfaces;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile FieldList _fields;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile ConstructorList _constructors;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MethodList _methods;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeList _nestedTypes;
 
     RuntimeType(final Type<?> reflectedType, final Type<T> basedOn, final TypeBindings allBindings) {

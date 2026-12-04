@@ -30,12 +30,18 @@ final class GenericType<T> extends Type<T> {
     private final Type<?> _genericTypeDefinition;
     private final TypeBindings _typeBindings;
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeList _interfaces;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile Type<?> _baseType;
 
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile FieldList _fields;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile ConstructorList _constructors;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile MethodList _methods;
+    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile TypeList _nestedTypes;
 
     GenericType(final Type<?> genericTypeDefinition, final TypeBindings typeBindings) {
