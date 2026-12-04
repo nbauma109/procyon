@@ -42,7 +42,6 @@ public final class DynamicMethodTests extends AbstractExpressionTest {
 
     @Before
     public void setup() {
-        super.setUp();
         map.put(booleanProperty.name, true);
     }
 

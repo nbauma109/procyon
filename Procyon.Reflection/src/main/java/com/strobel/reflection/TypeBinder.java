@@ -444,6 +444,8 @@ public class TypeBinder extends TypeMapper<TypeBindings> {
     // when visiting type variables with self-referencing bounds, e.g., `T extends Comparable<? super T>`.
     //
 
+    // Every entry is removed again in a finally block, so between visits a thread retains only an empty JDK map.
+    @SuppressWarnings("java:S5164")
     private static final ThreadLocal<Map<CacheEntry, CacheEntry>> CACHE = ThreadLocal.withInitial(LinkedHashMap::new);
 
     private static Map<CacheEntry, CacheEntry> cache() {
