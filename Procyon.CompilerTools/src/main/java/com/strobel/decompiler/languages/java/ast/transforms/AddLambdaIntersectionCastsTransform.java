@@ -319,31 +319,44 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final List<TypeReference> typeArguments = new ArrayList<>();
 
         for (final GenericParameter variable : definition.getGenericParameters()) {
-            TypeReference argument = null;
-
-            for (int i = 0; i < signature.getParameters().size() && argument == null; i++) {
-                if (isVariable(method.getParameters().get(i).getParameterType(), variable)) {
-                    argument = signature.getParameters().get(i).getParameterType();
-                }
-            }
-
-            if (argument == null && isVariable(method.getReturnType(), variable)) {
-                argument = signature.getReturnType();
-            }
+            final TypeReference argument = typeArgument(variable, method, signature);
 
             if (argument == null) {
-                argument = variable.hasExtendsBound() ? variable.getExtendsBound() : BuiltinTypes.Object;
-
-                // A bound which has type arguments may refer to the variables themselves.
-                if (argument instanceof IGenericInstance || argument.isGenericParameter() || argument.isCompoundType()) {
-                    return MetadataHelper.erase(definition);
-                }
+                return MetadataHelper.erase(definition);
             }
 
             typeArguments.add(MetadataHelper.erase(argument));
         }
 
         return definition.makeGenericType(typeArguments);
+    }
+
+    /**
+     * Returns what the call site instantiates a variable with, or else its bound, unless that bound
+     * has type arguments, which may refer to the variables themselves.
+     */
+    private static TypeReference typeArgument(
+        final GenericParameter variable,
+        final MethodReference method,
+        final IMethodSignature signature) {
+
+        for (int i = 0; i < signature.getParameters().size(); i++) {
+            if (isVariable(method.getParameters().get(i).getParameterType(), variable)) {
+                return signature.getParameters().get(i).getParameterType();
+            }
+        }
+
+        if (isVariable(method.getReturnType(), variable)) {
+            return signature.getReturnType();
+        }
+
+        if (!variable.hasExtendsBound()) {
+            return BuiltinTypes.Object;
+        }
+
+        final TypeReference bound = variable.getExtendsBound();
+
+        return bound instanceof IGenericInstance || bound.isGenericParameter() || bound.isCompoundType() ? null : bound;
     }
 
     private static boolean isVariable(final TypeReference type, final GenericParameter variable) {
