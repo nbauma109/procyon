@@ -15,7 +15,6 @@ package com.strobel.reflection;
 
 import com.strobel.core.ArrayUtilities;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
 
@@ -968,7 +967,7 @@ class ReflectedType<T> extends Type<T> {
     private          Type<? super T> _baseType;
     private          TypeList        _interfaces;
     private volatile int             _flags;
-    private          boolean         _completed;
+    private volatile boolean         _completed;
     private          Type<?>         _declaringType;
     private          MethodBase      _declaringMethod;
 
@@ -1154,7 +1153,6 @@ class ReflectedType<T> extends Type<T> {
         }
     }
 
-    @SuppressWarnings("DoubleCheckedLocking")
     private void completeIfNecessary() {
         if (!_completed) {
             synchronized (CACHE_LOCK) {
@@ -1239,14 +1237,14 @@ class ReflectedType<T> extends Type<T> {
         }
 
         if (_genericParameters == null || _genericParameters.isEmpty()) {
-            _typeBindings = Fences.orderWrites(TypeBindings.empty());
+            _typeBindings = TypeBindings.empty();
         }
         else {
-            _typeBindings = Fences.orderWrites(TypeBindings.createUnbound(list(_genericParameters)));
+            _typeBindings = TypeBindings.createUnbound(list(_genericParameters));
         }
 
+        // The volatile write publishes the type bindings assigned above.
         _completed = true;
-        Fences.orderAccesses(this);
     }
 
     @Override

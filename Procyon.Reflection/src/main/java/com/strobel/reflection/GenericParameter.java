@@ -15,8 +15,8 @@ package com.strobel.reflection;
 
 import com.strobel.annotations.NotNull;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
 import com.strobel.core.HashUtilities;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.emit.GenericParameterBuilder;
 
@@ -35,11 +35,38 @@ class GenericParameter<T> extends Type<T> {
     private Type<?> _lowerBound;
     private MethodInfo _declaringMethod;
     private Type<?> _declaringType;
-    private Class<T> _erasedClass;
-    private TypeVariable<?> _typeVariable;
+    private final LazyInitializer<Class<T>> _erasedClass = new LazyInitializer<Class<T>>(CACHE_LOCK) {
+        @Override
+        protected Class<T> initialize() {
+            @SuppressWarnings("unchecked")
+            final Class<T> erasedClass = (Class<T>) (_upperBound == Types.Object ? Object.class : _upperBound.getErasedClass());
+            return erasedClass;
+        }
+    };
+    private final LazyInitializer<TypeVariable<?>> _typeVariable = new LazyInitializer<TypeVariable<?>>(CACHE_LOCK) {
+        @Override
+        protected TypeVariable<?> initialize() {
+            final TypeVariable<?>[] parameters;
+
+            if (_declaringMethod != null) {
+                parameters = _declaringMethod.getRawMethod().getTypeParameters();
+            }
+            else {
+                parameters = _declaringType.getErasedClass().getTypeParameters();
+            }
+
+            for (final TypeVariable<?> typeVariable : parameters) {
+                if (_name.equals(typeVariable.getName())) {
+                    return typeVariable;
+                }
+            }
+
+            throw Error.couldNotResolveType(_name);
+        }
+    };
 
     GenericParameter(final String name, final TypeVariable<?> typeVariable, final int position) {
-        _typeVariable = typeVariable;
+        _typeVariable.set(typeVariable);
         _name = VerifyArgument.notNull(name, "name");
         _declaringType = null;
         _upperBound = Types.Object;
@@ -94,42 +121,8 @@ class GenericParameter<T> extends Type<T> {
         return TypeList.empty();
     }
 
-    private TypeVariable<?> resolveTypeVariable() {
-        final TypeVariable<?>[] parameters;
-
-        if (_declaringMethod != null) {
-            parameters = _declaringMethod.getRawMethod().getTypeParameters();
-        }
-        else {
-            parameters = _declaringType.getErasedClass().getTypeParameters();
-        }
-
-        for (final TypeVariable<?> typeVariable : parameters) {
-            if (_name.equals(typeVariable.getName())) {
-                return typeVariable;
-            }
-        }
-
-        throw Error.couldNotResolveType(_name);
-    }
-
-    private Class<?> resolveErasedClass() {
-        if (_upperBound != Types.Object) {
-            return _upperBound.getErasedClass();
-        }
-
-        return Object.class;
-    }
-
     public TypeVariable<?> getRawTypeVariable() {
-        if (_typeVariable == null) {
-            synchronized (CACHE_LOCK) {
-                if (_typeVariable == null) {
-                    _typeVariable = Fences.orderWrites(resolveTypeVariable());
-                }
-            }
-        }
-        return _typeVariable;
+        return _typeVariable.get();
     }
 
     @Override
@@ -225,15 +218,7 @@ class GenericParameter<T> extends Type<T> {
     @Override
 
     public Class<T> getErasedClass() {
-        if (_erasedClass == null) {
-            synchronized (CACHE_LOCK) {
-                if (_erasedClass == null) {
-                    final @SuppressWarnings("unchecked") Class<T> erasedClass = (Class<T>) resolveErasedClass();
-                    _erasedClass = Fences.orderWrites(erasedClass);
-                }
-            }
-        }
-        return _erasedClass;
+        return _erasedClass.get();
     }
 
     @Override
@@ -280,7 +265,7 @@ class GenericParameter<T> extends Type<T> {
 
     @Override
     public int hashCode() {
-        return HashUtilities.hashCode(_typeVariable);
+        return HashUtilities.hashCode(_typeVariable.peek());
     }
 
     @Override
@@ -300,7 +285,7 @@ class GenericParameter<T> extends Type<T> {
         if (member instanceof GenericParameter<?>) {
             final GenericParameter<?> other = (GenericParameter<?>) member;
             return other._position == _position &&
-                   Comparer.equals(other.getRawTypeVariable(), _typeVariable);
+                   Comparer.equals(other.getRawTypeVariable(), _typeVariable.peek());
         }
 
         if (member instanceof GenericParameterBuilder<?>) {

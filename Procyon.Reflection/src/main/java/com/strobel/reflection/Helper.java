@@ -16,8 +16,8 @@ package com.strobel.reflection;
 import com.strobel.collections.ImmutableList;
 import com.strobel.collections.ListBuffer;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
 import com.strobel.core.HashUtilities;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.emit.TypeBuilder;
@@ -1235,7 +1235,7 @@ final class Helper {
             final Type<?> elementType = t.getElementType();
 
             if (elementType.isPrimitive() || isSameType(elementType, Types.Object)) {
-                return arraySuperType();
+                return _arraySuperType.get();
             }
             else {
                 return new ArrayType<>(superType(elementType));
@@ -1652,28 +1652,20 @@ final class Helper {
         }
     };
 
-    private static Type<?> _arraySuperType = null;
-
-    @SuppressWarnings("DoubleCheckedLocking")
-    private static Type<?> arraySuperType() {
-        // initialized lazily to avoid problems during compiler startup
-        if (_arraySuperType == null) {
-            synchronized (Helper.class) {
-                if (_arraySuperType == null) {
-                    // JLS 10.8: all arrays implement Cloneable and Serializable.
-                    final Type<?> arraySuperType = Type.makeCompoundType(
-                        Types.Object,
-                        Type.list(
-                            Types.Serializable,
-                            Types.Cloneable
-                        )
-                    );
-                    _arraySuperType = Fences.orderWrites(arraySuperType);
-                }
-            }
+    // initialized lazily to avoid problems during compiler startup
+    private static final LazyInitializer<Type<?>> _arraySuperType = new LazyInitializer<Type<?>>(Helper.class) {
+        @Override
+        protected Type<?> initialize() {
+            // JLS 10.8: all arrays implement Cloneable and Serializable.
+            return Type.makeCompoundType(
+                Types.Object,
+                Type.list(
+                    Types.Serializable,
+                    Types.Cloneable
+                )
+            );
         }
-        return _arraySuperType;
-    }
+    };
 
     public static Type<?> asOuterSuper(Type<?> t, final Type<?> type) {
         switch (t.getKind()) {

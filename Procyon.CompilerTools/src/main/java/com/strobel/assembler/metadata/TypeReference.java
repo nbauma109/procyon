@@ -18,6 +18,7 @@ package com.strobel.assembler.metadata;
 
 import com.strobel.core.Accumulator;
 import com.strobel.core.ArrayUtilities;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
@@ -32,7 +33,12 @@ public abstract class TypeReference extends MemberReference implements IGenericP
 
     private String _name;
     private TypeReference _declaringType;
-    private ArrayType _arrayType;
+    private final LazyInitializer<ArrayType> _arrayType = new LazyInitializer<ArrayType>() {
+        @Override
+        protected ArrayType initialize() {
+            return ArrayType.create(TypeReference.this);
+        }
+    };
 
     public TypeReference() {
     }
@@ -126,14 +132,7 @@ public abstract class TypeReference extends MemberReference implements IGenericP
     // <editor-fold defaultstate="collapsed" desc="Specification Factories">
 
     public TypeReference makeArrayType() {
-        if (_arrayType == null) {
-            synchronized (this) {
-                if (_arrayType == null) {
-                    _arrayType = ArrayType.create(this);
-                }
-            }
-        }
-        return _arrayType;
+        return _arrayType.get();
     }
 
     public TypeReference makeGenericType(final List<? extends TypeReference> typeArguments) {

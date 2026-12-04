@@ -18,7 +18,7 @@ import com.strobel.collections.ListBuffer;
 import com.strobel.compilerservices.RuntimeHelpers;
 import com.strobel.core.ArrayUtilities;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.emit.TypeBuilder;
@@ -48,6 +48,9 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // CONSTANTS                                                                                                          //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    // Declared first: the types created by the initializers below need it.
+    static final Object CACHE_LOCK = new Object();
 
     public static final Binder DefaultBinder = new DefaultBinder();
     public static final char Delimiter = '.';
@@ -191,23 +194,16 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return Type.of(Object.class);
     }
 
-    private TypeList _interfaces;
+    private final LazyInitializer<TypeList> _interfaces = new LazyInitializer<TypeList>(CACHE_LOCK) {
+        @Override
+        protected TypeList initialize() {
+            final ArrayList<Type<?>> interfaces = getCache().getInterfaceList(MemberListType.All, null);
+            return interfaces.isEmpty() ? TypeList.empty() : Type.list(interfaces);
+        }
+    };
 
     public TypeList getInterfaces() {
-        if (Fences.orderReads(this)._interfaces == null) {
-            synchronized (CACHE_LOCK) {
-                if (_interfaces == null) {
-                    final ArrayList<Type<?>> interfaces = getCache().getInterfaceList(MemberListType.All, null);
-                    if (interfaces.isEmpty()) {
-                        _interfaces = Fences.orderWrites(TypeList.empty());
-                    }
-                    else {
-                        _interfaces = Fences.orderWrites(Type.list(interfaces));
-                    }
-                }
-            }
-        }
-        return _interfaces;
+        return _interfaces.get();
     }
 
     public TypeList getExplicitInterfaces() {
@@ -1164,7 +1160,12 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return t;
     }
 
-    private ErasedType<T> _erasedType;
+    private final LazyInitializer<ErasedType<T>> _erasedType = new LazyInitializer<ErasedType<T>>(CACHE_LOCK) {
+        @Override
+        protected ErasedType<T> initialize() {
+            return new ErasedType<T>(Type.this);
+        }
+    };
 
     public final Type<?> getErasedType() {
         if (isArray()) {
@@ -1183,14 +1184,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             return getGenericTypeDefinition().getErasedType();
         }
 
-        if (Fences.orderReads(this)._erasedType == null) {
-            synchronized (CACHE_LOCK) {
-                if (_erasedType == null) {
-                    _erasedType = Fences.orderWrites(new ErasedType<T>(this));
-                }
-            }
-        }
-        return _erasedType;
+        return _erasedType.get();
     }
 
     @SuppressWarnings("UnusedParameters")
@@ -1432,7 +1426,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     @Override
     protected void invalidateCaches() {
         super.invalidateCaches();
-        _cache = null;
+        _cache.set(null);
     }
 
     public StringBuilder appendErasedSignature(final StringBuilder sb) {
@@ -1538,7 +1532,6 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     // REFLECTED TYPE CACHE                                                                                               //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    static final Object CACHE_LOCK = new Object();
     static final TypeCache CACHE;
     static final Resolver RESOLVER;
     static final Type<?>[] PRIMITIVE_TYPES;
@@ -1881,17 +1874,15 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     // TYPE HIERARCHY AND MEMBER RESOLUTION INFO                                                                          //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    private RuntimeTypeCache<T> _cache;
+    private final LazyInitializer<RuntimeTypeCache<T>> _cache = new LazyInitializer<RuntimeTypeCache<T>>(CACHE_LOCK) {
+        @Override
+        protected RuntimeTypeCache<T> initialize() {
+            return new RuntimeTypeCache<>(Type.this);
+        }
+    };
 
     final RuntimeTypeCache<T> getCache() {
-        if (Fences.orderReads(this)._cache == null) {
-            synchronized (CACHE_LOCK) {
-                if (_cache == null) {
-                    _cache = Fences.orderWrites(new RuntimeTypeCache<>(this));
-                }
-            }
-        }
-        return _cache;
+        return _cache.get();
     }
 
     protected ConstructorList getDeclaredConstructors() {

@@ -21,6 +21,7 @@ import com.strobel.assembler.ir.ConstantPool;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
 import com.strobel.core.ArrayUtilities;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 
@@ -58,7 +59,12 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     private long _flags;
     private int _compilerVersion;
     private List<Enum<?>> _enumConstants;
-    private TypeReference _rawType;
+    private final LazyInitializer<TypeReference> _rawType = new LazyInitializer<TypeReference>() {
+        @Override
+        protected TypeReference initialize() {
+            return new RawType(TypeDefinition.this);
+        }
+    };
     private MethodReference _declaringMethod;
     private ConstantPool _constantPool;
     private ITypeLoader _typeLoader;
@@ -248,14 +254,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     @Override
     public TypeReference getRawType() {
         if (isGenericType()) {
-            if (_rawType == null) {
-                synchronized (this) {
-                    if (_rawType == null) {
-                        _rawType = new RawType(this);
-                    }
-                }
-            }
-            return _rawType;
+            return _rawType.get();
         }
         return this;
     }
