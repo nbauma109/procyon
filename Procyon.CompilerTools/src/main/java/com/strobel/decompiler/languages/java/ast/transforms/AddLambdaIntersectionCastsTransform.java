@@ -433,8 +433,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     /**
-     * Returns what the call site instantiates a variable with, or else its bound, unless that bound
-     * has type arguments, which may refer to the variables themselves.
+     * Returns what the call site instantiates a variable with, or else its bound.  There is no telling
+     * if the function only has the variable among type arguments, which the call site has erased, or
+     * if the bound has type arguments, which may refer to the variables themselves.
      */
     private static TypeReference typeArgument(
         final GenericParameter variable,
@@ -451,6 +452,12 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return signature.getReturnType();
         }
 
+        if (isNested(method.getReturnType(), variable) ||
+            method.getParameters().stream().anyMatch(parameter -> isNested(parameter.getParameterType(), variable))) {
+
+            return null;
+        }
+
         if (!variable.hasExtendsBound()) {
             return BuiltinTypes.Object;
         }
@@ -458,6 +465,25 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final TypeReference bound = variable.getExtendsBound();
 
         return bound instanceof IGenericInstance || bound.isGenericParameter() || bound.isCompoundType() ? null : bound;
+    }
+
+    /** Tells whether a variable occurs within a type, as one of its type arguments or as an element. */
+    private static boolean isNested(final TypeReference type, final GenericParameter variable) {
+        if (type.isArray()) {
+            return mentions(type.getElementType(), variable);
+        }
+
+        return type instanceof IGenericInstance &&
+               ((IGenericInstance) type).getTypeArguments().stream().anyMatch(argument -> mentions(argument, variable));
+    }
+
+    private static boolean mentions(final TypeReference type, final GenericParameter variable) {
+        if (type.isWildcardType()) {
+            return type.hasSuperBound() ? mentions(type.getSuperBound(), variable)
+                                        : type.hasExtendsBound() && mentions(type.getExtendsBound(), variable);
+        }
+
+        return isVariable(type, variable) || isNested(type, variable);
     }
 
     private static boolean isVariable(final TypeReference type, final GenericParameter variable) {
