@@ -3242,7 +3242,7 @@ public class AstMethodBodyBuilder {
             targetOptions.setIncludeTypeArguments(false);
             targetOptions.setIncludeTypeParameterDefinitions(false);
             access.setTarget(new TypeReferenceExpression(
-                ((InvocationExpression) value).getOffset(),
+                value.getOffset(),
                 _astBuilder.convertType(invoked.getDeclaringType(), targetOptions)
             ));
         }
