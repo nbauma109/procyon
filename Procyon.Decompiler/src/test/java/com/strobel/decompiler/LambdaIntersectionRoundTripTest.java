@@ -124,15 +124,31 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         "    public interface Own<T> extends Supplier<List<T>> { @Override List<T> get(); }\n" +
         "    static Supplier<List<String>> alone() { return (Own<String> & Serializable) ArrayList::new; }\n" +
         "    static Function<String, String> same() { return (Function<String, String> & Same<String> & Serializable) s -> s.trim(); }\n" +
-        "    static Object marked() { return (Function<String, String> & Same<String>) s -> s.trim(); }\n" +
         "    static Supplier<String> texts() { return (Supplier<String> & Texts & Serializable) () -> \"t\"; }\n" +
         "    static String kinds(Object o) {\n" +
         "        return \" \" + (o instanceof Serializable) + (o instanceof Lists) + (o instanceof Same) + (o instanceof Texts);\n" +
         "    }\n" +
         "    public static String run() {\n" +
-        "        return kinds(stated()) + kinds(unstated()) + kinds(alone()) + kinds(same()) + kinds(marked()) + kinds(texts()) + same().apply(\" s \") + texts().get();\n" +
+        "        return kinds(stated()) + kinds(unstated()) + kinds(alone()) + kinds(same()) + kinds(texts()) + same().apply(\" s \") + texts().get();\n" +
         "    }\n" +
         "}\n";
+
+    private static final String MARKER_ALONE =
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Same<A> extends Function<A, A> {}\n" +
+        "    static Object marked() { return (Function<String, String> & Same<String>) s -> s.trim(); }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + (marked() instanceof Same);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void namesAMarkerWhichExtendsTheFunctionalInterface() throws Exception {
+        // Java 8 asks for the marker itself, as it would for a lambda cast to the marker alone.
+        assumeTrue("only newer compilers ask for the parent", SourceVersion.latest().ordinal() >= 21);
+        assertRoundTripsOf(MARKER_ALONE, "-g");
+    }
 
     private static final String VARIABLE_ARGUMENTS =
         "import java.io.Serializable;\n" +
