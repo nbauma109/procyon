@@ -3092,16 +3092,17 @@ public class AstMethodBodyBuilder {
                 argumentTypes
             );
 
-            if (boundType == null &&
-                isAmbiguousForOverloads(
-                    method,
-                    resolvedReceiver != null ? resolvedReceiver.getType() : null,
-                    i,
-                    originals,
-                    argumentTypes,
-                    resolver
-                )) {
+            final boolean ambiguous = boundType == null &&
+                                      isAmbiguousForOverloads(
+                                          method,
+                                          resolvedReceiver != null ? resolvedReceiver.getType() : null,
+                                          i,
+                                          originals,
+                                          argumentTypes,
+                                          resolver
+                                      );
 
+            if (ambiguous && !specifyTypeArgument(argument, pType)) {
                 final Expression cast = argument instanceof CastExpression
                                         ? argument
                                         : new CastExpression(_astBuilder.convertType(pType, options), argument);
@@ -3116,7 +3117,8 @@ public class AstMethodBodyBuilder {
                 cast.putUserData(Keys.SELECTS_OVERLOAD, boundType);
                 arguments.set(i, cast);
             }
-            else if (!rawArguments.contains(i) &&
+            else if (!ambiguous &&
+                     !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType)) {
@@ -3199,6 +3201,55 @@ public class AstMethodBodyBuilder {
                        acceptsOtherArguments(other, method, position, arguments, argumentTypes, resolver);
             }
         );
+    }
+
+    /**
+     * Names the type argument of a generic result passed to an ambiguous call as a final class, which
+     * is then the only type the result may have.  Unlike a cast, it also types the lambdas of the
+     * invoked method, and it stays valid when only one overload turns out to be applicable.  Other
+     * parameter types may be wider than what the lambdas need.  Returns {@code false} when the type
+     * argument is not written.
+     */
+    private boolean specifyTypeArgument(final Expression argument, final TypeReference type) {
+        final Expression value = withoutCast(argument);
+        final Expression target = ((InvocationExpression) value).getTarget();
+        final MethodReference invoked = (MethodReference) value.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition definition = invoked != null ? invoked.resolve() : null;
+        final TypeDefinition resolvedType = type.resolve();
+
+        if (definition == null || definition.getGenericParameters().size() != 1 ||
+            resolvedType == null || !resolvedType.isFinal() || resolvedType.isGenericType() || type.isArray() ||
+            !(target instanceof MemberReferenceExpression)) {
+
+            return false;
+        }
+
+        final MemberReferenceExpression access = (MemberReferenceExpression) target;
+
+        if (!isRawAssignable(definition.getReturnType(), type) ||
+            access.getTarget().isNull() && !definition.isStatic()) {
+
+            return false;
+        }
+
+        final ConvertTypeOptions options = new ConvertTypeOptions();
+
+        options.setAllowWildcards(false);
+
+        if (access.getTarget().isNull()) {
+            final ConvertTypeOptions targetOptions = new ConvertTypeOptions();
+
+            targetOptions.setIncludeTypeArguments(false);
+            targetOptions.setIncludeTypeParameterDefinitions(false);
+            access.setTarget(new TypeReferenceExpression(
+                ((InvocationExpression) value).getOffset(),
+                _astBuilder.convertType(invoked.getDeclaringType(), targetOptions)
+            ));
+        }
+
+        access.getTypeArguments().clear();
+        access.getTypeArguments().add(_astBuilder.convertType(type, options));
+        return true;
     }
 
     /** Tells whether the remaining arguments leave an overload applicable. */
