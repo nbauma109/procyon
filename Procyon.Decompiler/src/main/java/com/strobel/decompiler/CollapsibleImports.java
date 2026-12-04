@@ -62,8 +62,13 @@ final class CollapsibleImports {
         final IMetadataResolver resolver = type.getResolver();
         final String ownPackage = type.getPackageName();
 
-        // A type of the same package would take the place of one imported with its whole package.
         for (final Map.Entry<String, String> imported : imports.entrySet()) {
+            // Where an imported type is missing, what its package holds cannot be told.
+            if (!exists(resolver, imported.getValue(), imported.getKey())) {
+                return false;
+            }
+
+            // A type of the same package would take the place of one imported with its whole package.
             if (!imported.getValue().equals(ownPackage) && exists(resolver, ownPackage, imported.getKey())) {
                 return false;
             }

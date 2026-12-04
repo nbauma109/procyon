@@ -1,6 +1,9 @@
 package com.strobel.decompiler;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import javax.tools.ToolProvider;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -50,6 +53,37 @@ public class StretchLinesTest extends RoundTripSupport {
         "    static int sum(int n) { List<Point> l = new ArrayList<Point>(); Color c = Color.RED;\n" +
         "        for (int i = 0; i < n; i++) { l.add(new Point(i, i)); }\n" +
         "        if (l.size() > 2) { l.remove(0); } else { l.add(new Point()); } return l.size() + c.getRed(); }\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + sum(5);\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String EXTERNAL =
+        "import p.List;\n" +
+        "import java.awt.Point;\n" +
+        "import java.awt.Color;\n" +
+        "public class Sample {\n" +
+        "    static int sum(int n) { List l = new List(); Color c = Color.RED;\n" +
+        "        for (int i = 0; i < n; i++) { l.add(new Point(i, i)); }\n" +
+        "        if (l.size() > 2) { l.add(null); } else { l.add(new Point()); } return l.size() + c.getRed(); }\n" +
         "\n" +
         "\n" +
         "\n" +
@@ -137,5 +171,25 @@ public class StretchLinesTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("import java.util.List;") || code.contains("import java.util.*;"));
         assertTrue(code, !code.contains("import java.awt.*;") || !code.contains("import java.util.*;"));
+    }
+
+    @Test
+    public void keepsImportsExplicitWhereAnImportedTypeIsMissingWhileStretching() throws Exception {
+        final File sources = folder.newFolder("external-java");
+        final File classes = folder.newFolder("external");
+        final File list = new File(sources, "p/List.java");
+        final File sample = new File(sources, "Sample.java");
+
+        Files.createDirectories(list.getParentFile().toPath());
+        Files.write(list.toPath(), ("package p; public class List { public void add(Object o) { }" +
+                                    " public int size() { return 0; } }").getBytes(StandardCharsets.UTF_8));
+        Files.write(sample.toPath(), EXTERNAL.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g", "-nowarn", "-d", classes.getPath(), list.getPath(), sample.getPath()));
+        Files.delete(new File(classes, "p/List.class").toPath());
+
+        final String code = decompile("--stretch-lines", new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(code, code.contains("import p.List;"));
     }
 }
