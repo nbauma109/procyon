@@ -119,12 +119,12 @@ public class CommandLineOptions {
 
     @Parameter(
 	       names = { "-ln", "--with-line-numbers" },
-        description = "Include line numbers in raw bytecode mode; supports Java mode with -o only.")
+        description = "Include line numbers in Java and raw bytecode output.")
     private boolean _includeLineNumbers;
 
     @Parameter(
         names = { "-sl", "--stretch-lines" },
-        description = "Stretch Java lines to match original line numbers (only in combination with -o) [EXPERIMENTAL].")
+        description = "Stretch Java lines to match original line numbers, on a best effort basis. When short of room, @Override annotations and optional braces are dropped and lines joined.")
     private boolean _stretchLines;
     
     @Parameter(

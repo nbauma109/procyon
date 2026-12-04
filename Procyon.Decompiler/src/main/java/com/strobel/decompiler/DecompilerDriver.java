@@ -34,7 +34,7 @@ import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.languages.BytecodeLanguage;
 import com.strobel.decompiler.languages.BytecodeOutputOptions;
 import com.strobel.decompiler.languages.Languages;
-import com.strobel.decompiler.languages.LineNumberPosition;
+import com.strobel.decompiler.languages.java.JavaLanguage;
 import com.strobel.decompiler.languages.TypeDecompilationResults;
 import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 import com.strobel.io.PathHelper;
@@ -44,6 +44,7 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.io.StringWriter;
 import java.io.Writer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -115,6 +116,7 @@ public class DecompilerDriver {
         settings.setUnicodeOutputEnabled(options.isUnicodeOutputEnabled());
         settings.setMergeVariables(options.getMergeVariables());
         settings.setShowDebugLineNumbers(options.getShowDebugLineNumbers());
+        settings.setStretchLines(options.getStretchLines());
         settings.setSimplifyMemberReferences(options.getSimplifyMemberReferences());
         settings.setForceFullyQualifiedReferences(options.getForceFullyQualifiedReferences());
         settings.setDisableForEachTransforms(options.getDisableForEachTransforms());
@@ -327,16 +329,22 @@ public class DecompilerDriver {
             return;
         }
 
+        final boolean writeToFile = !StringUtilities.isNullOrWhitespace(settings.getOutputDirectory());
+        final EnumSet<LineNumberOption> lineNumberOptions = lineNumberOptions(commandLineOptions, settings);
+
+        // Line numbers are applied to the whole source, which has to be buffered when writing to the console.
+        final boolean bufferForConsole = !writeToFile && !lineNumberOptions.isEmpty();
+
         final Writer writer = createWriter(resolvedType, settings);
-        final boolean writeToFile = writer instanceof FileOutputWriter;
+        final Writer sink = bufferForConsole ? new StringWriter() : writer;
         final PlainTextOutput output;
 
-        if (writeToFile) {
-            output = new PlainTextOutput(writer);
+        if (writeToFile || bufferForConsole) {
+            output = new PlainTextOutput(sink);
         }
         else {
             output = new AnsiTextOutput(
-                writer,
+                sink,
                 commandLineOptions.getUseLightColorScheme() ? AnsiTextOutput.ColorScheme.LIGHT
                                                             : AnsiTextOutput.ColorScheme.DARK
             );
@@ -352,33 +360,33 @@ public class DecompilerDriver {
             System.out.printf("Decompiling %s...%n", typeName);
         }
 
-        final TypeDecompilationResults results = settings.getLanguage().decompileType(resolvedType, output, options);
+        // Stretched code is reformatted before being written, as this may take several attempts.
+        final boolean stretch = lineNumberOptions.contains(LineNumberOption.STRETCHED);
+        final TypeDecompilationResults results;
 
-        writer.flush();
+        if (stretch) {
+            sink.write(stretch(resolvedType, options, lineNumberOptions));
+            results = null;
+        }
+        else {
+            results = settings.getLanguage().decompileType(resolvedType, output, options);
+        }
+
+        sink.flush();
 
         if (writeToFile) {
             writer.close();
         }
 
-        // If we're writing to a file and we were asked to include line numbers in any way,
-        // then reformat the file to include that line number information.
-        final List<LineNumberPosition> lineNumberPositions = results.getLineNumberPositions();
+        if (lineNumberOptions.isEmpty() || stretch && writeToFile) {
+            return;
+        }
 
-        if ((commandLineOptions.getIncludeLineNumbers() || commandLineOptions.getStretchLines()) && (writer instanceof FileOutputWriter)) {
-            final EnumSet<LineNumberOption> lineNumberOptions = EnumSet.noneOf(LineNumberOption.class);
-
-            if (commandLineOptions.getIncludeLineNumbers()) {
-                lineNumberOptions.add(LineNumberOption.LEADING_COMMENTS);
-            }
-
-            if (commandLineOptions.getStretchLines()) {
-                lineNumberOptions.add(LineNumberOption.STRETCHED);
-            }
-
+        if (writeToFile) {
             final File outputFile = ((FileOutputWriter) writer).getFile();
             final LineNumberFormatter lineFormatter = new LineNumberFormatter(
                 outputFile,
-                lineNumberPositions,
+                results.getLineNumberPositions(),
                 lineNumberOptions
             );
 
@@ -387,6 +395,64 @@ public class DecompilerDriver {
                                                                       : Charset.defaultCharset();
             Files.write(outputFile.toPath(), reformattedFile.getBytes(charset));
         }
+        else {
+            writer.write(stretch ? sink.toString()
+                                 : addLineNumbers(sink.toString(), results, lineNumberOptions));
+            writer.flush();
+        }
+    }
+
+    private static String addLineNumbers(
+        final String code,
+        final TypeDecompilationResults results,
+        final EnumSet<LineNumberOption> lineNumberOptions) throws IOException {
+
+        return new InMemoryLineNumberFormatter(code, results.getLineNumberPositions(), lineNumberOptions).reformatFile();
+    }
+
+    /**
+     * Decompiles a type with its lines at their original numbers.
+     */
+    private static String stretch(
+        final TypeDefinition type,
+        final DecompilationOptions options,
+        final EnumSet<LineNumberOption> lineNumberOptions) throws IOException {
+
+        final DecompilerSettings settings = options.getSettings();
+        final StringWriter buffer = new StringWriter();
+        final PlainTextOutput output = new PlainTextOutput(buffer);
+
+        output.setUnicodeOutputEnabled(settings.isUnicodeOutputEnabled());
+
+        final TypeDecompilationResults results = settings.getLanguage().decompileType(type, output, options);
+        final AbstractLineNumberFormatter formatter = new InMemoryLineNumberFormatter(
+            buffer.toString(),
+            results.getLineNumberPositions(),
+            lineNumberOptions
+        );
+        return formatter.reformatFile();
+    }
+
+    private static EnumSet<LineNumberOption> lineNumberOptions(
+        final CommandLineOptions options,
+        final DecompilerSettings settings) {
+
+        final EnumSet<LineNumberOption> result = EnumSet.noneOf(LineNumberOption.class);
+
+        // The bytecode languages have no use for reformatting.
+        if (!(settings.getLanguage() instanceof JavaLanguage)) {
+            return result;
+        }
+
+        if (options.getIncludeLineNumbers()) {
+            result.add(LineNumberOption.LEADING_COMMENTS);
+        }
+
+        if (options.getStretchLines()) {
+            result.add(LineNumberOption.STRETCHED);
+        }
+
+        return result;
     }
 
     private static Writer createWriter(final TypeDefinition type, final DecompilerSettings settings) throws IOException {

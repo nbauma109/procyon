@@ -76,6 +76,15 @@ class LineNumberPrintWriter extends PrintWriter {
         _needsPrefix = true;
     }
 
+    /**
+     * Prints a line without any line number comment nor padding.
+     */
+    void printUnnumbered(String s) {
+        _needsPrefix = false;
+        super.println( s);
+        _needsPrefix = true;
+    }
+
     public void print( int lineNumber, String s) {
         this.doPrefix( lineNumber);
         super.print( s);
