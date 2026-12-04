@@ -13,24 +13,62 @@
 
 package com.strobel.reflection;
 
+import com.strobel.core.LazyInitializer;
+
 /**
  * A type whose base type, interfaces and declared members are derived from another type, each on
  * first access.
  */
 @SuppressWarnings("java:S2160") // Type equality does not depend on the lazily derived fields.
 abstract class DerivedType<T> extends Type<T> {
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile Type<? super T> _baseType;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _interfaces;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile FieldList _fields;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile ConstructorList _constructors;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MethodList _methods;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _nestedTypes;
+    private final LazyInitializer<Type<? super T>> _baseType = new LazyInitializer<Type<? super T>>(CACHE_LOCK) {
+        @Override
+        @SuppressWarnings("unchecked")
+        protected Type<? super T> initialize() {
+            final Type<?> source = getBaseTypeSource();
+
+            if (source == null || source == nullType()) {
+                return (Type<? super T>) nullType();
+            }
+
+            return (Type<? super T>) deriveBaseType(source);
+        }
+    };
+
+    private final LazyInitializer<TypeList> _interfaces = new LazyInitializer<TypeList>(CACHE_LOCK) {
+        @Override
+        protected TypeList initialize() {
+            return resolveInterfaces();
+        }
+    };
+
+    private final LazyInitializer<FieldList> _fields = new LazyInitializer<FieldList>(CACHE_LOCK) {
+        @Override
+        protected FieldList initialize() {
+            return resolveFields();
+        }
+    };
+
+    private final LazyInitializer<ConstructorList> _constructors = new LazyInitializer<ConstructorList>(CACHE_LOCK) {
+        @Override
+        protected ConstructorList initialize() {
+            return resolveConstructors();
+        }
+    };
+
+    private final LazyInitializer<MethodList> _methods = new LazyInitializer<MethodList>(CACHE_LOCK) {
+        @Override
+        protected MethodList initialize() {
+            return resolveMethods();
+        }
+    };
+
+    private final LazyInitializer<TypeList> _nestedTypes = new LazyInitializer<TypeList>(CACHE_LOCK) {
+        @Override
+        protected TypeList initialize() {
+            return resolveNestedTypes();
+        }
+    };
 
     /** The base type of the type this one is derived from. */
     @SuppressWarnings("java:S1452") // As for Type.getBaseType(), the argument is unknown.
@@ -50,83 +88,34 @@ abstract class DerivedType<T> extends Type<T> {
     abstract TypeList resolveNestedTypes();
 
     @Override
-    @SuppressWarnings("unchecked")
     public final Type<? super T> getBaseType() {
-        if (_baseType == null) {
-            synchronized (CACHE_LOCK) {
-                if (_baseType == null) {
-                    final Type<?> source = getBaseTypeSource();
-
-                    if (source == null || source == nullType()) {
-                        _baseType = (Type<? super T>) nullType();
-                    }
-                    else {
-                        _baseType = (Type<? super T>) deriveBaseType(source);
-                    }
-                }
-            }
-        }
-        final Type<? super T> baseType = _baseType;
+        final Type<? super T> baseType = _baseType.get();
         return baseType == nullType() ? null : baseType;
     }
 
+
     @Override
     public final TypeList getExplicitInterfaces() {
-        if (_interfaces == null) {
-            synchronized (CACHE_LOCK) {
-                if (_interfaces == null) {
-                    _interfaces = resolveInterfaces();
-                }
-            }
-        }
-        return _interfaces;
+        return _interfaces.get();
     }
 
     @Override
     protected final FieldList getDeclaredFields() {
-        if (_fields == null) {
-            synchronized (CACHE_LOCK) {
-                if (_fields == null) {
-                    _fields = resolveFields();
-                }
-            }
-        }
-        return _fields;
+        return _fields.get();
     }
 
     @Override
     public final ConstructorList getDeclaredConstructors() {
-        if (_constructors == null) {
-            synchronized (CACHE_LOCK) {
-                if (_constructors == null) {
-                    _constructors = resolveConstructors();
-                }
-            }
-        }
-        return _constructors;
+        return _constructors.get();
     }
 
     @Override
     protected final MethodList getDeclaredMethods() {
-        if (_methods == null) {
-            synchronized (CACHE_LOCK) {
-                if (_methods == null) {
-                    _methods = resolveMethods();
-                }
-            }
-        }
-        return _methods;
+        return _methods.get();
     }
 
     @Override
     protected final TypeList getDeclaredTypes() {
-        if (_nestedTypes == null) {
-            synchronized (CACHE_LOCK) {
-                if (_nestedTypes == null) {
-                    _nestedTypes = resolveNestedTypes();
-                }
-            }
-        }
-        return _nestedTypes;
+        return _nestedTypes.get();
     }
 }

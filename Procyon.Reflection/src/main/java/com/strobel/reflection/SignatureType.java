@@ -1,5 +1,6 @@
 package com.strobel.reflection;
 
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.TypeUtils;
 
@@ -12,8 +13,21 @@ public final class SignatureType {
     private final Type<?> _returnType;
     private final TypeList _parameterTypes;
 
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile SignatureType _erasedSignature;
+    private final LazyInitializer<SignatureType> _erasedSignature = new LazyInitializer<SignatureType>() {
+        @Override
+        protected SignatureType initialize() {
+            final Type<?> returnType = _returnType.getErasedType();
+            final TypeList parameterTypes = _parameterTypes.getErasedTypes();
+
+            if (returnType.isEquivalentTo(_returnType) &&
+                parameterTypes.isEquivalentTo(_parameterTypes)) {
+
+                return SignatureType.this;
+            }
+
+            return new SignatureType(returnType, parameterTypes);
+        }
+    };
 
     public SignatureType(final Type<?> returnType, final TypeList parameterTypes) {
         VerifyArgument.notNull(returnType, "returnType");
@@ -32,29 +46,7 @@ public final class SignatureType {
     }
 
     public final SignatureType getErasedSignature() {
-        SignatureType result = _erasedSignature;
-
-        if (result == null) {
-            synchronized (this) {
-                result = _erasedSignature;
-
-                if (result == null) {
-                    final Type<?> returnType = _returnType.getErasedType();
-                    final TypeList parameterTypes = _parameterTypes.getErasedTypes();
-
-                    if (returnType.isEquivalentTo(_returnType) &&
-                        parameterTypes.isEquivalentTo(_parameterTypes)) {
-
-                        _erasedSignature = result = this;
-                    }
-                    else {
-                        _erasedSignature = result = new SignatureType(returnType, parameterTypes);
-                    }
-                }
-            }
-        }
-
-        return result;
+        return _erasedSignature.get();
     }
 
     public final boolean isEquivalentTo(final SignatureType other) {

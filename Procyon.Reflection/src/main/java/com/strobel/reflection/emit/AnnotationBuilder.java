@@ -13,6 +13,7 @@
 
 package com.strobel.reflection.emit;
 
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.ReadOnlyList;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.MethodInfo;
@@ -33,8 +34,12 @@ public final class AnnotationBuilder<A extends Annotation> {
     private final MethodList _attributes;
     private final ReadOnlyList<Object> _values;
 
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile A _bakedAnnotation;
+    private final LazyInitializer<A> _bakedAnnotation = new LazyInitializer<A>() {
+        @Override
+        protected A initialize() {
+            return createAnnotation();
+        }
+    };
 
     private AnnotationBuilder(
         final Type<A> annotationType,
@@ -47,19 +52,7 @@ public final class AnnotationBuilder<A extends Annotation> {
     }
 
     public A getAnnotation() {
-        A result = _bakedAnnotation;
-
-        if (result == null) {
-            synchronized (this) {
-                result = _bakedAnnotation;
-
-                if (result == null) {
-                    result = bake();
-                }
-            }
-        }
-
-        return result;
+        return _bakedAnnotation.get();
     }
 
     public Type<A> getAnnotationType() {
@@ -186,11 +179,11 @@ public final class AnnotationBuilder<A extends Annotation> {
         }
     }
 
-    A bake() {
-        if (_bakedAnnotation != null) {
-            return _bakedAnnotation;
-        }
+    void bake() {
+        _bakedAnnotation.get();
+    }
 
+    private A createAnnotation() {
         final HashMap<String, Object> valueMap = new HashMap<>(_attributes.size());
 
         for (int i = 0, n = _attributes.size(); i < n; i++) {
@@ -206,7 +199,6 @@ public final class AnnotationBuilder<A extends Annotation> {
             valueMap
         );
 
-        _bakedAnnotation = annotation;
         return annotation;
     }
 }

@@ -17,6 +17,7 @@ import com.strobel.annotations.NotNull;
 import com.strobel.collections.ImmutableList;
 import com.strobel.core.Comparer;
 import com.strobel.core.Fences;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
@@ -75,16 +76,36 @@ final class RuntimeTypeCache<T> {
     private String _internalName;
     private String _genericSignature;
     private Package _package;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MemberInfoCache<RuntimeMethodInfo> _methodCache;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MemberInfoCache<RuntimeConstructorInfo> _constructorCache;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MemberInfoCache<RuntimeFieldInfo> _fieldCache;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MemberInfoCache<Type<?>> _interfaceCache;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MemberInfoCache<Type<?>> _nestedTypeCache;
+    private final LazyInitializer<MemberInfoCache<RuntimeMethodInfo>> _methodCache = new LazyInitializer<MemberInfoCache<RuntimeMethodInfo>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<RuntimeMethodInfo> initialize() {
+            return new MemberInfoCache<RuntimeMethodInfo>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<RuntimeConstructorInfo>> _constructorCache = new LazyInitializer<MemberInfoCache<RuntimeConstructorInfo>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<RuntimeConstructorInfo> initialize() {
+            return new MemberInfoCache<RuntimeConstructorInfo>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<RuntimeFieldInfo>> _fieldCache = new LazyInitializer<MemberInfoCache<RuntimeFieldInfo>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<RuntimeFieldInfo> initialize() {
+            return new MemberInfoCache<RuntimeFieldInfo>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<Type<?>>> _interfaceCache = new LazyInitializer<MemberInfoCache<Type<?>>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<Type<?>> initialize() {
+            return new MemberInfoCache<Type<?>>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<Type<?>>> _nestedTypeCache = new LazyInitializer<MemberInfoCache<Type<?>>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<Type<?>> initialize() {
+            return new MemberInfoCache<Type<?>>(RuntimeTypeCache.this);
+        }
+    };
 
 //    private static HashMap<RuntimeMethodInfo, RuntimeMethodInfo> _methodInstantiations;
 
@@ -245,116 +266,36 @@ final class RuntimeTypeCache<T> {
 */
 
     ArrayList<RuntimeMethodInfo> getMethodList(final MemberListType listType, final String name) {
-        return methodCache().getMemberList(listType, name, CacheType.Method);
+        return _methodCache.get().getMemberList(listType, name, CacheType.Method);
     }
 
     ArrayList<RuntimeConstructorInfo> getConstructorList(final MemberListType listType, final String name) {
-        return constructorCache().getMemberList(listType, name, CacheType.Constructor);
+        return _constructorCache.get().getMemberList(listType, name, CacheType.Constructor);
     }
 
     ArrayList<RuntimeFieldInfo> getFieldList(final MemberListType listType, final String name) {
-        return fieldCache().getMemberList(listType, name, CacheType.Field);
+        return _fieldCache.get().getMemberList(listType, name, CacheType.Field);
     }
 
     @SuppressWarnings("SameParameterValue")
     ArrayList<Type<?>> getInterfaceList(final MemberListType listType, final String name) {
-        return interfaceCache().getMemberList(listType, name, CacheType.Interface);
+        return _interfaceCache.get().getMemberList(listType, name, CacheType.Interface);
     }
 
     ArrayList<Type<?>> getNestedTypeList(final MemberListType listType, final String name) {
-        return nestedTypeCache().getMemberList(listType, name, CacheType.NestedType);
+        return _nestedTypeCache.get().getMemberList(listType, name, CacheType.NestedType);
     }
 
     MethodBase getMethod(final Type<? super T> declaringType, final MethodInfo method) {
-        return methodCache().addMethod(declaringType, method, CacheType.Method);
+        return _methodCache.get().addMethod(declaringType, method, CacheType.Method);
     }
 
     MethodBase getConstructor(final Type<? super T> declaringType, final MethodInfo constructor) {
-        return constructorCache().addMethod(declaringType, constructor, CacheType.Constructor);
+        return _constructorCache.get().addMethod(declaringType, constructor, CacheType.Constructor);
     }
 
     FieldInfo getField(final FieldInfo field) {
-        return fieldCache().addField(field);
-    }
-
-    private MemberInfoCache<RuntimeMethodInfo> methodCache() {
-        MemberInfoCache<RuntimeMethodInfo> result = _methodCache;
-
-        if (result == null) {
-            synchronized (Type.CACHE_LOCK) {
-                result = _methodCache;
-
-                if (result == null) {
-                    _methodCache = result = new MemberInfoCache<RuntimeMethodInfo>(this);
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private MemberInfoCache<RuntimeConstructorInfo> constructorCache() {
-        MemberInfoCache<RuntimeConstructorInfo> result = _constructorCache;
-
-        if (result == null) {
-            synchronized (Type.CACHE_LOCK) {
-                result = _constructorCache;
-
-                if (result == null) {
-                    _constructorCache = result = new MemberInfoCache<RuntimeConstructorInfo>(this);
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private MemberInfoCache<RuntimeFieldInfo> fieldCache() {
-        MemberInfoCache<RuntimeFieldInfo> result = _fieldCache;
-
-        if (result == null) {
-            synchronized (Type.CACHE_LOCK) {
-                result = _fieldCache;
-
-                if (result == null) {
-                    _fieldCache = result = new MemberInfoCache<RuntimeFieldInfo>(this);
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private MemberInfoCache<Type<?>> interfaceCache() {
-        MemberInfoCache<Type<?>> result = _interfaceCache;
-
-        if (result == null) {
-            synchronized (Type.CACHE_LOCK) {
-                result = _interfaceCache;
-
-                if (result == null) {
-                    _interfaceCache = result = new MemberInfoCache<Type<?>>(this);
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private MemberInfoCache<Type<?>> nestedTypeCache() {
-        MemberInfoCache<Type<?>> result = _nestedTypeCache;
-
-        if (result == null) {
-            synchronized (Type.CACHE_LOCK) {
-                result = _nestedTypeCache;
-
-                if (result == null) {
-                    _nestedTypeCache = result = new MemberInfoCache<Type<?>>(this);
-                }
-            }
-        }
-
-        return result;
+        return _fieldCache.get().addField(field);
     }
 
     @SuppressWarnings("unchecked")

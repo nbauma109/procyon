@@ -13,6 +13,7 @@
 
 package com.strobel.reflection;
 
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.ReadOnlyList;
 import com.strobel.core.VerifyArgument;
 
@@ -30,27 +31,19 @@ public final class ParameterList extends ReadOnlyList<ParameterInfo> {
         return EMPTY;
     }
 
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _parameterTypes;
+    private final LazyInitializer<TypeList> _parameterTypes = new LazyInitializer<TypeList>() {
+        @Override
+        protected TypeList initialize() {
+            final Type<?>[] types = new Type<?>[size()];
+            for (int i = 0, n = size(); i < n; i++) {
+                types[i] = ParameterList.this.get(i).getParameterType();
+            }
+            return new TypeList(types);
+        }
+    };
 
     public TypeList getParameterTypes() {
-        TypeList result = _parameterTypes;
-
-        if (result == null) {
-            synchronized (this) {
-                result = _parameterTypes;
-
-                if (result == null) {
-                    final Type<?>[] types = new Type<?>[size()];
-                    for (int i = 0, n = size(); i < n; i++) {
-                        types[i] = get(i).getParameterType();
-                    }
-                    _parameterTypes = result = new TypeList(types);
-                }
-            }
-        }
-
-        return result;
+        return _parameterTypes.get();
     }
 
     public ParameterList(final List<ParameterInfo> elements) {
