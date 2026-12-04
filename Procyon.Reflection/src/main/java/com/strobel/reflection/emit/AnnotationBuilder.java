@@ -37,7 +37,22 @@ public final class AnnotationBuilder<A extends Annotation> {
     private final LazyInitializer<A> _bakedAnnotation = new LazyInitializer<A>() {
         @Override
         protected A initialize() {
-            return createAnnotation();
+            final HashMap<String, Object> valueMap = new HashMap<>(_attributes.size());
+
+            for (int i = 0, n = _attributes.size(); i < n; i++) {
+                valueMap.put(
+                    _attributes.get(i).getName(),
+                    _values.get(i)
+                );
+            }
+
+            @SuppressWarnings({ "unchecked", "UnnecessaryLocalVariable" })
+            final A annotation = AnnotationSupport.annotationForMap(
+                _annotationType.getErasedClass(),
+                valueMap
+            );
+
+            return annotation;
         }
     };
 
@@ -181,24 +196,5 @@ public final class AnnotationBuilder<A extends Annotation> {
 
     void bake() {
         _bakedAnnotation.get();
-    }
-
-    private A createAnnotation() {
-        final HashMap<String, Object> valueMap = new HashMap<>(_attributes.size());
-
-        for (int i = 0, n = _attributes.size(); i < n; i++) {
-            valueMap.put(
-                _attributes.get(i).getName(),
-                _values.get(i)
-            );
-        }
-
-        @SuppressWarnings({ "unchecked", "UnnecessaryLocalVariable" })
-        final A annotation = AnnotationSupport.annotationForMap(
-            _annotationType.getErasedClass(),
-            valueMap
-        );
-
-        return annotation;
     }
 }

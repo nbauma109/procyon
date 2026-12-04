@@ -39,14 +39,29 @@ class GenericParameter<T> extends Type<T> {
         @Override
         protected Class<T> initialize() {
             @SuppressWarnings("unchecked")
-            final Class<T> erasedClass = (Class<T>) resolveErasedClass();
+            final Class<T> erasedClass = (Class<T>) (_upperBound != Types.Object ? _upperBound.getErasedClass() : Object.class);
             return erasedClass;
         }
     };
     private final LazyInitializer<TypeVariable<?>> _typeVariable = new LazyInitializer<TypeVariable<?>>(CACHE_LOCK) {
         @Override
         protected TypeVariable<?> initialize() {
-            return resolveTypeVariable();
+            final TypeVariable<?>[] parameters;
+
+            if (_declaringMethod != null) {
+                parameters = _declaringMethod.getRawMethod().getTypeParameters();
+            }
+            else {
+                parameters = _declaringType.getErasedClass().getTypeParameters();
+            }
+
+            for (final TypeVariable<?> typeVariable : parameters) {
+                if (_name.equals(typeVariable.getName())) {
+                    return typeVariable;
+                }
+            }
+
+            throw Error.couldNotResolveType(_name);
         }
     };
 
@@ -104,33 +119,6 @@ class GenericParameter<T> extends Type<T> {
     @Override
     public TypeList getExplicitInterfaces() {
         return TypeList.empty();
-    }
-
-    private TypeVariable<?> resolveTypeVariable() {
-        final TypeVariable<?>[] parameters;
-
-        if (_declaringMethod != null) {
-            parameters = _declaringMethod.getRawMethod().getTypeParameters();
-        }
-        else {
-            parameters = _declaringType.getErasedClass().getTypeParameters();
-        }
-
-        for (final TypeVariable<?> typeVariable : parameters) {
-            if (_name.equals(typeVariable.getName())) {
-                return typeVariable;
-            }
-        }
-
-        throw Error.couldNotResolveType(_name);
-    }
-
-    private Class<?> resolveErasedClass() {
-        if (_upperBound != Types.Object) {
-            return _upperBound.getErasedClass();
-        }
-
-        return Object.class;
     }
 
     public TypeVariable<?> getRawTypeVariable() {

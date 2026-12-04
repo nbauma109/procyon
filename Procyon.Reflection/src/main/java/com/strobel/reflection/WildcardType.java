@@ -26,7 +26,7 @@ class WildcardType<T> extends Type<T> {
     private final LazyInitializer<Class<T>> _erasedClass = new LazyInitializer<Class<T>>(CACHE_LOCK) {
         @Override
         protected Class<T> initialize() {
-            return resolveErasedClass();
+            return _extendsBound.getErasedClass();
         }
     };
 
@@ -100,10 +100,6 @@ class WildcardType<T> extends Type<T> {
     @Override
     public StringBuilder appendDescription(final StringBuilder sb) {
         return appendBriefDescription(sb);
-    }
-
-    private Class<T> resolveErasedClass() {
-        return _extendsBound.getErasedClass();
     }
 
     @Override
