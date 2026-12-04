@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
  */
 final class CollapsibleImports {
 
-    private static final Pattern IMPORT = Pattern.compile("(?m)^\\s*import\\s+(?!static\\s)([^;]+)\\.([^.;*]+);");
+    /** A single type or package import, which stretching may have put behind other code on a line. */
+    private static final Pattern IMPORT = Pattern.compile("\\bimport\\s++([^\\s;]++);");
 
     /** The names which may well be those of types. */
     private static final Pattern CAPITALIZED = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})\\p{javaUpperCase}\\p{javaJavaIdentifierPart}*");
@@ -44,13 +45,18 @@ final class CollapsibleImports {
         packages.add("java.lang");
 
         while (declaration.find()) {
+            final String imported = declaration.group(1);
+            final int dot = imported.lastIndexOf('.');
+
             // An escaped name cannot be looked up.
-            if (declaration.group().indexOf('\\') >= 0) {
+            if (imported.indexOf('\\') >= 0) {
                 return false;
             }
 
-            packages.add(declaration.group(1));
-            imports.put(declaration.group(2), declaration.group(1));
+            if (dot > 0 && !imported.endsWith("*")) {
+                packages.add(imported.substring(0, dot));
+                imports.put(imported.substring(dot + 1), imported.substring(0, dot));
+            }
         }
 
         final IMetadataResolver resolver = type.getResolver();

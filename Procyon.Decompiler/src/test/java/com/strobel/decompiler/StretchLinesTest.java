@@ -131,6 +131,8 @@ public class StretchLinesTest extends RoundTripSupport {
 
     @Test
     public void keepsImportsExplicitWherePackagesShareANameWhileStretching() throws Exception {
+        assertRoundTripsOf(CLASHING, "-g", "--stretch-lines", "--with-line-numbers");
+
         final String code = assertRoundTripsOf(CLASHING, "-g", "--stretch-lines");
 
         assertTrue(code, code.contains("import java.util.List;") || code.contains("import java.util.*;"));
