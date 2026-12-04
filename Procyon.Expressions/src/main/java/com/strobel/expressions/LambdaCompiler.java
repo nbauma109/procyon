@@ -1393,13 +1393,26 @@ final class LambdaCompiler {
             }
         }
 
-        if (leftIsNullable && TypeUtils.isArithmetic(rightType) || rightIsNullable && TypeUtils.isArithmetic(leftType)) {
+        if (isBoxedLogic(op, leftType, rightType)) {
+            emitUnboxingBinaryArithmetic(op, leftType, rightType, resultType);
+
+            if (resultType == Types.Boolean) {
+                generator.emitConversion(PrimitiveTypes.Boolean, Types.Boolean);
+            }
+        }
+        else if (leftIsNullable && TypeUtils.isArithmetic(rightType) || rightIsNullable && TypeUtils.isArithmetic(leftType)) {
             emitUnboxingBinaryOp(op, leftType, rightType, resultType);
         }
         else {
             final Type<?> opResultType = emitPrimitiveBinaryOp(op, leftType, rightType);
             emitConvertArithmeticResult(opResultType, resultType);
         }
+    }
+
+    /** Tells whether a bit operator applies to booleans of which at least one is boxed. */
+    private static boolean isBoxedLogic(final ExpressionType op, final Type<?> leftType, final Type<?> rightType) {
+        return (op == ExpressionType.And || op == ExpressionType.Or || op == ExpressionType.ExclusiveOr) &&
+               (leftType == Types.Boolean || rightType == Types.Boolean);
     }
 
     private void emitConvertArithmeticResult(final Type<?> sourceType, final Type<?> resultType) {
@@ -2094,6 +2107,11 @@ final class LambdaCompiler {
                 }
             }
             emitExpression(node, CompilationFlags.EmitAsNoTail | CompilationFlags.EmitNoExpressionStart);
+
+            if (node.getType() == Types.Boolean) {
+                generator.emitConversion(Types.Boolean, PrimitiveTypes.Boolean);
+            }
+
             emitBranchOp(branchValue, label);
         }
         finally {
