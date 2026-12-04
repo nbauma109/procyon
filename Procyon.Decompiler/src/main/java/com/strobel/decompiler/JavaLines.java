@@ -75,12 +75,14 @@ final class JavaLines {
             return false;
         }
 
-        String erased = ARRAY_BRACKETS.matcher(text).replaceAll("");
+        String previous;
 
-        while (!erased.equals(text)) {
-            text = erased;
-            erased = ARRAY_BRACKETS.matcher(TYPE_ARGUMENTS.matcher(text).replaceAll("")).replaceAll("");
+        // Nested type arguments are erased from the inside out.
+        do {
+            previous = text;
+            text = ARRAY_BRACKETS.matcher(TYPE_ARGUMENTS.matcher(text).replaceAll("")).replaceAll("");
         }
+        while (!text.equals(previous));
 
         return VARIABLE.matcher(text).matches();
     }

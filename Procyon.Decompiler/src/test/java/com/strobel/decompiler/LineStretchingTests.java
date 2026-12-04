@@ -33,6 +33,18 @@ public class LineStretchingTests {
     }
 
     @Test
+    public void keepsBracesAroundADeclarationOfAGenericType() throws Exception {
+        for (final String declaration : new String[] {
+            "final java.util.List<String> b = new java.util.ArrayList<>();",
+            "Map<String, List<int[]>> b = null;",
+            "List<?>[] b;"
+        }) {
+            final String result = stretch("if (a) {\n    " + declaration + "\n}\nc();", 3, 4);
+            assertTrue(result, result.contains("{") && result.contains("}"));
+        }
+    }
+
+    @Test
     public void omitsAnOverrideAnnotationWhichWouldCostTheLineSeparatingMethods() throws Exception {
         final String result = stretch("    }\n\n    @Override\n    void a() {\n        b();", 4, 5);
         assertEquals(lines("    }", "", "    void a() {", "        b();"), result);
