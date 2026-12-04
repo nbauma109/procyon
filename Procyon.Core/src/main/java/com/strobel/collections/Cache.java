@@ -337,7 +337,8 @@ final class SatelliteCache<K, V> extends Cache<K, V> {
 final class ThreadLocalCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
 
-    @SuppressWarnings("ThreadLocalNotStaticFinal")
+    // The satellite caches are meant to live as long as this cache; removing one would discard what it holds.
+    @SuppressWarnings({ "ThreadLocalNotStaticFinal", "java:S5164" })
     private final ThreadLocal<SatelliteCache<K, V>> threadCaches;
 
     public ThreadLocalCache() {
@@ -374,7 +375,8 @@ final class ThreadLocalCache<K, V> extends Cache<K, V> {
 final class ThreadLocalIdentityCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
 
-    @SuppressWarnings("ThreadLocalNotStaticFinal")
+    // The satellite caches are meant to live as long as this cache; removing one would discard what it holds.
+    @SuppressWarnings({ "ThreadLocalNotStaticFinal", "java:S5164" })
     private final ThreadLocal<SatelliteCache<K, V>> threadCaches;
 
     public ThreadLocalIdentityCache() {
