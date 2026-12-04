@@ -18,9 +18,7 @@ import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * A call site of {@code LambdaMetafactory.altMetafactory} may ask for interfaces besides the
@@ -57,66 +55,66 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         final TypeReference requested = callSite.getMethodType().getReturnType();
-        final List<TypeReference> interfaces = additionalInterfaces(callSite, requested);
-
+        final TypeReference narrowed = narrowestType(callSite, requested);
+        final List<TypeReference> interfaces = additionalInterfaces(callSite, narrowed);
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
 
-        if (interfaces.isEmpty() || astBuilder == null) {
+        if (astBuilder == null || interfaces.isEmpty() && narrowed == requested) {
             return;
         }
 
-        final CastExpression existing = castStatingType(node, requested);
-        TypeReference function = functionalType(node, callSite);
-        final AstType[] additionalTypes = new AstType[interfaces.size()];
+        final CastExpression existing = castStatingType(node, narrowed);
+        final AstType functionalType = astBuilder.convertType(functionalType(node, callSite, narrowed));
+        final AstType castType;
 
-        for (int i = 0; i < additionalTypes.length; i++) {
-            final TypeReference marker = interfaces.get(i);
-            TypeReference type = additionalType(marker, function, callSite);
+        if (interfaces.isEmpty()) {
+            castType = functionalType.clone();
+        }
+        else {
+            final AstType[] additionalTypes = new AstType[interfaces.size()];
 
-            // Neither can have type arguments if those of the marker cannot be made to agree.
-            if (type == null) {
-                function = MetadataHelper.erase(function);
-                type = MetadataHelper.erase(marker);
+            for (int i = 0; i < additionalTypes.length; i++) {
+                additionalTypes[i] = astBuilder.convertType(MetadataHelper.erase(interfaces.get(i)));
             }
 
-            additionalTypes[i] = astBuilder.convertType(type);
+            castType = new IntersectionType(functionalType.clone(), additionalTypes);
         }
 
-        final AstType functionalType = astBuilder.convertType(function);
-
-        final IntersectionType intersection = new IntersectionType(functionalType, additionalTypes);
-
-        final AstType selectedType = functionalType.clone();
         final CastExpression cast;
 
         if (existing != null) {
-            existing.setType(intersection);
+            existing.setType(castType);
             cast = existing;
         }
         else {
-            cast = node.replaceWith(input -> new CastExpression(intersection, (Expression) input));
+            cast = node.replaceWith(input -> new CastExpression(castType, (Expression) input));
         }
 
-        if (isAmbiguousArgument(cast, requested, interfaces)) {
-            cast.replaceWith(input -> new CastExpression(selectedType, (Expression) input));
+        if (isAmbiguousArgument(cast, narrowed, interfaces)) {
+            cast.replaceWith(input -> new CastExpression(functionalType, (Expression) input));
         }
     }
 
     /**
-     * Returns the interfaces the object has to implement which the functional interface does not
-     * already extend.
+     * A marker may extend the interface the call site asks for, as newer compilers ask for the parent.
+     * The lambda then implements the function of the marker, which is named in its place, so that the
+     * two cannot disagree about type arguments.
      */
-    private List<TypeReference> additionalInterfaces(final DynamicCallSite callSite, final TypeReference functionalType) {
+    private static TypeReference narrowestType(final DynamicCallSite callSite, final TypeReference requested) {
+        for (final TypeReference marker : markers(callSite)) {
+            if (implementsInterface(marker, requested)) {
+                return marker;
+            }
+        }
+
+        return requested;
+    }
+
+    private static List<TypeReference> markers(final DynamicCallSite callSite) {
         final List<Object> arguments = callSite.getBootstrapArguments();
         final List<TypeReference> result = new ArrayList<>();
 
-        if (arguments.size() <= FLAGS_INDEX || !(arguments.get(FLAGS_INDEX) instanceof Number)) {
-            return result;
-        }
-
-        final int flags = ((Number) arguments.get(FLAGS_INDEX)).intValue();
-
-        if ((flags & LambdaToAnonymousClassTransform.FLAG_MARKERS) != 0 &&
+        if ((flags(callSite) & LambdaToAnonymousClassTransform.FLAG_MARKERS) != 0 &&
             arguments.size() > MARKER_COUNT_INDEX &&
             arguments.get(MARKER_COUNT_INDEX) instanceof Number) {
 
@@ -124,15 +122,39 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             final int end = Math.min(arguments.size(), first + ((Number) arguments.get(MARKER_COUNT_INDEX)).intValue());
 
             for (final Object marker : arguments.subList(first, end)) {
-                if (marker instanceof TypeReference && !implementsInterface(functionalType, (TypeReference) marker)) {
+                if (marker instanceof TypeReference) {
                     result.add((TypeReference) marker);
                 }
             }
         }
 
+        return result;
+    }
+
+    private static int flags(final DynamicCallSite callSite) {
+        final List<Object> arguments = callSite.getBootstrapArguments();
+
+        return arguments.size() > FLAGS_INDEX && arguments.get(FLAGS_INDEX) instanceof Number
+               ? ((Number) arguments.get(FLAGS_INDEX)).intValue()
+               : 0;
+    }
+
+    /**
+     * Returns the interfaces the object has to implement which the functional interface does not
+     * already extend.
+     */
+    private List<TypeReference> additionalInterfaces(final DynamicCallSite callSite, final TypeReference functionalType) {
+        final List<TypeReference> result = new ArrayList<>();
+
+        for (final TypeReference marker : markers(callSite)) {
+            if (!implementsInterface(functionalType, marker)) {
+                result.add(marker);
+            }
+        }
+
         final TypeReference serializable = new MetadataParser(context.getCurrentType()).parseTypeDescriptor("java/io/Serializable");
 
-        if ((flags & LambdaToAnonymousClassTransform.FLAG_SERIALIZABLE) != 0 &&
+        if ((flags(callSite) & LambdaToAnonymousClassTransform.FLAG_SERIALIZABLE) != 0 &&
             !implementsInterface(functionalType, serializable) &&
             result.stream().noneMatch(marker -> implementsInterface(marker, serializable))) {
 
@@ -140,119 +162,6 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return result;
-    }
-
-    /**
-     * A generic marker which extends a generic functional interface cannot always stay raw, as it
-     * would contradict the type arguments of that interface.  Any other marker is best left raw.
-     *
-     * @return the type to name in the cast, or null if the marker contradicts the functional type
-     */
-    private static TypeReference additionalType(
-        final TypeReference type,
-        final TypeReference functionalType,
-        final DynamicCallSite callSite) {
-
-        final TypeDefinition definition = type.resolve();
-
-        if (!(functionalType instanceof IGenericInstance) ||
-            definition == null ||
-            !implementsInterface(definition, functionalType)) {
-
-            return MetadataHelper.erase(type);
-        }
-
-        if (!definition.isGenericDefinition()) {
-            return agreeingType(definition, functionalType, Collections.<String, TypeReference>emptyMap());
-        }
-
-        final MethodReference method = functionMethod(definition, callSite.getMethodName(), callSite.getBootstrapArguments().get(2));
-
-        if (method == null) {
-            return null;
-        }
-
-        final Map<String, TypeReference> variables = new HashMap<>();
-        final TypeReference inherited = MetadataHelper.asSuper(functionalType.resolve(), definition);
-
-        if (inherited == null || !unify(inherited, functionalType, definition, variables)) {
-            return null;
-        }
-
-        final List<TypeReference> typeArguments = new ArrayList<>();
-
-        for (final GenericParameter variable : definition.getGenericParameters()) {
-            TypeReference argument = variables.get(variable.getName());
-
-            if (argument == null) {
-                argument = typeArgument(variable, method, (IMethodSignature) callSite.getBootstrapArguments().get(2));
-            }
-
-            if (argument == null) {
-                return null;
-            }
-
-            typeArguments.add(argument);
-        }
-
-        return agreeingType(definition.makeGenericType(typeArguments), functionalType, variables);
-    }
-
-    /** Returns the marker if it sees the functional interface with the same type arguments. */
-    private static TypeReference agreeingType(
-        final TypeReference marker,
-        final TypeReference functionalType,
-        final Map<String, TypeReference> variables) {
-
-        final TypeReference inherited = MetadataHelper.asSuper(functionalType.resolve(), marker);
-
-        return inherited != null && unify(inherited, functionalType, null, variables) ? marker : null;
-    }
-
-    /**
-     * Matches a type written in terms of the variables of a marker against the one it has to be, and
-     * collects what the variables then stand for.
-     */
-    private static boolean unify(
-        final TypeReference pattern,
-        final TypeReference actual,
-        final TypeDefinition marker,
-        final Map<String, TypeReference> variables) {
-
-        if (marker != null && pattern.isGenericParameter() && isVariableOf(marker, pattern)) {
-            final TypeReference previous = variables.put(pattern.getSimpleName(), actual);
-
-            return previous == null || MetadataHelper.isSameType(previous, actual);
-        }
-
-        if (!(pattern instanceof IGenericInstance) || !(actual instanceof IGenericInstance)) {
-            return MetadataHelper.isSameType(pattern, actual);
-        }
-
-        final List<TypeReference> patterns = ((IGenericInstance) pattern).getTypeArguments();
-        final List<TypeReference> actuals = ((IGenericInstance) actual).getTypeArguments();
-
-        if (!isSameErasure(pattern, actual) || patterns.size() != actuals.size()) {
-            return false;
-        }
-
-        for (int i = 0; i < patterns.size(); i++) {
-            if (!unify(patterns.get(i), actuals.get(i), marker, variables)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static boolean isVariableOf(final TypeDefinition type, final TypeReference variable) {
-        for (final GenericParameter parameter : type.getGenericParameters()) {
-            if (isVariable(variable, parameter)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static boolean implementsInterface(final TypeReference type, final TypeReference candidate) {
@@ -279,8 +188,11 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
      * around the expression or inferred for it are preferred, as the call site only knows erasures,
      * but they have to agree with the parameters and the result it asks for.
      */
-    private static TypeReference functionalType(final Expression node, final DynamicCallSite callSite) {
-        final TypeReference requested = callSite.getMethodType().getReturnType();
+    private static TypeReference functionalType(
+        final Expression node,
+        final DynamicCallSite callSite,
+        final TypeReference requested) {
+
         final TypeDefinition definition = requested.resolve();
 
         if (definition == null) {
@@ -338,16 +250,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
     /** Returns the type declared for a variable which is initialized, or for a result which is returned. */
     private static AstType declaredType(final AstNode parent) {
-        if (parent instanceof VariableInitializer) {
-            final AstNode declaration = parent.getParent();
-
-            if (declaration instanceof VariableDeclarationStatement) {
-                return ((VariableDeclarationStatement) declaration).getType();
-            }
-
-            if (declaration instanceof FieldDeclaration) {
-                return ((FieldDeclaration) declaration).getReturnType();
-            }
+        if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
+            return ((VariableDeclarationStatement) parent.getParent()).getType();
         }
 
         if (parent instanceof ReturnStatement) {
@@ -469,21 +373,11 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
     /** Tells whether a variable occurs within a type, as one of its type arguments or as an element. */
     private static boolean isNested(final TypeReference type, final GenericParameter variable) {
-        if (type.isArray()) {
-            return mentions(type.getElementType(), variable);
-        }
-
-        return type instanceof IGenericInstance &&
-               ((IGenericInstance) type).getTypeArguments().stream().anyMatch(argument -> mentions(argument, variable));
-    }
-
-    private static boolean mentions(final TypeReference type, final GenericParameter variable) {
-        if (type.isWildcardType()) {
-            return type.hasSuperBound() ? mentions(type.getSuperBound(), variable)
-                                        : type.hasExtendsBound() && mentions(type.getExtendsBound(), variable);
-        }
-
-        return isVariable(type, variable) || isNested(type, variable);
+        return !isVariable(type, variable) &&
+               TypeSubstitutionVisitor.instance().visit(
+                   type,
+                   Collections.<TypeReference, TypeReference>singletonMap(variable, BuiltinTypes.Object)
+               ) != type;
     }
 
     private static boolean isVariable(final TypeReference type, final GenericParameter variable) {
