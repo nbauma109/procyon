@@ -964,7 +964,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression onesComplement(final Expression expression) {
-        return not(expression, null);
+        return onesComplement(expression, null);
     }
 
     public static UnaryExpression onesComplement(final Expression expression, final MethodInfo method) {
