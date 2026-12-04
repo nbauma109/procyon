@@ -32,7 +32,10 @@ import com.strobel.util.EmptyArrayCache;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * @author Mike Strobel
@@ -1253,13 +1256,7 @@ public final class ClassFileReader extends MetadataReader {
                     final ExceptionsAttribute exceptions = SourceAttribute.find(AttributeNames.Exceptions, method.attributes);
 
                     if (exceptions != null) {
-                        final Collection<TypeReference> thrownTypes = methodDefinition.getThrownTypesInternal();
-
-                        for (final TypeReference thrownType : exceptions.getExceptionTypes()) {
-                            if (!thrownTypes.contains(thrownType)) {
-                                thrownTypes.add(thrownType);
-                            }
-                        }
+                        addUnlistedThrownTypes(methodDefinition.getThrownTypesInternal(), exceptions.getExceptionTypes());
                     }
 
                     if ("<init>".equals(method.name)) {
@@ -1340,6 +1337,52 @@ public final class ClassFileReader extends MetadataReader {
         catch (final Exception e) {
             throw ExceptionUtilities.asRuntimeException(e);
         }
+    }
+
+    /**
+     * Adds the types of the {@code Exceptions} attribute which the generic signature does not already list.  The
+     * attribute holds erasures, so each type listed by the signature accounts for one entry matching its erasure:
+     * a thrown type variable must not be joined by its bound.
+     */
+    private static void addUnlistedThrownTypes(
+        final Collection<TypeReference> thrownTypes,
+        final List<TypeReference> attributeTypes) {
+
+        final List<TypeReference> unlisted = new ArrayList<>(attributeTypes);
+
+        for (final TypeReference thrownType : thrownTypes) {
+            final String erasedName = erasedInternalName(thrownType);
+
+            for (final Iterator<TypeReference> iterator = unlisted.iterator(); iterator.hasNext(); ) {
+                if (iterator.next().getInternalName().equals(erasedName)) {
+                    iterator.remove();
+                    break;
+                }
+            }
+        }
+
+        for (final TypeReference thrownType : unlisted) {
+            if (!thrownTypes.contains(thrownType)) {
+                thrownTypes.add(thrownType);
+            }
+        }
+    }
+
+    private static String erasedInternalName(final TypeReference type) {
+        final Set<TypeReference> visited = new HashSet<>();
+
+        TypeReference erased = type;
+
+        // A malformed signature may declare type variables which bound each other.
+        while (erased.isGenericParameter() && erased.hasExtendsBound() && visited.add(erased)) {
+            erased = erased.getExtendsBound();
+
+            if (erased instanceof CompoundTypeReference && ((CompoundTypeReference) erased).getBaseType() != null) {
+                erased = ((CompoundTypeReference) erased).getBaseType();
+            }
+        }
+
+        return erased.getInternalName();
     }
 
     private IMethodSignature tryParseMethodSignature(final String signature, final IMethodSignature fallback) {
