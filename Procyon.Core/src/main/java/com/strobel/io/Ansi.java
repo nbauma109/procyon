@@ -203,27 +203,27 @@ public class Ansi {
             ex.printStackTrace();
         }
 
-        Ansi.Color foreground = null;
-        try {
-            if (tokens.length > 1 && tokens[1].length() > 0) {
-                foreground = Ansi.Color.valueOf(tokens[1]);
-            }
-        }
-        catch (IllegalArgumentException e) {
-            e.printStackTrace();
+        init(
+            attribute,
+            tokens.length > 1 ? parseColor(tokens[1]) : null,
+            tokens.length > 2 ? parseColor(tokens[2]) : null
+        );
+    }
+
+    /** Parses the name of a standard colour, or the index of an extended one. */
+    private static AnsiColor parseColor(final String token) {
+        if (token.isEmpty()) {
+            return null;
         }
 
-        Ansi.Color background = null;
         try {
-            if (tokens.length > 2 && tokens[2].length() > 0) {
-                background = Ansi.Color.valueOf(tokens[2]);
-            }
+            return Character.isDigit(token.charAt(0)) ? new AnsiColor(Integer.parseInt(token))
+                                                      : AnsiColor.forStandardColor(Color.valueOf(token));
         }
-        catch (IllegalArgumentException e) {
+        catch (final IllegalArgumentException e) {
             e.printStackTrace();
+            return null;
         }
-
-        init(attribute, AnsiColor.forStandardColor(foreground), AnsiColor.forStandardColor(background));
     }
 
     private void init(final Attribute attr, final AnsiColor foreground, final AnsiColor background) {
@@ -269,24 +269,30 @@ public class Ansi {
     @Override
     public String toString() {
         Attribute attr = null;
-        Color foreground = null;
-        Color background = null;
+        String foreground = null;
+        String background = null;
 
-        for (final String token : start.substring(PREFIX.length(), start.length() - SUFFIX.length()).split(SEPARATOR)) {
-            final int i = Integer.parseInt(token);
+        final String[] tokens = start.substring(PREFIX.length(), start.length() - SUFFIX.length()).split(SEPARATOR);
+
+        for (int index = 0; index < tokens.length && !tokens[index].isEmpty(); index++) {
+            final int i = Integer.parseInt(tokens[index]);
+
             if (i < 30) {
-                for (final Attribute value : Attribute.values()) {
-                    if (value.toString().equals(token)) {
-                        attr = value;
-                        break;
-                    }
-                }
+                attr = attributeOf(tokens[index]);
             }
-            else if (i < 40) {
-                foreground = Color.values()[i - 30];
+            else if (i < 38) {
+                foreground = Color.values()[i - 30].name();
+            }
+            else if (i == 38) {
+                index += 2;
+                foreground = tokens[index];
+            }
+            else if (i < 48) {
+                background = Color.values()[i - 40].name();
             }
             else {
-                background = Color.values()[i - 40];
+                index += 2;
+                background = tokens[index];
             }
         }
 
@@ -296,11 +302,11 @@ public class Ansi {
         }
         buff.append(';');
         if (foreground != null) {
-            buff.append(foreground.name());
+            buff.append(foreground);
         }
         buff.append(';');
         if (background != null) {
-            buff.append(background.name());
+            buff.append(background);
         }
 
         int end = buff.length() - 1;
@@ -313,6 +319,16 @@ public class Ansi {
     /**
      * Wraps given <code>message</code> with special ansi control sequences and returns it
      */
+    private static Attribute attributeOf(final String code) {
+        for (final Attribute value : Attribute.values()) {
+            if (value.toString().equals(code)) {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
     public String colorize(final String message) {
         if (SUPPORTED) {
             final StringBuilder buff = new StringBuilder(start.length() + message.length() + END.length());
@@ -419,7 +435,7 @@ public class Ansi {
      * @param message message to be colorized
      */
     public void errLine(final String message) {
-        print(System.err, message);
+        println(System.err, message);
     }
 
     /**
