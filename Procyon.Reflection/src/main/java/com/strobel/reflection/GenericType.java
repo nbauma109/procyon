@@ -21,7 +21,7 @@ import java.lang.annotation.Annotation;
 /**
  * @author strobelm
  */
-@SuppressWarnings("unchecked")
+@SuppressWarnings({ "unchecked", "java:S2160" }) // Type equality does not depend on the added fields.
 final class GenericType<T> extends DerivedType<T> {
     private static final String GENERIC_TYPE_DEFINITION_ARGUMENT_NAME = "genericTypeDefinition";
 

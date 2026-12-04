@@ -17,6 +17,7 @@ package com.strobel.reflection;
  * A type whose base type, interfaces and declared members are derived from another type, each on
  * first access.
  */
+@SuppressWarnings("java:S2160") // Type equality does not depend on the lazily derived fields.
 abstract class DerivedType<T> extends Type<T> {
     @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
     private volatile Type<? super T> _baseType;
@@ -32,8 +33,10 @@ abstract class DerivedType<T> extends Type<T> {
     private volatile TypeList _nestedTypes;
 
     /** The base type of the type this one is derived from. */
+    @SuppressWarnings("java:S1452") // As for Type.getBaseType(), the argument is unknown.
     abstract Type<?> getBaseTypeSource();
 
+    @SuppressWarnings("java:S1452") // As for Type.getBaseType(), the argument is unknown.
     abstract Type<?> deriveBaseType(Type<?> source);
 
     abstract TypeList resolveInterfaces();

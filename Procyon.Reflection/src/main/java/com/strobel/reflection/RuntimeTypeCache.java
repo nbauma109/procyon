@@ -1463,6 +1463,7 @@ final class ErasedField extends FieldInfo {
     }
 }
 
+@SuppressWarnings("java:S2160") // Type equality does not depend on the added fields.
 final class RuntimeType<T> extends DerivedType<T> {
     static final TypeBinder GenericBinder = new TypeBinder();
 

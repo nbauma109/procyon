@@ -21,7 +21,7 @@ import java.lang.annotation.Annotation;
 /**
  * @author Mike Strobel
  */
-@SuppressWarnings("unchecked")
+@SuppressWarnings({ "unchecked", "java:S2160" }) // Type equality does not depend on the added fields.
 final class ErasedType<T> extends DerivedType<T> {
     static final TypeEraser GenericEraser = new TypeEraser();
 

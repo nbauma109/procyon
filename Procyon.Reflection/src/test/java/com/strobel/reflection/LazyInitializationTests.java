@@ -3,9 +3,6 @@ package com.strobel.reflection;
 import com.strobel.reflection.emit.AnnotationBuilder;
 import org.junit.Test;
 
-import java.util.List;
-import java.util.Map;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
