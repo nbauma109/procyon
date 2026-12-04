@@ -425,7 +425,7 @@ public class DecompilerDriver {
         final DecompilerSettings settings = options.getSettings();
         final boolean mergeVariables = settings.getMergeVariables();
         final boolean forceExplicitImports = settings.getForceExplicitImports();
-        final Predicate<? super MethodDefinition> filter = settings.getMergeVariablesFilter();
+        final Predicate<MethodDefinition> filter = settings.getMergeVariablesFilter();
 
         // A filter of the caller's own is left to decide.
         final MethodMerging methods = mergeVariables || filter != null ? null : new MethodMerging();

@@ -42,7 +42,7 @@ public class DecompilerSettings {
     private boolean _isUnicodeOutputEnabled;
     private boolean _includeErrorDiagnostics = true;
     private boolean _mergeVariables;
-    private Predicate<? super MethodDefinition> _mergeVariablesFilter;
+    private Predicate<MethodDefinition> _mergeVariablesFilter;
     private boolean _stretchLines;
     private boolean _disableForEachTransforms;
     private JavaFormattingOptions _javaFormattingOptions;
@@ -208,11 +208,11 @@ public class DecompilerSettings {
         return _mergeVariables || _mergeVariablesFilter != null && _mergeVariablesFilter.test(method);
     }
 
-    public final Predicate<? super MethodDefinition> getMergeVariablesFilter() {
+    public final Predicate<MethodDefinition> getMergeVariablesFilter() {
         return _mergeVariablesFilter;
     }
 
-    public final void setMergeVariablesFilter(final Predicate<? super MethodDefinition> mergeVariablesFilter) {
+    public final void setMergeVariablesFilter(final Predicate<MethodDefinition> mergeVariablesFilter) {
         _mergeVariablesFilter = mergeVariablesFilter;
     }
 
