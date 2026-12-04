@@ -2071,7 +2071,7 @@ class demo.AllJavaSyntaxes<E>
       Start  Length  Slot  Name  Signature
       -----  ------  ----  ----  ---------------------------
       0      16      0     this  Ldemo/AllJavaSyntaxes<TE;>;
-  <T extends java.lang.Exception & java.io.Serializable> void intersectionThrows() throws T, java.lang.Exception;
+  <T extends java.lang.Exception & java.io.Serializable> void intersectionThrows() throws T;
     Code:
       stack=0, locals=1, arguments=0
            0: return

@@ -577,7 +577,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
          <T> GenericConstructor(final T value) {
         }
     }
-     <T extends Exception & Serializable> void intersectionThrows() throws T, Exception {
+     <T extends Exception & Serializable> void intersectionThrows() throws T {
     }
     void wildcard(final List<?> list) {
         this.capture(list);
