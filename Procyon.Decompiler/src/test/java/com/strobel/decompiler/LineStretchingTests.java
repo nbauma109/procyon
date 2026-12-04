@@ -45,6 +45,19 @@ public class LineStretchingTests {
     }
 
     @Test
+    public void keepsBracesAroundADeclarationWithNamesBeyondAscii() throws Exception {
+        for (final String declaration : new String[] {
+            "final Caf\\u00e9[] array = null;",
+            "Caf\u00e9 b = null;",
+            "final Box<\\u00e9t\\u00e9> \\u00e9 = null;",
+            "return\u00e9 b;"
+        }) {
+            final String result = stretch("if (a) {\n    " + declaration + "\n}\nc();", 3, 4);
+            assertTrue(result, result.contains("{") && result.contains("}"));
+        }
+    }
+
+    @Test
     public void omitsAnOverrideAnnotationWhichWouldCostTheLineSeparatingMethods() throws Exception {
         final String result = stretch("    }\n\n    @Override\n    void a() {\n        b();", 4, 5);
         assertEquals(lines("    }", "", "    void a() {", "        b();"), result);

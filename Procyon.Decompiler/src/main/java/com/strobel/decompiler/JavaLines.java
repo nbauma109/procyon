@@ -33,11 +33,22 @@ final class JavaLines {
 
     private static final Pattern VARIABLE = Pattern.compile("^[\\w$.]+\\s+[\\w$]+\\s*([;,]|=(?!=)).*");
 
+    /** A character beyond ASCII, written as it is or as an escape. */
+    private static final Pattern BEYOND_ASCII = Pattern.compile("\\\\u+[0-9a-fA-F]{4}|[^\\p{ASCII}]");
+
     private JavaLines() {
     }
 
+    /**
+     * Writes a letter for every character beyond ASCII, so that identifiers made of such characters
+     * are recognized as words.
+     */
+    private static String withPlainNames(final String line) {
+        return BEYOND_ASCII.matcher(line).replaceAll("u");
+    }
+
     static boolean isTypeHeader(final String line) {
-        return TYPE_HEADER.matcher(line).find();
+        return TYPE_HEADER.matcher(withPlainNames(line)).find();
     }
 
     static boolean isMethodHeader(final String line) {
@@ -69,7 +80,8 @@ final class JavaLines {
             return true;
         }
 
-        String text = statement.startsWith("final ") ? statement.substring("final ".length()).trim() : statement;
+        final String plain = withPlainNames(statement);
+        String text = plain.startsWith("final ") ? plain.substring("final ".length()).trim() : plain;
 
         if (JUMP.matcher(text).matches()) {
             return false;
