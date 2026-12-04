@@ -274,26 +274,25 @@ public class Ansi {
 
         final String[] tokens = start.substring(PREFIX.length(), start.length() - SUFFIX.length()).split(SEPARATOR);
 
-        for (int index = 0; index < tokens.length && !tokens[index].isEmpty(); index++) {
+        int index = 0;
+
+        while (index < tokens.length && !tokens[index].isEmpty()) {
             final int i = Integer.parseInt(tokens[index]);
+            // An extended colour is introduced by its own code and the one of the palette.
+            final boolean isExtended = i == 38 || i == 48;
+            final int last = isExtended ? index + 2 : index;
 
             if (i < 30) {
                 attr = attributeOf(tokens[index]);
             }
-            else if (i < 38) {
-                foreground = Color.values()[i - 30].name();
-            }
-            else if (i == 38) {
-                index += 2;
-                foreground = tokens[index];
-            }
-            else if (i < 48) {
-                background = Color.values()[i - 40].name();
+            else if (i < 40) {
+                foreground = isExtended ? tokens[last] : Color.values()[i - 30].name();
             }
             else {
-                index += 2;
-                background = tokens[index];
+                background = isExtended ? tokens[last] : Color.values()[i - 40].name();
             }
+
+            index = last + 1;
         }
 
         final StringBuilder buff = new StringBuilder();
@@ -435,7 +434,7 @@ public class Ansi {
      * @param message message to be colorized
      */
     public void errLine(final String message) {
-        println(System.err, message);
+        err(message + System.lineSeparator());
     }
 
     /**

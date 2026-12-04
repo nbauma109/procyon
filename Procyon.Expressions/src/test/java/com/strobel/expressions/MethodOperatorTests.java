@@ -48,12 +48,12 @@ public class MethodOperatorTests {
         for (final BigInteger right : new BigInteger[] { RIGHT, LEFT, LEFT.add(RIGHT) }) {
             final int order = LEFT.compareTo(right);
 
-            check("less than " + right, () -> pair(BIG, (a, b) -> lessThan(a, b)), order < 0, LEFT, right);
-            check("at most " + right, () -> pair(BIG, (a, b) -> lessThanOrEqual(a, b)), order <= 0, LEFT, right);
-            check("greater than " + right, () -> pair(BIG, (a, b) -> greaterThan(a, b)), order > 0, LEFT, right);
-            check("at least " + right, () -> pair(BIG, (a, b) -> greaterThanOrEqual(a, b)), order >= 0, LEFT, right);
-            check("equal " + right, () -> pair(BIG, (a, b) -> equal(a, b)), order == 0, LEFT, right);
-            check("not equal " + right, () -> pair(BIG, (a, b) -> notEqual(a, b)), order != 0, LEFT, right);
+            check("less than " + right, () -> pair(BIG, Expression::lessThan), order < 0, LEFT, right);
+            check("at most " + right, () -> pair(BIG, Expression::lessThanOrEqual), order <= 0, LEFT, right);
+            check("greater than " + right, () -> pair(BIG, Expression::greaterThan), order > 0, LEFT, right);
+            check("at least " + right, () -> pair(BIG, Expression::greaterThanOrEqual), order >= 0, LEFT, right);
+            check("equal " + right, () -> pair(BIG, Expression::equal), order == 0, LEFT, right);
+            check("not equal " + right, () -> pair(BIG, Expression::notEqual), order != 0, LEFT, right);
             check(
                 "branch on " + right,
                 () -> pair(BIG, (a, b) -> condition(lessThan(a, b), constant("less"), constant("not less"))),
@@ -125,8 +125,9 @@ public class MethodOperatorTests {
     @Test
     public void staticMethodsDoNotImplementUnaryOperators() {
         final ParameterExpression a = parameter(BIG, "a");
+        final MethodInfo doubled = helper("doubled");
 
-        assertThrows(IllegalStateException.class, () -> negate(a, helper("doubled")));
+        assertThrows(IllegalStateException.class, () -> negate(a, doubled));
     }
 
     @Test
@@ -134,10 +135,10 @@ public class MethodOperatorTests {
         final BigDecimal left = new BigDecimal("2.50");
         final BigDecimal right = new BigDecimal("0.75");
 
-        check("add", () -> pair(DECIMAL, (a, b) -> add(a, b)), left.add(right), left, right);
-        check("multiply", () -> pair(DECIMAL, (a, b) -> multiply(a, b)), left.multiply(right), left, right);
-        check("greater", () -> pair(DECIMAL, (a, b) -> greaterThan(a, b)), true, left, right);
-        check("text", () -> pair(Type.of(String.class), (a, b) -> lessThan(a, b)), true, "abc", "abd");
+        check("add", () -> pair(DECIMAL, Expression::add), left.add(right), left, right);
+        check("multiply", () -> pair(DECIMAL, Expression::multiply), left.multiply(right), left, right);
+        check("greater", () -> pair(DECIMAL, Expression::greaterThan), true, left, right);
+        check("text", () -> pair(Type.of(String.class), Expression::lessThan), true, "abc", "abd");
         report();
     }
 

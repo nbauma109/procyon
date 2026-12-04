@@ -85,15 +85,11 @@ public class AnsiTests {
     @Test
     public void theStandardStreamsReceiveTheSameText() throws UnsupportedEncodingException {
         final Ansi ansi = new Ansi(Ansi.Attribute.NORMAL, Ansi.Color.WHITE, null);
-        final PrintStream originalOut = System.out;
-        final PrintStream originalErr = System.err;
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         final ByteArrayOutputStream err = new ByteArrayOutputStream();
 
-        try {
-            System.setOut(new PrintStream(out, true, "UTF-8"));
-            System.setErr(new PrintStream(err, true, "UTF-8"));
-
+        try (final Redirection ignored = new Redirection(new PrintStream(out, true, "UTF-8"),
+                                                         new PrintStream(err, true, "UTF-8"))) {
             ansi.out("a");
             ansi.outLine("b");
             ansi.outFormat("%d", 1);
@@ -101,14 +97,27 @@ public class AnsiTests {
             ansi.errLine("b");
             ansi.errFormat("%d", 1);
         }
-        finally {
+
+        assertEquals(ansi.colorize("a") + ansi.colorize("b") + System.lineSeparator() + ansi.colorize("1"),
+                     out.toString("UTF-8"));
+        assertEquals(ansi.colorize("a") + ansi.colorize("b" + System.lineSeparator()) + ansi.colorize("1"),
+                     err.toString("UTF-8"));
+    }
+
+    /** Replaces the standard streams until closed. */
+    private static final class Redirection implements AutoCloseable {
+        private final PrintStream originalOut = System.out;
+        private final PrintStream originalErr = System.err;
+
+        Redirection(final PrintStream out, final PrintStream err) {
+            System.setOut(out);
+            System.setErr(err);
+        }
+
+        @Override
+        public void close() {
             System.setOut(originalOut);
             System.setErr(originalErr);
         }
-
-        final String expected = ansi.colorize("a") + ansi.colorize("b") + System.lineSeparator() + ansi.colorize("1");
-
-        assertEquals(expected, out.toString("UTF-8"));
-        assertEquals(expected, err.toString("UTF-8"));
     }
 }
