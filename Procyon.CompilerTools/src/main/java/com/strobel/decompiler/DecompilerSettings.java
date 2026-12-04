@@ -18,10 +18,13 @@ package com.strobel.decompiler;
 
 import com.strobel.assembler.metadata.CompilerTarget;
 import com.strobel.assembler.metadata.ITypeLoader;
+import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.decompiler.languages.BytecodeOutputOptions;
 import com.strobel.decompiler.languages.Language;
 import com.strobel.decompiler.languages.Languages;
 import com.strobel.decompiler.languages.java.JavaFormattingOptions;
+
+import java.util.function.Predicate;
 
 @SuppressWarnings("BooleanMethodIsAlwaysInverted")
 public class DecompilerSettings {
@@ -39,6 +42,7 @@ public class DecompilerSettings {
     private boolean _isUnicodeOutputEnabled;
     private boolean _includeErrorDiagnostics = true;
     private boolean _mergeVariables;
+    private Predicate<MethodDefinition> _mergeVariablesFilter;
     private boolean _stretchLines;
     private boolean _disableForEachTransforms;
     private JavaFormattingOptions _javaFormattingOptions;
@@ -194,6 +198,22 @@ public class DecompilerSettings {
 
     public final void setMergeVariables(final boolean mergeVariables) {
         _mergeVariables = mergeVariables;
+    }
+
+    /**
+     * Tells whether the variables of a method are to be merged: those of all methods are if
+     * {@link #getMergeVariables()} says so, otherwise only those of the methods the filter picks.
+     */
+    public final boolean getMergeVariables(final MethodDefinition method) {
+        return _mergeVariables || _mergeVariablesFilter != null && _mergeVariablesFilter.test(method);
+    }
+
+    public final Predicate<MethodDefinition> getMergeVariablesFilter() {
+        return _mergeVariablesFilter;
+    }
+
+    public final void setMergeVariablesFilter(final Predicate<MethodDefinition> mergeVariablesFilter) {
+        _mergeVariablesFilter = mergeVariablesFilter;
     }
 
     public final void setShowDebugLineNumbers(final boolean showDebugLineNumbers) {
