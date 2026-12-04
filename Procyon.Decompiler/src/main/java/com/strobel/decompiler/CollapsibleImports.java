@@ -62,16 +62,8 @@ final class CollapsibleImports {
         final IMetadataResolver resolver = type.getResolver();
         final String ownPackage = type.getPackageName();
 
-        for (final Map.Entry<String, String> imported : imports.entrySet()) {
-            // Where an imported type is missing, what its package holds cannot be told.
-            if (!exists(resolver, imported.getValue(), imported.getKey())) {
-                return false;
-            }
-
-            // A type of the same package would take the place of one imported with its whole package.
-            if (!imported.getValue().equals(ownPackage) && exists(resolver, ownPackage, imported.getKey())) {
-                return false;
-            }
+        if (!canStandForTheirPackages(resolver, imports, ownPackage)) {
+            return false;
         }
 
         final Set<String> names = new LinkedHashSet<>(imports.keySet());
@@ -83,6 +75,26 @@ final class CollapsibleImports {
 
         for (final String name : names) {
             if (isFoundTwice(resolver, packages, name)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean canStandForTheirPackages(
+        final IMetadataResolver resolver,
+        final Map<String, String> imports,
+        final String ownPackage) {
+
+        for (final Map.Entry<String, String> imported : imports.entrySet()) {
+            // Where an imported type is missing, what its package holds cannot be told.
+            if (!exists(resolver, imported.getValue(), imported.getKey())) {
+                return false;
+            }
+
+            // A type of the same package would take the place of one imported with its whole package.
+            if (!imported.getValue().equals(ownPackage) && exists(resolver, ownPackage, imported.getKey())) {
                 return false;
             }
         }
