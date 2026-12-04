@@ -142,6 +142,10 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
 
                         if (inlinedBody instanceof Expression) {
                             node.replaceWith(inlinedBody);
+
+                            if (inlinedBody instanceof InvocationExpression) {
+                                qualifyStaticCall((InvocationExpression) inlinedBody);
+                            }
                         }
                         else if (inlinedBody instanceof BlockStatement) {
                             final BlockStatement block = (BlockStatement) inlinedBody;
@@ -186,6 +190,44 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
         }
 
         return null;
+    }
+
+    /**
+     * An accessor calls a static method of its own type by its simple name, which may not reach
+     * that method from the place where the body is inlined.
+     */
+    private void qualifyStaticCall(final InvocationExpression invocation) {
+        final Expression target = invocation.getTarget();
+        final MemberReference reference = invocation.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (!(target instanceof MemberReferenceExpression) || !(reference instanceof MethodReference)) {
+            return;
+        }
+
+        final MemberReferenceExpression memberReference = (MemberReferenceExpression) target;
+        final MethodDefinition method = ((MethodReference) reference).resolve();
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (!memberReference.getTarget().isNull() || method == null || !method.isStatic() || astBuilder == null) {
+            return;
+        }
+
+        final ConvertTypeOptions options = new ConvertTypeOptions();
+
+        options.setIncludeTypeArguments(false);
+        options.setIncludeTypeParameterDefinitions(false);
+        options.setAllowWildcards(false);
+
+        final TypeReferenceExpression qualifier = new TypeReferenceExpression(
+            invocation.getOffset(),
+            astBuilder.convertType(((MethodReference) reference).getDeclaringType(), options)
+        );
+
+        memberReference.setTarget(qualifier);
+
+        if (StaticReferenceSimplifier.canRemoveQualifier(memberReference, context.getCurrentType())) {
+            qualifier.remove();
+        }
     }
 
     private static boolean isThisOrOuterThisReference(final Expression e) {
