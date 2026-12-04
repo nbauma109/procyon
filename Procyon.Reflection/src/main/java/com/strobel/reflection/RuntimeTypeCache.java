@@ -1463,8 +1463,7 @@ final class ErasedField extends FieldInfo {
     }
 }
 
-@SuppressWarnings("DoubleCheckedLocking")
-final class RuntimeType<T> extends Type<T> {
+final class RuntimeType<T> extends DerivedType<T> {
     static final TypeBinder GenericBinder = new TypeBinder();
 
     private final Type<?> _reflectedType;
@@ -1472,19 +1471,6 @@ final class RuntimeType<T> extends Type<T> {
     private final Type<T> _basedOn;
     private final TypeBindings _typeBindings;
     private final TypeBindings _allBindings;
-
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile Type<? super T> _baseType;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _interfaces;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile FieldList _fields;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile ConstructorList _constructors;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MethodList _methods;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _nestedTypes;
 
     RuntimeType(final Type<?> reflectedType, final Type<T> basedOn, final TypeBindings allBindings) {
         _reflectedType = VerifyArgument.notNull(reflectedType, "reflectedType");
@@ -1499,102 +1485,52 @@ final class RuntimeType<T> extends Type<T> {
         return _reflectedType;
     }
 
-    @SuppressWarnings("unchecked")
-    private void ensureBaseType() {
-        if (_baseType == null) {
-            synchronized (CACHE_LOCK) {
-                if (_baseType == null) {
-                    final Type<?> genericBaseType = _basedOn.getBaseType();
-                    if (genericBaseType == null || genericBaseType == nullType()) {
-                        _baseType = (Type<? super T>) nullType();
-                    }
-                    else {
-                        _baseType = (Type<? super T>) GenericBinder.visit(genericBaseType, _allBindings);
-                    }
-                }
-            }
-        }
+    @Override
+    Type<?> getBaseTypeSource() {
+        return _basedOn.getBaseType();
     }
 
-    private void ensureInterfaces() {
-        if (_interfaces == null) {
-            synchronized (CACHE_LOCK) {
-                if (_interfaces == null) {
-                    final TypeList interfaces = GenericBinder.visit(_basedOn.getExplicitInterfaces(), _allBindings);
-                    _interfaces = interfaces;
-                }
-            }
-        }
+    @Override
+    Type<?> deriveBaseType(final Type<?> type) {
+        return GenericBinder.visit(type, _allBindings);
     }
 
-    private void ensureFields() {
-        if (_fields == null) {
-            synchronized (CACHE_LOCK) {
-                if (_fields == null) {
-                    final FieldList fields = GenericBinder.visit(this, _basedOn.getDeclaredFields(), _allBindings);
-                    _fields = fields;
-                }
-            }
-        }
+    @Override
+    TypeList resolveInterfaces() {
+        return GenericBinder.visit(_basedOn.getExplicitInterfaces(), _allBindings);
     }
 
-    private void ensureConstructors() {
-        if (_constructors == null) {
-            synchronized (CACHE_LOCK) {
-                if (_constructors == null) {
-                    final ConstructorList constructors = GenericBinder.visit(this, _basedOn.getDeclaredConstructors(), _allBindings);
-                    _constructors = constructors;
-                }
-            }
-        }
+    @Override
+    FieldList resolveFields() {
+        return GenericBinder.visit(this, _basedOn.getDeclaredFields(), _allBindings);
     }
 
-    private void ensureMethods() {
-        if (_methods == null) {
-            synchronized (CACHE_LOCK) {
-                if (_methods == null) {
-                    final MethodList methods = GenericBinder.visit(this, _basedOn.getDeclaredMethods(), _allBindings);
-                    _methods = methods;
-                }
-            }
-        }
+    @Override
+    ConstructorList resolveConstructors() {
+        return GenericBinder.visit(this, _basedOn.getDeclaredConstructors(), _allBindings);
     }
 
-    private void ensureNestedTypes() {
-        if (_nestedTypes == null) {
-            synchronized (CACHE_LOCK) {
-                if (_nestedTypes == null) {
-                    final TypeList nestedTypes = Helper.map(
-                        _basedOn.getDeclaredTypes(),
-                        new TypeMapping() {
-                            @Override
-                            public Type<?> apply(final Type<?> type) {
-                                return new RuntimeType<>(RuntimeType.this, type, _allBindings);
-                            }
-                        }
-                    );
-                    _nestedTypes = nestedTypes;
+    @Override
+    MethodList resolveMethods() {
+        return GenericBinder.visit(this, _basedOn.getDeclaredMethods(), _allBindings);
+    }
+
+    @Override
+    TypeList resolveNestedTypes() {
+        return Helper.map(
+            _basedOn.getDeclaredTypes(),
+            new TypeMapping() {
+                @Override
+                public Type<?> apply(final Type<?> type) {
+                    return new RuntimeType<>(RuntimeType.this, type, _allBindings);
                 }
             }
-        }
+        );
     }
 
     @Override
     public Class<T> getErasedClass() {
         return _erasedClass;
-    }
-
-    @Override
-    public TypeList getExplicitInterfaces() {
-        ensureInterfaces();
-        return _interfaces;
-    }
-
-    @Override
-    public Type<? super T> getBaseType() {
-        ensureBaseType();
-        final Type<? super T> baseType = _baseType;
-        return baseType == nullType() ? null : baseType;
     }
 
     @Override
@@ -1653,30 +1589,6 @@ final class RuntimeType<T> extends Type<T> {
     @Override
     public <P, R> R accept(final TypeVisitor<P, R> typeVisitor, final P parameter) {
         return typeVisitor.visitClassType(this, parameter);
-    }
-
-    @Override
-    protected ConstructorList getDeclaredConstructors() {
-        ensureConstructors();
-        return _constructors;
-    }
-
-    @Override
-    protected MethodList getDeclaredMethods() {
-        ensureMethods();
-        return _methods;
-    }
-
-    @Override
-    protected FieldList getDeclaredFields() {
-        ensureFields();
-        return _fields;
-    }
-
-    @Override
-    protected TypeList getDeclaredTypes() {
-        ensureNestedTypes();
-        return _nestedTypes;
     }
 
     @Override

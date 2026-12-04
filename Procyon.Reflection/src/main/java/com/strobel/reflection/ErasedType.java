@@ -21,55 +21,30 @@ import java.lang.annotation.Annotation;
 /**
  * @author Mike Strobel
  */
-@SuppressWarnings({ "unchecked", "DoubleCheckedLocking" })
-final class ErasedType<T> extends Type<T> {
+@SuppressWarnings("unchecked")
+final class ErasedType<T> extends DerivedType<T> {
     static final TypeEraser GenericEraser = new TypeEraser();
 
     private final Type<?> _originalType;
-
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _interfaces;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile Type<?> _baseType;
-
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile FieldList _fields;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile ConstructorList _constructors;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile MethodList _methods;
-    @SuppressWarnings("java:S3077") // Volatile only publishes the value, which is complete when assigned.
-    private volatile TypeList _nestedTypes;
 
     ErasedType(final Type<?> baseType) {
         VerifyArgument.notNull(baseType, "baseType");
         _originalType = baseType.isGenericType() ? baseType.getGenericTypeDefinition() : baseType;
     }
 
-    private void ensureBaseType() {
-        if (_baseType == null) {
-            synchronized (CACHE_LOCK) {
-                if (_baseType == null) {
-                    final Type<?> genericBaseType = _originalType.getBaseType();
-                    if (genericBaseType == null || genericBaseType == nullType()) {
-                        _baseType = nullType();
-                    }
-                    else {
-                        _baseType = GenericEraser.visit(genericBaseType);
-                    }
-                }
-            }
-        }
+    @Override
+    Type<?> getBaseTypeSource() {
+        return _originalType.getBaseType();
     }
 
-    private void ensureInterfaces() {
-        if (_interfaces == null) {
-            synchronized (CACHE_LOCK) {
-                if (_interfaces == null) {
-                    _interfaces = GenericEraser.visit(_originalType.getExplicitInterfaces());
-                }
-            }
-        }
+    @Override
+    Type<?> deriveBaseType(final Type<?> type) {
+        return GenericEraser.visit(type);
+    }
+
+    @Override
+    TypeList resolveInterfaces() {
+        return GenericEraser.visit(_originalType.getExplicitInterfaces());
     }
 
     private static final TypeMapper<Void> UpperBoundMapper = new TypeMapper<Void>() {
@@ -101,69 +76,43 @@ final class ErasedType<T> extends Type<T> {
         }
     };
 
-    private void ensureFields() {
-        if (_fields == null) {
-            synchronized (CACHE_LOCK) {
-                if (_fields == null) {
-                    final FieldList fields = GenericEraser.visit(
-                        this,
-                        _originalType.getFields(BindingFlags.All),
-                        TypeBindings.create(
-                            _originalType.getGenericTypeParameters(),
-                            UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
-                        )
-                    );
-                    _fields = fields;
-                }
-            }
-        }
+    @Override
+    FieldList resolveFields() {
+        return GenericEraser.visit(
+            this,
+            _originalType.getFields(BindingFlags.All),
+            createUpperBindings()
+        );
     }
 
-    private void ensureConstructors() {
-        if (_constructors == null) {
-            synchronized (CACHE_LOCK) {
-                if (_constructors == null) {
-                    final ConstructorList constructors = GenericEraser.visit(
-                        this,
-                        _originalType.getConstructors(BindingFlags.All),
-                        TypeBindings.create(
-                            _originalType.getGenericTypeParameters(),
-                            UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
-                        )
-                    );
-                    _constructors = constructors;
-                }
-            }
-        }
+    private TypeBindings createUpperBindings() {
+        return TypeBindings.create(
+            _originalType.getGenericTypeParameters(),
+            UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
+        );
     }
 
-    private void ensureMethods() {
-        if (_methods == null) {
-            synchronized (CACHE_LOCK) {
-                if (_methods == null) {
-                    final MethodList methods = GenericEraser.visit(
-                        this,
-                        _originalType.getMethods(BindingFlags.All),
-                        TypeBindings.create(
-                            _originalType.getGenericTypeParameters(),
-                            UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
-                        )
-                    );
-                    _methods = methods;
-                }
-            }
-        }
+    @Override
+    ConstructorList resolveConstructors() {
+        return GenericEraser.visit(
+            this,
+            _originalType.getConstructors(BindingFlags.All),
+            createUpperBindings()
+        );
     }
 
-    private void ensureNestedTypes() {
-        if (_nestedTypes == null) {
-            synchronized (CACHE_LOCK) {
-                if (_nestedTypes == null) {
-                    final TypeList nestedTypes = GenericEraser.visit(_originalType.getDeclaredTypes());
-                    _nestedTypes = nestedTypes;
-                }
-            }
-        }
+    @Override
+    MethodList resolveMethods() {
+        return GenericEraser.visit(
+            this,
+            _originalType.getMethods(BindingFlags.All),
+            createUpperBindings()
+        );
+    }
+
+    @Override
+    TypeList resolveNestedTypes() {
+        return GenericEraser.visit(_originalType.getDeclaredTypes());
     }
 
     @Override
@@ -201,19 +150,6 @@ final class ErasedType<T> extends Type<T> {
     @Override
     protected Type<?> getUnderlyingTypeCore() {
         return _originalType;
-    }
-
-    @Override
-    public TypeList getExplicitInterfaces() {
-        ensureInterfaces();
-        return _interfaces;
-    }
-
-    @Override
-    public Type<? super T> getBaseType() {
-        ensureBaseType();
-        final @SuppressWarnings("unchecked") Type<? super T> baseType = (Type<? super T>) _baseType;
-        return baseType == nullType() ? null : baseType;
     }
 
     @Override
@@ -271,29 +207,5 @@ final class ErasedType<T> extends Type<T> {
     @Override
     public <P, R> R accept(final TypeVisitor<P, R> typeVisitor, final P parameter) {
         return typeVisitor.visitClassType(this, parameter);
-    }
-
-    @Override
-    public ConstructorList getDeclaredConstructors() {
-        ensureConstructors();
-        return _constructors;
-    }
-
-    @Override
-    protected MethodList getDeclaredMethods() {
-        ensureMethods();
-        return _methods;
-    }
-
-    @Override
-    protected FieldList getDeclaredFields() {
-        ensureFields();
-        return _fields;
-    }
-
-    @Override
-    protected TypeList getDeclaredTypes() {
-        ensureNestedTypes();
-        return _nestedTypes;
     }
 }
