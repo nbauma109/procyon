@@ -111,6 +111,50 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(PLACES, "-g:none");
     }
 
+    private static final String NESTED_MARKERS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Lists<T> extends Supplier<List<T>> {}\n" +
+        "    public interface Same<A> extends Function<A, A> {}\n" +
+        "    public interface Texts extends Supplier<String> {}\n" +
+        "    static Supplier<List<String>> stated() { return (Supplier<List<String>> & Lists<String> & Serializable) ArrayList::new; }\n" +
+        "    static Object unstated() { return (Supplier<List<String>> & Lists<String> & Serializable) ArrayList::new; }\n" +
+        "    static Function<String, String> same() { return (Function<String, String> & Same<String> & Serializable) s -> s.trim(); }\n" +
+        "    static Supplier<String> texts() { return (Supplier<String> & Texts & Serializable) () -> \"t\"; }\n" +
+        "    static String kinds(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof Lists) + (o instanceof Same) + (o instanceof Texts);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kinds(stated()) + kinds(unstated()) + kinds(same()) + kinds(texts()) + same().apply(\" s \") + texts().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String VARIABLE_ARGUMENTS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    static String over(Runnable... r) { return \"runnables\" + r.length; }\n" +
+        "    static String over(Serializable... s) { return \"serializables\" + s.length; }\n" +
+        "    static String mixed(int n, Runnable... r) { return \"runnables\" + n; }\n" +
+        "    static String mixed(int n, Serializable s) { return \"serializable\" + n; }\n" +
+        "    public static String run() {\n" +
+        "        return over((Runnable) (Runnable & Serializable) () -> {})\n" +
+        "            + over((Runnable) (Runnable & Serializable) () -> {}, (Runnable) (Runnable & Serializable) () -> {})\n" +
+        "            + mixed(1, (Runnable) (Runnable & Serializable) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsGenericMarkersInAgreementWithTheFunctionalType() throws Exception {
+        assertRoundTripsOf(NESTED_MARKERS, "-g");
+    }
+
+    @Test
+    public void keepsTheMethodSelectedAmongVariableArguments() throws Exception {
+        assertRoundTripsOf(VARIABLE_ARGUMENTS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
