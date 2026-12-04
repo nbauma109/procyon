@@ -1,7 +1,9 @@
 package com.strobel.decompiler;
 
+import javax.lang.model.SourceVersion;
 import org.junit.Test;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Lambdas and method references have to implement the same interfaces once recompiled, including
@@ -43,6 +45,73 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         "            + over((Runnable) (Runnable & Serializable) () -> {});\n" +
         "    }\n" +
         "}\n";
+
+    private static final String BOUNDS =
+        "import java.io.Serializable;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Bounded<T extends Number> extends Runnable {}\n" +
+        "    public interface Other<T extends Number> {}\n" +
+        "    public interface Numbered<T extends Number> extends Function<String, String> {}\n" +
+        "    public interface Sorted<T extends Comparable<T>> extends Runnable {}\n" +
+        "    static Object bounded() { return (Bounded<Integer> & Serializable) () -> {}; }\n" +
+        "    static Object other() { return (Runnable & Other<Integer> & Serializable) () -> {}; }\n" +
+        "    static Object numbered() { return (Numbered<Integer> & Serializable) s -> s.trim(); }\n" +
+        "    static Object sorted() { return (Sorted<String> & Serializable) () -> {}; }\n" +
+        "    static String kinds(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof Bounded) + (o instanceof Other)\n" +
+        "            + (o instanceof Numbered) + (o instanceof Sorted);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kinds(bounded()) + kinds(other()) + kinds(numbered()) + kinds(sorted());\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String INHERITED_OVERLOADS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public static class Base { public String over(Runnable r) { return \"runnable\"; } }\n" +
+        "    public static class Derived extends Base {\n" +
+        "        public String over(Serializable s) { return \"serializable\"; }\n" +
+        "        String own() { return over((Runnable) (Runnable & Serializable) () -> {}); }\n" +
+        "        class Inner { String outer() { return over((Runnable) (Runnable & Serializable) () -> {}); } }\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return new Derived().over((Runnable) (Runnable & Serializable) () -> {}) + new Derived().own()\n" +
+        "            + new Derived().new Inner().outer();\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String LOCAL_MARKER =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    static String local(boolean b) {\n" +
+        "        interface Marker {}\n" +
+        "        Runnable r = (Runnable & Marker & Serializable) () -> {};\n" +
+        "        String s = \"\" + (r instanceof Serializable);\n" +
+        "        if (b) { s += Marker.class.isInstance(r); }\n" +
+        "        return s;\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return local(true) + local(false);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void respectsTheBoundsOfGenericInterfaces() throws Exception {
+        assertRoundTripsOf(BOUNDS, "-g");
+    }
+
+    @Test
+    public void keepsTheMethodSelectedAmongInheritedOverloads() throws Exception {
+        assertRoundTripsOf(INHERITED_OVERLOADS, "-g");
+    }
+
+    @Test
+    public void declaresALocalMarkerBeforeTheCastNamingIt() throws Exception {
+        assumeTrue("local interfaces need Java 16", SourceVersion.latest().ordinal() >= 16);
+        assertRoundTripsOf(LOCAL_MARKER, "-g");
+    }
 
     @Test
     public void keepsTheAdditionalInterfaces() throws Exception {

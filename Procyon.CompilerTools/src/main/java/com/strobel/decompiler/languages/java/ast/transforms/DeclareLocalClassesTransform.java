@@ -352,6 +352,22 @@ public class DeclareLocalClassesTransform implements IAstTransform {
     }
 
     private static boolean referencesType(final AstType reference, final TypeReference localType) {
+        if (reference instanceof IntersectionType) {
+            final IntersectionType intersection = (IntersectionType) reference;
+
+            if (referencesType(intersection.getBaseType(), localType)) {
+                return true;
+            }
+
+            for (final AstType ifType : intersection.getInterfaces()) {
+                if (referencesType(ifType, localType)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         return reference != null &&
                referencesType(reference.getUserData(Keys.TYPE_REFERENCE), localType);
     }

@@ -14,6 +14,7 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.assembler.metadata.*;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
+import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,18 +73,18 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final IntersectionType intersection = new IntersectionType(functionalType, additionalTypes);
 
+        final AstType selectedType = functionalType.clone();
+        final CastExpression cast;
+
         if (existing != null) {
             existing.setType(intersection);
-            return;
+            cast = existing;
+        }
+        else {
+            cast = node.replaceWith(input -> new CastExpression(intersection, (Expression) input));
         }
 
-        final boolean ambiguous = isAmbiguousArgument(node, requested, interfaces);
-        final AstType selectedType = ambiguous ? functionalType.clone() : null;
-        final CastExpression cast = node.replaceWith(
-            input -> new CastExpression(intersection, (Expression) input)
-        );
-
-        if (ambiguous) {
+        if (isAmbiguousArgument(cast, requested, interfaces)) {
             cast.replaceWith(input -> new CastExpression(selectedType, (Expression) input));
         }
     }
@@ -129,16 +130,20 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     /**
-     * A generic marker which extends the functional interface cannot stay raw, as its type arguments
-     * would contradict those of the functional interface.
+     * A generic marker which extends a generic functional interface cannot stay raw, as it would
+     * contradict the type arguments of that interface.  Any other marker is best left raw.
      */
     private static TypeReference additionalType(final TypeReference type, final DynamicCallSite callSite) {
         final TypeDefinition definition = type.resolve();
+        final TypeReference requested = callSite.getMethodType().getReturnType();
+        final TypeDefinition functionalDefinition = requested.resolve();
         final Object signature = callSite.getBootstrapArguments().get(2);
 
         if (definition == null ||
             !definition.isGenericDefinition() ||
-            !implementsInterface(definition, callSite.getMethodType().getReturnType())) {
+            functionalDefinition == null ||
+            !functionalDefinition.isGenericDefinition() ||
+            !implementsInterface(definition, requested)) {
 
             return MetadataHelper.erase(type);
         }
@@ -302,7 +307,10 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return isSameErasure(member.getReturnType(), signature.getReturnType());
     }
 
-    /** Reads the type arguments off the types the call site instantiates the function with. */
+    /**
+     * Reads the type arguments off the types the call site instantiates the function with.  The
+     * interface stays raw if there is no telling which argument satisfies one of its bounds.
+     */
     private static TypeReference deriveType(
         final TypeDefinition definition,
         final MethodReference method,
@@ -323,7 +331,16 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
                 argument = signature.getReturnType();
             }
 
-            typeArguments.add(argument != null ? MetadataHelper.erase(argument) : BuiltinTypes.Object);
+            if (argument == null) {
+                argument = variable.hasExtendsBound() ? variable.getExtendsBound() : BuiltinTypes.Object;
+
+                // A bound which has type arguments may refer to the variables themselves.
+                if (argument instanceof IGenericInstance || argument.isGenericParameter() || argument.isCompoundType()) {
+                    return MetadataHelper.erase(definition);
+                }
+            }
+
+            typeArguments.add(MetadataHelper.erase(argument));
         }
 
         return definition.makeGenericType(typeArguments);
@@ -341,7 +358,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
      * Tells whether an argument typed as the intersection would also fit an overload which takes one
      * of the additional interfaces.
      */
-    private static boolean isAmbiguousArgument(
+    private boolean isAmbiguousArgument(
         final Expression node,
         final TypeReference functionalType,
         final List<TypeReference> interfaces) {
@@ -384,7 +401,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return false;
         }
 
-        for (final MethodReference candidate : MetadataHelper.findMethods(method.getDeclaringType(), MetadataFilters.matchName(method.getName()))) {
+        final TypeReference searched = searchedType(parent, method);
+
+        for (final MethodReference candidate : MetadataHelper.findMethods(searched, MetadataFilters.matchName(method.getName()))) {
             if (candidate.getParameters().size() != parameterCount) {
                 continue;
             }
@@ -399,5 +418,35 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return false;
+    }
+
+    /**
+     * Returns the type among whose methods the compiler looks for the invoked one.  It may declare
+     * more overloads than the class the method is inherited from.
+     */
+    private TypeReference searchedType(final AstNode invocation, final MethodReference method) {
+        final TypeReference declaringType = method.getDeclaringType();
+
+        if (!(invocation instanceof InvocationExpression)) {
+            return declaringType;
+        }
+
+        final Expression target = ((InvocationExpression) invocation).getTarget();
+
+        if (target instanceof MemberReferenceExpression) {
+            final ResolveResult receiver = new JavaResolver(context).apply(((MemberReferenceExpression) target).getTarget());
+            final TypeReference type = receiver != null ? receiver.getType() : null;
+
+            return type != null && implementsInterface(type, declaringType) ? MetadataHelper.erase(type) : declaringType;
+        }
+
+        // An unqualified method belongs to the innermost enclosing class which has it.
+        for (TypeReference type = context.getCurrentType(); type != null; type = type.getDeclaringType()) {
+            if (implementsInterface(type, declaringType)) {
+                return type;
+            }
+        }
+
+        return declaringType;
     }
 }
