@@ -39,7 +39,7 @@ class GenericParameter<T> extends Type<T> {
         @Override
         protected Class<T> initialize() {
             @SuppressWarnings("unchecked")
-            final Class<T> erasedClass = (Class<T>) (_upperBound != Types.Object ? _upperBound.getErasedClass() : Object.class);
+            final Class<T> erasedClass = (Class<T>) (_upperBound == Types.Object ? Object.class : _upperBound.getErasedClass());
             return erasedClass;
         }
     };
