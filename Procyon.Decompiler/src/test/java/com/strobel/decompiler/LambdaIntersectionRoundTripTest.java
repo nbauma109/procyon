@@ -82,6 +82,35 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         "    }\n" +
         "}\n";
 
+    private static final String PLACES =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Marker {}\n" +
+        "    public interface Counted<N extends Number, R> extends Supplier<R> {}\n" +
+        "    public static class Holder {\n" +
+        "        final String kind;\n" +
+        "        Holder(int n, Runnable r) { kind = \"runnable\" + n + (r instanceof Serializable); }\n" +
+        "        Holder(int n, Serializable s) { kind = \"serializable\" + n; }\n" +
+        "    }\n" +
+        "    final Comparator<String> order = (Comparator<String> & Marker) (a, b) -> b.compareTo(a);\n" +
+        "    static final Runnable FIRST = (Runnable & Marker) () -> {};\n" +
+        "    static Supplier<Runnable> nested() { return () -> { return (Runnable & Serializable) () -> {}; }; }\n" +
+        "    static Object counted() { return (Counted<Integer, String> & Serializable) () -> \"counted\"; }\n" +
+        "    static String kinds(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof Marker); }\n" +
+        "    public static String run() {\n" +
+        "        return new Holder(1, (Runnable) (Runnable & Serializable) () -> {}).kind + kinds(new Sample().order)\n" +
+        "            + kinds(FIRST) + kinds(nested().get()) + kinds(counted()) + ((Supplier<?>) counted()).get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheInterfacesWhereverTheLambdaIsWritten() throws Exception {
+        assertRoundTripsOf(PLACES, "-g");
+        assertRoundTripsOf(PLACES, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

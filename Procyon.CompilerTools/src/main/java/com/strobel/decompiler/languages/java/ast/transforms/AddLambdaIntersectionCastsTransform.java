@@ -426,27 +426,16 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
      */
     private TypeReference searchedType(final AstNode invocation, final MethodReference method) {
         final TypeReference declaringType = method.getDeclaringType();
+        final AstNode target = invocation instanceof InvocationExpression ? ((InvocationExpression) invocation).getTarget()
+                                                                          : null;
 
-        if (!(invocation instanceof InvocationExpression)) {
+        if (!(target instanceof MemberReferenceExpression)) {
             return declaringType;
         }
 
-        final Expression target = ((InvocationExpression) invocation).getTarget();
+        final ResolveResult receiver = new JavaResolver(context).apply(((MemberReferenceExpression) target).getTarget());
+        final TypeReference type = receiver != null ? receiver.getType() : null;
 
-        if (target instanceof MemberReferenceExpression) {
-            final ResolveResult receiver = new JavaResolver(context).apply(((MemberReferenceExpression) target).getTarget());
-            final TypeReference type = receiver != null ? receiver.getType() : null;
-
-            return type != null && implementsInterface(type, declaringType) ? MetadataHelper.erase(type) : declaringType;
-        }
-
-        // An unqualified method belongs to the innermost enclosing class which has it.
-        for (TypeReference type = context.getCurrentType(); type != null; type = type.getDeclaringType()) {
-            if (implementsInterface(type, declaringType)) {
-                return type;
-            }
-        }
-
-        return declaringType;
+        return type != null && implementsInterface(type, declaringType) ? MetadataHelper.erase(type) : declaringType;
     }
 }
