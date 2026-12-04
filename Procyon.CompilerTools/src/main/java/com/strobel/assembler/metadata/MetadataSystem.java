@@ -17,7 +17,6 @@
 package com.strobel.assembler.metadata;
 
 import com.strobel.compilerservices.RuntimeHelpers;
-import com.strobel.core.Fences;
 import com.strobel.core.VerifyArgument;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,22 +25,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author Mike Strobel
  */
 public class MetadataSystem extends MetadataResolver {
-    private static MetadataSystem _instance;
-
     private final ConcurrentHashMap<String, TypeDefinition> _types;
     private final ITypeLoader _typeLoader;
 
     private boolean _isEagerMethodLoadingEnabled;
 
     public static MetadataSystem instance() {
-        if (_instance == null) {
-            synchronized (MetadataSystem.class) {
-                if (_instance == null) {
-                    _instance = Fences.orderWrites(new MetadataSystem());
-                }
-            }
-        }
-        return _instance;
+        return InstanceHolder.INSTANCE;
+    }
+
+    // Class initialization creates the shared instance lazily and publishes it safely.
+    private static final class InstanceHolder {
+        static final MetadataSystem INSTANCE = new MetadataSystem();
     }
 
     public MetadataSystem() {

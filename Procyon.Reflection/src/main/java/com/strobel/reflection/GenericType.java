@@ -14,7 +14,6 @@
 package com.strobel.reflection;
 
 import com.strobel.annotations.NotNull;
-import com.strobel.core.Fences;
 import com.strobel.core.VerifyArgument;
 
 import java.lang.annotation.Annotation;
@@ -31,13 +30,13 @@ final class GenericType<T> extends Type<T> {
     private final Type<?> _genericTypeDefinition;
     private final TypeBindings _typeBindings;
 
-    private TypeList _interfaces;
-    private Type<?> _baseType;
+    private volatile TypeList _interfaces;
+    private volatile Type<?> _baseType;
 
-    private FieldList _fields;
-    private ConstructorList _constructors;
-    private MethodList _methods;
-    private TypeList _nestedTypes;
+    private volatile FieldList _fields;
+    private volatile ConstructorList _constructors;
+    private volatile MethodList _methods;
+    private volatile TypeList _nestedTypes;
 
     GenericType(final Type<?> genericTypeDefinition, final TypeBindings typeBindings) {
         _genericTypeDefinition = VerifyArgument.notNull(genericTypeDefinition, GENERIC_TYPE_DEFINITION_ARGUMENT_NAME);
@@ -68,10 +67,10 @@ final class GenericType<T> extends Type<T> {
                 if (_baseType == null) {
                     final Type<?> genericBaseType = _genericTypeDefinition.getBaseType();
                     if (genericBaseType == null || genericBaseType == nullType()) {
-                        _baseType = Fences.orderWrites(nullType());
+                        _baseType = nullType();
                     }
                     else {
-                        _baseType = Fences.orderWrites(GenericBinder.visit(genericBaseType, _typeBindings));
+                        _baseType = GenericBinder.visit(genericBaseType, _typeBindings);
                     }
                 }
             }
@@ -83,7 +82,7 @@ final class GenericType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_interfaces == null) {
                     final TypeList interfaces = GenericBinder.visit(_genericTypeDefinition.getExplicitInterfaces(), _typeBindings);
-                    _interfaces = Fences.orderWrites(interfaces);
+                    _interfaces = interfaces;
                 }
             }
         }
@@ -94,7 +93,7 @@ final class GenericType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_fields == null) {
                     final FieldList fields = GenericBinder.visit(this, _genericTypeDefinition.getDeclaredFields(), _typeBindings);
-                    _fields = Fences.orderWrites(fields);
+                    _fields = fields;
                 }
             }
         }
@@ -105,7 +104,7 @@ final class GenericType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_constructors == null) {
                     final ConstructorList constructors = GenericBinder.visit(this, _genericTypeDefinition.getDeclaredConstructors(), _typeBindings);
-                    _constructors = Fences.orderWrites(constructors);
+                    _constructors = constructors;
                 }
             }
         }
@@ -116,7 +115,7 @@ final class GenericType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_methods == null) {
                     final MethodList methods = GenericBinder.visit(this, _genericTypeDefinition.getDeclaredMethods(), _typeBindings);
-                    _methods = Fences.orderWrites(methods);
+                    _methods = methods;
                 }
             }
         }
@@ -135,7 +134,7 @@ final class GenericType<T> extends Type<T> {
                             }
                         }
                     );
-                    _nestedTypes = Fences.orderWrites(nestedTypes);
+                    _nestedTypes = nestedTypes;
                 }
             }
         }

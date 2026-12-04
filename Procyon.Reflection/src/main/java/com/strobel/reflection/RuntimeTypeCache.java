@@ -75,11 +75,11 @@ final class RuntimeTypeCache<T> {
     private String _internalName;
     private String _genericSignature;
     private Package _package;
-    private MemberInfoCache<RuntimeMethodInfo> _methodCache;
-    private MemberInfoCache<RuntimeConstructorInfo> _constructorCache;
-    private MemberInfoCache<RuntimeFieldInfo> _fieldCache;
-    private MemberInfoCache<Type<?>> _interfaceCache;
-    private MemberInfoCache<Type<?>> _nestedTypeCache;
+    private volatile MemberInfoCache<RuntimeMethodInfo> _methodCache;
+    private volatile MemberInfoCache<RuntimeConstructorInfo> _constructorCache;
+    private volatile MemberInfoCache<RuntimeFieldInfo> _fieldCache;
+    private volatile MemberInfoCache<Type<?>> _interfaceCache;
+    private volatile MemberInfoCache<Type<?>> _nestedTypeCache;
 
 //    private static HashMap<RuntimeMethodInfo, RuntimeMethodInfo> _methodInstantiations;
 
@@ -240,99 +240,116 @@ final class RuntimeTypeCache<T> {
 */
 
     ArrayList<RuntimeMethodInfo> getMethodList(final MemberListType listType, final String name) {
-        if (_methodCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_methodCache == null) {
-                    _methodCache = Fences.orderWrites(new MemberInfoCache<RuntimeMethodInfo>(this));
-                }
-            }
-        }
-
-        return _methodCache.getMemberList(listType, name, CacheType.Method);
+        return methodCache().getMemberList(listType, name, CacheType.Method);
     }
 
     ArrayList<RuntimeConstructorInfo> getConstructorList(final MemberListType listType, final String name) {
-        if (_constructorCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_constructorCache == null) {
-                    _constructorCache = Fences.orderWrites(new MemberInfoCache<RuntimeConstructorInfo>(this));
-                }
-            }
-        }
-
-        return _constructorCache.getMemberList(listType, name, CacheType.Constructor);
+        return constructorCache().getMemberList(listType, name, CacheType.Constructor);
     }
 
     ArrayList<RuntimeFieldInfo> getFieldList(final MemberListType listType, final String name) {
-        if (_fieldCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_fieldCache == null) {
-                    _fieldCache = Fences.orderWrites(new MemberInfoCache<RuntimeFieldInfo>(this));
-                }
-            }
-        }
-
-        return _fieldCache.getMemberList(listType, name, CacheType.Field);
+        return fieldCache().getMemberList(listType, name, CacheType.Field);
     }
 
     @SuppressWarnings("SameParameterValue")
     ArrayList<Type<?>> getInterfaceList(final MemberListType listType, final String name) {
-        if (_interfaceCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_interfaceCache == null) {
-                    _interfaceCache = Fences.orderWrites(new MemberInfoCache<Type<?>>(this));
-                }
-            }
-        }
-
-        return _interfaceCache.getMemberList(listType, name, CacheType.Interface);
+        return interfaceCache().getMemberList(listType, name, CacheType.Interface);
     }
 
     ArrayList<Type<?>> getNestedTypeList(final MemberListType listType, final String name) {
-        if (_nestedTypeCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_nestedTypeCache == null) {
-                    _nestedTypeCache = Fences.orderWrites(new MemberInfoCache<Type<?>>(this));
-                }
-            }
-        }
-
-        return _nestedTypeCache.getMemberList(listType, name, CacheType.NestedType);
+        return nestedTypeCache().getMemberList(listType, name, CacheType.NestedType);
     }
 
     MethodBase getMethod(final Type<? super T> declaringType, final MethodInfo method) {
-        if (_methodCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_methodCache == null) {
-                    _methodCache = Fences.orderWrites(new MemberInfoCache<RuntimeMethodInfo>(this));
-                }
-            }
-        }
-
-        return _methodCache.addMethod(declaringType, method, CacheType.Method);
+        return methodCache().addMethod(declaringType, method, CacheType.Method);
     }
 
     MethodBase getConstructor(final Type<? super T> declaringType, final MethodInfo constructor) {
-        if (_constructorCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_constructorCache == null) {
-                    _constructorCache = Fences.orderWrites(new MemberInfoCache<RuntimeConstructorInfo>(this));
-                }
-            }
-        }
-
-        return _constructorCache.addMethod(declaringType, constructor, CacheType.Constructor);
+        return constructorCache().addMethod(declaringType, constructor, CacheType.Constructor);
     }
 
     FieldInfo getField(final FieldInfo field) {
-        if (_fieldCache == null) {
+        return fieldCache().addField(field);
+    }
+
+    private MemberInfoCache<RuntimeMethodInfo> methodCache() {
+        MemberInfoCache<RuntimeMethodInfo> result = _methodCache;
+
+        if (result == null) {
             synchronized (Type.CACHE_LOCK) {
-                if (_fieldCache == null) {
-                    _fieldCache = Fences.orderWrites(new MemberInfoCache<RuntimeFieldInfo>(this));
+                result = _methodCache;
+
+                if (result == null) {
+                    _methodCache = result = new MemberInfoCache<RuntimeMethodInfo>(this);
                 }
             }
         }
-        return _fieldCache.addField(field);
+
+        return result;
+    }
+
+    private MemberInfoCache<RuntimeConstructorInfo> constructorCache() {
+        MemberInfoCache<RuntimeConstructorInfo> result = _constructorCache;
+
+        if (result == null) {
+            synchronized (Type.CACHE_LOCK) {
+                result = _constructorCache;
+
+                if (result == null) {
+                    _constructorCache = result = new MemberInfoCache<RuntimeConstructorInfo>(this);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private MemberInfoCache<RuntimeFieldInfo> fieldCache() {
+        MemberInfoCache<RuntimeFieldInfo> result = _fieldCache;
+
+        if (result == null) {
+            synchronized (Type.CACHE_LOCK) {
+                result = _fieldCache;
+
+                if (result == null) {
+                    _fieldCache = result = new MemberInfoCache<RuntimeFieldInfo>(this);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private MemberInfoCache<Type<?>> interfaceCache() {
+        MemberInfoCache<Type<?>> result = _interfaceCache;
+
+        if (result == null) {
+            synchronized (Type.CACHE_LOCK) {
+                result = _interfaceCache;
+
+                if (result == null) {
+                    _interfaceCache = result = new MemberInfoCache<Type<?>>(this);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private MemberInfoCache<Type<?>> nestedTypeCache() {
+        MemberInfoCache<Type<?>> result = _nestedTypeCache;
+
+        if (result == null) {
+            synchronized (Type.CACHE_LOCK) {
+                result = _nestedTypeCache;
+
+                if (result == null) {
+                    _nestedTypeCache = result = new MemberInfoCache<Type<?>>(this);
+                }
+            }
+        }
+
+        return result;
     }
 
     @SuppressWarnings("unchecked")
@@ -1451,12 +1468,12 @@ final class RuntimeType<T> extends Type<T> {
     private final TypeBindings _typeBindings;
     private final TypeBindings _allBindings;
 
-    private Type<? super T> _baseType;
-    private TypeList _interfaces;
-    private FieldList _fields;
-    private ConstructorList _constructors;
-    private MethodList _methods;
-    private TypeList _nestedTypes;
+    private volatile Type<? super T> _baseType;
+    private volatile TypeList _interfaces;
+    private volatile FieldList _fields;
+    private volatile ConstructorList _constructors;
+    private volatile MethodList _methods;
+    private volatile TypeList _nestedTypes;
 
     RuntimeType(final Type<?> reflectedType, final Type<T> basedOn, final TypeBindings allBindings) {
         _reflectedType = VerifyArgument.notNull(reflectedType, "reflectedType");
@@ -1478,10 +1495,10 @@ final class RuntimeType<T> extends Type<T> {
                 if (_baseType == null) {
                     final Type<?> genericBaseType = _basedOn.getBaseType();
                     if (genericBaseType == null || genericBaseType == nullType()) {
-                        _baseType = Fences.orderWrites((Type<? super T>) nullType());
+                        _baseType = (Type<? super T>) nullType();
                     }
                     else {
-                        _baseType = Fences.orderWrites((Type<? super T>) GenericBinder.visit(genericBaseType, _allBindings));
+                        _baseType = (Type<? super T>) GenericBinder.visit(genericBaseType, _allBindings);
                     }
                 }
             }
@@ -1493,7 +1510,7 @@ final class RuntimeType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_interfaces == null) {
                     final TypeList interfaces = GenericBinder.visit(_basedOn.getExplicitInterfaces(), _allBindings);
-                    _interfaces = Fences.orderWrites(interfaces);
+                    _interfaces = interfaces;
                 }
             }
         }
@@ -1504,7 +1521,7 @@ final class RuntimeType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_fields == null) {
                     final FieldList fields = GenericBinder.visit(this, _basedOn.getDeclaredFields(), _allBindings);
-                    _fields = Fences.orderWrites(fields);
+                    _fields = fields;
                 }
             }
         }
@@ -1515,7 +1532,7 @@ final class RuntimeType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_constructors == null) {
                     final ConstructorList constructors = GenericBinder.visit(this, _basedOn.getDeclaredConstructors(), _allBindings);
-                    _constructors = Fences.orderWrites(constructors);
+                    _constructors = constructors;
                 }
             }
         }
@@ -1526,7 +1543,7 @@ final class RuntimeType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_methods == null) {
                     final MethodList methods = GenericBinder.visit(this, _basedOn.getDeclaredMethods(), _allBindings);
-                    _methods = Fences.orderWrites(methods);
+                    _methods = methods;
                 }
             }
         }
@@ -1545,7 +1562,7 @@ final class RuntimeType<T> extends Type<T> {
                             }
                         }
                     );
-                    _nestedTypes = Fences.orderWrites(nestedTypes);
+                    _nestedTypes = nestedTypes;
                 }
             }
         }

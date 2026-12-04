@@ -32,7 +32,7 @@ public abstract class TypeReference extends MemberReference implements IGenericP
 
     private String _name;
     private TypeReference _declaringType;
-    private ArrayType _arrayType;
+    private volatile ArrayType _arrayType;
 
     public TypeReference() {
     }
@@ -126,14 +126,19 @@ public abstract class TypeReference extends MemberReference implements IGenericP
     // <editor-fold defaultstate="collapsed" desc="Specification Factories">
 
     public TypeReference makeArrayType() {
-        if (_arrayType == null) {
+        ArrayType result = _arrayType;
+
+        if (result == null) {
             synchronized (this) {
-                if (_arrayType == null) {
-                    _arrayType = ArrayType.create(this);
+                result = _arrayType;
+
+                if (result == null) {
+                    _arrayType = result = ArrayType.create(this);
                 }
             }
         }
-        return _arrayType;
+
+        return result;
     }
 
     public TypeReference makeGenericType(final List<? extends TypeReference> typeArguments) {

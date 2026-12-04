@@ -18,7 +18,6 @@ import com.strobel.collections.ListBuffer;
 import com.strobel.compilerservices.RuntimeHelpers;
 import com.strobel.core.ArrayUtilities;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.emit.TypeBuilder;
@@ -191,23 +190,23 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return Type.of(Object.class);
     }
 
-    private TypeList _interfaces;
+    private volatile TypeList _interfaces;
 
     public TypeList getInterfaces() {
-        if (Fences.orderReads(this)._interfaces == null) {
+        TypeList result = _interfaces;
+
+        if (result == null) {
             synchronized (CACHE_LOCK) {
-                if (_interfaces == null) {
+                result = _interfaces;
+
+                if (result == null) {
                     final ArrayList<Type<?>> interfaces = getCache().getInterfaceList(MemberListType.All, null);
-                    if (interfaces.isEmpty()) {
-                        _interfaces = Fences.orderWrites(TypeList.empty());
-                    }
-                    else {
-                        _interfaces = Fences.orderWrites(Type.list(interfaces));
-                    }
+                    _interfaces = result = interfaces.isEmpty() ? TypeList.empty() : Type.list(interfaces);
                 }
             }
         }
-        return _interfaces;
+
+        return result;
     }
 
     public TypeList getExplicitInterfaces() {
@@ -1164,7 +1163,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return t;
     }
 
-    private ErasedType<T> _erasedType;
+    private volatile ErasedType<T> _erasedType;
 
     public final Type<?> getErasedType() {
         if (isArray()) {
@@ -1183,14 +1182,19 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             return getGenericTypeDefinition().getErasedType();
         }
 
-        if (Fences.orderReads(this)._erasedType == null) {
+        ErasedType<T> result = _erasedType;
+
+        if (result == null) {
             synchronized (CACHE_LOCK) {
-                if (_erasedType == null) {
-                    _erasedType = Fences.orderWrites(new ErasedType<T>(this));
+                result = _erasedType;
+
+                if (result == null) {
+                    _erasedType = result = new ErasedType<T>(this);
                 }
             }
         }
-        return _erasedType;
+
+        return result;
     }
 
     @SuppressWarnings("UnusedParameters")
@@ -1881,17 +1885,22 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     // TYPE HIERARCHY AND MEMBER RESOLUTION INFO                                                                          //
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    private RuntimeTypeCache<T> _cache;
+    private volatile RuntimeTypeCache<T> _cache;
 
     final RuntimeTypeCache<T> getCache() {
-        if (Fences.orderReads(this)._cache == null) {
+        RuntimeTypeCache<T> result = _cache;
+
+        if (result == null) {
             synchronized (CACHE_LOCK) {
-                if (_cache == null) {
-                    _cache = Fences.orderWrites(new RuntimeTypeCache<>(this));
+                result = _cache;
+
+                if (result == null) {
+                    _cache = result = new RuntimeTypeCache<>(this);
                 }
             }
         }
-        return _cache;
+
+        return result;
     }
 
     protected ConstructorList getDeclaredConstructors() {

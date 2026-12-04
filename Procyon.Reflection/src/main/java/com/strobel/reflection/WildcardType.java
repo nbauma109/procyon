@@ -13,8 +13,6 @@
 
 package com.strobel.reflection;
 
-import com.strobel.core.Fences;
-
 import javax.lang.model.type.TypeKind;
 
 /**
@@ -24,7 +22,7 @@ import javax.lang.model.type.TypeKind;
 class WildcardType<T> extends Type<T> {
     private final Type<T> _extendsBound;
     private final Type<?> _superBound;
-    private Class<T> _erasedClass;
+    private volatile Class<T> _erasedClass;
 
     WildcardType(final Type<T> extendsBound, final Type<?> superBound) {
         _extendsBound = extendsBound != null ? extendsBound : (Type<T>)Types.Object;
@@ -129,14 +127,19 @@ class WildcardType<T> extends Type<T> {
 
     @Override
     public Class<T> getErasedClass() {
-        if (_erasedClass == null) {
+        Class<T> result = _erasedClass;
+
+        if (result == null) {
             synchronized (CACHE_LOCK) {
-                if (_erasedClass == null) {
-                    _erasedClass = Fences.orderWrites(resolveErasedClass());
+                result = _erasedClass;
+
+                if (result == null) {
+                    _erasedClass = result = resolveErasedClass();
                 }
             }
         }
-        return _erasedClass;
+
+        return result;
     }
 
     @Override

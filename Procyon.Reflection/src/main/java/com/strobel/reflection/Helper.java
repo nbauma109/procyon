@@ -16,7 +16,6 @@ package com.strobel.reflection;
 import com.strobel.collections.ImmutableList;
 import com.strobel.collections.ListBuffer;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
 import com.strobel.core.HashUtilities;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
@@ -1652,27 +1651,30 @@ final class Helper {
         }
     };
 
-    private static Type<?> _arraySuperType = null;
+    private static volatile Type<?> _arraySuperType;
 
-    @SuppressWarnings("DoubleCheckedLocking")
     private static Type<?> arraySuperType() {
         // initialized lazily to avoid problems during compiler startup
-        if (_arraySuperType == null) {
+        Type<?> result = _arraySuperType;
+
+        if (result == null) {
             synchronized (Helper.class) {
-                if (_arraySuperType == null) {
+                result = _arraySuperType;
+
+                if (result == null) {
                     // JLS 10.8: all arrays implement Cloneable and Serializable.
-                    final Type<?> arraySuperType = Type.makeCompoundType(
+                    _arraySuperType = result = Type.makeCompoundType(
                         Types.Object,
                         Type.list(
                             Types.Serializable,
                             Types.Cloneable
                         )
                     );
-                    _arraySuperType = Fences.orderWrites(arraySuperType);
                 }
             }
         }
-        return _arraySuperType;
+
+        return result;
     }
 
     public static Type<?> asOuterSuper(Type<?> t, final Type<?> type) {

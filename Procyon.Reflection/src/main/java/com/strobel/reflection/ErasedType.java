@@ -14,7 +14,6 @@
 package com.strobel.reflection;
 
 import com.strobel.annotations.NotNull;
-import com.strobel.core.Fences;
 import com.strobel.core.VerifyArgument;
 
 import java.lang.annotation.Annotation;
@@ -28,13 +27,13 @@ final class ErasedType<T> extends Type<T> {
 
     private final Type<?> _originalType;
 
-    private TypeList _interfaces;
-    private Type<?> _baseType;
+    private volatile TypeList _interfaces;
+    private volatile Type<?> _baseType;
 
-    private FieldList _fields;
-    private ConstructorList _constructors;
-    private MethodList _methods;
-    private TypeList _nestedTypes;
+    private volatile FieldList _fields;
+    private volatile ConstructorList _constructors;
+    private volatile MethodList _methods;
+    private volatile TypeList _nestedTypes;
 
     ErasedType(final Type<?> baseType) {
         VerifyArgument.notNull(baseType, "baseType");
@@ -47,10 +46,10 @@ final class ErasedType<T> extends Type<T> {
                 if (_baseType == null) {
                     final Type<?> genericBaseType = _originalType.getBaseType();
                     if (genericBaseType == null || genericBaseType == nullType()) {
-                        _baseType = Fences.orderWrites(nullType());
+                        _baseType = nullType();
                     }
                     else {
-                        _baseType = Fences.orderWrites(GenericEraser.visit(genericBaseType));
+                        _baseType = GenericEraser.visit(genericBaseType);
                     }
                 }
             }
@@ -61,7 +60,7 @@ final class ErasedType<T> extends Type<T> {
         if (_interfaces == null) {
             synchronized (CACHE_LOCK) {
                 if (_interfaces == null) {
-                    _interfaces = Fences.orderWrites(GenericEraser.visit(_originalType.getExplicitInterfaces()));
+                    _interfaces = GenericEraser.visit(_originalType.getExplicitInterfaces());
                 }
             }
         }
@@ -108,7 +107,7 @@ final class ErasedType<T> extends Type<T> {
                             UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
                         )
                     );
-                    _fields = Fences.orderWrites(fields);
+                    _fields = fields;
                 }
             }
         }
@@ -126,7 +125,7 @@ final class ErasedType<T> extends Type<T> {
                             UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
                         )
                     );
-                    _constructors = Fences.orderWrites(constructors);
+                    _constructors = constructors;
                 }
             }
         }
@@ -144,7 +143,7 @@ final class ErasedType<T> extends Type<T> {
                             UpperBoundMapper.visit(_originalType.getGenericTypeParameters())
                         )
                     );
-                    _methods = Fences.orderWrites(methods);
+                    _methods = methods;
                 }
             }
         }
@@ -155,7 +154,7 @@ final class ErasedType<T> extends Type<T> {
             synchronized (CACHE_LOCK) {
                 if (_nestedTypes == null) {
                     final TypeList nestedTypes = GenericEraser.visit(_originalType.getDeclaredTypes());
-                    _nestedTypes = Fences.orderWrites(nestedTypes);
+                    _nestedTypes = nestedTypes;
                 }
             }
         }

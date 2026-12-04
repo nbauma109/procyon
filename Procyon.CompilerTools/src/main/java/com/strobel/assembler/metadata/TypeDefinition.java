@@ -58,7 +58,7 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     private long _flags;
     private int _compilerVersion;
     private List<Enum<?>> _enumConstants;
-    private TypeReference _rawType;
+    private volatile TypeReference _rawType;
     private MethodReference _declaringMethod;
     private ConstantPool _constantPool;
     private ITypeLoader _typeLoader;
@@ -248,14 +248,19 @@ public class TypeDefinition extends TypeReference implements IMemberDefinition {
     @Override
     public TypeReference getRawType() {
         if (isGenericType()) {
-            if (_rawType == null) {
+            TypeReference result = _rawType;
+
+            if (result == null) {
                 synchronized (this) {
-                    if (_rawType == null) {
-                        _rawType = new RawType(this);
+                    result = _rawType;
+
+                    if (result == null) {
+                        _rawType = result = new RawType(this);
                     }
                 }
             }
-            return _rawType;
+
+            return result;
         }
         return this;
     }

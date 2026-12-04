@@ -30,21 +30,26 @@ public final class ParameterList extends ReadOnlyList<ParameterInfo> {
         return EMPTY;
     }
 
-    private TypeList _parameterTypes;
+    private volatile TypeList _parameterTypes;
 
     public TypeList getParameterTypes() {
-        if (_parameterTypes == null) {
+        TypeList result = _parameterTypes;
+
+        if (result == null) {
             synchronized (this) {
-                if (_parameterTypes == null) {
+                result = _parameterTypes;
+
+                if (result == null) {
                     final Type<?>[] types = new Type<?>[size()];
                     for (int i = 0, n = size(); i < n; i++) {
                         types[i] = get(i).getParameterType();
                     }
-                    _parameterTypes = new TypeList(types);
+                    _parameterTypes = result = new TypeList(types);
                 }
             }
         }
-        return _parameterTypes;
+
+        return result;
     }
 
     public ParameterList(final List<ParameterInfo> elements) {

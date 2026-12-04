@@ -15,7 +15,6 @@ package com.strobel.reflection;
 
 import com.strobel.annotations.NotNull;
 import com.strobel.core.Comparer;
-import com.strobel.core.Fences;
 import com.strobel.core.HashUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.emit.GenericParameterBuilder;
@@ -35,8 +34,8 @@ class GenericParameter<T> extends Type<T> {
     private Type<?> _lowerBound;
     private MethodInfo _declaringMethod;
     private Type<?> _declaringType;
-    private Class<T> _erasedClass;
-    private TypeVariable<?> _typeVariable;
+    private volatile Class<T> _erasedClass;
+    private volatile TypeVariable<?> _typeVariable;
 
     GenericParameter(final String name, final TypeVariable<?> typeVariable, final int position) {
         _typeVariable = typeVariable;
@@ -122,14 +121,19 @@ class GenericParameter<T> extends Type<T> {
     }
 
     public TypeVariable<?> getRawTypeVariable() {
-        if (_typeVariable == null) {
+        TypeVariable<?> result = _typeVariable;
+
+        if (result == null) {
             synchronized (CACHE_LOCK) {
-                if (_typeVariable == null) {
-                    _typeVariable = Fences.orderWrites(resolveTypeVariable());
+                result = _typeVariable;
+
+                if (result == null) {
+                    _typeVariable = result = resolveTypeVariable();
                 }
             }
         }
-        return _typeVariable;
+
+        return result;
     }
 
     @Override
@@ -225,15 +229,21 @@ class GenericParameter<T> extends Type<T> {
     @Override
 
     public Class<T> getErasedClass() {
-        if (_erasedClass == null) {
+        Class<T> result = _erasedClass;
+
+        if (result == null) {
             synchronized (CACHE_LOCK) {
-                if (_erasedClass == null) {
-                    final @SuppressWarnings("unchecked") Class<T> erasedClass = (Class<T>) resolveErasedClass();
-                    _erasedClass = Fences.orderWrites(erasedClass);
+                result = _erasedClass;
+
+                if (result == null) {
+                    @SuppressWarnings("unchecked")
+                    final Class<T> erasedClass = (Class<T>) resolveErasedClass();
+                    _erasedClass = result = erasedClass;
                 }
             }
         }
-        return _erasedClass;
+
+        return result;
     }
 
     @Override

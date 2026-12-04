@@ -33,7 +33,7 @@ public final class AnnotationBuilder<A extends Annotation> {
     private final MethodList _attributes;
     private final ReadOnlyList<Object> _values;
 
-    private A _bakedAnnotation;
+    private volatile A _bakedAnnotation;
 
     private AnnotationBuilder(
         final Type<A> annotationType,
@@ -46,14 +46,19 @@ public final class AnnotationBuilder<A extends Annotation> {
     }
 
     public A getAnnotation() {
-        if (_bakedAnnotation == null) {
+        A result = _bakedAnnotation;
+
+        if (result == null) {
             synchronized (this) {
-                if (_bakedAnnotation == null) {
-                    bake();
+                result = _bakedAnnotation;
+
+                if (result == null) {
+                    result = bake();
                 }
             }
         }
-        return _bakedAnnotation;
+
+        return result;
     }
 
     public Type<A> getAnnotationType() {
@@ -180,9 +185,9 @@ public final class AnnotationBuilder<A extends Annotation> {
         }
     }
 
-    void bake() {
+    A bake() {
         if (_bakedAnnotation != null) {
-            return;
+            return _bakedAnnotation;
         }
 
         final HashMap<String, Object> valueMap = new HashMap<>(_attributes.size());
@@ -201,5 +206,6 @@ public final class AnnotationBuilder<A extends Annotation> {
         );
 
         _bakedAnnotation = annotation;
+        return annotation;
     }
 }

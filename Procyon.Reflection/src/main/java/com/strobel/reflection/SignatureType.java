@@ -12,7 +12,7 @@ public final class SignatureType {
     private final Type<?> _returnType;
     private final TypeList _parameterTypes;
 
-    private SignatureType _erasedSignature;
+    private volatile SignatureType _erasedSignature;
 
     public SignatureType(final Type<?> returnType, final TypeList parameterTypes) {
         VerifyArgument.notNull(returnType, "returnType");
@@ -31,24 +31,29 @@ public final class SignatureType {
     }
 
     public final SignatureType getErasedSignature() {
-        if (_erasedSignature == null) {
+        SignatureType result = _erasedSignature;
+
+        if (result == null) {
             synchronized (this) {
-                if (_erasedSignature == null) {
+                result = _erasedSignature;
+
+                if (result == null) {
                     final Type<?> returnType = _returnType.getErasedType();
                     final TypeList parameterTypes = _parameterTypes.getErasedTypes();
 
                     if (returnType.isEquivalentTo(_returnType) &&
                         parameterTypes.isEquivalentTo(_parameterTypes)) {
 
-                        _erasedSignature = this;
+                        _erasedSignature = result = this;
                     }
                     else {
-                        _erasedSignature = new SignatureType(returnType, parameterTypes);
+                        _erasedSignature = result = new SignatureType(returnType, parameterTypes);
                     }
                 }
             }
         }
-        return _erasedSignature;
+
+        return result;
     }
 
     public final boolean isEquivalentTo(final SignatureType other) {
