@@ -138,6 +138,61 @@ public class LineStretchingTests {
         assertEquals(lines("x();", "y();", "}  else {", "    c();"), result);
     }
 
+    @Test
+    public void movesUpAKeywordUnlessAskedToLeaveItOnANewLine() throws Exception {
+        for (final String keyword : new String[] { "else {", "else if (b) {", "catch (E e) {", "finally {", "while (b);" }) {
+            final String source = "    }\n" + keyword + "\n@Override\ny();";
+            final JavaFormattingOptions preferences = JavaFormattingOptions.createDefault();
+
+            placeKeywordsOnNewLines(preferences, false);
+
+            final String moved = stretch(source, 3, 4, preferences);
+
+            assertTrue(moved, moved.contains("}  " + keyword) && moved.contains("@Override"));
+
+            placeKeywordsOnNewLines(preferences, true);
+
+            final String kept = stretch(source, 3, 4, preferences);
+
+            assertEquals(lines("    }", keyword, "y();"), kept);
+        }
+    }
+
+    @Test
+    public void keepsTheBracesWhichTheEnforcementOfTheirStatementAskedFor() throws Exception {
+        for (final String header : new String[] { "if (a) {", "while (a) {", "for (x : y) {", "for (;;) {" }) {
+            final String source = "x();\ny();\n" + header + "\n    b();\n}\nc();";
+            final JavaFormattingOptions preferences = JavaFormattingOptions.createDefault();
+
+            enforceBraces(preferences, BraceEnforcement.DoNotChange);
+
+            final String dropped = stretch(source, 5, 6, preferences);
+
+            assertFalse(dropped, dropped.contains("{"));
+
+            enforceBraces(preferences, BraceEnforcement.AddBraces);
+
+            final String kept = stretch(source, 5, 6, preferences);
+
+            assertTrue(kept, kept.contains("{") && kept.contains("}"));
+        }
+    }
+
+    private static void placeKeywordsOnNewLines(final JavaFormattingOptions preferences, final boolean onNewLines) {
+        preferences.PlaceElseOnNewLine = onNewLines;
+        preferences.PlaceElseIfOnNewLine = onNewLines;
+        preferences.PlaceCatchOnNewLine = onNewLines;
+        preferences.PlaceFinallyOnNewLine = onNewLines;
+        preferences.PlaceWhileOnNewLine = onNewLines;
+    }
+
+    private static void enforceBraces(final JavaFormattingOptions preferences, final BraceEnforcement enforcement) {
+        preferences.IfElseBraceEnforcement = enforcement;
+        preferences.ForBraceEnforcement = enforcement;
+        preferences.ForEachBraceEnforcement = enforcement;
+        preferences.WhileBraceEnforcement = enforcement;
+    }
+
     private static String stretch(
         final String source,
         final int originalLine,
