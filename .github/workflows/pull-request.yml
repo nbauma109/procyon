@@ -89,8 +89,20 @@ jobs:
           jq --exit-status '.total == 0' <<< "${issues}" > /dev/null
 
   # Resolving a thread starts nothing: rerun the failed jobs if that was all that was missing.
+  # The threads which a push addresses are resolved after it, and others may be opened while the
+  # checks run, so they are read once all the other checks are over, whatever their results.
   review-threads:
     name: Review threads gate
+    needs:
+      - coverage
+      - codecov-gate
+      - sonar-gate
+      - sonarcloud-issues
+      - round-trip
+      - static-analysis
+      - jitpack
+      - validation
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
