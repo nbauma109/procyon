@@ -1,8 +1,20 @@
 package com.strobel.decompiler;
 
+import com.strobel.assembler.InputTypeLoader;
+import com.strobel.assembler.metadata.ArrayTypeLoader;
+import com.strobel.assembler.metadata.CompositeTypeLoader;
+import com.strobel.assembler.metadata.MetadataSystem;
+import com.strobel.assembler.metadata.TypeDefinition;
+import com.strobel.decompiler.languages.TypeDecompilationResults;
+import com.strobel.decompiler.languages.java.BraceEnforcement;
+import com.strobel.decompiler.languages.java.BraceStyle;
+import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 import java.io.File;
+import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.EnumSet;
 import javax.tools.ToolProvider;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
@@ -191,5 +203,59 @@ public class StretchLinesTest extends RoundTripSupport {
         final String code = decompile("--stretch-lines", new File(classes, "Sample.class").getAbsolutePath());
 
         assertTrue(code, code.contains("import p.List;"));
+    }
+
+    @Test
+    public void stretchesLinesInEveryBraceStyle() throws Exception {
+        for (final BraceStyle style : BraceStyle.values()) {
+            for (final BraceEnforcement enforcement : BraceEnforcement.values()) {
+                assertStretchedRoundTrip(style, enforcement);
+            }
+        }
+    }
+
+    /**
+     * Stretches code printed in the given style, which the command line cannot ask for, and checks
+     * that it still compiles, behaves the same and has its statement on its original line.
+     */
+    private void assertStretchedRoundTrip(final BraceStyle style, final BraceEnforcement enforcement) throws Exception {
+        final String name = style + "-" + enforcement;
+        final File original = compile(name + "-original", "-g", CROWDED);
+        final DecompilerSettings settings = DecompilerSettings.javaDefaults();
+        final JavaFormattingOptions formatting = settings.getJavaFormattingOptions();
+
+        formatting.ClassBraceStyle = style;
+        formatting.MethodBraceStyle = style;
+        formatting.StatementBraceStyle = style;
+        formatting.IfElseBraceEnforcement = enforcement;
+        formatting.ForBraceEnforcement = enforcement;
+        formatting.ForEachBraceEnforcement = enforcement;
+        formatting.WhileBraceEnforcement = enforcement;
+        settings.setStretchLines(true);
+        settings.setTypeLoader(new CompositeTypeLoader(new ArrayTypeLoader(
+            Files.readAllBytes(new File(original, "Sample.class").toPath())), new InputTypeLoader()));
+
+        final String code = stretched(settings);
+
+        assertEquals(code, run(original), run(compile(name + "-recompiled", "-g", code)));
+        assertEquals(name + "\n" + code, lineOf(CROWDED, "return \"\" + sum(5);"), lineOf(code, "return \"\" + sum(5);"));
+    }
+
+    private static String stretched(final DecompilerSettings settings) throws IOException {
+        final DecompilationOptions options = new DecompilationOptions();
+
+        options.setSettings(settings);
+        options.setFullDecompilation(true);
+
+        final StringWriter emitted = new StringWriter();
+        final TypeDefinition type = new MetadataSystem(settings.getTypeLoader()).lookupType("Sample").resolve();
+        final TypeDecompilationResults results =
+            settings.getLanguage().decompileType(type, new PlainTextOutput(emitted), options);
+        final AbstractLineNumberFormatter formatter = new InMemoryLineNumberFormatter(
+            emitted.toString(), results.getLineNumberPositions(), EnumSet.of(LineNumberOption.STRETCHED));
+
+        formatter.setPreferences(settings.getJavaFormattingOptions());
+
+        return formatter.reformatFile();
     }
 }

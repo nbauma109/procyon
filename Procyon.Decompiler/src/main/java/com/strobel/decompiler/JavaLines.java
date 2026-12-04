@@ -27,6 +27,8 @@ final class JavaLines {
 
     private static final Pattern JUMP = Pattern.compile("^(return|throw|yield|break|continue|assert)\\b.*");
 
+    private static final Pattern KEPT_IN_BRACES = Pattern.compile("^(yield|assert)\\b.*");
+
     private static final Pattern TYPE_ARGUMENTS = Pattern.compile("<[^<>]*>");
 
     private static final Pattern ARRAY_BRACKETS = Pattern.compile("\\[\\s*\\]");
@@ -35,6 +37,8 @@ final class JavaLines {
 
     /** A character beyond ASCII, written as it is or as an escape. */
     private static final Pattern BEYOND_ASCII = Pattern.compile("\\\\u+[0-9a-fA-F]{4}|[^\\p{ASCII}]");
+
+    private static final Pattern CONTINUATION = Pattern.compile("^(else\\b.*|catch\\b.*|finally\\b.*|while\\b.*\\);)$");
 
     private JavaLines() {
     }
@@ -45,6 +49,22 @@ final class JavaLines {
      */
     private static String withPlainNames(final String line) {
         return BEYOND_ASCII.matcher(line).replaceAll("u");
+    }
+
+    /**
+     * Whether a line carries on the statement which the closing brace before it belongs to.
+     */
+    static boolean isContinuation(final String line) {
+        return CONTINUATION.matcher(line).matches();
+    }
+
+    /**
+     * Whether a statement may be the body of one which has no braces.  As the printer does when
+     * asked to remove braces, they are kept around declarations, and around {@code yield} and
+     * {@code assert} statements.
+     */
+    static boolean canStandWithoutBraces(final String statement) {
+        return statement.endsWith(";") && !KEPT_IN_BRACES.matcher(statement).matches() && !isDeclaration(statement);
     }
 
     static boolean isTypeHeader(final String line) {

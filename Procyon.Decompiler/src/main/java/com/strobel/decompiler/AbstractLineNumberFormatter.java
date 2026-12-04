@@ -17,6 +17,7 @@
 package com.strobel.decompiler;
 
 import com.strobel.decompiler.languages.LineNumberPosition;
+import com.strobel.decompiler.languages.java.JavaFormattingOptions;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -33,6 +34,7 @@ public abstract class AbstractLineNumberFormatter {
     private final EnumSet<LineNumberOption> _options;
     private int _overflow;
     private long _cost;
+    private JavaFormattingOptions _preferences;
 
     /**
      * Constructs an instance.
@@ -60,6 +62,14 @@ public abstract class AbstractLineNumberFormatter {
             emitFormatted(brokenLines, lineBrokenPositions, sw);
             return sw.toString();
         }
+    }
+
+    /**
+     * States the formatting preferences of the code, which stretching goes against only as a last
+     * resort.
+     */
+    void setPreferences(final JavaFormattingOptions preferences) {
+        _preferences = preferences;
     }
 
     /**
@@ -155,7 +165,7 @@ public abstract class AbstractLineNumberFormatter {
         _cost = 0;
 
         if (_options.contains(LineNumberOption.STRETCHED)) {
-            final LineStretcher stretcher = new LineStretcher(source, lineBrokenPositions);
+            final LineStretcher stretcher = new LineStretcher(source, lineBrokenPositions, _preferences);
 
             output = stretcher.stretch();
             _overflow = stretcher.getOverflow();

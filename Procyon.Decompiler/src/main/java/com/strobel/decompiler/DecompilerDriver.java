@@ -466,6 +466,8 @@ public class DecompilerDriver {
             results.getLineNumberPositions(),
             lineNumberOptions
         );
+        formatter.setPreferences(settings.getJavaFormattingOptions());
+
         final String code = formatter.reformatFile();
 
         return new StretchedSource(code, formatter.getOverflow(), formatter.getCost());
