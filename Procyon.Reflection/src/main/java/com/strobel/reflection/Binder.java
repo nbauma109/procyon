@@ -107,6 +107,10 @@ final class DefaultBinder extends Binder {
                 continue;
             }
 
+            if (types.length > parameterCount && !acceptsTrailingArguments(parameters, types)) {
+                continue;
+            }
+
             for (stop = 0; stop < Math.min(parameterCount,  types.length); stop++) {
                 final Type<?> parameterType = parameters.get(stop).getParameterType();
 
@@ -114,7 +118,7 @@ final class DefaultBinder extends Binder {
                     continue;
                 }
 
-                if (parameterType.isAssignableFrom(types[stop])) {
+                if (parameterType.isAssignableFrom(types[stop]) || acceptsRawArgument(parameterType, types[stop])) {
                     continue;
                 }
 
@@ -128,11 +132,13 @@ final class DefaultBinder extends Binder {
             }
 
             if (stop == parameterCount ||
-                stop == parameterCount - 1 && isVarArgs) {
+                stop == types.length && stop == parameterCount - 1 && isVarArgs) {
 
                 candidates[currentIndex++] = candidate;
             }
         }
+
+        currentIndex = preferFixedArity(candidates, currentIndex, types);
 
         if (currentIndex == 0) {
             return null;
@@ -201,6 +207,67 @@ final class DefaultBinder extends Binder {
         }
 
         return candidates[currentMin];
+    }
+
+    /**
+     * Keeps the candidates which take the arguments as they are, if there are any: as in Java, a
+     * method is only expanded to its variable arity when no other one applies without that.
+     */
+    private static int preferFixedArity(final MethodBase[] candidates, final int count, final Type<?>[] types) {
+        final MethodBase[] fixed = new MethodBase[count];
+        int fixedCount = 0;
+
+        for (int i = 0; i < count; i++) {
+            if (!isExpanded(candidates[i], types)) {
+                fixed[fixedCount++] = candidates[i];
+            }
+        }
+
+        if (fixedCount == 0) {
+            return count;
+        }
+
+        System.arraycopy(fixed, 0, candidates, 0, fixedCount);
+        return fixedCount;
+    }
+
+    private static boolean isExpanded(final MethodBase candidate, final Type<?>[] types) {
+        if (candidate.getCallingConvention() != CallingConvention.VarArgs) {
+            return false;
+        }
+
+        final ParameterList parameters = candidate.getParameters();
+        final int last = parameters.size() - 1;
+
+        if (types.length != parameters.size()) {
+            return true;
+        }
+
+        final Type<?> parameterType = parameters.get(last).getParameterType();
+
+        return !parameterType.isAssignableFrom(types[last]) && !acceptsRawArgument(parameterType, types[last]);
+    }
+
+    /** Tells whether a parameterized parameter takes an argument of a raw type, as an unchecked conversion. */
+    private static boolean acceptsRawArgument(final Type<?> parameterType, final Type<?> argumentType) {
+        return argumentType.isGenericTypeDefinition() &&
+               parameterType.isGenericType() &&
+               !parameterType.isGenericParameter() &&
+               parameterType.getErasedClass().isAssignableFrom(argumentType.getErasedClass());
+    }
+
+    /** Tells whether the arguments from the variable arity parameter onwards are all elements of it. */
+    private static boolean acceptsTrailingArguments(final ParameterList parameters, final Type<?>[] types) {
+        final int last = parameters.size() - 1;
+        final Type<?> elementType = parameters.get(last).getParameterType().getElementType();
+
+        for (int i = Math.max(last, 0); i < types.length; i++) {
+            if (!elementType.isAssignableFrom(types[i])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int findMostSpecificMethod(
