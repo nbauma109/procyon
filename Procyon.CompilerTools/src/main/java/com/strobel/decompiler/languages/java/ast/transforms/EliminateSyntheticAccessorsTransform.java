@@ -220,7 +220,7 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
 
         final TypeReferenceExpression qualifier = new TypeReferenceExpression(
             invocation.getOffset(),
-            astBuilder.convertType(((MethodReference) reference).getDeclaringType(), options)
+            astBuilder.convertType(reference.getDeclaringType(), options)
         );
 
         memberReference.setTarget(qualifier);
