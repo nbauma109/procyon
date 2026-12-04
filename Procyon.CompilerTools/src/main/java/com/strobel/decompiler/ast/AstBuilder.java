@@ -2684,8 +2684,8 @@ public final class AstBuilder {
             }
         }
 
-        final Set<ByteCode> capturedLoads = _context.getSettings().getMergeVariables() ? findCapturedLoads(body)
-                                                                                      : Collections.<ByteCode>emptySet();
+        final boolean merge = _context.getSettings().getMergeVariables(method);
+        final Set<ByteCode> capturedLoads = merge ? findCapturedLoads(body) : Collections.<ByteCode>emptySet();
 
         for (final VariableReference vRef : varReferences) {
             //
@@ -3004,7 +3004,7 @@ public final class AstBuilder {
                 }
             }
 
-            if (_context.getSettings().getMergeVariables()) {
+            if (merge) {
                 mergeAdjacentVariables(newVariables, parameterVariable, capturedLoads);
             }
 

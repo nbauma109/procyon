@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -162,6 +163,34 @@ final class LineStretcher {
      */
     long getCost() {
         return _cost;
+    }
+
+    /**
+     * The price of laying out the code which has the given original line numbers, as if the code
+     * before each run of it had ended on its line.  Unlike a share of {@link #getCost()}, it does
+     * not depend on how the rest of the file fares.  Only meaningful after {@link #stretch()}.
+     */
+    long getCost(final Set<Integer> originalLines) {
+        long cost = 0;
+        int start = 0;
+
+        while (start < _segments.size()) {
+            int end = start;
+
+            while (end < _segments.size() && originalLines.contains(_segments.get(end).wantedLine)) {
+                end++;
+            }
+
+            if (end > start) {
+                final int precedingLine = start == 0 ? 0 : _segments.get(start - 1).wantedLine;
+
+                cost += cheapest(finalStates(_segments.subList(start, end), precedingLine)).cost;
+            }
+
+            start = end + 1;
+        }
+
+        return cost;
     }
 
     /**
@@ -407,10 +436,26 @@ final class LineStretcher {
      * Returns the state chosen after each segment.
      */
     private State[] cheapestPath() {
-        List<State> states = Collections.singletonList(new State(0, 0, 0, 0, null));
-        int wantedLine = 0;
+        final State[] path = new State[_segments.size()];
+        State best = cheapest(finalStates(_segments, 0));
 
-        for (final Segment segment : _segments) {
+        for (int i = path.length - 1; i >= 0; i--) {
+            path[i] = best;
+            best = best.previous;
+        }
+
+        return path;
+    }
+
+    /**
+     * Returns the states worth keeping after laying out consecutive segments, the code before which
+     * ends on the given line.
+     */
+    private static List<State> finalStates(final List<Segment> segments, final int precedingLine) {
+        List<State> states = Collections.singletonList(new State(0, 0, 0, 0, null));
+        int wantedLine = precedingLine;
+
+        for (final Segment segment : segments) {
             final Map<Integer, State> next = new TreeMap<>();
 
             for (final State state : states) {
@@ -428,6 +473,10 @@ final class LineStretcher {
             wantedLine = segment.wantedLine;
         }
 
+        return states;
+    }
+
+    private static State cheapest(final List<State> states) {
         State best = states.get(0);
 
         for (final State state : states) {
@@ -436,14 +485,7 @@ final class LineStretcher {
             }
         }
 
-        final State[] path = new State[_segments.size()];
-
-        for (int i = path.length - 1; i >= 0; i--) {
-            path[i] = best;
-            best = best.previous;
-        }
-
-        return path;
+        return best;
     }
 
     private static void squeeze(final Map<Integer, State> states, final Segment segment, final int drift, final State previous) {

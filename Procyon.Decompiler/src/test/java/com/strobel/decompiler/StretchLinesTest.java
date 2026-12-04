@@ -119,6 +119,60 @@ public class StretchLinesTest extends RoundTripSupport {
         "    }\n" +
         "}\n";
 
+    /** A method short of room next to one whose variables have room to stay apart. */
+    private static final String UNEVEN =
+        "public class Sample {\n" +
+        "    static String crowded(int n) { StringBuilder out = new StringBuilder();\n" +
+        "        { int a; if (n > 1) { out.append('>'); a = 1; } else { a = n; } out.append(a * a); }\n" +
+        "        { int b; if (n > 2) { out.append('>'); b = 2; } else { b = n; } out.append(b * b); }\n" +
+        "        return out.toString(); }\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "    static String roomy(int n) {\n" +
+        "        StringBuilder out = new StringBuilder();\n" +
+        "        {\n" +
+        "            int c;\n" +
+        "            if (n > 3) {\n" +
+        "                out.append('>');\n" +
+        "                c = 3;\n" +
+        "            }\n" +
+        "            else {\n" +
+        "                c = n;\n" +
+        "            }\n" +
+        "            out.append(c * c);\n" +
+        "        }\n" +
+        "        {\n" +
+        "            int d;\n" +
+        "            if (n > 4) {\n" +
+        "                out.append('>');\n" +
+        "                d = 4;\n" +
+        "            }\n" +
+        "            else {\n" +
+        "                d = n;\n" +
+        "            }\n" +
+        "            out.append(d * d);\n" +
+        "        }\n" +
+        "        return out.toString();\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return crowded(1) + roomy(5);\n" +
+        "    }\n" +
+        "}\n";
+
     private static final String OVERRIDES =
         "public class Sample {\n" +
         "    public static Object run() {\n" +
@@ -173,6 +227,20 @@ public class StretchLinesTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("import java.util.*;"));
         assertEquals(code, lineOf(CROWDED, "return \"\" + sum(5);"), lineOf(code, "return \"\" + sum(5);"));
+    }
+
+    @Test
+    public void mergesVariablesOnlyInTheMethodsShortOfRoomWhileStretching() throws Exception {
+        final String code = assertRoundTripsOf(UNEVEN, "-g:lines", "--stretch-lines");
+        final int roomy = code.indexOf("String roomy(");
+
+        assertEquals(code, 1, declarations(code.substring(0, roomy)));
+        assertEquals(code, 2, declarations(code.substring(roomy)));
+        assertEquals(code, lineOf(UNEVEN, "return crowded(1)"), lineOf(code, "return crowded(1)"));
+    }
+
+    private static int declarations(final String code) {
+        return code.split("\\bint n\\d+;", -1).length - 1;
     }
 
     @Test
