@@ -1096,6 +1096,8 @@ final class DebugViewWriter extends ExpressionVisitor {
             case IsFalse:
             case IsTrue:
             case OnesComplement:
+            case Increment:
+            case Decrement:
             case ArrayLength:
             case IsNull:
             case IsNotNull:

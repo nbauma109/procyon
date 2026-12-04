@@ -1140,7 +1140,7 @@ public abstract class Expression {
     }
 
     public static UnaryExpression decrement(final Expression expression) {
-        return negate(expression, null);
+        return decrement(expression, null);
     }
 
     public static UnaryExpression decrement(final Expression expression, final MethodInfo method) {
@@ -4123,15 +4123,19 @@ public abstract class Expression {
     }
 
     static Type<?> performBinaryNumericPromotion(final Type<?> leftType, final Type<?> rightType) {
-        if (leftType == PrimitiveTypes.Double || rightType == PrimitiveTypes.Double) {
+        // Boxed operands are unboxed before being promoted.
+        final Type<?> left = TypeUtils.getUnderlyingPrimitiveOrSelf(leftType);
+        final Type<?> right = TypeUtils.getUnderlyingPrimitiveOrSelf(rightType);
+
+        if (left == PrimitiveTypes.Double || right == PrimitiveTypes.Double) {
             return PrimitiveTypes.Double;
         }
 
-        if (leftType == PrimitiveTypes.Float || rightType == PrimitiveTypes.Float) {
+        if (left == PrimitiveTypes.Float || right == PrimitiveTypes.Float) {
             return PrimitiveTypes.Float;
         }
 
-        if (leftType == PrimitiveTypes.Long || rightType == PrimitiveTypes.Long) {
+        if (left == PrimitiveTypes.Long || right == PrimitiveTypes.Long) {
             return PrimitiveTypes.Long;
         }
 
