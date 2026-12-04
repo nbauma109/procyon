@@ -75,6 +75,7 @@ public final class TransformationPipeline {
             new DeclareLocalClassesTransform(context),
             new IntroducePatternMatchingTransform(context),
             new AddStandardAnnotationsTransform(context),
+            new AddLambdaIntersectionCastsTransform(context),
             new LambdaToAnonymousClassTransform(context),
             new AddReferenceQualifiersTransform(context),
             new RemoveHiddenMembersTransform(context),
