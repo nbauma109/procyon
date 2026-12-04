@@ -94,47 +94,11 @@ final class DefaultBinder extends Binder {
         // Remove all of them that cannot.
         //
 
-        int stop;
         int currentIndex = 0;
 
         for (int i = 0, n = candidates.length; i < n; i++) {
-            final MethodBase candidate = candidates[i];
-            final ParameterList parameters = candidate.getParameters();
-            final int parameterCount = parameters.size();
-            final boolean isVarArgs = candidate.getCallingConvention() == CallingConvention.VarArgs;
-
-            if (parameterCount != types.length && !isVarArgs) {
-                continue;
-            }
-
-            if (types.length > parameterCount && !acceptsTrailingArguments(parameters, types)) {
-                continue;
-            }
-
-            for (stop = 0; stop < Math.min(parameterCount,  types.length); stop++) {
-                final Type<?> parameterType = parameters.get(stop).getParameterType();
-
-                if (parameterType == types[stop] || parameterType == Types.Object) {
-                    continue;
-                }
-
-                if (parameterType.isAssignableFrom(types[stop]) || acceptsRawArgument(parameterType, types[stop])) {
-                    continue;
-                }
-
-                if (!isVarArgs || stop != parameterCount - 1) {
-                    break;
-                }
-
-                if (!parameterType.getElementType().isAssignableFrom(types[stop])) {
-                    break;
-                }
-            }
-
-            if (stop == parameterCount ||
-                stop == types.length && stop == parameterCount - 1 && isVarArgs) {
-
-                candidates[currentIndex++] = candidate;
+            if (isApplicable(candidates[i], types)) {
+                candidates[currentIndex++] = candidates[i];
             }
         }
 
@@ -254,6 +218,40 @@ final class DefaultBinder extends Binder {
                parameterType.isGenericType() &&
                !parameterType.isGenericParameter() &&
                parameterType.getErasedClass().isAssignableFrom(argumentType.getErasedClass());
+    }
+
+    /** Tells whether the parameter types describe a call of a method. */
+    private static boolean isApplicable(final MethodBase candidate, final Type<?>[] types) {
+        final ParameterList parameters = candidate.getParameters();
+        final int parameterCount = parameters.size();
+        final boolean isVarArgs = candidate.getCallingConvention() == CallingConvention.VarArgs;
+
+        if (parameterCount != types.length && !isVarArgs ||
+            types.length > parameterCount && !acceptsTrailingArguments(parameters, types)) {
+
+            return false;
+        }
+
+        for (int i = 0, n = Math.min(parameterCount, types.length); i < n; i++) {
+            if (!acceptsArgument(parameters.get(i).getParameterType(), types[i], isVarArgs && i == parameterCount - 1)) {
+                return false;
+            }
+        }
+
+        // The variable arity parameter may be left without any argument.
+        return types.length >= (isVarArgs ? parameterCount - 1 : parameterCount);
+    }
+
+    private static boolean acceptsArgument(
+        final Type<?> parameterType,
+        final Type<?> argumentType,
+        final boolean isVariableArity) {
+
+        return parameterType == argumentType ||
+               parameterType == Types.Object ||
+               parameterType.isAssignableFrom(argumentType) ||
+               acceptsRawArgument(parameterType, argumentType) ||
+               isVariableArity && parameterType.getElementType().isAssignableFrom(argumentType);
     }
 
     /** Tells whether the arguments from the variable arity parameter onwards are all elements of it. */

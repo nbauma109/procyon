@@ -230,11 +230,11 @@ public class ReflectionParityTests {
         }
 
         public <R extends T> R pick(final List<R> candidates, final Comparable<? super R> key) {
-            return candidates.get(0);
+            return candidates.get(key.compareTo(candidates.get(0)) > 0 ? candidates.size() - 1 : 0);
         }
 
         public synchronized List<? extends T> upper(final int[] indexes) throws IllegalStateException {
-            return upper;
+            return upper.subList(0, indexes.length);
         }
 
         static <E extends Enum<E>> E first(final Class<E> type) {
