@@ -41,6 +41,38 @@ public class StretchLinesTest extends RoundTripSupport {
         "    }\n" +
         "}\n";
 
+    private static final String CLASHING =
+        "import java.util.List;\n" +
+        "import java.util.ArrayList;\n" +
+        "import java.awt.Point;\n" +
+        "import java.awt.Color;\n" +
+        "public class Sample {\n" +
+        "    static int sum(int n) { List<Point> l = new ArrayList<Point>(); Color c = Color.RED;\n" +
+        "        for (int i = 0; i < n; i++) { l.add(new Point(i, i)); }\n" +
+        "        if (l.size() > 2) { l.remove(0); } else { l.add(new Point()); } return l.size() + c.getRed(); }\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + sum(5);\n" +
+        "    }\n" +
+        "}\n";
+
     private static final String OVERRIDES =
         "public class Sample {\n" +
         "    public static Object run() {\n" +
@@ -95,5 +127,13 @@ public class StretchLinesTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("import java.util.*;"));
         assertEquals(code, lineOf(CROWDED, "return \"\" + sum(5);"), lineOf(code, "return \"\" + sum(5);"));
+    }
+
+    @Test
+    public void keepsImportsExplicitWherePackagesShareANameWhileStretching() throws Exception {
+        final String code = assertRoundTripsOf(CLASHING, "-g", "--stretch-lines");
+
+        assertTrue(code, code.contains("import java.util.List;") || code.contains("import java.util.*;"));
+        assertTrue(code, !code.contains("import java.awt.*;") || !code.contains("import java.util.*;"));
     }
 }

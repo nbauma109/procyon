@@ -424,13 +424,20 @@ public class DecompilerDriver {
         final boolean mergeVariables = settings.getMergeVariables();
         final boolean forceExplicitImports = settings.getForceExplicitImports();
 
-        if (first.overflow == 0 || mergeVariables && !forceExplicitImports) {
+        if (first.overflow == 0) {
+            return first.code;
+        }
+
+        // Imports of whole packages may make a name ambiguous.
+        final boolean collapseImports = forceExplicitImports && CollapsibleImports.areUnambiguous(first.code, type);
+
+        if (mergeVariables && !collapseImports) {
             return first.code;
         }
 
         try {
             settings.setMergeVariables(true);
-            settings.setForceExplicitImports(false);
+            settings.setForceExplicitImports(forceExplicitImports && !collapseImports);
 
             final StretchedSource compact = stretch(type, options, lineNumberOptions);
 
