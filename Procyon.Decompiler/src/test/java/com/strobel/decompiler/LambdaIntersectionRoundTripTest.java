@@ -1,0 +1,281 @@
+package com.strobel.decompiler;
+
+import javax.lang.model.SourceVersion;
+import org.junit.Test;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
+
+/**
+ * Lambdas and method references have to implement the same interfaces once recompiled, including
+ * {@code Serializable} and markers.
+ */
+public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
+    private static final String INTERSECTIONS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Marker {}\n" +
+        "    public interface Tag<T> {}\n" +
+        "    public interface Job extends Runnable, Serializable {}\n" +
+        "    public interface Same<A> extends Function<A, A> {}\n" +
+        "    int base = 4;\n" +
+        "    static Runnable serializable() { return (Runnable & Serializable) () -> {}; }\n" +
+        "    static Runnable marked() { return (Runnable & Marker) () -> {}; }\n" +
+        "    static Runnable both() { return (Runnable & Marker & Tag & Serializable) () -> {}; }\n" +
+        "    static Job job() { return () -> {}; }\n" +
+        "    static Object length() { return (Function<String, Integer> & Serializable) s -> s.length(); }\n" +
+        "    static Function<String, Integer> reference() { return (Function<String, Integer> & Serializable) String::length; }\n" +
+        "    static <T> Supplier<T> constant(T t) { return (Supplier<T> & Serializable) () -> t; }\n" +
+        "    static Supplier<List<String>> lists() { return (Supplier<List<String>> & Serializable) ArrayList::new; }\n" +
+        "    Object field() { Function<Integer, Integer> f = (Function<Integer, Integer> & Serializable) x -> x + base; return f; }\n" +
+        "    static Object trim() { return (Same<String> & Serializable) s -> s.trim(); }\n" +
+        "    static Object maximum() { return (BiFunction<Integer, Integer, Integer> & Marker) Math::max; }\n" +
+        "    static String take(Function<String, Integer> f) { return f.apply(\"ab\") + kinds(f); }\n" +
+        "    static String over(Runnable r) { return \"runnable\" + kinds(r); }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    static String kinds(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof Marker) + (o instanceof Tag);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kinds(serializable()) + kinds(marked()) + kinds(both()) + kinds(job()) + kinds(length())\n" +
+        "            + kinds(reference()) + reference().apply(\"abc\") + kinds(constant(\"c\")) + constant(\"c\").get()\n" +
+        "            + kinds(lists()) + lists().get() + kinds(new Sample().field()) + kinds(trim()) + kinds(maximum())\n" +
+        "            + take((Function<String, Integer> & Serializable) s -> s.length() + 1)\n" +
+        "            + over((Runnable) (Runnable & Serializable) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String BOUNDS =
+        "import java.io.Serializable;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Bounded<T extends Number> extends Runnable {}\n" +
+        "    public interface Other<T extends Number> {}\n" +
+        "    public interface Numbered<T extends Number> extends Function<String, String> {}\n" +
+        "    public interface Sorted<T extends Comparable<T>> extends Runnable {}\n" +
+        "    static Object bounded() { return (Bounded<Integer> & Serializable) () -> {}; }\n" +
+        "    static Object other() { return (Runnable & Other<Integer> & Serializable) () -> {}; }\n" +
+        "    static Object numbered() { return (Numbered<Integer> & Serializable) s -> s.trim(); }\n" +
+        "    static Object sorted() { return (Sorted<String> & Serializable) () -> {}; }\n" +
+        "    static String kinds(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof Bounded) + (o instanceof Other)\n" +
+        "            + (o instanceof Numbered) + (o instanceof Sorted);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kinds(bounded()) + kinds(other()) + kinds(numbered()) + kinds(sorted());\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String INHERITED_OVERLOADS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public static class Base { public String over(Runnable r) { return \"runnable\"; } }\n" +
+        "    public static class Derived extends Base {\n" +
+        "        public String over(Serializable s) { return \"serializable\"; }\n" +
+        "        String own() { return over((Runnable) (Runnable & Serializable) () -> {}); }\n" +
+        "        class Inner { String outer() { return over((Runnable) (Runnable & Serializable) () -> {}); } }\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return new Derived().over((Runnable) (Runnable & Serializable) () -> {}) + new Derived().own()\n" +
+        "            + new Derived().new Inner().outer();\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String PLACES =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Marker {}\n" +
+        "    public interface Counted<N extends Number, R> extends Supplier<R> {}\n" +
+        "    public static class Holder {\n" +
+        "        final String kind;\n" +
+        "        Holder(int n, Runnable r) { kind = \"runnable\" + n + (r instanceof Serializable); }\n" +
+        "        Holder(int n, Serializable s) { kind = \"serializable\" + n; }\n" +
+        "    }\n" +
+        "    final Comparator<String> order = (Comparator<String> & Marker) (a, b) -> b.compareTo(a);\n" +
+        "    static final Runnable FIRST = (Runnable & Marker) () -> {};\n" +
+        "    static Supplier<Runnable> nested() { return () -> { return (Runnable & Serializable) () -> {}; }; }\n" +
+        "    static Object counted() { return (Counted<Integer, String> & Serializable) () -> \"counted\"; }\n" +
+        "    static String kinds(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof Marker); }\n" +
+        "    public static String run() {\n" +
+        "        return new Holder(1, (Runnable) (Runnable & Serializable) () -> {}).kind + kinds(new Sample().order)\n" +
+        "            + kinds(FIRST) + kinds(nested().get()) + kinds(counted()) + ((Supplier<?>) counted()).get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheInterfacesWhereverTheLambdaIsWritten() throws Exception {
+        assertRoundTripsOf(PLACES, "-g");
+        assertRoundTripsOf(PLACES, "-g:none");
+    }
+
+    private static final String NESTED_MARKERS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Lists<T> extends Supplier<List<T>> {}\n" +
+        "    public interface Same<A> extends Function<A, A> {}\n" +
+        "    public interface Texts extends Supplier<String> {}\n" +
+        "    static Supplier<List<String>> stated() { return (Supplier<List<String>> & Lists<String> & Serializable) ArrayList::new; }\n" +
+        "    static Object unstated() { return (Supplier<List<String>> & Lists<String> & Serializable) ArrayList::new; }\n" +
+        "    public interface Own<T> extends Supplier<List<T>> { @Override List<T> get(); }\n" +
+        "    static Supplier<List<String>> alone() { return (Own<String> & Serializable) ArrayList::new; }\n" +
+        "    static Function<String, String> same() { return (Function<String, String> & Same<String> & Serializable) s -> s.trim(); }\n" +
+        "    static Supplier<String> texts() { return (Supplier<String> & Texts & Serializable) () -> \"t\"; }\n" +
+        "    static String kinds(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof Lists) + (o instanceof Same) + (o instanceof Texts);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kinds(stated()) + kinds(unstated()) + kinds(alone()) + kinds(same()) + kinds(texts()) + same().apply(\" s \") + texts().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String MARKER_ALONE =
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Same<A> extends Function<A, A> {}\n" +
+        "    static Object marked() { return (Function<String, String> & Same<String>) s -> s.trim(); }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + (marked() instanceof Same);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void namesAMarkerWhichExtendsTheFunctionalInterface() throws Exception {
+        // Java 8 asks for the marker itself, as it would for a lambda cast to the marker alone.
+        assumeTrue("only newer compilers ask for the parent", SourceVersion.latest().ordinal() >= 21);
+        assertRoundTripsOf(MARKER_ALONE, "-g");
+    }
+
+    private static final String VARIABLE_ARGUMENTS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    static String over(Runnable... r) { return \"runnables\" + r.length; }\n" +
+        "    static String over(Serializable... s) { return \"serializables\" + s.length; }\n" +
+        "    static String mixed(int n, Runnable... r) { return \"runnables\" + n; }\n" +
+        "    static String mixed(int n, Serializable s) { return \"serializable\" + n; }\n" +
+        "    public static String run() {\n" +
+        "        return over((Runnable) (Runnable & Serializable) () -> {})\n" +
+        "            + over((Runnable) (Runnable & Serializable) () -> {}, (Runnable) (Runnable & Serializable) () -> {})\n" +
+        "            + mixed(1, (Runnable) (Runnable & Serializable) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsGenericMarkersInAgreementWithTheFunctionalType() throws Exception {
+        assertRoundTripsOf(NESTED_MARKERS, "-g");
+    }
+
+    @Test
+    public void keepsTheMethodSelectedAmongVariableArguments() throws Exception {
+        assertRoundTripsOf(VARIABLE_ARGUMENTS, "-g");
+    }
+
+    private static final String SHARED_ANCESTOR_AND_TARGETS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    interface Parent<T> {}\n" +
+        "    interface F<T> extends Parent<T> { String get(); }\n" +
+        "    interface M<T> extends Parent<T> { String get(); }\n" +
+        "    static F<String> sibling() { return (F<String> & M<String> & Serializable) () -> \"x\"; }\n" +
+        "    static Supplier<List<String>> field = (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "    static String over(Runnable r) { return \"runnable\" + (r instanceof Serializable); }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    static String conditional(boolean b) {\n" +
+        "        return over((Runnable)(b ? (Runnable & Serializable) () -> {} : (Runnable & Serializable) () -> {}));\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return sibling().get() + (sibling() instanceof M) + field.get().size() + conditional(true) + conditional(false);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsSharedGenericAncestorsAndStatedTargets() throws Exception {
+        assertRoundTripsOf(SHARED_ANCESTOR_AND_TARGETS, "-g");
+        assertRoundTripsOf(SHARED_ANCESTOR_AND_TARGETS, "-g:none");
+    }
+
+    private static final String PASSED_ARGUMENTS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Numbers<T extends Number> { <T> T id(T x); }\n" +
+        "    static <T> T id(T x) { return x; }\n" +
+        "    static Numbers shadowing() { return (Numbers<Integer> & Serializable) Sample::id; }\n" +
+        "    static String take(Supplier<List<String>> s) { return kind(s) + s.get(); }\n" +
+        "    static String wild(Supplier<? extends List<String>> s) { return kind(s) + s.get(); }\n" +
+        "    static <T> String any(Supplier<T> s) { return kind(s) + s.get(); }\n" +
+        "    static String many(Supplier<List<String>>... s) { return kind(s[0]) + s.length; }\n" +
+        "    static class Holder {\n" +
+        "        final String kind;\n" +
+        "        Holder(Consumer<List<String>> c) { kind = kind(c); }\n" +
+        "    }\n" +
+        "    static class Box<E> {\n" +
+        "        String put(Supplier<E> s) { return kind(s) + s.get(); }\n" +
+        "        String same(E e) { return put((Supplier<E> & Serializable) () -> e); }\n" +
+        "    }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(shadowing()) + take((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + wild((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + any((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + many((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + new Holder((Consumer<List<String>> & Serializable) l -> l.get(0).trim()).kind\n" +
+        "            + new Box<List<String>>().put((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + new Box<String>().same(\"e\");\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void takesTypeArgumentsFromTheParameterTheLambdaIsPassedAs() throws Exception {
+        assertRoundTripsOf(PASSED_ARGUMENTS, "-g");
+        assertRoundTripsOf(PASSED_ARGUMENTS, "-g:none");
+    }
+
+    private static final String LOCAL_MARKER =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    static String local(boolean b) {\n" +
+        "        interface Marker {}\n" +
+        "        Runnable r = (Runnable & Marker & Serializable) () -> {};\n" +
+        "        String s = \"\" + (r instanceof Serializable);\n" +
+        "        if (b) { s += Marker.class.isInstance(r); }\n" +
+        "        return s;\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return local(true) + local(false);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void respectsTheBoundsOfGenericInterfaces() throws Exception {
+        assertRoundTripsOf(BOUNDS, "-g");
+    }
+
+    @Test
+    public void keepsTheMethodSelectedAmongInheritedOverloads() throws Exception {
+        assertRoundTripsOf(INHERITED_OVERLOADS, "-g");
+    }
+
+    @Test
+    public void declaresALocalMarkerBeforeTheCastNamingIt() throws Exception {
+        assumeTrue("local interfaces need Java 16", SourceVersion.latest().ordinal() >= 16);
+        assertRoundTripsOf(LOCAL_MARKER, "-g");
+    }
+
+    @Test
+    public void keepsTheAdditionalInterfaces() throws Exception {
+        assertRoundTripsOf(INTERSECTIONS, "-g:none");
+
+        final String code = assertRoundTripsOf(INTERSECTIONS, "-g");
+
+        assertTrue(code, code.contains("(Runnable & Serializable)"));
+        assertTrue(code, code.contains("(Runnable & Marker)"));
+    }
+}

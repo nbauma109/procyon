@@ -27,8 +27,8 @@ import java.util.Set;
  * such as a serializable lambda, is left as it is.
  */
 public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void> {
-    private static final int FLAG_SERIALIZABLE = 1;
-    private static final int FLAG_MARKERS = 2;
+    static final int FLAG_SERIALIZABLE = 1;
+    static final int FLAG_MARKERS = 2;
 
     private static final String RECEIVER_NAME = "receiver";
     private static final String PARAMETER_PREFIX = "arg";
