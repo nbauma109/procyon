@@ -465,6 +465,29 @@ public class AstMethodBodyBuilder {
         }
     }
 
+    /**
+     * Returns the type a variable can be declared with.  Anonymous classes have no name, and a
+     * variable cannot be declared with an intersection type: its uses are cast as needed.
+     */
+    private static TypeReference declarableType(final TypeReference variableType) {
+        final TypeDefinition resolvedType = variableType.resolve();
+        TypeReference type = variableType;
+
+        if (resolvedType != null && resolvedType.isAnonymous()) {
+            type = resolvedType.getExplicitInterfaces().isEmpty() ? resolvedType.getBaseType()
+                                                                  : resolvedType.getExplicitInterfaces().get(0);
+        }
+
+        if (type instanceof ICompoundType) {
+            final TypeReference baseType = ((ICompoundType) type).getBaseType();
+
+            return baseType != null && baseType != BuiltinTypes.Null ? baseType
+                                                                     : ((ICompoundType) type).getInterfaces().get(0);
+        }
+
+        return type;
+    }
+
     private void declareVariables(final VariableInfo<?> vi, final BlockStatement astBlock) {
         final AstNodeCollection<Statement> statements = astBlock.getStatements();
         final Statement insertionPoint = firstOrDefault(statements);
@@ -474,29 +497,7 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            TypeReference variableType = v.getType();
-
-            final TypeDefinition resolvedType = variableType.resolve();
-
-            if (resolvedType != null && resolvedType.isAnonymous()) {
-                if (resolvedType.getExplicitInterfaces().isEmpty()) {
-                    variableType = resolvedType.getBaseType();
-                }
-                else {
-                    variableType = resolvedType.getExplicitInterfaces().get(0);
-                }
-            }
-
-            // A variable cannot be declared with an intersection type: its uses are cast as needed.
-            if (variableType instanceof ICompoundType) {
-                final TypeReference baseType = ((ICompoundType) variableType).getBaseType();
-
-                variableType = baseType != null && baseType != BuiltinTypes.Null
-                               ? baseType
-                               : ((ICompoundType) variableType).getInterfaces().get(0);
-            }
-
-            final AstType type = _astBuilder.convertType(variableType);
+            final AstType type = _astBuilder.convertType(declarableType(v.getType()));
             final VariableDeclarationStatement declaration = new VariableDeclarationStatement(type, v.getName(), Expression.MYSTERY_OFFSET);
 
             declaration.putUserData(Keys.VARIABLE, v);
