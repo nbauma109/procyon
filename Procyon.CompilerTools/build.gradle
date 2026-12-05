@@ -6,3 +6,7 @@ dependencies {
     testImplementation project(':Procyon.Expressions')
     testImplementation files('src/test/resources')
 }
+
+test {
+    jvmArgs '-Xverify:all'
+}
