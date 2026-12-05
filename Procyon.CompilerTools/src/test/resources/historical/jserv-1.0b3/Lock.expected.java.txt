@@ -1,0 +1,84 @@
+public class Lock
+{
+    public Lock() {
+    }
+
+    private int activeReadLocks = 0;
+    private int waitingReadLocks = 0;
+    private int activeWriteLocks = 0;
+    private int waitingWriteLocks = 0;
+
+    private boolean allowReadLock() {
+        return this.activeWriteLocks == 0 && this.waitingWriteLocks == 0;
+    }
+
+    private boolean allowWriteLock() {
+        return this.activeReadLocks == 0 && this.activeWriteLocks == 0;
+    }
+
+    public synchronized void readLock() throws InterruptedException {
+        ++this.waitingReadLocks;
+        try {
+            while (!this.allowReadLock()) {
+                this.wait();
+            }
+            ++this.activeReadLocks;
+        } finally {
+            --this.waitingReadLocks;
+        }
+    }
+
+    public synchronized void readLock(long timeoutMillis) throws InterruptedException, TimeoutException {
+        final long n = System.currentTimeMillis() + timeoutMillis;
+        ++this.waitingReadLocks;
+        try {
+            while (!this.allowReadLock()) {
+                this.wait(timeoutMillis);
+                if (!this.allowReadLock() && (timeoutMillis = n - System.currentTimeMillis()) < 0L) {
+                    throw new TimeoutException();
+                }
+            }
+            ++this.activeReadLocks;
+        } finally {
+            --this.waitingReadLocks;
+        }
+    }
+
+    public synchronized void readUnlock() {
+        --this.activeReadLocks;
+        this.notifyAll();
+    }
+
+    public synchronized void writeLock() throws InterruptedException {
+        ++this.waitingWriteLocks;
+        try {
+            while (!this.allowWriteLock()) {
+                this.wait();
+            }
+            ++this.activeWriteLocks;
+        } finally {
+            --this.waitingWriteLocks;
+        }
+    }
+
+    public synchronized void writeLock(long timeoutMillis) throws InterruptedException, TimeoutException {
+        final long n = System.currentTimeMillis() + timeoutMillis;
+        ++this.waitingWriteLocks;
+        try {
+            if (!this.allowWriteLock()) {
+                this.wait(timeoutMillis);
+                if (!this.allowWriteLock() && (timeoutMillis = n - System.currentTimeMillis()) < 0L) {
+                    throw new TimeoutException();
+                }
+            }
+            ++this.activeWriteLocks;
+        } finally {
+            --this.waitingWriteLocks;
+        }
+    }
+
+    public synchronized void writeUnlock() {
+        --this.activeWriteLocks;
+        this.notifyAll();
+    }
+}
