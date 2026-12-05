@@ -26,6 +26,7 @@ jobs:
       - uses: nbauma109/sonarcloud-issues-action@d9f8b0d3794d27874514e0459b8e60d8141600b0
         id: sonarcloud
         with:
+          publish-comment: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
           commit-sha: ${{ inputs.commit_sha || github.event.pull_request.head.sha || github.sha }}
       - name: Upload historical inventory
         if: steps.sonarcloud.outputs.history-ready == 'true'
