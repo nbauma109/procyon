@@ -269,6 +269,40 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(ENCLOSING_TARGETS_AND_BOUNDS, "-g:none");
     }
 
+    private static final String ASSIGNMENTS_AND_ANCESTORS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Job extends Runnable, Serializable {}\n" +
+        "    public interface F<T extends Number & Runnable> { T get(); }\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface G<T> extends Parent<T> { List<T> get(); }\n" +
+        "    public interface M extends Parent<String> {}\n" +
+        "    static Supplier<List<String>> local(boolean b) {\n" +
+        "        Supplier<List<String>> s = null;\n" +
+        "        if (b) s = (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "        return s;\n" +
+        "    }\n" +
+        "    static <T extends Number & Runnable> F bounds(T t) { return (F<T> & Serializable) () -> t; }\n" +
+        "    static G ancestor() { return (G<String> & M & Serializable) ArrayList::new; }\n" +
+        "    static String over(Runnable r) { return \"runnable\" + kind(r); }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    static String kind(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof M) + (o instanceof Job);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kind(local(true)) + local(true).get() + kind(ancestor()) + ancestor().get()\n" +
+        "            + over((Runnable) (Runnable & Job) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void agreesWithAssignmentsBoundsAncestorsAndOverloads() throws Exception {
+        assertRoundTripsOf(ASSIGNMENTS_AND_ANCESTORS, "-g");
+        assertRoundTripsOf(ASSIGNMENTS_AND_ANCESTORS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

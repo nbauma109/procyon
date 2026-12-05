@@ -18,7 +18,9 @@ import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A call site of {@code LambdaMetafactory.altMetafactory} may ask for interfaces besides the
@@ -91,8 +93,32 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             cast = node.replaceWith(input -> new CastExpression(castType, (Expression) input));
         }
 
-        if (isAmbiguousArgument(cast, narrowed, interfaces)) {
-            cast.replaceWith(input -> new CastExpression(functionalType, (Expression) input));
+        keepSelectedOverload(cast, requested, narrowed, functionalType, interfaces, astBuilder);
+    }
+
+    /**
+     * Casts to the interface the call site asks for where whatever else the lambda implements would
+     * make it fit another overload.
+     */
+    private void keepSelectedOverload(
+        final CastExpression cast,
+        final TypeReference requested,
+        final TypeReference narrowed,
+        final AstType functionalType,
+        final List<TypeReference> interfaces,
+        final AstBuilder astBuilder) {
+
+        final List<TypeReference> additional = new ArrayList<>(interfaces);
+
+        if (narrowed != requested) {
+            additional.add(narrowed);
+        }
+
+        if (isAmbiguousArgument(cast, requested, additional)) {
+            final AstType selecting = narrowed == requested ? functionalType
+                                                            : astBuilder.convertType(MetadataHelper.erase(requested));
+
+            cast.replaceWith(input -> new CastExpression(selecting, (Expression) input));
         }
     }
 
@@ -246,6 +272,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final List<TypeReference> candidates = statedTypes(node);
 
+        candidates.add(typeFixedByMarkers(definition, markers(callSite)));
         candidates.add(node.getUserData(Keys.TYPE_REFERENCE));
 
         for (final TypeReference stated : candidates) {
@@ -263,6 +290,67 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return deriveType(definition, method, signature);
     }
 
+    /**
+     * Returns the type arguments an interface has to have for the markers to agree with it about the
+     * interfaces they share, or null if those do not tell all of them.
+     */
+    private static TypeReference typeFixedByMarkers(final TypeDefinition definition, final List<TypeReference> markers) {
+        final Map<String, TypeReference> variables = new HashMap<>();
+
+        for (final TypeReference marker : markers) {
+            unifyAncestors(definition, marker, variables);
+        }
+
+        final List<TypeReference> typeArguments = new ArrayList<>();
+
+        for (final GenericParameter variable : definition.getGenericParameters()) {
+            final TypeReference argument = variables.get(variable.getName());
+
+            if (argument == null) {
+                return null;
+            }
+
+            typeArguments.add(argument);
+        }
+
+        return definition.makeGenericType(typeArguments);
+    }
+
+    private static void unifyAncestors(
+        final TypeDefinition definition,
+        final TypeReference type,
+        final Map<String, TypeReference> variables) {
+
+        for (final TypeReference parent : MetadataHelper.getInterfaces(type)) {
+            final TypeDefinition resolved = parent.resolve();
+
+            if (parent instanceof IGenericInstance && resolved != null) {
+                final TypeReference inherited = MetadataHelper.asSuper(resolved, definition);
+
+                if (inherited != null) {
+                    unify(inherited, parent, variables);
+                }
+            }
+
+            unifyAncestors(definition, parent, variables);
+        }
+    }
+
+    /** Collects what the variables in a pattern stand for where it matches a type. */
+    private static void unify(final TypeReference pattern, final TypeReference actual, final Map<String, TypeReference> variables) {
+        if (pattern.isGenericParameter()) {
+            variables.put(pattern.getSimpleName(), actual);
+        }
+        else if (pattern instanceof IGenericInstance && actual instanceof IGenericInstance) {
+            final List<TypeReference> patterns = ((IGenericInstance) pattern).getTypeArguments();
+            final List<TypeReference> actuals = ((IGenericInstance) actual).getTypeArguments();
+
+            for (int i = 0; i < patterns.size() && i < actuals.size(); i++) {
+                unify(patterns.get(i), actuals.get(i), variables);
+            }
+        }
+    }
+
     /** Returns the types which the casts around an expression and what surrounds them state for it. */
     private List<TypeReference> statedTypes(final Expression node) {
         final List<TypeReference> result = new ArrayList<>();
@@ -276,7 +364,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             current = enclosingConditional(cast);
         }
 
-        final TypeReference assigned = assignedFieldType(current);
+        final TypeReference assigned = assignedType(current);
 
         if (assigned != null) {
             result.add(assigned);
@@ -415,12 +503,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final List<GenericParameter> variables = definition.getGenericParameters();
 
         for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
-            final GenericParameter variable = variables.get(i);
-
-            if (variable.hasExtendsBound() &&
-                !variable.getExtendsBound().isGenericParameter() &&
-                !implementsInterface(typeArguments.get(i), variable.getExtendsBound())) {
-
+            if (!isWithin(typeArguments.get(i), variables.get(i))) {
                 return false;
             }
         }
@@ -428,41 +511,51 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return true;
     }
 
-    /** Returns the type of the field an expression is assigned to, as seen on the object which has it. */
-    private TypeReference assignedFieldType(final AstNode node) {
-        if (!(node.getParent() instanceof AssignmentExpression)) {
+    private static boolean isWithin(final TypeReference argument, final GenericParameter variable) {
+        if (!variable.hasExtendsBound()) {
+            return true;
+        }
+
+        final List<TypeReference> bounds = boundsOf(argument);
+
+        return boundsOf(variable).stream().allMatch(
+            required -> bounds.stream().anyMatch(bound -> implementsInterface(bound, required))
+        );
+    }
+
+    /**
+     * Returns the type of what an expression is assigned to.  A field is seen as a member of the object
+     * which has it.
+     */
+    private TypeReference assignedType(final AstNode node) {
+        if (!(node.getParent() instanceof AssignmentExpression) ||
+            ((AssignmentExpression) node.getParent()).getRight() != node) {
+
             return null;
         }
 
-        final AssignmentExpression assignment = (AssignmentExpression) node.getParent();
-        final Expression left = assignment.getLeft();
+        final Expression left = ((AssignmentExpression) node.getParent()).getLeft();
         final MemberReference member = left.getUserData(Keys.MEMBER_REFERENCE);
+        final FieldDefinition field = member instanceof FieldReference ? ((FieldReference) member).resolve() : null;
+        final TypeReference type = field != null ? fieldType(field, left) : typeOf(left);
 
-        if (assignment.getRight() != node || !(member instanceof FieldReference)) {
-            return null;
-        }
+        return type != null && isInScope(type, null) ? type : null;
+    }
 
-        final FieldDefinition field = ((FieldReference) member).resolve();
-
-        if (field == null) {
-            return null;
-        }
-
-        TypeReference type = field.getFieldType();
-
-        final TypeReference owner = left instanceof MemberReferenceExpression
-                                    ? typeOf(((MemberReferenceExpression) left).getTarget())
+    private TypeReference fieldType(final FieldDefinition field, final Expression access) {
+        final TypeReference owner = access instanceof MemberReferenceExpression
+                                    ? typeOf(((MemberReferenceExpression) access).getTarget())
                                     : null;
 
         if (owner instanceof IGenericInstance) {
             final TypeReference declaringType = MetadataHelper.asSuper(field.getDeclaringType(), owner);
 
             if (declaringType != null) {
-                type = MetadataHelper.asMemberOf(field, declaringType).getFieldType();
+                return MetadataHelper.asMemberOf(field, declaringType).getFieldType();
             }
         }
 
-        return isInScope(type, null) ? type : null;
+        return field.getFieldType();
     }
 
     private TypeReference typeOf(final Expression expression) {
@@ -562,7 +655,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             typeArguments.add(MetadataHelper.erase(argument));
         }
 
-        return definition.makeGenericType(typeArguments);
+        final TypeReference derived = definition.makeGenericType(typeArguments);
+
+        return isWithinBounds((IGenericInstance) derived, definition) ? derived : MetadataHelper.erase(definition);
     }
 
     /**
