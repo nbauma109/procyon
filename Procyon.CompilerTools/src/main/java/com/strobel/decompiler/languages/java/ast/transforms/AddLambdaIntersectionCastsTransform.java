@@ -67,7 +67,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final CastExpression existing = castStatingType(node, narrowed);
         final TypeReference inferred = functionalType(node, callSite, narrowed);
-        final AstType functionalType = astBuilder.convertType(compatibleFunctionalType(inferred, interfaces));
+        final TypeReference function = compatibleFunctionalType(inferred, interfaces);
+        final AstType functionalType = astBuilder.convertType(function);
         final AstType castType;
 
         if (interfaces.isEmpty()) {
@@ -77,7 +78,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             final AstType[] additionalTypes = new AstType[interfaces.size()];
 
             for (int i = 0; i < additionalTypes.length; i++) {
-                additionalTypes[i] = astBuilder.convertType(MetadataHelper.erase(interfaces.get(i)));
+                additionalTypes[i] = astBuilder.convertType(additionalType(interfaces.get(i), function, interfaces));
             }
 
             castType = new IntersectionType(functionalType.clone(), additionalTypes);
@@ -120,6 +121,38 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
             cast.replaceWith(input -> new CastExpression(selecting, (Expression) input));
         }
+    }
+
+    /**
+     * Returns the type to name for an additional interface.  It is best left raw, unless a functional
+     * type without type arguments, or another such interface, fixes an ancestor they share.
+     */
+    private static TypeReference additionalType(
+        final TypeReference type,
+        final TypeReference functionalType,
+        final List<TypeReference> interfaces) {
+
+        final TypeDefinition definition = type.resolve();
+
+        if (functionalType instanceof IGenericInstance || definition == null || !definition.isGenericDefinition()) {
+            return MetadataHelper.erase(type);
+        }
+
+        final List<TypeReference> fixing = new ArrayList<>();
+
+        fixing.add(functionalType);
+
+        for (final TypeReference other : interfaces) {
+            final TypeDefinition resolved = other.resolve();
+
+            if (resolved != null && !resolved.isGenericDefinition()) {
+                fixing.add(resolved);
+            }
+        }
+
+        final TypeReference fixed = typeFixedByMarkers(definition, fixing);
+
+        return fixed != null && isWithinBounds((IGenericInstance) fixed, definition) ? fixed : MetadataHelper.erase(type);
     }
 
     private static TypeReference compatibleFunctionalType(
@@ -377,8 +410,69 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         result.add(passedAsType(current));
+        result.addAll(lambdaResultTypes(current));
 
         return result;
+    }
+
+    /** Returns what the lambda which has an expression as its result may be expected to return. */
+    private List<TypeReference> lambdaResultTypes(final Expression node) {
+        final List<TypeReference> result = new ArrayList<>();
+        final LambdaExpression lambda = lambdaReturning(node);
+        final DynamicCallSite callSite = lambda != null ? lambda.getUserData(Keys.DYNAMIC_CALL_SITE) : null;
+
+        if (callSite == null) {
+            return result;
+        }
+
+        final List<TypeReference> targets = statedTypes(lambda);
+
+        targets.add(lambda.getUserData(Keys.TYPE_REFERENCE));
+
+        for (final TypeReference target : targets) {
+            final TypeReference returned = returnTypeOf(withoutWildcards(target), callSite);
+
+            if (returned != null) {
+                result.add(returned);
+            }
+        }
+
+        return result;
+    }
+
+    private static LambdaExpression lambdaReturning(final Expression node) {
+        final AstNode parent = node.getParent();
+
+        if (parent instanceof LambdaExpression) {
+            return (LambdaExpression) parent;
+        }
+
+        if (parent instanceof ReturnStatement) {
+            for (AstNode ancestor = parent.getParent(); ancestor != null; ancestor = ancestor.getParent()) {
+                if (ancestor instanceof LambdaExpression) {
+                    return (LambdaExpression) ancestor;
+                }
+
+                if (ancestor instanceof MethodDeclaration) {
+                    break;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static TypeReference returnTypeOf(final TypeReference functionalType, final DynamicCallSite callSite) {
+        final TypeDefinition definition = functionalType != null ? functionalType.resolve() : null;
+
+        if (definition == null) {
+            return null;
+        }
+
+        final MethodReference method = functionMethod(definition, callSite.getMethodName(), callSite.getBootstrapArguments().get(2));
+        final MethodReference member = method != null ? MetadataHelper.asMemberOf(method, functionalType) : null;
+
+        return member != null ? member.getReturnType() : null;
     }
 
     /** Returns the type of the parameter an expression is passed as, if every name in it can be written here. */

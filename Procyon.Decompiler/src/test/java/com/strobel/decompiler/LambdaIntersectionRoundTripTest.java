@@ -317,6 +317,33 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(NARROWED_OVERLOAD, "-g");
     }
 
+    private static final String LAMBDA_RESULTS_AND_FIXED_ANCESTORS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F extends Parent<String> { String get(); }\n" +
+        "    public interface M<T> extends Parent<T> {}\n" +
+        "    static Supplier<Supplier<List<String>>> nested() {\n" +
+        "        return () -> (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "    }\n" +
+        "    static Supplier<Supplier<Supplier<List<String>>>> deeper() {\n" +
+        "        return () -> () -> (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "    }\n" +
+        "    static F fixed() { return (F & M<String> & Serializable) () -> \"x\"; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(nested().get()) + nested().get().get() + kind(deeper().get().get()) + kind(fixed()) + fixed().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void followsLambdaResultsAndFixedAncestors() throws Exception {
+        assertRoundTripsOf(LAMBDA_RESULTS_AND_FIXED_ANCESTORS, "-g");
+        assertRoundTripsOf(LAMBDA_RESULTS_AND_FIXED_ANCESTORS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
