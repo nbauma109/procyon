@@ -19,7 +19,6 @@ import com.strobel.decompiler.semantics.ResolveResult;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * A call site of {@code LambdaMetafactory.altMetafactory} may ask for interfaces besides the
