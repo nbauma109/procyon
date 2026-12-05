@@ -67,7 +67,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final CastExpression existing = castStatingType(node, narrowed);
         final TypeReference inferred = functionalType(node, callSite, narrowed);
-        final TypeReference function = compatibleFunctionalType(inferred, interfaces);
+        List<TypeReference> additional = additionalTypes(interfaces, inferred);
+        final TypeReference function = compatibleFunctionalType(inferred, additional);
+
+        if (function != inferred) {
+            additional = additionalTypes(interfaces, function);
+        }
+
         final AstType functionalType = astBuilder.convertType(function);
         final AstType castType;
 
@@ -78,7 +84,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             final AstType[] additionalTypes = new AstType[interfaces.size()];
 
             for (int i = 0; i < additionalTypes.length; i++) {
-                additionalTypes[i] = astBuilder.convertType(additionalType(interfaces.get(i), function, interfaces));
+                additionalTypes[i] = astBuilder.convertType(additional.get(i));
             }
 
             castType = new IntersectionType(functionalType.clone(), additionalTypes);
@@ -123,9 +129,19 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
     }
 
+    private static List<TypeReference> additionalTypes(final List<TypeReference> interfaces, final TypeReference functionalType) {
+        final List<TypeReference> result = new ArrayList<>();
+
+        for (final TypeReference type : interfaces) {
+            result.add(additionalType(type, functionalType, interfaces));
+        }
+
+        return result;
+    }
+
     /**
-     * Returns the type to name for an additional interface.  It is best left raw, unless a functional
-     * type without type arguments, or another such interface, fixes an ancestor they share.
+     * Returns the type to name for an additional interface.  It is best left raw, unless the functional
+     * type, or another interface without variables, fixes an ancestor they share.
      */
     private static TypeReference additionalType(
         final TypeReference type,
@@ -134,7 +150,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final TypeDefinition definition = type.resolve();
 
-        if (functionalType instanceof IGenericInstance || definition == null || !definition.isGenericDefinition()) {
+        if (definition == null || !definition.isGenericDefinition()) {
             return MetadataHelper.erase(type);
         }
 
@@ -160,7 +176,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final List<TypeReference> interfaces) {
 
         for (final TypeReference additional : interfaces) {
-            if (sharesRawGenericAncestor(functionalType, MetadataHelper.erase(additional))) {
+            if (sharesRawGenericAncestor(functionalType, additional)) {
                 return MetadataHelper.erase(functionalType);
             }
         }
@@ -388,13 +404,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     private List<TypeReference> statedTypes(final Expression node) {
         final List<TypeReference> result = new ArrayList<>();
 
-        Expression current = enclosingConditional(node);
+        Expression current = enclosingChoice(node);
 
         while (current.getParent() instanceof CastExpression) {
             final CastExpression cast = (CastExpression) current.getParent();
 
             result.add(cast.getType().toTypeReference());
-            current = enclosingConditional(cast);
+            current = enclosingChoice(cast);
         }
 
         final TypeReference assigned = assignedType(current);
@@ -904,7 +920,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     private static Argument argumentOf(final Expression node) {
-        final Expression argumentNode = enclosingConditional(node);
+        final Expression argumentNode = enclosingChoice(node);
         final AstNode parent = argumentNode.getParent();
         final AstNodeCollection<Expression> arguments;
 
@@ -943,17 +959,41 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return new Argument(parent, method, position + hidden, arguments.size() + hidden);
     }
 
-    /** Returns the outermost conditional an expression is a possible value of, or else the expression. */
-    private static Expression enclosingConditional(final Expression node) {
-        Expression argument = node;
+    /**
+     * Returns the outermost conditional or switch expression an expression is a possible value of, or
+     * else the expression.
+     */
+    private static Expression enclosingChoice(final Expression node) {
+        Expression result = node;
 
-        while (argument.getParent() instanceof ConditionalExpression &&
-               ((ConditionalExpression) argument.getParent()).getCondition() != argument) {
-
-            argument = (ConditionalExpression) argument.getParent();
+        for (Expression choice = choiceOf(result); choice != null; choice = choiceOf(result)) {
+            result = choice;
         }
 
-        return argument;
+        return result;
+    }
+
+    /** Returns the conditional or switch expression which may directly have the value of an expression. */
+    private static Expression choiceOf(final Expression node) {
+        final AstNode parent = node.getParent();
+
+        if (parent instanceof ConditionalExpression) {
+            return ((ConditionalExpression) parent).getCondition() != node ? (Expression) parent : null;
+        }
+
+        if (parent instanceof ExpressionStatement && parent.getParent() instanceof SwitchExpressionArm) {
+            return (Expression) parent.getParent().getParent();
+        }
+
+        if (parent instanceof BreakStatement && !((BreakStatement) parent).getYieldToken().isNull()) {
+            for (AstNode ancestor = parent.getParent(); ancestor != null; ancestor = ancestor.getParent()) {
+                if (ancestor instanceof SwitchExpression) {
+                    return (Expression) ancestor;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

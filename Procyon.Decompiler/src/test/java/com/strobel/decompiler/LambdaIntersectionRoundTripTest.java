@@ -344,6 +344,58 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(LAMBDA_RESULTS_AND_FIXED_ANCESTORS, "-g:none");
     }
 
+    private static final String SIBLINGS_OF_A_FIXED_ANCESTOR =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F<T> extends Parent<T> { String get(); }\n" +
+        "    public interface M<T> extends Parent<T> {}\n" +
+        "    public interface N extends Parent<String> {}\n" +
+        "    static F<String> three() { return (F<String> & M<String> & N & Serializable) () -> \"x\"; }\n" +
+        "    static Object unstated() { return (F<String> & M<String> & N & Serializable) () -> \"y\"; }\n" +
+        "    static String kind(Object o) {\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof M) + (o instanceof N);\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return kind(three()) + three().get() + kind(unstated());\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String SWITCH_RESULTS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    static Supplier<List<String>> arms(int n) {\n" +
+        "        return switch (n) {\n" +
+        "            case 0 -> (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "            default -> (Supplier<List<String>> & Serializable) LinkedList::new;\n" +
+        "        };\n" +
+        "    }\n" +
+        "    static Supplier<List<String>> yields(int n) {\n" +
+        "        return switch (n) {\n" +
+        "            case 0 -> { n++; yield (Supplier<List<String>> & Serializable) ArrayList::new; }\n" +
+        "            case 1 -> (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "            default -> (Supplier<List<String>> & Serializable) LinkedList::new;\n" +
+        "        };\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + (arms(0) instanceof Serializable) + arms(1).get() + (yields(0) instanceof Serializable)\n" +
+        "            + yields(1).get() + yields(2).get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void reconcilesSiblingsWithAFixedAncestor() throws Exception {
+        assertRoundTripsOf(SIBLINGS_OF_A_FIXED_ANCESTOR, "-g");
+    }
+
+    @Test
+    public void followsTheResultsOfSwitchExpressions() throws Exception {
+        assumeTrue("switch expressions need Java 16", SourceVersion.latest().ordinal() >= 16);
+        assertRoundTripsOf(SWITCH_RESULTS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
