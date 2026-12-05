@@ -591,7 +591,7 @@ public final class CollectionUtilities {
         }
 
         if (first instanceof List<?> && second instanceof List<?>) {
-            return sequenceDeepEquals((List<?>) first, (List<?>) second);
+            return sequenceEquals((List<?>) first, (List<?>) second);
         }
 
         final Iterator<? extends T> firstIterator = first.iterator();
@@ -768,7 +768,7 @@ public final class CollectionUtilities {
         @Override
         public T next() {
             if (!hasNext()) {
-                throw new IllegalStateException();
+                throw new NoSuchElementException();
             }
             state = STATE_NEED_NEXT;
             return next;

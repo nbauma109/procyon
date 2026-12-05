@@ -296,9 +296,13 @@ public class MethodReader {
                 }
 
                 case WideConstant: {
-                    final int constantToken = b.readUnsignedShort();
-                    //noinspection RedundantTypeArguments
-                    instruction = new Instruction(op, _scope.<Object>lookupConstant(constantToken));
+                    final Object entry = _scope.lookup(b.readUnsignedShort());
+                    if (entry instanceof ConstantPool.ConstantEntry) {
+                        instruction = new Instruction(op, ((ConstantPool.ConstantEntry) entry).getConstantValue());
+                    }
+                    else {
+                        instruction = new Instruction(op, entry);
+                    }
                     break;
                 }
 

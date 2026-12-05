@@ -59,3 +59,28 @@ build with Maven and run its tests with Surefire.
 ```sh
 python3 -m unittest discover -s roundtrip
 ```
+
+### Bytecode emitter replay
+
+The CompilerTools unit suite also regenerates eligible methods from the Java 8
+runtime archive and a small set of standard-library classes with Procyon's
+Reflection emitter. It reparses the generated class bytes, compares method
+descriptors and normalized instructions (including symbolic branch targets),
+and loads the classes with JVM verification enabled. Selected trusted
+standard-library methods are also compared on deterministic input values.
+
+The current replay subset supports static methods with primitive signatures,
+numeric constants, local variables, arithmetic and branches. Unsupported
+signatures, operands and exception handlers are counted by reason; a verification
+failure or mismatch in an eligible method fails the test.
+
+To scan additional archives without running their methods or test suites:
+
+```sh
+PROCYON_REPLAY_JARS=/absolute/path/to/library.jar ./gradlew :Procyon.CompilerTools:test --tests '*BytecodeReplayTests'
+```
+
+Multiple archives can be separated by the platform path separator. Generated
+class bytes are kept in memory. Only the fixed standard-library subset is
+invoked for behavioral comparisons; additional archives are structurally
+validated without loading their original classes into the JVM.

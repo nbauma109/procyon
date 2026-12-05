@@ -1,0 +1,44 @@
+public class InnerClassRelations {
+    public static void main(final String[] args) {
+        final InnerClassRelations t = new InnerClassRelations();
+        final A a = t.new A();
+        final A.B b = a.new B(a);
+        final A.D d = a.new D(a, b);
+        final A.D d2 = new Object() {
+            class Inner {
+                A.D getD() {
+                    final InnerClassRelations t = new InnerClassRelations();
+                    final A a = t.new A();
+                    final A.B b = a.new B(a);
+                    final A.D d = a.new D(a, b);
+                    return d;
+                }
+            }
+        }.new Inner().getD();
+        System.out.println(d.getClass().getSuperclass().getName());
+        System.out.println(d2.getClass().getName());
+    }
+
+    public class A extends InnerClassRelations {
+        public A() {
+        }
+
+        public class B extends A {
+            public B(final A a) {
+                a.super();
+            }
+
+            public class C extends B {
+                public C(final A a) {
+                    a.super(a);
+                }
+            }
+        }
+
+        public class D extends B.C {
+            public D(final A a, final B b) {
+                b.super(a);
+            }
+        }
+    }
+}

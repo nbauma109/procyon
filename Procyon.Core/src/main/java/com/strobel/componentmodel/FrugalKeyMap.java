@@ -266,11 +266,11 @@ final class ArrayKeyMap implements FrugalKeyMap {
                 if (newLength == 2) {
                     switch (i) {
                         case 0:
-                            return new PairKeyMap(1, oldValues[1], oldKeys[2], oldValues[2]);
+                            return new PairKeyMap(oldKeys[1], oldValues[1], oldKeys[2], oldValues[2]);
                         case 1:
-                            return new PairKeyMap(0, oldValues[0], oldKeys[2], oldValues[2]);
+                            return new PairKeyMap(oldKeys[0], oldValues[0], oldKeys[2], oldValues[2]);
                         default:
-                            return new PairKeyMap(0, oldValues[0], oldKeys[1], oldValues[1]);
+                            return new PairKeyMap(oldKeys[0], oldValues[0], oldKeys[1], oldValues[1]);
                     }
                 }
 

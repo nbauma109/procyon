@@ -1,0 +1,126 @@
+package com.strobel.assembler.ir;
+
+import com.strobel.assembler.metadata.MetadataSystem;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.TypeDefinition;
+import org.junit.Test;
+
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+public class StackMapAnalyzerTests {
+    @Test
+    public void computesFramesForBranchesAndLoops() {
+        assertFrames("choose");
+        assertFrames("sum");
+    }
+
+    @Test
+    public void computesFramesForSwitchTargets() {
+        assertFrames("denseSwitch");
+        assertFrames("sparseSwitch");
+    }
+
+    @Test
+    public void computesFramesForExceptionHandlers() {
+        assertFrames("divide");
+    }
+
+    @Test
+    public void computesNoFramesForStraightLineMethod() {
+        assertTrue(StackMapAnalyzer.computeStackMapTable(method("identity").getBody()).isEmpty());
+    }
+
+    @Test
+    public void computesCompressedFrameKinds() {
+        final Frame empty = frame(FrameValue.EMPTY_VALUES);
+        final Frame integer = frame(new FrameValue[]{FrameValue.INTEGER});
+        final Frame floating = frame(new FrameValue[]{FrameValue.FLOAT});
+        assertEquals(FrameType.Same, Frame.computeDelta(empty, empty).getFrameType());
+        assertEquals(FrameType.Append, Frame.computeDelta(empty, integer).getFrameType());
+        assertEquals(FrameType.Chop, Frame.computeDelta(integer, empty).getFrameType());
+        assertEquals(FrameType.Full, Frame.computeDelta(integer, floating).getFrameType());
+        final Frame onStack = new Frame(FrameType.New, FrameValue.EMPTY_VALUES,
+                                       new FrameValue[]{FrameValue.INTEGER});
+        assertEquals(FrameType.Same1, Frame.computeDelta(empty, onStack).getFrameType());
+    }
+
+    private static Frame frame(final FrameValue[] locals) {
+        return new Frame(FrameType.New, locals, FrameValue.EMPTY_VALUES);
+    }
+
+    private static MethodDefinition method(final String name) {
+        final TypeDefinition type = MetadataSystem.instance()
+            .lookupType(Fixture.class.getName().replace('.', '/')).resolve();
+        assertNotNull(type);
+        for (final MethodDefinition method : type.getDeclaredMethods()) {
+            if (name.equals(method.getName())) {
+                return method;
+            }
+        }
+        throw new AssertionError("Missing fixture method: " + name);
+    }
+
+    private static void assertFrames(final String name) {
+        final MethodDefinition definition = method(name);
+        final List<StackMapFrame> frames = StackMapAnalyzer.computeStackMapTable(definition.getBody());
+        assertFalse(name, frames.isEmpty());
+        int previous = -1;
+        for (final StackMapFrame frame : frames) {
+            assertNotNull(frame.getFrame());
+            final Instruction instruction = frame.getStartInstruction();
+            assertTrue(definition.getBody().getInstructions().contains(instruction));
+            assertTrue(instruction.getOffset() > previous);
+            previous = instruction.getOffset();
+        }
+    }
+
+    public static class Fixture {
+        public static int identity(final int value) {
+            return value;
+        }
+
+        public static int choose(final int value) {
+            if (value < 0) {
+                return -value;
+            }
+            return value;
+        }
+
+        public static int sum(final int[] values) {
+            int result = 0;
+            for (final int value : values) {
+                result += value;
+            }
+            return result;
+        }
+
+        public static int denseSwitch(final int value) {
+            switch (value) {
+                case 1: return 10;
+                case 2: return 20;
+                case 3: return 30;
+                default: return -1;
+            }
+        }
+
+        public static int sparseSwitch(final int value) {
+            switch (value) {
+                case 1: return 10;
+                case 100: return 20;
+                case 1000: return 30;
+                default: return -1;
+            }
+        }
+
+        public static int divide(final int left, final int right) {
+            try {
+                return left / right;
+            }
+            catch (final ArithmeticException exception) {
+                return -1;
+            }
+        }
+    }
+}

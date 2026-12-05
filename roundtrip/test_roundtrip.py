@@ -175,6 +175,29 @@ class ProjectTests(unittest.TestCase):
         with mock.patch.object(self.project, "test", lambda *_: (True, {"a.T#x": "failed"})):
             self.assertEqual({"a.T#x": "failed"}, self.project.baseline())
 
+    def test_instruments_only_the_decompiler_process_when_requested(self):
+        agent = os.path.join(self.directory, "jacocoagent.jar")
+        data = os.path.join(self.directory, "coverage", "roundtrip.exec")
+        write(agent)
+        self.project.options = roundtrip.parse_arguments([
+            "--work-dir", self.directory, "--jar", agent,
+            "--coverage-agent", agent, "--coverage-data", data,
+        ])
+        self.project.dependencies = []
+        write(os.path.join(self.project.original, "a/B.class"))
+        with mock.patch.object(roundtrip, "run", return_value=(0, "")) as run:
+            self.project.decompile({"a/B": ["a/B.class"]})
+        command = run.call_args[0][0]
+        self.assertEqual("-javaagent:%s=destfile=%s,append=true,includes=com.strobel.*" %
+                         (agent, data), command[1])
+        self.assertEqual("-cp", command[2])
+        self.assertTrue(os.path.isdir(os.path.dirname(data)))
+
+    def test_rejects_incomplete_coverage_configuration(self):
+        for argument in ("--coverage-agent", "--coverage-data"):
+            with self.assertRaises(SystemExit):
+                roundtrip.parse_arguments([argument, "coverage"])
+
     def test_requires_the_recompiled_class_file(self):
         write(os.path.join(self.project.original, "a/B.class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
         decompiled = os.path.join(self.directory, "decompiled")

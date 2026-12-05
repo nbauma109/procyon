@@ -3,5 +3,10 @@ compileTestJava.options.encoding = 'UTF-8'
 dependencies {
     api project(':Procyon.Core')
     testImplementation project(':Procyon.Reflection')
+    testImplementation project(':Procyon.Expressions')
     testImplementation files('src/test/resources')
+}
+
+test {
+    jvmArgs '-Xverify:all'
 }

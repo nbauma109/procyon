@@ -786,7 +786,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         @Override
         public void visitMethodHandle(final MethodHandleEntry info) {
             codeStream.writeByte(info.getTag().value);
-            codeStream.writeShort(info.referenceKind.ordinal());
+            codeStream.writeByte(info.referenceKind.tag);
             codeStream.writeShort(info.referenceIndex);
         }
 

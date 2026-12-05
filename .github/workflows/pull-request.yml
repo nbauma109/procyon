@@ -38,10 +38,10 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/sonarcloud-issues.yml
 
-  # Codecov reports on its own, after the coverage job has uploaded to it.
+  # Codecov reports on its own, after the coverage and round-trip jobs have both uploaded to it.
   codecov-gate:
     name: Codecov gate
-    needs: coverage
+    needs: [coverage, round-trip]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

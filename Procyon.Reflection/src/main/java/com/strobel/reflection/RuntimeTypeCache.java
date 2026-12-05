@@ -50,6 +50,7 @@ final class RuntimeTypeCache<T> {
     static final String BINDING_FLAGS_ARGUMENT_NAME = "bindingFlags";
     static final String PARAMETERS_ARGUMENT_NAME = "parameters";
     static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
+    static final String THROWN_TYPES_PARAMETER = "thrownTypes";
 
     private enum WhatsCached {
         Nothing,
@@ -480,7 +481,8 @@ final class RuntimeTypeCache<T> {
                             _typeCache,
                             modifiers,
                             bindingFlags,
-                            method.getParameters()
+                            method.getParameters(),
+                            method.getThrownTypes()
                         )
                     );
                     list = (ArrayList<T>) constructorList;
@@ -732,7 +734,8 @@ final class RuntimeTypeCache<T> {
                     _typeCache,
                     modifiers,
                     bindingFlags,
-                    constructor.getParameters()
+                    constructor.getParameters(),
+                    constructor.getThrownTypes()
                 );
 
                 list.add(runtimeConstructorInfo);
@@ -835,6 +838,7 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
     private final Set<BindingFlags> _bindingFlags;
     private final int _modifiers;
     private final ParameterList _parameters;
+    private final TypeList declaredThrownTypes;
     private final SignatureType _signatureType;
 
     RuntimeConstructorInfo(
@@ -842,13 +846,15 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
         final RuntimeTypeCache<?> reflectedTypeCache,
         final int modifiers,
         final Set<BindingFlags> bindingFlags,
-        final ParameterList parameters) {
+        final ParameterList parameters,
+        final TypeList thrownTypes) {
 
         _rawConstructor = VerifyArgument.notNull(rawConstructor, "rawConstructor");
         _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, RuntimeTypeCache.REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
         _bindingFlags = VerifyArgument.notNull(bindingFlags, RuntimeTypeCache.BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
         _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
+        declaredThrownTypes = VerifyArgument.notNull(thrownTypes, RuntimeTypeCache.THROWN_TYPES_PARAMETER);
         _signatureType = new SignatureType(PrimitiveTypes.Void, _parameters.getParameterTypes());
     }
 
@@ -864,6 +870,11 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
     @Override
     public ParameterList getParameters() {
         return _parameters;
+    }
+
+    @Override
+    public TypeList getThrownTypes() {
+        return declaredThrownTypes;
     }
 
     @Override
@@ -955,7 +966,7 @@ final class RuntimeMethodInfo extends MethodInfo {
         }
 
         _signatureType = new SignatureType(actualReturnType, _parameters.getParameterTypes());
-        _thrownTypes = VerifyArgument.notNull(thrownTypes, "thrownTypes");
+        _thrownTypes = VerifyArgument.notNull(thrownTypes, RuntimeTypeCache.THROWN_TYPES_PARAMETER);
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
     }
 
@@ -1113,7 +1124,7 @@ final class ErasedMethod extends MethodInfo {
         _declaringType = VerifyArgument.notNull(declaringType, RuntimeTypeCache.DECLARING_TYPE_ARGUMENT_NAME);
         _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
         _signatureType = new SignatureType(VerifyArgument.notNull(returnType, "returnType"), _parameters.getParameterTypes());
-        _thrownTypes = VerifyArgument.notNull(thrownTypes, "thrownTypes");
+        _thrownTypes = VerifyArgument.notNull(thrownTypes, RuntimeTypeCache.THROWN_TYPES_PARAMETER);
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
     }
 
@@ -1252,7 +1263,7 @@ final class RuntimeFieldInfo extends FieldInfo {
 
     @Override
     public boolean isEnumConstant() {
-        return false;
+        return _rawField.isEnumConstant();
     }
 
     @Override
@@ -1343,7 +1354,7 @@ final class ErasedField extends FieldInfo {
 
     @Override
     public boolean isEnumConstant() {
-        return false;
+        return _baseField.isEnumConstant();
     }
 
     @Override

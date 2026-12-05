@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.ParameterDefinition;
+import com.strobel.assembler.metadata.JvmType;
 import com.strobel.assembler.metadata.CommonTypeReferences;
 import com.strobel.assembler.metadata.DynamicCallSite;
 import com.strobel.assembler.metadata.MethodReference;
@@ -76,7 +78,7 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
 
         if ("java/lang/invoke/StringConcatFactory".equals(bootstrapMethod.getDeclaringType().getInternalName())) {
             if ("makeConcat".equals(bootstrapMethod.getName())) {
-                handleIndyConcatWithConstants(parent, callSite, arguments);
+                handleIndyConcat(parent, callSite, arguments);
             }
             else if ("makeConcatWithConstants".equals(bootstrapMethod.getName())) {
                 handleIndyConcatWithConstants(parent, callSite, arguments);
@@ -86,16 +88,20 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         return null;
     }
 
-    private void handleIndyConcat(final InvocationExpression parent, final AstNodeCollection<Expression> arguments) {
+    private void handleIndyConcat(final InvocationExpression parent,
+                                  final DynamicCallSite callSite,
+                                  final AstNodeCollection<Expression> arguments) {
         if (arguments.isEmpty()) {
             return;
         }
 
         final List<Expression> operands = new ArrayList<>(arguments);
 
+        typeLiterals(operands, callSite.getMethodType().getParameters());
+
         Expression concatenation = null;
 
-        if (!anyIsString(operands, 0, 2)) {
+        if (needsLeadingString(operands)) {
             concatenation = new PrimitiveExpression(Expression.MYSTERY_OFFSET, "");
         }
 
@@ -109,6 +115,33 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         }
 
         parent.replaceWith(concatenation);
+    }
+
+    /**
+     * Writes constants as the call site takes them: the bytecode does not tell a character or a
+     * boolean constant from a number, and they do not concatenate alike.
+     */
+    private static void typeLiterals(final List<Expression> operands, final List<ParameterDefinition> parameters) {
+        for (int i = 0, n = Math.min(operands.size(), parameters.size()); i < n; i++) {
+            final Expression operand = operands.get(i);
+
+            if (!(operand instanceof PrimitiveExpression) ||
+                !(((PrimitiveExpression) operand).getValue() instanceof Number)) {
+
+                continue;
+            }
+
+            final PrimitiveExpression literal = (PrimitiveExpression) operand;
+            final int value = ((Number) literal.getValue()).intValue();
+            final JvmType type = parameters.get(i).getParameterType().getSimpleType();
+
+            if (type == JvmType.Character) {
+                literal.setValue((char) value);
+            }
+            else if (type == JvmType.Boolean) {
+                literal.setValue(value != 0);
+            }
+        }
     }
 
     private void handleIndyConcatWithConstants(final InvocationExpression parent,
@@ -131,7 +164,7 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
             final int nextMarker = nextMarker(pattern, i);
 
             if (nextMarker < 0) {
-                if (i < pattern.length() - 1) {
+                if (i < pattern.length()) {
                     operands.add(new PrimitiveExpression(Expression.MYSTERY_OFFSET, pattern.substring(i)));
                 }
                 break;
@@ -161,7 +194,7 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
             return; // FAIL.
         }
 
-        if (!anyIsString(operands, 0, 2)) {
+        if (needsLeadingString(operands)) {
             operands.add(0, new PrimitiveExpression(Expression.MYSTERY_OFFSET, ""));
         }
 
@@ -176,6 +209,21 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         }
 
         parent.replaceWith(concatenation);
+    }
+
+    /**
+     * Tells whether an empty string has to start a concatenation for it to yield a string.  A single
+     * operand needs one unless it is a literal: even a {@code String} may be {@code null}.
+     */
+    private boolean needsLeadingString(final List<Expression> operands) {
+        if (operands.size() == 1) {
+            final Expression operand = operands.get(0);
+
+            return !(operand instanceof PrimitiveExpression &&
+                     ((PrimitiveExpression) operand).getValue() instanceof String);
+        }
+
+        return !anyIsString(operands, 0, 2);
     }
 
     private static int nextMarker(final String pattern, final int start) {
