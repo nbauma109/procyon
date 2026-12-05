@@ -8,3 +8,6 @@ javac --release 11 -d java11 Java11Resources.java
 javac --release 17 -d java17 Java17Features.java
 javac --release 11 -XDstringConcat=indy -d concat PlainConcat.java
 ```
+
+The classes under `samples` are the sample programs of the other tests, one folder per program,
+compiled with `javac --release 11 -encoding UTF-8`.

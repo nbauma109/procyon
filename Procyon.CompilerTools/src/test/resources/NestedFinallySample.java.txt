@@ -1,0 +1,29 @@
+public class NestedFinallySample {
+    private static int counter;
+
+    static int nestedFinally(int value) {
+        try {
+            try {
+                value = 100 / value;
+            }
+            finally {
+                value++;
+            }
+        }
+        catch (final ArithmeticException e) {
+            return -value;
+        }
+        finally {
+            counter += value;
+        }
+        return value;
+    }
+
+    public static void main(final String[] args) {
+        final StringBuilder log = new StringBuilder();
+        for (final int value : new int[] { 0, -1, 5 }) {
+            log.append(nestedFinally(value)).append(',').append(counter).append(';');
+        }
+        System.out.println(log);
+    }
+}
