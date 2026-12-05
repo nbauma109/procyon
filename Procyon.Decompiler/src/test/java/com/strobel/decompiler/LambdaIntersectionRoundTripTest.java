@@ -174,6 +174,32 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(VARIABLE_ARGUMENTS, "-g");
     }
 
+    private static final String SHARED_ANCESTOR_AND_TARGETS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    interface Parent<T> {}\n" +
+        "    interface F<T> extends Parent<T> { String get(); }\n" +
+        "    interface M<T> extends Parent<T> { String get(); }\n" +
+        "    static F<String> sibling() { return (F<String> & M<String> & Serializable) () -> \"x\"; }\n" +
+        "    static Supplier<List<String>> field = (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "    static String over(Runnable r) { return \"runnable\" + (r instanceof Serializable); }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    static String conditional(boolean b) {\n" +
+        "        return over((Runnable)(b ? (Runnable & Serializable) () -> {} : (Runnable & Serializable) () -> {}));\n" +
+        "    }\n" +
+        "    public static String run() {\n" +
+        "        return sibling().get() + (sibling() instanceof M) + field.get().size() + conditional(true) + conditional(false);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsSharedGenericAncestorsAndStatedTargets() throws Exception {
+        assertRoundTripsOf(SHARED_ANCESTOR_AND_TARGETS, "-g");
+        assertRoundTripsOf(SHARED_ANCESTOR_AND_TARGETS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

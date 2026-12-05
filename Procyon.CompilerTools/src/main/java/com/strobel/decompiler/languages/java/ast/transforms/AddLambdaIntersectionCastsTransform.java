@@ -19,6 +19,7 @@ import com.strobel.decompiler.semantics.ResolveResult;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A call site of {@code LambdaMetafactory.altMetafactory} may ask for interfaces besides the
@@ -64,7 +65,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         final CastExpression existing = castStatingType(node, narrowed);
-        final AstType functionalType = astBuilder.convertType(functionalType(node, callSite, narrowed));
+        final TypeReference inferred = functionalType(node, callSite, narrowed);
+        final AstType functionalType = astBuilder.convertType(compatibleFunctionalType(inferred, interfaces));
         final AstType castType;
 
         if (interfaces.isEmpty()) {
@@ -93,6 +95,37 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         if (isAmbiguousArgument(cast, narrowed, interfaces)) {
             cast.replaceWith(input -> new CastExpression(functionalType, (Expression) input));
         }
+    }
+
+    private static TypeReference compatibleFunctionalType(
+        final TypeReference functionalType,
+        final List<TypeReference> interfaces) {
+
+        for (final TypeReference additional : interfaces) {
+            if (sharesRawGenericAncestor(functionalType, MetadataHelper.erase(additional))) {
+                return MetadataHelper.erase(functionalType);
+            }
+        }
+
+        return functionalType;
+    }
+
+    private static boolean sharesRawGenericAncestor(final TypeReference functionalType, final TypeReference additional) {
+        if (MetadataHelper.isRawType(additional)) {
+            final TypeReference ancestor = MetadataHelper.asSuper(additional, functionalType);
+
+            if (ancestor != null && !MetadataHelper.isRawType(ancestor)) {
+                return true;
+            }
+        }
+
+        for (final TypeReference parent : MetadataHelper.getInterfaces(additional)) {
+            if (sharesRawGenericAncestor(functionalType, parent)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -239,6 +272,12 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             result.add(((CastExpression) current).getType().toTypeReference());
         }
 
+        final TypeReference assigned = assignedFieldType(current);
+
+        if (assigned != null) {
+            result.add(assigned);
+        }
+
         final AstType declared = declaredType(current.getParent());
 
         if (declared != null) {
@@ -248,10 +287,33 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return result;
     }
 
+    private static TypeReference assignedFieldType(final AstNode node) {
+        if (!(node.getParent() instanceof AssignmentExpression)) {
+            return null;
+        }
+
+        final AssignmentExpression assignment = (AssignmentExpression) node.getParent();
+        final MemberReference member = assignment.getLeft().getUserData(Keys.MEMBER_REFERENCE);
+
+        if (assignment.getRight() != node || !(member instanceof FieldReference)) {
+            return null;
+        }
+
+        final FieldDefinition field = ((FieldReference) member).resolve();
+
+        return Optional.ofNullable(field).map(FieldDefinition::getFieldType).orElse(null);
+    }
+
     /** Returns the type declared for a variable which is initialized, or for a result which is returned. */
     private static AstType declaredType(final AstNode parent) {
-        if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
-            return ((VariableDeclarationStatement) parent.getParent()).getType();
+        if (parent instanceof VariableInitializer) {
+            if (parent.getParent() instanceof VariableDeclarationStatement) {
+                return ((VariableDeclarationStatement) parent.getParent()).getType();
+            }
+
+            if (parent.getParent() instanceof FieldDeclaration) {
+                return ((FieldDeclaration) parent.getParent()).getReturnType();
+            }
         }
 
         if (parent instanceof ReturnStatement) {
@@ -397,7 +459,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final TypeReference functionalType,
         final List<TypeReference> interfaces) {
 
-        final AstNode parent = node.getParent();
+        final Expression argumentNode = enclosingArgument(node);
+        final AstNode parent = argumentNode.getParent();
         final AstNodeCollection<Expression> arguments;
 
         if (parent instanceof InvocationExpression) {
@@ -414,7 +477,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         int position = 0;
 
         for (final Expression argument : arguments) {
-            if (argument == node) {
+            if (argument == argumentNode) {
                 break;
             }
 
@@ -446,6 +509,18 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return false;
+    }
+
+    private static Expression enclosingArgument(final Expression node) {
+        Expression argument = node;
+
+        while (argument.getParent() instanceof ConditionalExpression &&
+               ((ConditionalExpression) argument.getParent()).getCondition() != argument) {
+
+            argument = (ConditionalExpression) argument.getParent();
+        }
+
+        return argument;
     }
 
     /**
