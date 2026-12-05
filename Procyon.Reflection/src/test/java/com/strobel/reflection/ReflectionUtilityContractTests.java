@@ -81,8 +81,11 @@ public class ReflectionUtilityContractTests {
                      set(null, Public, Instance, null, Public, DeclaredOnly, Instance));
         assertEquals(Collections.singleton(Static), set(null, Static, Static, null));
         assertTrue(set(null, null, null).isEmpty());
-        assertThrows(UnsupportedOperationException.class, () -> set(Public, Instance).add(Static));
-        assertThrows(UnsupportedOperationException.class, () -> set(Public, Instance, DeclaredOnly).add(Static));
+        final Set<BindingFlags> pair = set(Public, Instance);
+        final Set<BindingFlags> triple = set(Public, Instance, DeclaredOnly);
+
+        assertThrows(UnsupportedOperationException.class, () -> pair.add(Static));
+        assertThrows(UnsupportedOperationException.class, () -> triple.add(Static));
     }
 
     @Test

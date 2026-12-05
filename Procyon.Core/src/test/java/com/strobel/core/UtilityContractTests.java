@@ -30,13 +30,13 @@ public class UtilityContractTests {
     @Test
     public void honorsTripleEqualityAndHashContracts() {
         final Triple<Integer, Integer, Integer> value = Triple.create(1, 2, 3);
-        assertTrue(value.equals((Object) value));
-        assertFalse(value.equals((Object) "value"));
+        assertEquals(value, value);
+        assertNotEquals(value, "value");
         assertFalse(value.equals((Triple<Integer, Integer, Integer>) null));
-        assertTrue(value.equals((Object) Triple.create(1, 2, 3)));
-        assertFalse(value.equals((Object) Triple.create(0, 2, 3)));
-        assertFalse(value.equals((Object) Triple.create(1, 0, 3)));
-        assertFalse(value.equals((Object) Triple.create(1, 2, 0)));
+        assertEquals(value, Triple.create(1, 2, 3));
+        assertNotEquals(value, Triple.create(0, 2, 3));
+        assertNotEquals(value, Triple.create(1, 0, 3));
+        assertNotEquals(value, Triple.create(1, 2, 0));
         assertTrue(value.equals(Triple.create(1, 2, 3)));
         assertFalse(value.equals(Triple.create(0, 2, 3)));
         assertFalse(value.equals(Triple.create(1, 0, 3)));
