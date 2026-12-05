@@ -29,6 +29,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.issue.pull_request &&
        github.event.comment.user.login == 'chatgpt-codex-connector[bot]' &&
+       contains(github.event.comment.body, '<!-- codex-review-receipt:v1 -->') &&
        contains(github.event.comment.body, 'find any major issues'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -36,6 +37,7 @@ jobs:
       actions: write
       checks: read
       contents: write
+      issues: write
       pull-requests: write
       statuses: read
     env:
@@ -62,20 +64,26 @@ jobs:
           jq --exit-status --arg repository "${REPOSITORY}" --arg owner "${OWNER}" --arg base "${DEFAULT_BRANCH}" \
               '.head.repo.full_name == $repository and .user.login == $owner and .base.ref == $base' \
               <<< "${pull_request}" > /dev/null || leave "only the owner's pull requests into ${DEFAULT_BRANCH} are merged."
-          jq --exit-status '[.labels[].name] | index("hold") | not' <<< "${pull_request}" > /dev/null \
-              || leave "it is on hold."
           sha="$(jq -r '.head.sha' <<< "${pull_request}")"
 
           verdicts="$(gh api --paginate "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments?per_page=100" \
-              --jq '.[] | select(.user.login == "chatgpt-codex-connector[bot]" and (.body | contains("find any major issues")))
-                  | .body | capture("Reviewed commit:\\*\\* `(?<commit>[0-9a-f]{7,40})`") | .commit')"
+              --jq '.[] | select(.user.login == "chatgpt-codex-connector[bot]"
+                  and (.body | contains("<!-- codex-review-receipt:v1 -->"))
+                  and (.body | contains("Codex Review: Didn" + ([39] | implode) + "t find any major issues.")))
+                  | [.id, (.body | capture("Reviewed commit:\\*\\* `(?<commit>[0-9a-f]{7,40})`") | .commit)] | @tsv')"
           clean=false
-          for commit in ${verdicts}; do
-            if [[ "${sha}" == "${commit}"* ]]; then
+          while IFS=$'\t' read -r comment commit; do
+            if [[ -n "${commit}" && "${sha}" == "${commit}"* ]]; then
               clean=true
+              if ! gh api --method POST "repos/${REPOSITORY}/issues/comments/${comment}/reactions" \
+                  --silent -f content=hooray; then
+                echo "::warning::Could not acknowledge Codex comment ${comment}."
+              fi
             fi
-          done
+          done <<< "${verdicts}"
           "${clean}" || leave "Codex has not found its head ${sha} free of major issues."
+          jq --exit-status '[.labels[].name] | index("hold") | not' <<< "${pull_request}" > /dev/null \
+              || leave "it is on hold."
 
           results="$(gh api --paginate "repos/${REPOSITORY}/commits/${sha}/check-runs?per_page=100" \
               --jq '.check_runs[] | [.name, .status, .conclusion // "none"] | @tsv')"

@@ -4,6 +4,7 @@ name: Pull request
 # once all the conditions it needs are there.  The last one requests the Codex review.
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -69,13 +70,37 @@ jobs:
           done
           exit 1
 
-  # The coverage job waits for the quality gate, so the analysis is complete here.
+  # SonarQube Cloud analyses the pushed commit on its own: its check carries the quality gate.
   sonar-gate:
     name: SonarCloud gate
     needs: coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
+    permissions:
+      checks: read
     steps:
+      - name: Wait for the analysis to pass the quality gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          for attempt in $(seq 1 40); do
+            result="$(gh api "repos/${REPOSITORY}/commits/${SHA}/check-runs?check_name=SonarCloud%20Code%20Analysis" \
+                --jq '.check_runs[] | select(.app.slug == "sonarqubecloud") | .status + " " + (.conclusion // "none")')"
+            if [[ "${result}" == completed* ]]; then
+              echo "${result}"
+              [[ "${result}" == "completed success" ]]
+              exit
+            fi
+
+            echo "Attempt ${attempt}: SonarQube Cloud has not reported yet."
+            sleep 30
+          done
+          exit 1
+
       - name: Require that there is no open issue
         env:
           REPOSITORY: ${{ github.repository }}
@@ -146,6 +171,8 @@ jobs:
     if: >-
       success() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !github.event.pull_request.draft &&
       github.event.pull_request.user.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -185,4 +212,4 @@ jobs:
 
           gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="@codex review
 
-          ✅ All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
+          All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
