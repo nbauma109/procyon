@@ -30,7 +30,7 @@ public class ModernSampleComparisonTests {
             "wiki/LambdasAndMethodReferences", "wiki/LastIndexOf", "wiki/NamedLocalTypes",
             "wiki/StringConcatenation", "wiki/StringSwitches", "LambdaCaptures",
             "OverloadedGenericResults", "ShadowedSupertypes", "ControlFlowSamples",
-            "NestedFinallySample"
+            "NestedFinallySample", "GenericSamples"
         };
         final List<Object[]> parameters = new ArrayList<>();
 

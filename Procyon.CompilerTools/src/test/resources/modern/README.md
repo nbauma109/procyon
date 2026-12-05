@@ -11,3 +11,4 @@ javac --release 11 -XDstringConcat=indy -d concat PlainConcat.java
 
 The classes under `samples` are the sample programs of the other tests, one folder per program,
 compiled with `javac --release 11 -encoding UTF-8`.
+`GenericSamples` is compiled with `-g` as well.
