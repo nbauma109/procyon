@@ -396,6 +396,37 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(SWITCH_RESULTS, "-g");
     }
 
+    private static final String INHERITED_MEMBERS_AND_PARTIAL_ANCESTORS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    static class Box<T> {\n" +
+        "        Supplier<List<T>> field;\n" +
+        "        String put(Supplier<List<T>> s) { return kind(s) + s.get(); }\n" +
+        "    }\n" +
+        "    static class Strings extends Box<String> {}\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F<A, B> extends Parent<A> { B get(); }\n" +
+        "    public interface M extends Parent<String> {}\n" +
+        "    static String assign(Strings b) {\n" +
+        "        b.field = (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "        return kind(b.field) + b.field.get();\n" +
+        "    }\n" +
+        "    static String pass(Strings b) { return b.put((Supplier<List<String>> & Serializable) ArrayList::new); }\n" +
+        "    static F partial() { return (F<String, Integer> & M & Serializable) () -> 1; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return assign(new Strings()) + pass(new Strings()) + kind(partial()) + partial().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void seesInheritedMembersAndPartialAncestors() throws Exception {
+        assertRoundTripsOf(INHERITED_MEMBERS_AND_PARTIAL_ANCESTORS, "-g");
+        assertRoundTripsOf(INHERITED_MEMBERS_AND_PARTIAL_ANCESTORS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

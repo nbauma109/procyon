@@ -166,7 +166,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             }
         }
 
-        final TypeReference fixed = typeFixedByMarkers(definition, fixing);
+        final TypeReference fixed = typeFixedBy(definition, fixing);
 
         return fixed != null && isWithinBounds((IGenericInstance) fixed, definition) ? fixed : MetadataHelper.erase(type);
     }
@@ -321,7 +321,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final List<TypeReference> candidates = statedTypes(node);
 
-        candidates.add(typeFixedByMarkers(definition, markers(callSite)));
+        final Map<String, TypeReference> fixed = variablesFixedBy(definition, markers(callSite));
+
         candidates.add(node.getUserData(Keys.TYPE_REFERENCE));
 
         for (final TypeReference stated : candidates) {
@@ -330,26 +331,22 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             if (candidate != null &&
                 isSameErasure(candidate, requested) &&
                 isWithinBounds((IGenericInstance) candidate, definition) &&
+                hasArguments((IGenericInstance) candidate, definition, fixed) &&
                 agreesWith(method, candidate, signature)) {
 
                 return candidate;
             }
         }
 
-        return deriveType(definition, method, signature);
+        return deriveType(definition, method, signature, fixed);
     }
 
     /**
-     * Returns the type arguments an interface has to have for the markers to agree with it about the
-     * interfaces they share, or null if those do not tell all of them.
+     * Returns the type arguments an interface has to have for some other types to agree with it about
+     * the interfaces they share, or null if those do not tell all of them.
      */
-    private static TypeReference typeFixedByMarkers(final TypeDefinition definition, final List<TypeReference> markers) {
-        final Map<String, TypeReference> variables = new HashMap<>();
-
-        for (final TypeReference marker : markers) {
-            unifyAncestors(definition, marker, variables);
-        }
-
+    private static TypeReference typeFixedBy(final TypeDefinition definition, final List<TypeReference> types) {
+        final Map<String, TypeReference> variables = variablesFixedBy(definition, types);
         final List<TypeReference> typeArguments = new ArrayList<>();
 
         for (final GenericParameter variable : definition.getGenericParameters()) {
@@ -363,6 +360,46 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return definition.makeGenericType(typeArguments);
+    }
+
+    /**
+     * Returns what the variables of an interface have to stand for.  A type which leaves its own
+     * variables open tells nothing.
+     */
+    private static Map<String, TypeReference> variablesFixedBy(final TypeDefinition definition, final List<TypeReference> types) {
+        final Map<String, TypeReference> result = new HashMap<>();
+
+        for (final TypeReference type : types) {
+            final TypeDefinition resolved = type.resolve();
+
+            if (type instanceof IGenericInstance) {
+                unifyAncestors(definition, type, result);
+            }
+            else if (resolved != null && !resolved.isGenericDefinition()) {
+                unifyAncestors(definition, resolved, result);
+            }
+        }
+
+        return result;
+    }
+
+    private static boolean hasArguments(
+        final IGenericInstance type,
+        final TypeDefinition definition,
+        final Map<String, TypeReference> required) {
+
+        final List<TypeReference> typeArguments = type.getTypeArguments();
+        final List<GenericParameter> variables = definition.getGenericParameters();
+
+        for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
+            final TypeReference argument = required.get(variables.get(i).getName());
+
+            if (argument != null && !MetadataHelper.isSameType(argument, typeArguments.get(i))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void unifyAncestors(
@@ -504,9 +541,11 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final TypeReference owner = ownerType(argument.invocation);
         final MethodDefinition definition = method.resolve();
 
-        if (owner instanceof IGenericInstance && definition != null) {
+        if (owner != null && definition != null) {
             final TypeReference declaringType = MetadataHelper.asSuper(definition.getDeclaringType(), owner);
-            final MethodReference member = declaringType != null ? MetadataHelper.asMemberOf(definition, declaringType) : null;
+            final MethodReference member = declaringType instanceof IGenericInstance
+                                           ? MetadataHelper.asMemberOf(definition, declaringType)
+                                           : null;
 
             if (member != null) {
                 method = member;
@@ -657,10 +696,10 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
                                     ? typeOf(((MemberReferenceExpression) access).getTarget())
                                     : null;
 
-        if (owner instanceof IGenericInstance) {
+        if (owner != null) {
             final TypeReference declaringType = MetadataHelper.asSuper(field.getDeclaringType(), owner);
 
-            if (declaringType != null) {
+            if (declaringType instanceof IGenericInstance) {
                 return MetadataHelper.asMemberOf(field, declaringType).getFieldType();
             }
         }
@@ -751,18 +790,25 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     private static TypeReference deriveType(
         final TypeDefinition definition,
         final MethodReference method,
-        final IMethodSignature signature) {
+        final IMethodSignature signature,
+        final Map<String, TypeReference> fixed) {
 
         final List<TypeReference> typeArguments = new ArrayList<>();
 
         for (final GenericParameter variable : definition.getGenericParameters()) {
-            final TypeReference argument = typeArgument(variable, method, signature);
+            TypeReference argument = fixed.get(variable.getName());
 
             if (argument == null) {
-                return MetadataHelper.erase(definition);
+                final TypeReference instantiated = typeArgument(variable, method, signature);
+
+                if (instantiated == null) {
+                    return MetadataHelper.erase(definition);
+                }
+
+                argument = MetadataHelper.erase(instantiated);
             }
 
-            typeArguments.add(MetadataHelper.erase(argument));
+            typeArguments.add(argument);
         }
 
         final TypeReference derived = definition.makeGenericType(typeArguments);
