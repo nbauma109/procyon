@@ -4408,14 +4408,22 @@ public final class AstBuilder {
                 _handlerMap.put(handler, handlerInfo);
 
                 if (handler.isFinally()) {
-                    for (final ControlFlowNode node : handlerNodes) {
-                        if (!isInCatchAround(node, handler, handlers)) {
-                            _allFinallyNodes.add(node);
-                        }
-                    }
+                    addFinallyNodes(handlerNodes, handler, handlers);
                 }
 
 //                dumpHandlerNodes(handler, tryNodes, handlerNodes);
+            }
+        }
+
+        private void addFinallyNodes(
+            final List<ControlFlowNode> handlerNodes,
+            final ExceptionHandler finallyHandler,
+            final List<ExceptionHandler> handlers) {
+
+            for (final ControlFlowNode node : handlerNodes) {
+                if (!isInCatchAround(node, finallyHandler, handlers)) {
+                    _allFinallyNodes.add(node);
+                }
             }
         }
 
