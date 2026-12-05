@@ -29,7 +29,8 @@ public class ModernSampleComparisonTests {
             "wiki/EnumWithAbstractMethod", "wiki/GenericCompare", "wiki/InnerClassRelations",
             "wiki/LambdasAndMethodReferences", "wiki/LastIndexOf", "wiki/NamedLocalTypes",
             "wiki/StringConcatenation", "wiki/StringSwitches", "LambdaCaptures",
-            "OverloadedGenericResults", "ShadowedSupertypes", "ControlFlowSamples"
+            "OverloadedGenericResults", "ShadowedSupertypes", "ControlFlowSamples",
+            "NestedFinallySample"
         };
         final List<Object[]> parameters = new ArrayList<>();
 

@@ -16,12 +16,6 @@ public class OpenDefectTests extends DecompilerTest {
     public final TemporaryFolder folder = new TemporaryFolder();
 
     @Test
-    @Ignore("The finally block is repeated before a return of the catch clause, so it runs twice.")
-    public void finallyRunsOnceAroundNestedFinally() throws IOException, InterruptedException {
-        assertBehavesLikeTheOriginal("NestedFinallySample");
-    }
-
-    @Test
     @Ignore("A local variable merged from two loops takes the name of a later lambda parameter.")
     public void lambdaParametersDoNotRepeatLocalNames() throws IOException, InterruptedException {
         assertBehavesLikeTheOriginal("LambdaNameSample");
