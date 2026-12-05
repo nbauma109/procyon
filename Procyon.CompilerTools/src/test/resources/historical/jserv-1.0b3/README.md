@@ -24,4 +24,8 @@ are an explicit default constructor, explicit receivers, equivalent standalone
 increment and decrement expressions, Boolean negation, local variable names,
 and the explicit long literal suffix.
 
+The test accepts two complete golden outputs differing only in the names of
+the timeout parameter and deadline local variable, which depend on the Java
+runtime. All other source tokens must match.
+
 The fixture is never executed or recompiled.
