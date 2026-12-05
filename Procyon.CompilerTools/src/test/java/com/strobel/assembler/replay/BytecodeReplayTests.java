@@ -59,18 +59,24 @@ public class BytecodeReplayTests {
     private static ReplayReport replayArchive(final File archive) throws IOException, ReflectiveOperationException {
         try (final JarFile jar = new JarFile(archive)) {
             final ReplayReport report = new ReplayReport();
-            final MetadataSystem metadata = new MetadataSystem(new JarTypeLoader(jar));
+            final JarTypeLoader loader = new JarTypeLoader(jar);
             final Enumeration<JarEntry> entries = jar.entries();
             while (entries.hasMoreElements()) {
                 final String entry = entries.nextElement().getName();
                 if (entry.endsWith(".class") && !entry.startsWith("META-INF/") && !entry.equals("module-info.class")) {
-                    final TypeDefinition type = metadata.lookupType(entry.substring(0, entry.length() - 6)).resolve();
-                    replayClass(type, null, report);
+                    replayArchiveClass(loader, entry, report);
                 }
             }
             report.print(archive.getName());
             return report;
         }
+    }
+
+    private static void replayArchiveClass(final JarTypeLoader loader, final String entry,
+                                           final ReplayReport report) throws ReflectiveOperationException {
+        final MetadataSystem metadata = new MetadataSystem(loader);
+        final TypeDefinition type = metadata.lookupType(entry.substring(0, entry.length() - 6)).resolve();
+        replayClass(type, null, report);
     }
 
     private static void replayClass(final TypeDefinition owner, final Class<?> runtimeOwner,
