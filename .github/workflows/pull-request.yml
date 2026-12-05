@@ -33,6 +33,9 @@ jobs:
     uses: ./.github/workflows/gradle-wrapper-validation.yml
 
   sonarcloud-issues:
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     permissions:
       checks: read
       contents: read
@@ -43,6 +46,10 @@ jobs:
   codecov-gate:
     name: Codecov gate
     needs: coverage
+    # Nothing is uploaded for Dependabot, so there is no report to wait for.
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -74,6 +81,10 @@ jobs:
   sonar-gate:
     name: SonarCloud gate
     needs: coverage
+    # Dependabot gets no analysis.
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
