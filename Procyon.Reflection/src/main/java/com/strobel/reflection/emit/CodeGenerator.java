@@ -481,7 +481,6 @@ public class CodeGenerator {
             for (final ParameterInfo p : constructor.getParameters()) {
                 stackChange -= stackSize(p.getParameterType());
             }
-            stackChange -= constructor.getParameters().size();
         }
 
         updateStackSize(opCode, stackChange);
