@@ -238,6 +238,37 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(PASSED_ARGUMENTS, "-g:none");
     }
 
+    private static final String ENCLOSING_TARGETS_AND_BOUNDS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Marker {}\n" +
+        "    static class Box<T> { Supplier<List<T>> field; }\n" +
+        "    static String assign(Box<String> b) {\n" +
+        "        b.field = (Supplier<List<String>> & Serializable) ArrayList::new;\n" +
+        "        return kind(b.field) + b.field.get();\n" +
+        "    }\n" +
+        "    static Supplier<List<String>> either(boolean b) {\n" +
+        "        return b ? (Supplier<List<String>> & Serializable) ArrayList::new\n" +
+        "                 : (Supplier<List<String>> & Serializable) LinkedList::new;\n" +
+        "    }\n" +
+        "    static String over(Runnable r) { return \"runnable\"; }\n" +
+        "    static <T extends Object & Serializable> String over(T r) { return \"generic\"; }\n" +
+        "    static <T extends Runnable & Marker> String both(T r) { return \"both\" + kind(r); }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof Marker); }\n" +
+        "    public static String run() {\n" +
+        "        return assign(new Box<String>()) + kind(either(true)) + either(false).get()\n" +
+        "            + over((Runnable) (Runnable & Serializable) () -> {}) + both((Runnable & Marker) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void seesTargetsAndOverloadBoundsAroundTheLambda() throws Exception {
+        assertRoundTripsOf(ENCLOSING_TARGETS_AND_BOUNDS, "-g");
+        assertRoundTripsOf(ENCLOSING_TARGETS_AND_BOUNDS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

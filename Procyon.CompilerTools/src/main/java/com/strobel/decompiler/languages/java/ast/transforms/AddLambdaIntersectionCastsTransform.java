@@ -268,11 +268,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     private List<TypeReference> statedTypes(final Expression node) {
         final List<TypeReference> result = new ArrayList<>();
 
-        AstNode current = node;
+        Expression current = enclosingConditional(node);
 
         while (current.getParent() instanceof CastExpression) {
-            current = current.getParent();
-            result.add(((CastExpression) current).getType().toTypeReference());
+            final CastExpression cast = (CastExpression) current.getParent();
+
+            result.add(cast.getType().toTypeReference());
+            current = enclosingConditional(cast);
         }
 
         final TypeReference assigned = assignedFieldType(current);
@@ -287,7 +289,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             result.add(declared.toTypeReference());
         }
 
-        result.add(passedAsType((Expression) current));
+        result.add(passedAsType(current));
 
         return result;
     }
@@ -331,9 +333,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return null;
         }
 
-        final ResolveResult receiver = new JavaResolver(context).apply(((MemberReferenceExpression) target).getTarget());
-
-        return receiver != null ? receiver.getType() : null;
+        return typeOf(((MemberReferenceExpression) target).getTarget());
     }
 
     /** Tells whether the variables a type mentions are those of the code being written. */
@@ -429,13 +429,15 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return true;
     }
 
-    private static TypeReference assignedFieldType(final AstNode node) {
+    /** Returns the type of the field an expression is assigned to, as seen on the object which has it. */
+    private TypeReference assignedFieldType(final AstNode node) {
         if (!(node.getParent() instanceof AssignmentExpression)) {
             return null;
         }
 
         final AssignmentExpression assignment = (AssignmentExpression) node.getParent();
-        final MemberReference member = assignment.getLeft().getUserData(Keys.MEMBER_REFERENCE);
+        final Expression left = assignment.getLeft();
+        final MemberReference member = left.getUserData(Keys.MEMBER_REFERENCE);
 
         if (assignment.getRight() != node || !(member instanceof FieldReference)) {
             return null;
@@ -443,7 +445,31 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final FieldDefinition field = ((FieldReference) member).resolve();
 
-        return Optional.ofNullable(field).map(FieldDefinition::getFieldType).orElse(null);
+        if (field == null) {
+            return null;
+        }
+
+        TypeReference type = field.getFieldType();
+
+        final TypeReference owner = left instanceof MemberReferenceExpression
+                                    ? typeOf(((MemberReferenceExpression) left).getTarget())
+                                    : null;
+
+        if (owner instanceof IGenericInstance) {
+            final TypeReference declaringType = MetadataHelper.asSuper(field.getDeclaringType(), owner);
+
+            if (declaringType != null) {
+                type = MetadataHelper.asMemberOf(field, declaringType).getFieldType();
+            }
+        }
+
+        return isInScope(type, null) ? type : null;
+    }
+
+    private TypeReference typeOf(final Expression expression) {
+        final ResolveResult result = new JavaResolver(context).apply(expression);
+
+        return result != null ? result.getType() : null;
     }
 
     /** Returns the type declared for a variable which is initialized, or for a result which is returned. */
@@ -610,21 +636,68 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return false;
         }
 
+        // A cast naming the functional type alone can only keep a method which takes that.
+        final MethodDefinition selected = argument.method.resolve();
+
+        if (selected != null && !takes(selected, argument, functionalType, Collections.<TypeReference>emptyList())) {
+            return false;
+        }
+
         final TypeReference searched = searchedType(argument.invocation, argument.method);
 
         for (final MethodReference candidate : MetadataHelper.findMethods(searched, MetadataFilters.matchName(argument.method.getName()))) {
-            final TypeReference declared = parameterType(candidate, argument.position, argument.count);
-            final TypeReference parameterType = declared != null ? MetadataHelper.erase(declared) : null;
-
-            if (parameterType != null &&
-                !implementsInterface(functionalType, parameterType) &&
-                interfaces.stream().anyMatch(type -> implementsInterface(type, parameterType))) {
+            if (takes(candidate, argument, functionalType, interfaces) &&
+                !takes(candidate, argument, functionalType, Collections.<TypeReference>emptyList())) {
 
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** Tells whether a method would take an argument which is of a functional type and some interfaces. */
+    private static boolean takes(
+        final MethodReference method,
+        final Argument argument,
+        final TypeReference functionalType,
+        final List<TypeReference> interfaces) {
+
+        final TypeReference parameterType = parameterType(method, argument.position, argument.count);
+
+        if (parameterType == null) {
+            return false;
+        }
+
+        return boundsOf(parameterType).stream().allMatch(
+            bound -> implementsInterface(functionalType, bound) ||
+                     interfaces.stream().anyMatch(type -> implementsInterface(type, bound))
+        );
+    }
+
+    /** Returns every type which an argument has to be, to be passed as the given one. */
+    private static List<TypeReference> boundsOf(final TypeReference type) {
+        final List<TypeReference> result = new ArrayList<>();
+
+        if (type.isGenericParameter() && type.hasExtendsBound()) {
+            result.addAll(boundsOf(type.getExtendsBound()));
+        }
+        else if (type instanceof ICompoundType) {
+            final ICompoundType compoundType = (ICompoundType) type;
+
+            if (compoundType.getBaseType() != null) {
+                result.addAll(boundsOf(compoundType.getBaseType()));
+            }
+
+            for (final TypeReference bound : compoundType.getInterfaces()) {
+                result.addAll(boundsOf(bound));
+            }
+        }
+        else {
+            result.add(MetadataHelper.erase(type));
+        }
+
+        return result;
     }
 
     /** The place of an expression among the arguments of an invocation or of an object creation. */
@@ -643,7 +716,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     private static Argument argumentOf(final Expression node) {
-        final Expression argumentNode = enclosingArgument(node);
+        final Expression argumentNode = enclosingConditional(node);
         final AstNode parent = argumentNode.getParent();
         final AstNodeCollection<Expression> arguments;
 
@@ -682,7 +755,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return new Argument(parent, method, position + hidden, arguments.size() + hidden);
     }
 
-    private static Expression enclosingArgument(final Expression node) {
+    /** Returns the outermost conditional an expression is a possible value of, or else the expression. */
+    private static Expression enclosingConditional(final Expression node) {
         Expression argument = node;
 
         while (argument.getParent() instanceof ConditionalExpression &&
@@ -736,8 +810,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return declaringType;
         }
 
-        final ResolveResult receiver = new JavaResolver(context).apply(((MemberReferenceExpression) target).getTarget());
-        final TypeReference type = receiver != null ? receiver.getType() : null;
+        final TypeReference type = typeOf(((MemberReferenceExpression) target).getTarget());
 
         return type != null && implementsInterface(type, declaringType) ? MetadataHelper.erase(type) : declaringType;
     }
