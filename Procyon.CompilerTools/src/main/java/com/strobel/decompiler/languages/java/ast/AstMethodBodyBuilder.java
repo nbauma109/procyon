@@ -487,6 +487,15 @@ public class AstMethodBodyBuilder {
                 }
             }
 
+            // A variable cannot be declared with an intersection type: its uses are cast as needed.
+            if (variableType instanceof ICompoundType) {
+                final TypeReference baseType = ((ICompoundType) variableType).getBaseType();
+
+                variableType = baseType != null && baseType != BuiltinTypes.Null
+                               ? baseType
+                               : ((ICompoundType) variableType).getInterfaces().get(0);
+            }
+
             final AstType type = _astBuilder.convertType(variableType);
             final VariableDeclarationStatement declaration = new VariableDeclarationStatement(type, v.getName(), Expression.MYSTERY_OFFSET);
 
@@ -3122,7 +3131,8 @@ public class AstMethodBodyBuilder {
                      isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
-                     !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType)) {
+                     !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
+                     !hasUnwritableLowerBound(pType)) {
 
                 arguments.set(
                     i,
@@ -3251,6 +3261,16 @@ public class AstMethodBodyBuilder {
         access.getTypeArguments().clear();
         access.getTypeArguments().add(_astBuilder.convertType(type, options));
         return true;
+    }
+
+    /**
+     * Tells whether a parameter takes what a lower bounded wildcard captures.  A cast could only
+     * write {@code Object}, which is not within the bound unless the bound is {@code Object}.
+     */
+    private static boolean hasUnwritableLowerBound(final TypeReference parameterType) {
+        return parameterType.isWildcardType() &&
+               parameterType.hasSuperBound() &&
+               !BuiltinTypes.Object.isEquivalentTo(parameterType.getSuperBound());
     }
 
     /**
