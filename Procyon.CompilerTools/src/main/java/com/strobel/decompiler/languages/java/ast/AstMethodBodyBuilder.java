@@ -3121,7 +3121,8 @@ public class AstMethodBodyBuilder {
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
-                     !isTypedByTarget(method, argument, pType, aType)) {
+                     !isTypedByTarget(method, argument, pType, aType) &&
+                     !losesBoundedVariables(method, p.getPosition(), pType, aType)) {
 
                 arguments.set(
                     i,
@@ -3250,6 +3251,61 @@ public class AstMethodBodyBuilder {
         access.getTypeArguments().clear();
         access.getTypeArguments().add(_astBuilder.convertType(type, options));
         return true;
+    }
+
+    /**
+     * Tells whether a cast of an argument to its parameter type could only write bounded type
+     * variables of the invoked method as wildcards.  What those capture is not within the bounds, so
+     * such a cast never compiles: {@code largest((Iterable<?>) numbers)}.
+     */
+    private boolean losesBoundedVariables(
+        final MethodReference method,
+        final int position,
+        final TypeReference parameterType,
+        final TypeReference argumentType) {
+
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null || definition == _method ||
+            !(parameterType instanceof IGenericInstance) ||
+            !isRawAssignable(parameterType, argumentType)) {
+
+            return false;
+        }
+
+        final TypeReference declared = definition.getParameters().get(position).getParameterType();
+
+        if (!(declared instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> written = ((IGenericInstance) parameterType).getTypeArguments();
+        final List<TypeReference> variables = ((IGenericInstance) declared).getTypeArguments();
+
+        for (int i = 0, n = Math.min(written.size(), variables.size()); i < n; i++) {
+            if (isUnboundedWildcard(written.get(i)) && isBoundedVariableOf(definition, variables.get(i))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isUnboundedWildcard(final TypeReference type) {
+        return type.isWildcardType() && !type.hasSuperBound() &&
+               (!type.hasExtendsBound() || BuiltinTypes.Object.isEquivalentTo(type.getExtendsBound()));
+    }
+
+    private static boolean isBoundedVariableOf(final MethodDefinition method, final TypeReference typeArgument) {
+        TypeReference type = typeArgument;
+
+        if (type.isWildcardType()) {
+            type = type.hasExtendsBound() ? type.getExtendsBound() : type.getSuperBound();
+        }
+
+        return type instanceof GenericParameter &&
+               ((GenericParameter) type).hasExtendsBound() &&
+               method.getGenericParameters().contains(type);
     }
 
     /** Tells whether the remaining arguments leave an overload applicable. */
