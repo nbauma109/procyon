@@ -221,7 +221,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
      * around the expression or inferred for it are preferred, as the call site only knows erasures,
      * but they have to agree with the parameters and the result it asks for.
      */
-    private static TypeReference functionalType(
+    private TypeReference functionalType(
         final Expression node,
         final DynamicCallSite callSite,
         final TypeReference requested) {
@@ -249,9 +249,12 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         candidates.add(node.getUserData(Keys.TYPE_REFERENCE));
 
-        for (final TypeReference candidate : candidates) {
-            if (candidate instanceof IGenericInstance &&
+        for (final TypeReference stated : candidates) {
+            final TypeReference candidate = withoutWildcards(stated);
+
+            if (candidate != null &&
                 isSameErasure(candidate, requested) &&
+                isWithinBounds((IGenericInstance) candidate, definition) &&
                 agreesWith(method, candidate, signature)) {
 
                 return candidate;
@@ -262,7 +265,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     /** Returns the types which the casts around an expression and what surrounds them state for it. */
-    private static List<TypeReference> statedTypes(final Expression node) {
+    private List<TypeReference> statedTypes(final Expression node) {
         final List<TypeReference> result = new ArrayList<>();
 
         AstNode current = node;
@@ -284,7 +287,146 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             result.add(declared.toTypeReference());
         }
 
+        result.add(passedAsType((Expression) current));
+
         return result;
+    }
+
+    /** Returns the type of the parameter an expression is passed as, if every name in it can be written here. */
+    private TypeReference passedAsType(final Expression node) {
+        final Argument argument = argumentOf(node);
+
+        if (argument == null) {
+            return null;
+        }
+
+        MethodReference method = argument.method;
+
+        final TypeReference owner = ownerType(argument.invocation);
+        final MethodDefinition definition = method.resolve();
+
+        if (owner instanceof IGenericInstance && definition != null) {
+            final TypeReference declaringType = MetadataHelper.asSuper(definition.getDeclaringType(), owner);
+            final MethodReference member = declaringType != null ? MetadataHelper.asMemberOf(definition, declaringType) : null;
+
+            if (member != null) {
+                method = member;
+            }
+        }
+
+        final TypeReference type = parameterType(method, argument.position, argument.count);
+
+        return type != null && isInScope(type, definition) ? type : null;
+    }
+
+    /** Returns the type which is created, or on which a method is invoked, if there is one to see. */
+    private TypeReference ownerType(final AstNode invocation) {
+        if (invocation instanceof ObjectCreationExpression) {
+            return ((ObjectCreationExpression) invocation).getType().toTypeReference();
+        }
+
+        final AstNode target = ((InvocationExpression) invocation).getTarget();
+
+        if (!(target instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        final ResolveResult receiver = new JavaResolver(context).apply(((MemberReferenceExpression) target).getTarget());
+
+        return receiver != null ? receiver.getType() : null;
+    }
+
+    /** Tells whether the variables a type mentions are those of the code being written. */
+    private boolean isInScope(final TypeReference type, final MethodDefinition invoked) {
+        if (type.isWildcardType()) {
+            final TypeReference bound = boundOf(type);
+
+            return bound == null || isInScope(bound, invoked);
+        }
+
+        if (type.isArray()) {
+            return isInScope(type.getElementType(), invoked);
+        }
+
+        if (type instanceof IGenericInstance) {
+            return ((IGenericInstance) type).getTypeArguments().stream().allMatch(argument -> isInScope(argument, invoked));
+        }
+
+        if (!(type instanceof GenericParameter)) {
+            return true;
+        }
+
+        final IGenericParameterProvider owner = ((GenericParameter) type).getOwner();
+
+        if (owner instanceof IMethodSignature) {
+            return owner != invoked && owner == context.getCurrentMethod();
+        }
+
+        for (TypeReference current = context.getCurrentType(); current != null; current = current.getDeclaringType()) {
+            if (owner instanceof TypeReference && isSameErasure((TypeReference) owner, current)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static TypeReference boundOf(final TypeReference wildcard) {
+        if (wildcard.hasSuperBound()) {
+            return wildcard.getSuperBound();
+        }
+
+        return wildcard.hasExtendsBound() ? wildcard.getExtendsBound() : null;
+    }
+
+    /**
+     * Returns a parameterized type with the bounds of its wildcards in their place, as the cast names
+     * the type which is implemented, or null if there is no such type.
+     */
+    private static TypeReference withoutWildcards(final TypeReference type) {
+        if (!(type instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final List<TypeReference> typeArguments = new ArrayList<>();
+        boolean changed = false;
+
+        for (final TypeReference argument : ((IGenericInstance) type).getTypeArguments()) {
+            final TypeReference actual = argument.isWildcardType() ? boundOf(argument) : argument;
+
+            if (actual == null) {
+                return null;
+            }
+
+            changed |= actual != argument;
+            typeArguments.add(actual);
+        }
+
+        final TypeDefinition definition = type.resolve();
+
+        if (!changed) {
+            return type;
+        }
+
+        return definition != null ? definition.makeGenericType(typeArguments) : null;
+    }
+
+    private static boolean isWithinBounds(final IGenericInstance type, final TypeDefinition definition) {
+        final List<TypeReference> typeArguments = type.getTypeArguments();
+        final List<GenericParameter> variables = definition.getGenericParameters();
+
+        for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
+            final GenericParameter variable = variables.get(i);
+
+            if (variable.hasExtendsBound() &&
+                !variable.getExtendsBound().isGenericParameter() &&
+                !implementsInterface(typeArguments.get(i), variable.getExtendsBound())) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static TypeReference assignedFieldType(final AstNode node) {
@@ -442,8 +584,11 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
                ) != type;
     }
 
+    /** A variable which a method declares is another one, even if it bears the same name. */
     private static boolean isVariable(final TypeReference type, final GenericParameter variable) {
-        return type.isGenericParameter() && type.getSimpleName().equals(variable.getName());
+        return type instanceof GenericParameter &&
+               !(((GenericParameter) type).getOwner() instanceof IMethodSignature) &&
+               type.getSimpleName().equals(variable.getName());
     }
 
     private static boolean isSameErasure(final TypeReference first, final TypeReference second) {
@@ -459,6 +604,45 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final TypeReference functionalType,
         final List<TypeReference> interfaces) {
 
+        final Argument argument = argumentOf(node);
+
+        if (argument == null) {
+            return false;
+        }
+
+        final TypeReference searched = searchedType(argument.invocation, argument.method);
+
+        for (final MethodReference candidate : MetadataHelper.findMethods(searched, MetadataFilters.matchName(argument.method.getName()))) {
+            final TypeReference declared = parameterType(candidate, argument.position, argument.count);
+            final TypeReference parameterType = declared != null ? MetadataHelper.erase(declared) : null;
+
+            if (parameterType != null &&
+                !implementsInterface(functionalType, parameterType) &&
+                interfaces.stream().anyMatch(type -> implementsInterface(type, parameterType))) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The place of an expression among the arguments of an invocation or of an object creation. */
+    private static final class Argument {
+        final AstNode invocation;
+        final MethodReference method;
+        final int position;
+        final int count;
+
+        Argument(final AstNode invocation, final MethodReference method, final int position, final int count) {
+            this.invocation = invocation;
+            this.method = method;
+            this.position = position;
+            this.count = count;
+        }
+    }
+
+    private static Argument argumentOf(final Expression node) {
         final Expression argumentNode = enclosingArgument(node);
         final AstNode parent = argumentNode.getParent();
         final AstNodeCollection<Expression> arguments;
@@ -470,7 +654,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             arguments = ((ObjectCreationExpression) parent).getArguments();
         }
         else {
-            return false;
+            return null;
         }
 
         final MemberReference invoked = parent.getUserData(Keys.MEMBER_REFERENCE);
@@ -485,7 +669,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         if (!(invoked instanceof MethodReference) || position == arguments.size()) {
-            return false;
+            return null;
         }
 
         final MethodReference method = (MethodReference) invoked;
@@ -495,20 +679,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
                            ? Math.max(0, method.getParameters().size() - arguments.size())
                            : 0;
 
-        final TypeReference searched = searchedType(parent, method);
-
-        for (final MethodReference candidate : MetadataHelper.findMethods(searched, MetadataFilters.matchName(method.getName()))) {
-            final TypeReference parameterType = parameterType(candidate, position + hidden, arguments.size() + hidden);
-
-            if (parameterType != null &&
-                !implementsInterface(functionalType, parameterType) &&
-                interfaces.stream().anyMatch(type -> implementsInterface(type, parameterType))) {
-
-                return true;
-            }
-        }
-
-        return false;
+        return new Argument(parent, method, position + hidden, arguments.size() + hidden);
     }
 
     private static Expression enclosingArgument(final Expression node) {
@@ -540,10 +711,10 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             final TypeReference type = parameters.get(Math.min(position, last)).getParameterType();
 
             // An expression which is no array can only be one of the variable arguments.
-            return MetadataHelper.erase(position < last ? type : type.getElementType());
+            return position < last ? type : type.getElementType();
         }
 
-        return parameters.size() == count ? MetadataHelper.erase(parameters.get(position).getParameterType()) : null;
+        return parameters.size() == count ? parameters.get(position).getParameterType() : null;
     }
 
     private static boolean isVarArgs(final MethodReference method) {

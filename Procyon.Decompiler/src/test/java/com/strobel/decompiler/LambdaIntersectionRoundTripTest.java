@@ -200,6 +200,44 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(SHARED_ANCESTOR_AND_TARGETS, "-g:none");
     }
 
+    private static final String PASSED_ARGUMENTS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Numbers<T extends Number> { <T> T id(T x); }\n" +
+        "    static <T> T id(T x) { return x; }\n" +
+        "    static Numbers shadowing() { return (Numbers<Integer> & Serializable) Sample::id; }\n" +
+        "    static String take(Supplier<List<String>> s) { return kind(s) + s.get(); }\n" +
+        "    static String wild(Supplier<? extends List<String>> s) { return kind(s) + s.get(); }\n" +
+        "    static <T> String any(Supplier<T> s) { return kind(s) + s.get(); }\n" +
+        "    static String many(Supplier<List<String>>... s) { return kind(s[0]) + s.length; }\n" +
+        "    static class Holder {\n" +
+        "        final String kind;\n" +
+        "        Holder(Consumer<List<String>> c) { kind = kind(c); }\n" +
+        "    }\n" +
+        "    static class Box<E> {\n" +
+        "        String put(Supplier<E> s) { return kind(s) + s.get(); }\n" +
+        "        String same(E e) { return put((Supplier<E> & Serializable) () -> e); }\n" +
+        "    }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(shadowing()) + take((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + wild((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + any((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + many((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + new Holder((Consumer<List<String>> & Serializable) l -> l.get(0).trim()).kind\n" +
+        "            + new Box<List<String>>().put((Supplier<List<String>> & Serializable) ArrayList::new)\n" +
+        "            + new Box<String>().same(\"e\");\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void takesTypeArgumentsFromTheParameterTheLambdaIsPassedAs() throws Exception {
+        assertRoundTripsOf(PASSED_ARGUMENTS, "-g");
+        assertRoundTripsOf(PASSED_ARGUMENTS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
