@@ -3122,7 +3122,7 @@ public class AstMethodBodyBuilder {
                      isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
-                     !losesBoundedVariables(method, p.getPosition(), pType, aType)) {
+                     !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType)) {
 
                 arguments.set(
                     i,
@@ -3266,7 +3266,9 @@ public class AstMethodBodyBuilder {
 
         final MethodDefinition definition = method.resolve();
 
+        // The reference and the definition of a constructor may differ by their synthetic parameters.
         if (definition == null || definition == _method ||
+            position < 0 || definition.getParameters().size() != method.getParameters().size() ||
             !(parameterType instanceof IGenericInstance) ||
             !isRawAssignable(parameterType, argumentType)) {
 
