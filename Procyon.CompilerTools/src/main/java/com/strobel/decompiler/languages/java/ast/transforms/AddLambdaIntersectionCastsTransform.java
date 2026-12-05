@@ -978,7 +978,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final AstNode parent = node.getParent();
 
         if (parent instanceof ConditionalExpression) {
-            return ((ConditionalExpression) parent).getCondition() != node ? (Expression) parent : null;
+            return ((ConditionalExpression) parent).getCondition() == node ? null : (Expression) parent;
         }
 
         if (parent instanceof ExpressionStatement && parent.getParent() instanceof SwitchExpressionArm) {
