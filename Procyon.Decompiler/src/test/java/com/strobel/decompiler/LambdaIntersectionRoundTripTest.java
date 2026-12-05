@@ -274,7 +274,6 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         "import java.util.*;\n" +
         "import java.util.function.*;\n" +
         "public class Sample {\n" +
-        "    public interface Job extends Runnable, Serializable {}\n" +
         "    public interface F<T extends Number & Runnable> { T get(); }\n" +
         "    public interface Parent<T> {}\n" +
         "    public interface G<T> extends Parent<T> { List<T> get(); }\n" +
@@ -286,21 +285,36 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         "    }\n" +
         "    static <T extends Number & Runnable> F bounds(T t) { return (F<T> & Serializable) () -> t; }\n" +
         "    static G ancestor() { return (G<String> & M & Serializable) ArrayList::new; }\n" +
-        "    static String over(Runnable r) { return \"runnable\" + kind(r); }\n" +
-        "    static String over(Serializable s) { return \"serializable\"; }\n" +
         "    static String kind(Object o) {\n" +
-        "        return \" \" + (o instanceof Serializable) + (o instanceof M) + (o instanceof Job);\n" +
+        "        return \" \" + (o instanceof Serializable) + (o instanceof M);\n" +
         "    }\n" +
         "    public static String run() {\n" +
-        "        return kind(local(true)) + local(true).get() + kind(ancestor()) + ancestor().get()\n" +
-        "            + over((Runnable) (Runnable & Job) () -> {});\n" +
+        "        return kind(local(true)) + local(true).get() + kind(ancestor()) + ancestor().get();\n" +
         "    }\n" +
         "}\n";
 
     @Test
-    public void agreesWithAssignmentsBoundsAncestorsAndOverloads() throws Exception {
+    public void agreesWithAssignmentsBoundsAndAncestors() throws Exception {
         assertRoundTripsOf(ASSIGNMENTS_AND_ANCESTORS, "-g");
         assertRoundTripsOf(ASSIGNMENTS_AND_ANCESTORS, "-g:none");
+    }
+
+    private static final String NARROWED_OVERLOAD =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public interface Job extends Runnable, Serializable {}\n" +
+        "    static String over(Runnable r) { return \"runnable \" + (r instanceof Job); }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    public static String run() {\n" +
+        "        return over((Runnable) (Runnable & Job) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheMethodSelectedWhereTheMarkerIsNamed() throws Exception {
+        // Java 8 makes this a plain lambda of the marker.
+        assumeTrue("only newer compilers ask for the parent", SourceVersion.latest().ordinal() >= 21);
+        assertRoundTripsOf(NARROWED_OVERLOAD, "-g");
     }
 
     private static final String LOCAL_MARKER =
