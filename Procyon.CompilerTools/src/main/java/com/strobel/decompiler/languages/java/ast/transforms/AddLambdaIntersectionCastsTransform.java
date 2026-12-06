@@ -122,14 +122,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         if (isAmbiguousArgument(cast, requested, additional)) {
-            // The cast keeps the type arguments the requested interface has for the function.
-            final TypeDefinition requestedDefinition = requested.resolve();
-            final TypeReference parent = narrowed != requested && requestedDefinition != null
-                                         ? MetadataHelper.asSuper(requestedDefinition, function)
-                                         : null;
-            final AstType selecting = astBuilder.convertType(
-                narrowed == requested ? function : parent != null ? parent : MetadataHelper.erase(requested)
-            );
+            final AstType selecting = astBuilder.convertType(selectingType(requested, narrowed, function));
 
             cast.replaceWith(input -> new CastExpression(selecting, (Expression) input));
         }
@@ -225,6 +218,18 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return false;
+    }
+
+    /** Returns the type the cast which selects an overload names: the interface the call site asks for, with its type arguments. */
+    private static TypeReference selectingType(final TypeReference requested, final TypeReference narrowed, final TypeReference function) {
+        if (narrowed == requested) {
+            return function;
+        }
+
+        final TypeDefinition definition = requested.resolve();
+        final TypeReference parent = definition != null ? MetadataHelper.asSuper(definition, function) : null;
+
+        return parent != null ? parent : MetadataHelper.erase(requested);
     }
 
     /**
