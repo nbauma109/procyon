@@ -72,6 +72,7 @@ public final class TransformationPipeline {
             new VarArgsTransform(context),
             new InsertConstantReferencesTransform(context),
             new SimplifyArithmeticExpressionsTransform(context),
+            new AddLambdaIntersectionCastsTransform(context), // (before local classes are placed where used)
             new DeclareLocalClassesTransform(context),
             new IntroducePatternMatchingTransform(context),
             new AddStandardAnnotationsTransform(context),
