@@ -182,7 +182,20 @@ final class Helper {
         }
 
         if (sourceType instanceof TypeBuilder) {
-            return isAssignable(sourceType.getBaseType(), targetType);
+            final Type<?> baseType = sourceType.getBaseType();
+
+            if (baseType != null && isAssignable(baseType, targetType)) {
+                return true;
+            }
+
+            // An interface has no base type, and a class may implement the target.
+            for (final Type<?> interfaceType : sourceType.getExplicitInterfaces()) {
+                if (isAssignable(interfaceType, targetType)) {
+                    return true;
+                }
+            }
+
+            return targetType == Types.Object;
         }
 
         if (targetType instanceof TypeBuilder) {
