@@ -122,6 +122,10 @@ public final class ControlFlowGraph {
         entryPoint.setImmediateDominator(null);
 
         for (final ControlFlowNode node : _nodes) {
+            node.getDominatorTreeChildren().clear();
+        }
+
+        for (final ControlFlowNode node : _nodes) {
             final ControlFlowNode immediateDominator = node.getImmediateDominator();
 
             if (immediateDominator != null) {

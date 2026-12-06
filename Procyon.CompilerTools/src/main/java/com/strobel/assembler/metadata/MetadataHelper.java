@@ -555,10 +555,15 @@ public final class MetadataHelper {
         switch (targetJvmType) {
             case Float:
             case Double:
-                return sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
+                // Every integral type widens to either floating point type, possibly losing precision.
+                return sourceJvmType.isIntegral() || sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
 
             case Byte:
             case Short:
+                return sourceJvmType != JvmType.Character &&
+                       sourceJvmType.isIntegral() &&
+                       sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
+
             case Integer:
             case Long:
                 return sourceJvmType.isIntegral() &&
@@ -1112,7 +1117,17 @@ public final class MetadataHelper {
             return inputType;
         }
 
-        return substituteGenericArguments(inputType, adapt(inputType, substitutionsProvider));
+        final Map<TypeReference, TypeReference> mappings;
+
+        try {
+            mappings = adapt(inputType, substitutionsProvider);
+        }
+        catch (final AdaptFailure ignored) {
+            // The provider binds a parameter in two incompatible ways, so it cannot say what to substitute.
+            return inputType;
+        }
+
+        return substituteGenericArguments(inputType, mappings);
     }
 
     public static TypeReference substituteGenericArguments(

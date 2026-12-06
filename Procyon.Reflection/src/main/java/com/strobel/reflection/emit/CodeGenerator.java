@@ -56,6 +56,9 @@ public class CodeGenerator {
     private static final int MIN_BYTE = 0x00;
     private static final int MAX_BYTE = 0xFF;
 
+    /** The largest jump table emitted, leaving room for other code within the 64K limit of a method. */
+    private static final int MAX_TABLE_SIZE = 0x2000;
+
     private final CodeStream _codeStream;
 
     private int[] _labelList;
@@ -481,7 +484,6 @@ public class CodeGenerator {
             for (final ParameterInfo p : constructor.getParameters()) {
                 stackChange -= stackSize(p.getParameterType());
             }
-            stackChange -= constructor.getParameters().size();
         }
 
         updateStackSize(opCode, stackChange);
@@ -862,6 +864,15 @@ public class CodeGenerator {
             local.startOffset = offset();
         }
 
+        if (delta < Short.MIN_VALUE || delta > Short.MAX_VALUE) {
+            // No form of the increment instruction holds so large an amount.
+            emitLoad(local);
+            emitInteger(delta);
+            emit(OpCode.IADD);
+            emitStore(local);
+            return;
+        }
+
         if (localIndex < MAX_BYTE && delta <= Byte.MAX_VALUE && delta >= Byte.MIN_VALUE) {
             emit(OpCode.IINC);
             emitByteOperand(localIndex);
@@ -1129,75 +1140,44 @@ public class CodeGenerator {
             case CHAR:
             case SHORT:
             case INT:
-                switch (localIndex) {
-                    case 0:
-                        return OpCode.ISTORE_0;
-                    case 1:
-                        return OpCode.ISTORE_1;
-                    case 2:
-                        return OpCode.ISTORE_2;
-                    case 3:
-                        return OpCode.ISTORE_3;
-                    default:
-                        return OpCode.ISTORE;
-                }
+                return selectStoreOpCode(
+                    localIndex, OpCode.ISTORE, OpCode.ISTORE_W,
+                    OpCode.ISTORE_0, OpCode.ISTORE_1, OpCode.ISTORE_2, OpCode.ISTORE_3);
 
             case LONG:
-                switch (localIndex) {
-                    case 0:
-                        return OpCode.LSTORE_0;
-                    case 1:
-                        return OpCode.LSTORE_1;
-                    case 2:
-                        return OpCode.LSTORE_2;
-                    case 3:
-                        return OpCode.LSTORE_3;
-                    default:
-                        return OpCode.LSTORE;
-                }
+                return selectStoreOpCode(
+                    localIndex, OpCode.LSTORE, OpCode.LSTORE_W,
+                    OpCode.LSTORE_0, OpCode.LSTORE_1, OpCode.LSTORE_2, OpCode.LSTORE_3);
 
             case FLOAT:
-                switch (localIndex) {
-                    case 0:
-                        return OpCode.FSTORE_0;
-                    case 1:
-                        return OpCode.FSTORE_1;
-                    case 2:
-                        return OpCode.FSTORE_2;
-                    case 3:
-                        return OpCode.FSTORE_3;
-                    default:
-                        return OpCode.FSTORE;
-                }
+                return selectStoreOpCode(
+                    localIndex, OpCode.FSTORE, OpCode.FSTORE_W,
+                    OpCode.FSTORE_0, OpCode.FSTORE_1, OpCode.FSTORE_2, OpCode.FSTORE_3);
 
             case DOUBLE:
-                switch (localIndex) {
-                    case 0:
-                        return OpCode.DSTORE_0;
-                    case 1:
-                        return OpCode.DSTORE_1;
-                    case 2:
-                        return OpCode.DSTORE_2;
-                    case 3:
-                        return OpCode.DSTORE_3;
-                    default:
-                        return OpCode.DSTORE;
-                }
+                return selectStoreOpCode(
+                    localIndex, OpCode.DSTORE, OpCode.DSTORE_W,
+                    OpCode.DSTORE_0, OpCode.DSTORE_1, OpCode.DSTORE_2, OpCode.DSTORE_3);
 
             default:
-                switch (localIndex) {
-                    case 0:
-                        return OpCode.ASTORE_0;
-                    case 1:
-                        return OpCode.ASTORE_1;
-                    case 2:
-                        return OpCode.ASTORE_2;
-                    case 3:
-                        return OpCode.ASTORE_3;
-                    default:
-                        return OpCode.ASTORE;
-                }
+                return selectStoreOpCode(
+                    localIndex, OpCode.ASTORE, OpCode.ASTORE_W,
+                    OpCode.ASTORE_0, OpCode.ASTORE_1, OpCode.ASTORE_2, OpCode.ASTORE_3);
         }
+    }
+
+    /** Picks the dedicated instruction of the first registers, or else the narrow or wide form. */
+    private static OpCode selectStoreOpCode(
+        final int localIndex,
+        final OpCode narrow,
+        final OpCode wide,
+        final OpCode... dedicated) {
+
+        if (localIndex < dedicated.length) {
+            return dedicated[localIndex];
+        }
+
+        return localIndex > MAX_BYTE ? wide : narrow;
     }
 
     final int translateParameter(final int localIndex) {
@@ -1505,8 +1485,9 @@ public class CodeGenerator {
                     emitString((String)value);
                     return true;
                 }
-                if (unboxedType.isEnum()) {
-                    getField(unboxedType.getField(value.toString()));
+                if (value instanceof Enum<?>) {
+                    final Enum<?> constant = (Enum<?>) value;
+                    getField(Type.of(constant.getDeclaringClass()).getField(constant.name()));
                     return true;
                 }
                 return false;
@@ -1653,7 +1634,8 @@ public class CodeGenerator {
     }
 
     public void emitFloat(final float value) {
-        if (value == 0f) {
+        // The instruction pushes the positive zero only.
+        if (Float.floatToIntBits(value) == 0) {
             emit(OpCode.FCONST_0);
             return;
         }
@@ -1680,7 +1662,7 @@ public class CodeGenerator {
     }
 
     public void emitDouble(final double value) {
-        if (value == 0d) {
+        if (Double.doubleToLongBits(value) == 0L) {
             emit(OpCode.DCONST_0);
             return;
         }
@@ -1902,7 +1884,6 @@ public class CodeGenerator {
         final Label end = defineLabel();
 
         emitStore(sourceLocal);
-        emitStore(targetLocal);
 
         // test source value for null
         emitLoad(sourceLocal);
@@ -2169,7 +2150,7 @@ public class CodeGenerator {
             density = 0;
         }
         else {
-            density = (float)keys.length / (keys[keys.length - 1] - keys[0] + 1);
+            density = (float)keys.length / tableSize(keys);
         }
 
         emitSwitch(
@@ -2194,9 +2175,10 @@ public class CodeGenerator {
                 final int length = keys.length;
                 final int minimum = keys[0];
                 final int maximum = keys[length - 1];
-                final int range = maximum - minimum + 1;
+                final long size = tableSize(keys);
 
-                if (resolvedOptions == SwitchOptions.PreferTable && range >= 0) {
+                if (resolvedOptions == SwitchOptions.PreferTable && size <= MAX_TABLE_SIZE) {
+                    final int range = (int) size;
                     final Label[] labels = new Label[range];
 
                     Arrays.fill(labels, defaultLabel);
@@ -2271,9 +2253,14 @@ public class CodeGenerator {
         }
     }
 
+    /** The number of entries a table covering the sorted keys needs, which may exceed the range of an int. */
+    private static long tableSize(final int[] keys) {
+        return (long) keys[keys.length - 1] - keys[0] + 1;
+    }
+
     private static SwitchOptions resolveSwitchOptions(final int[] keys, final SwitchOptions options) {
         if (options == SwitchOptions.Default || options == null) {
-            if (keys.length > 0 && (float)keys.length / (keys[keys.length - 1] - keys[0] + 1) >= 0.5f) {
+            if (keys.length > 0 && (float)keys.length / tableSize(keys) >= 0.5f) {
                 return SwitchOptions.PreferTable;
             }
             else {
@@ -2380,9 +2367,15 @@ public class CodeGenerator {
             intKeys,
             new SwitchCallback() {
                 @Override
-                public void emitCase(final int key, final Label ignore) {
+                public void emitCase(final int key, final Label ignore) throws Exception {
                     final List<String> bucket = buckets.get(key);
-                    stringSwitchHelper(bucket, callback, defaultLabel, breakTarget, 0);
+                    if (key == 0) {
+                        pop();
+                        callback.emitCase(bucket.get(0), breakTarget);
+                    }
+                    else {
+                        stringSwitchHelper(bucket, callback, defaultLabel, breakTarget, 0);
+                    }
                 }
 
                 @Override

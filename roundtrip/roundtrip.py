@@ -347,7 +347,11 @@ class Project:
             for relative in list_classes(self.original):
                 jar.write(os.path.join(self.original, relative), relative)
         classpath = os.pathsep.join([self.options.jar] + self.dependencies)
-        command = [self.options.java, "-cp", classpath, "com.strobel.decompiler.DecompilerDriver"]
+        command = [self.options.java]
+        if self.options.coverage_agent:
+            command.append("-javaagent:%s=destfile=%s,append=true,includes=com.strobel.*" %
+                           (self.options.coverage_agent, self.options.coverage_data))
+        command.extend(["-cp", classpath, "com.strobel.decompiler.DecompilerDriver"])
         command.extend(self.options.decompiler_options)
         command.extend(["-jar", archive, "-o", output])
         code, _ = run(command, log=self.log("decompile"), timeout=self.options.decompile_timeout)
@@ -498,6 +502,8 @@ def parse_arguments(argv):
     parser.add_argument("--java", default=java_tool("java"))
     parser.add_argument("--decompiler-option", dest="decompiler_options", action="append", default=[],
                         help="option passed on to the decompiler, e.g. --decompiler-option=--stretch-lines (repeatable)")
+    parser.add_argument("--coverage-agent", help="path to the JaCoCo runtime agent")
+    parser.add_argument("--coverage-data", help="JaCoCo execution data output file")
     parser.add_argument("--javac", default=java_tool("javac"))
     parser.add_argument("--maven", default="mvn")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
@@ -505,7 +511,16 @@ def parse_arguments(argv):
     parser.add_argument("--decompile-timeout", type=int, default=1200, help="seconds")
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--no-bisect", dest="bisect", action="store_false")
-    return parser.parse_args(argv)
+    options = parser.parse_args(argv)
+    if bool(options.coverage_agent) != bool(options.coverage_data):
+        parser.error("--coverage-agent and --coverage-data must be specified together")
+    if options.coverage_agent:
+        options.coverage_agent = os.path.abspath(options.coverage_agent)
+        options.coverage_data = os.path.abspath(options.coverage_data)
+        if not os.path.isfile(options.coverage_agent):
+            parser.error("coverage agent not found: " + options.coverage_agent)
+        os.makedirs(os.path.dirname(options.coverage_data), exist_ok=True)
+    return options
 
 
 def main(argv=None):

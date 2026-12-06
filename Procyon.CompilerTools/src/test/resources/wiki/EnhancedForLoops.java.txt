@@ -1,0 +1,12 @@
+public class EnhancedForLoops {
+    static void print(final String... items) {
+        for (final String item : items) {
+            System.out.println(item);
+        }
+    }
+
+    public static void main(final String[] args) {
+        print("a", "b");
+        print();
+    }
+}

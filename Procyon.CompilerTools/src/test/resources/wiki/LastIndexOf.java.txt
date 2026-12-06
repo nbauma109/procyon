@@ -1,0 +1,47 @@
+public class LastIndexOf {
+    static int lastIndexOf(final char[] source, final int sourceOffset, final int sourceCount,
+                           final char[] target, final int targetOffset, final int targetCount, int fromIndex) {
+        final int rightIndex = sourceCount - targetCount;
+        if (fromIndex < 0) {
+            return -1;
+        }
+        if (fromIndex > rightIndex) {
+            fromIndex = rightIndex;
+        }
+        if (targetCount == 0) {
+            return fromIndex;
+        }
+        final int strLastIndex = targetOffset + targetCount - 1;
+        final char strLastChar = target[strLastIndex];
+        final int min = sourceOffset + targetCount - 1;
+        int i = min + fromIndex;
+    startSearchForLastChar:
+        while (true) {
+            while (i >= min && source[i] != strLastChar) {
+                i--;
+            }
+            if (i < min) {
+                return -1;
+            }
+            int j = i - 1;
+            final int start = j - (targetCount - 1);
+            int k = strLastIndex - 1;
+            while (j > start) {
+                if (source[j--] != target[k--]) {
+                    i--;
+                    continue startSearchForLastChar;
+                }
+            }
+            return start - sourceOffset + 1;
+        }
+    }
+
+    public static void main(final String[] args) {
+        final char[] source = "abcabcab".toCharArray();
+        for (final String target : new String[] { "", "a", "abc", "cab", "x", "bcx" }) {
+            for (final int from : new int[] { -1, 0, 2, 4, 99 }) {
+                System.out.println(lastIndexOf(source, 0, source.length, target.toCharArray(), 0, target.length(), from));
+            }
+        }
+    }
+}

@@ -35,6 +35,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
+import java.lang.annotation.Inherited;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -785,10 +786,18 @@ public final class TypeBuilder<T> extends Type<T> {
             return _generatedType.getAnnotation(annotationClass);
         }
         else {
-            final AnnotationBuilder<A> annotation = (AnnotationBuilder<A>) _annotationMap.get(annotationClass);
+            if (_annotationMap != null) {
+                final AnnotationBuilder<A> annotation = (AnnotationBuilder<A>) _annotationMap.get(annotationClass);
 
-            if (annotation != null) {
-                return annotation.getAnnotation();
+                if (annotation != null) {
+                    return annotation.getAnnotation();
+                }
+            }
+
+            final Type<? super T> baseType = getBaseType();
+
+            if (baseType != null && annotationClass.isAnnotationPresent(Inherited.class)) {
+                return baseType.getAnnotation(annotationClass);
             }
 
             return null;
@@ -826,7 +835,8 @@ public final class TypeBuilder<T> extends Type<T> {
             }
 
             for (final Annotation annotation : ancestorAnnotations) {
-                if (annotationTypes.add(annotation.annotationType())) {
+                if (annotation.annotationType().isAnnotationPresent(Inherited.class) &&
+                    annotationTypes.add(annotation.annotationType())) {
                     annotations.add(annotation);
                 }
             }

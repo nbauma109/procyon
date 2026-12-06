@@ -108,8 +108,8 @@ public class ArrayUtilitiesTest {
         final String[] copyWithNullTarget = ArrayUtilities.copy(source, (String[]) null);
         Assert.assertArrayEquals(source, copyWithNullTarget);
 
-        final String[] copyWithNullTargetOffsetZeroReturnsFullCopy = ArrayUtilities.copy(source, 1, null, 0, 1);
-        Assert.assertArrayEquals(source, copyWithNullTargetOffsetZeroReturnsFullCopy);
+        final String[] copyWithNullTargetOffsetZeroReturnsSlice = ArrayUtilities.copy(source, 1, null, 0, 1);
+        Assert.assertArrayEquals(new String[] { "b" }, copyWithNullTargetOffsetZeroReturnsSlice);
 
         final String[] copyWithNullTargetOffsetNonZero = ArrayUtilities.copy(source, 1, null, 1, 2);
         Assert.assertArrayEquals(new String[] { null, "b", "c" }, copyWithNullTargetOffsetNonZero);

@@ -1,0 +1,22 @@
+import java.util.Arrays;
+public class ArrayCreation {
+    static int[] create(final boolean initialize) {
+        if (initialize) {
+            return new int[] { 1, 2, 3 };
+        }
+        return new int[3];
+    }
+
+    static int[][] jagged() {
+        return new int[][] { { 1, 2, 3 }, { 4, 5, 6 } };
+    }
+
+    static int[][] multiDimensional() {
+        return new int[3][2];
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(Arrays.toString(create(true)) + Arrays.toString(create(false)));
+        System.out.println(Arrays.deepToString(jagged()) + Arrays.deepToString(multiDimensional()));
+    }
+}

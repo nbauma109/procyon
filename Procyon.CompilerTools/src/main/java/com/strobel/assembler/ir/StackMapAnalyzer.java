@@ -217,7 +217,7 @@ public final class StackMapAnalyzer {
 
                     final boolean changed = updateFrame(
                         handlerStart,
-                        inputFrame,
+                        inputFrame.withEmptyStack(),
                         stackMappingVisitor.buildFrame(),
                         stackMappingVisitor.getInitializations(),
                         frames

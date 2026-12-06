@@ -55,6 +55,7 @@ public final class ClasspathTypeLoader implements ITypeLoader {
         }
 
         try (final InputStream stream = _loader.getResourceAsStream(path)) {
+            buffer.reset();
             final byte[] temp = new byte[4096];
 
             int bytesRead;

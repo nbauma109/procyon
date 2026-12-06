@@ -1,0 +1,17 @@
+public class PlainConcat {
+    static String join(final String first, final int second, final char third) {
+        return first + second + third;
+    }
+
+    static String numbers(final int first, final long second) {
+        return "" + first + second;
+    }
+
+    static String single(final Object value) {
+        return value + "";
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(join("a", 1, 'b') + '|' + numbers(2, 3L) + '|' + single(null));
+    }
+}

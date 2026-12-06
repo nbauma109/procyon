@@ -20,6 +20,7 @@ import com.strobel.core.Accumulator;
 import com.strobel.core.VerifyArgument;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.strobel.core.Comparer.coalesce;
@@ -40,7 +41,7 @@ public final class CompoundTypeReference extends TypeReference implements ICompo
     public CompoundTypeReference(final TypeReference baseType, final List<TypeReference> interfaces, final IMetadataResolver resolver) {
         VerifyArgument.noNullElementsAndNotEmpty(interfaces, "interfaces");
         _baseType = baseType != BuiltinTypes.Null ? baseType : null;
-        _interfaces = interfaces;
+        _interfaces = Collections.unmodifiableList(new ArrayList<>(interfaces));
         _resolver = coalesce(resolver, IMetadataResolver.EMPTY);
     }
 

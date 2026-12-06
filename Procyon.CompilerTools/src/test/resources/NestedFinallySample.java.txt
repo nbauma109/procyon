@@ -1,0 +1,96 @@
+public class NestedFinallySample {
+    private static int counter;
+    private static final StringBuilder LOG = new StringBuilder();
+
+    static int nestedFinally(int value) {
+        try {
+            try {
+                value = 100 / value;
+            }
+            finally {
+                value++;
+            }
+        }
+        catch (final ArithmeticException e) {
+            return -value;
+        }
+        finally {
+            counter += value;
+        }
+        return value;
+    }
+
+    static String catchesAround(final int value) {
+        try {
+            try {
+                LOG.append(100 / value).append(';');
+            }
+            finally {
+                LOG.append("inner;");
+            }
+        }
+        catch (final ArithmeticException e) {
+            LOG.append("caught;");
+            return "caught";
+        }
+        catch (final IllegalStateException e) {
+            LOG.append("state;");
+        }
+        finally {
+            LOG.append("outer;");
+        }
+        return "done";
+    }
+
+    static int insideCatch(final int value) {
+        int result = 0;
+        try {
+            result = 100 / value;
+        }
+        catch (final ArithmeticException e) {
+            try {
+                result = Integer.parseInt("7");
+            }
+            finally {
+                counter += 1000;
+            }
+        }
+        finally {
+            counter += result;
+        }
+        return result;
+    }
+
+    static int threeDeep(int value) {
+        try {
+            try {
+                try {
+                    value = 60 / value;
+                }
+                finally {
+                    value += 2;
+                }
+            }
+            finally {
+                value *= 3;
+            }
+        }
+        catch (final ArithmeticException e) {
+            return value;
+        }
+        finally {
+            counter -= value;
+        }
+        return -value;
+    }
+
+    public static void main(final String[] args) {
+        for (final int value : new int[] { 0, -1, 5 }) {
+            LOG.append(nestedFinally(value)).append(',').append(counter).append(';');
+            LOG.append(catchesAround(value)).append(';');
+            LOG.append(insideCatch(value)).append(',').append(counter).append(';');
+            LOG.append(threeDeep(value)).append(',').append(counter).append(';');
+        }
+        System.out.println(LOG);
+    }
+}

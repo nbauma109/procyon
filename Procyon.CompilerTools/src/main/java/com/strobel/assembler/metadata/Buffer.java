@@ -125,6 +125,7 @@ public class Buffer {
 
     public String readUtf8() {
         final int utfLength = readUnsignedShort();
+        verifyReadableBytes(utfLength);
         final byte[] byteBuffer = new byte[utfLength];
         final char[] charBuffer = new char[utfLength];
 
@@ -148,7 +149,7 @@ public class Buffer {
         while (count < utfLength) {
             ch = byteBuffer[count] & 0xff;
 
-            switch (ch & 0xE0) {
+            switch (ch & 0xF0) {
                 case 0x00:
                 case 0x10:
                 case 0x20:
@@ -163,6 +164,7 @@ public class Buffer {
                     break;
 
                 case 0xC0:
+                case 0xD0:
                     /* 110x xxxx   10xx xxxx*/
                     count += 2;
 
@@ -317,7 +319,9 @@ public class Buffer {
 
     @SuppressWarnings("ConstantConditions")
     public Buffer writeUtf8(final String s) {
+        final int lengthPosition = _position;
         final int charLength = s.length();
+        verifyUtf8Length(s, charLength);
 
         ensureWriteableBytes(2 + charLength);
 
@@ -350,8 +354,8 @@ public class Buffer {
                     }
                 }
 
-                _data[_position] = (byte) (byteLength >>> 8);
-                _data[_position + 1] = (byte) byteLength;
+                _data[lengthPosition] = (byte) (byteLength >>> 8);
+                _data[lengthPosition + 1] = (byte) byteLength;
 
                 ensureWriteableBytes(2 + byteLength);
 
@@ -375,6 +379,30 @@ public class Buffer {
         }
 
         return this;
+    }
+
+    private static void verifyUtf8Length(final String value, final int charLength) {
+        final int maximumLength = 0xFFFF;
+        if (charLength > maximumLength) {
+            throw new IllegalArgumentException("Modified UTF-8 length exceeds 65535 bytes.");
+        }
+        if (charLength <= maximumLength / 3) {
+            return;
+        }
+
+        int byteLength = charLength;
+        for (int i = 0; i < charLength; i++) {
+            final char character = value.charAt(i);
+            if (character > '\u07FF') {
+                byteLength += 2;
+            }
+            else if (character == 0 || character > '\u007F') {
+                byteLength++;
+            }
+        }
+        if (byteLength > maximumLength) {
+            throw new IllegalArgumentException("Modified UTF-8 length exceeds 65535 bytes.");
+        }
     }
 
     public Buffer putByteArray(final byte[] b, final int offset, final int length) {

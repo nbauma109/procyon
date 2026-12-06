@@ -484,8 +484,14 @@ public abstract class AstNode extends Freezable implements INode, UserDataStore,
     public final <T extends AstNode> void insertChildrenAfter(final AstNode nextSibling, final Role<? extends T> role, final T... children) {
         VerifyArgument.notNull(children, "children");
 
+        AstNode previousSibling = nextSibling;
+
         for (final T child : children) {
-            insertChildAfter(nextSibling, child, role);
+            insertChildAfter(previousSibling, child, role);
+
+            if (child != null && !child.isNull()) {
+                previousSibling = child;
+            }
         }
     }
 
