@@ -697,6 +697,25 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertTrue(code, code.contains("(F<List<String>> & Serializable)"));
     }
 
+    private static final String CHAINED_REPAIRS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<A> {}\n" +
+        "    public interface F<A, B extends A, C extends B> extends Parent<A> { C apply(B b); }\n" +
+        "    public interface M extends Parent<List<String>> {}\n" +
+        "    static F f() { return (F<List<String>, ArrayList<String>, ArrayList<String>> & M & Serializable) b -> b; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(f()) + f().apply(new ArrayList<String>());\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void repairsChainedArgumentsOneAfterTheOther() throws Exception {
+        assertRoundTripsOf(CHAINED_REPAIRS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

@@ -1118,6 +1118,16 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             }
 
             typeArguments.set(position, boundedUnknown(variable, substitutions));
+
+            // The arguments which depend on this one are to be seen with what is known of it now.
+            final TypeReference known = knownValue(typeArguments.get(position));
+
+            if (known != null) {
+                substitutions.put(variable, known);
+            }
+            else {
+                substitutions.remove(variable);
+            }
         }
 
         return definition.makeGenericType(typeArguments);
