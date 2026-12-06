@@ -40,6 +40,8 @@ public class LocalTypeDeclarationStatement extends Statement {
 
     @Override
     public boolean matches(final INode other, final Match match) {
-        return false;
+        return other instanceof LocalTypeDeclarationStatement &&
+               !((LocalTypeDeclarationStatement) other).isNull() &&
+               getTypeDeclaration().matches(((LocalTypeDeclarationStatement) other).getTypeDeclaration(), match);
     }
 }

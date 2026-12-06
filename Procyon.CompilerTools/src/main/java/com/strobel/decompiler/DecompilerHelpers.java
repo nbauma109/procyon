@@ -330,6 +330,7 @@ public final class DecompilerHelpers {
             else {
                 if (sb == null) {
                     sb = new StringBuilder(name.length() * 2);
+                    sb.append(name, 0, i);
                 }
                 sb.append(format("\\u%1$04x", (int) ch));
             }

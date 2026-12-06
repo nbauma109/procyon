@@ -1,0 +1,21 @@
+public class ShadowedSupertypes {
+    static class ShadowedBase<ArrayList> extends java.util.ArrayList<String> {
+    }
+
+    interface Callback<Runnable> extends java.lang.Runnable {
+    }
+
+    static class ShadowedInterface<Comparable> implements java.lang.Comparable<String> {
+        @Override
+        public int compareTo(final String other) {
+            return other.length();
+        }
+    }
+
+    public static void main(final String[] args) {
+        final ShadowedBase<Integer> list = new ShadowedBase<Integer>();
+
+        list.add("one");
+        System.out.println(list + " " + new ShadowedInterface<Integer>().compareTo("two"));
+    }
+}

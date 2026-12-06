@@ -202,18 +202,45 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
         return super.visitMemberReferenceExpression(node, data);
     }
 
+    /**
+     * The {@code extends} and {@code implements} clauses of a type do not see the members it
+     * inherits, so the names they use have to resolve from outside of its declaration.
+     */
+    private static AstNode resolutionScope(final AstNode location) {
+        final AstNode parent = location.getParent();
+
+        if (parent instanceof TypeDeclaration &&
+            (location.getRole() == Roles.BASE_TYPE || location.getRole() == Roles.IMPLEMENTED_INTERFACE)) {
+
+            return parent.getParent();
+        }
+
+        return location;
+    }
+
     protected Object resolveName(final AstNode location, final String name, final NameResolveMode mode) {
         if (location == null || location.isNull() || name == null) {
             return null;
         }
 
+        final AstNode scope = resolutionScope(location);
+
+        if (scope != location) {
+            // The type parameters of a type, unlike its members, are in scope in its supertype clauses.
+            for (final TypeParameterDeclaration parameter : ((TypeDeclaration) location.getParent()).getTypeParameters()) {
+                if (parameter.getName().equals(name)) {
+                    return parameter;
+                }
+            }
+        }
+
         final NameResolveResult result;
 
         if (mode == NameResolveMode.TYPE) {
-            result = JavaNameResolver.resolveAsType(name, location);
+            result = JavaNameResolver.resolveAsType(name, scope);
         }
         else {
-            result = JavaNameResolver.resolve(name, location);
+            result = JavaNameResolver.resolve(name, scope);
         }
 
         if (result.hasMatch() && !result.isAmbiguous()) {

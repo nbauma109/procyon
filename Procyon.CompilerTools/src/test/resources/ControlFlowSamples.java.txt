@@ -1,0 +1,211 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.Callable;
+
+public class ControlFlowSamples {
+    private static final StringBuilder LOG = new StringBuilder();
+    private static final Object LOCK = new Object();
+    private static int counter;
+    private long total;
+
+    interface Visitor<R> {
+        R visit(int value);
+
+        default Visitor<R> self() {
+            return this;
+        }
+    }
+
+    static int labelled(final int[][] grid, final int wanted) {
+        int seen = 0;
+        outer:
+        for (int i = 0; i < grid.length; i++) {
+            for (int j = 0; j < grid[i].length; j++) {
+                if (grid[i][j] == wanted) {
+                    break outer;
+                }
+                if (grid[i][j] < 0) {
+                    continue outer;
+                }
+                seen++;
+            }
+        }
+        return seen;
+    }
+
+    static String finallyReturns(final int value) {
+        final StringBuilder text = new StringBuilder();
+        try {
+            if (value == 0) {
+                throw new IllegalStateException("zero");
+            }
+            if (value < 0) {
+                return "negative" + text;
+            }
+            text.append("body");
+        }
+        catch (final IllegalStateException | IllegalArgumentException e) {
+            text.append(e.getMessage());
+        }
+        finally {
+            LOG.append("finally ").append(value).append(';');
+        }
+        return text.toString();
+    }
+
+    static synchronized void synchronizedMethod() {
+        counter++;
+    }
+
+    int synchronizedBlock(final int times) {
+        synchronized (LOCK) {
+            for (int i = times; i > 0; --i) {
+                total += i;
+            }
+            return (int) total;
+        }
+    }
+
+    static char classify(final int value) {
+        return value > 10 ? value > 100 ? 'h' : 'm' : value < 0 ? 'n' : 'l';
+    }
+
+    static boolean logic(final int a, final int b, final boolean c) {
+        return a > 0 && (b > 0 || c) && !(a == b && c) || a < -5 && b < -5;
+    }
+
+    static long mixed(final byte b, final short s, final char c, final int i, final long l, final float f,
+                      final double d) {
+        long result = b + s + c + i + l;
+        result += (long) f;
+        result ^= (long) d;
+        result <<= 2;
+        result >>>= 1;
+        return result;
+    }
+
+    static int sum(final int... values) {
+        int result = 0;
+        for (final int value : values) {
+            result += value;
+        }
+        return result;
+    }
+
+    static Integer boxed(final Integer value, final List<Integer> values) {
+        Integer next = value;
+        next++;
+        next += 5;
+        values.add(next);
+        values.remove(Integer.valueOf(1));
+        values.remove(0);
+        return next;
+    }
+
+    static <T extends Comparable<? super T>> T largest(final Iterable<? extends T> values) {
+        final Iterator<? extends T> iterator = values.iterator();
+        T best = iterator.next();
+        while (iterator.hasNext()) {
+            final T next = iterator.next();
+            if (next.compareTo(best) > 0) {
+                best = next;
+            }
+        }
+        return best;
+    }
+
+    static int loops(final int limit) {
+        int i = 0;
+        int result = 0;
+        do {
+            i++;
+            if (i % 3 == 0) {
+                continue;
+            }
+            result += i;
+        }
+        while (i < limit);
+        while (true) {
+            if (result % 7 == 0) {
+                return result;
+            }
+            result++;
+        }
+    }
+
+    static String switches(final int value) {
+        final StringBuilder text = new StringBuilder();
+        switch (value) {
+            case 0:
+                text.append('a');
+            case 1:
+                text.append('b');
+                break;
+            case 5:
+            case 6:
+                text.append('c');
+                break;
+            case 1000:
+                return "far";
+            default:
+                switch (value % 2) {
+                    case 0:
+                        text.append("even");
+                        break;
+                    default:
+                        text.append("odd");
+                }
+        }
+        return text.toString();
+    }
+
+    static String call(final Callable<String> task) {
+        try {
+            return task.call();
+        }
+        catch (final RuntimeException e) {
+            throw e;
+        }
+        catch (final Exception e) {
+            return "checked " + e.getMessage();
+        }
+    }
+
+    public static void main(final String[] args) {
+        final int[][] grid = { { 1, 2, -1, 4 }, { 5, 6 }, { 7, 8, 9 } };
+        LOG.append(labelled(grid, 8)).append(';').append(labelled(grid, 100)).append(';');
+        for (final int value : new int[] { 0, -1, 5 }) {
+            LOG.append(finallyReturns(value)).append(';');
+        }
+        synchronizedMethod();
+        LOG.append(new ControlFlowSamples().synchronizedBlock(4)).append(';');
+        for (final int value : new int[] { -3, 3, 30, 300 }) {
+            LOG.append(classify(value));
+        }
+        for (int a = -6; a <= 6; a += 6) {
+            for (int b = -6; b <= 6; b += 6) {
+                LOG.append(logic(a, b, true) ? '1' : '0').append(logic(a, b, false) ? '1' : '0');
+            }
+        }
+        LOG.append(';').append(mixed((byte) 1, (short) 2, 'c', 3, 4L, 5.5f, 6.5)).append(';');
+        LOG.append(sum()).append(sum(1)).append(sum(1, 2, 3)).append(';');
+        final List<Integer> numbers = new ArrayList<>(Arrays.asList(9, 1, 8));
+        LOG.append(boxed(1, numbers)).append(numbers).append(largest(numbers)).append(';');
+        LOG.append(loops(10)).append(';');
+        for (final int value : new int[] { 0, 1, 5, 6, 7, 8, 1000 }) {
+            LOG.append(switches(value)).append(',');
+        }
+        LOG.append(call(new Callable<String>() {
+            @Override
+            public String call() throws Exception {
+                throw new Exception("boom " + counter);
+            }
+        }));
+        LOG.append(call(() -> "fine " + grid.length));
+        final Visitor<String> visitor = number -> Integer.toHexString(number * counter);
+        LOG.append(';').append(visitor.self().visit(255));
+        System.out.println(LOG);
+    }
+}

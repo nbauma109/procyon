@@ -181,24 +181,28 @@ public final class ConstructorBuilder extends ConstructorInfo {
 
     @Override
     public <T extends Annotation> T getAnnotation(final Class<T> annotationClass) {
-        return _methodBuilder.getAnnotation(annotationClass);
+        verifyTypeCreated();
+        return generatedConstructor.getAnnotation(annotationClass);
     }
 
     @NotNull
     @Override
     public Annotation[] getAnnotations() {
-        return _methodBuilder.getAnnotations();
+        verifyTypeCreated();
+        return generatedConstructor.getAnnotations();
     }
 
     @NotNull
     @Override
     public Annotation[] getDeclaredAnnotations() {
-        return _methodBuilder.getDeclaredAnnotations();
+        verifyTypeCreated();
+        return generatedConstructor.getDeclaredAnnotations();
     }
 
     @Override
     public boolean isAnnotationPresent(final Class<? extends Annotation> annotationClass) {
-        return _methodBuilder.isAnnotationPresent(annotationClass);
+        verifyTypeCreated();
+        return generatedConstructor.isAnnotationPresent(annotationClass);
     }
 
     public void addCustomAnnotation(final AnnotationBuilder<? extends Annotation> annotation) {

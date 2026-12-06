@@ -820,10 +820,11 @@ final class ClassWriter {
                 break;
 
             case DECLARED:
-                if (valueType.isEnum()) {
+                if (value instanceof Enum<?>) {
+                    final Enum<?> constant = (Enum<?>) value;
                     _dataBuffer.putByte('e');
-                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(valueType.getSignature()));
-                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(value.toString()));
+                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(Type.of(constant.getDeclaringClass()).getSignature()));
+                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(constant.name()));
                 }
                 else if (valueType == Types.String) {
                     _dataBuffer.putByte('s');

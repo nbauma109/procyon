@@ -70,6 +70,15 @@ public class MethodGroupExpression extends Expression {
 
     @Override
     public boolean matches(final INode other, final Match match) {
+        if (other instanceof MethodGroupExpression) {
+            final MethodGroupExpression otherExpression = (MethodGroupExpression) other;
+
+            return !otherExpression.isNull() &&
+                   matchString(getMethodName(), otherExpression.getMethodName()) &&
+                   getTarget().matches(otherExpression.getTarget(), match) &&
+                   getClosureArguments().matches(otherExpression.getClosureArguments(), match);
+        }
+
         return false;
     }
 

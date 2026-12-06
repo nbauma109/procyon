@@ -1,0 +1,24 @@
+public class EnumWithAbstractMethod {
+    enum Letter {
+        X {
+            @Override
+            public String f() {
+                return name().toLowerCase();
+            }
+        },
+        Y {
+            @Override
+            public String f() {
+                return "y!";
+            }
+        };
+
+        public abstract String f();
+    }
+
+    public static void main(final String[] args) {
+        for (final Letter letter : Letter.values()) {
+            System.out.println(letter.f());
+        }
+    }
+}

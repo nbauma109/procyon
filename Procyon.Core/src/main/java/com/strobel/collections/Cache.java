@@ -17,6 +17,9 @@ import com.strobel.annotations.Nullable;
 import com.strobel.core.VerifyArgument;
 
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -156,7 +159,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createSatelliteIdentityCache() {
-        return new SatelliteCache<>();
+        return new SatelliteCache<>(null, new IdentityHashMap<>());
     }
 
     /**
@@ -173,7 +176,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createSatelliteIdentityCache(final Cache<K, V> parent) {
-        return new SatelliteCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME));
+        return new SatelliteCache<>(VerifyArgument.notNull(parent, PARENT_ARGUMENT_NAME), new IdentityHashMap<>());
     }
 
     /**
@@ -203,7 +206,7 @@ public abstract class Cache<K, V> {
      * @return The newly created cache.
      */
     public static <K, V> Cache<K, V> createThreadLocalIdentityCache() {
-        return new ThreadLocalCache<>();
+        return new ThreadLocalIdentityCache<>();
     }
 
     /**
@@ -270,10 +273,10 @@ final class TopLevelCache<K, V> extends Cache<K, V> {
 
 final class SatelliteCache<K, V> extends Cache<K, V> {
     private final Cache<K, V> _parent;
-    private final HashMap<K, V> _cache = new HashMap<>();
+    private final Map<K, V> cachedValues;
 
     public SatelliteCache() {
-        _parent = null;
+        this(null);
     }
 
     @Override
@@ -283,20 +286,30 @@ final class SatelliteCache<K, V> extends Cache<K, V> {
 
     @Override
     public boolean replace(final K key, final V expectedValue, final V updatedValue) {
-        if (_parent != null && !_parent.replace(key, expectedValue, updatedValue)) {
+        if (_parent != null) {
+            if (!_parent.replace(key, expectedValue, updatedValue)) {
+                return false;
+            }
+        }
+        else if (!Objects.equals(cachedValues.get(key), expectedValue)) {
             return false;
         }
-        _cache.put(key, updatedValue);
+        cachedValues.put(key, updatedValue);
         return true;
     }
 
     public SatelliteCache(final Cache<K, V> parent) {
+        this(parent, new HashMap<>());
+    }
+
+    SatelliteCache(final Cache<K, V> parent, final Map<K, V> cache) {
         _parent = parent;
+        cachedValues = cache;
     }
 
     @Override
     public V cache(final K key, final V value) {
-        V cachedValue = _cache.get(key);
+        V cachedValue = cachedValues.get(key);
 
         if (cachedValue != null) {
             return cachedValue;
@@ -309,14 +322,14 @@ final class SatelliteCache<K, V> extends Cache<K, V> {
             cachedValue = value;
         }
 
-        _cache.put(key, cachedValue);
+        cachedValues.put(key, cachedValue);
 
         return cachedValue;
     }
 
     @Override
     public V get(final K key) {
-        V cachedValue = _cache.get(key);
+        V cachedValue = cachedValues.get(key);
 
         if (cachedValue != null) {
             return cachedValue;
@@ -326,7 +339,7 @@ final class SatelliteCache<K, V> extends Cache<K, V> {
             cachedValue = _parent.get(key);
 
             if (cachedValue != null) {
-                _cache.put(key, cachedValue);
+                cachedValues.put(key, cachedValue);
             }
         }
 
@@ -381,7 +394,7 @@ final class ThreadLocalIdentityCache<K, V> extends Cache<K, V> {
 
     public ThreadLocalIdentityCache() {
         _parent = null;
-        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
+        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent, new IdentityHashMap<>()));
     }
 
     @Override
@@ -396,7 +409,7 @@ final class ThreadLocalIdentityCache<K, V> extends Cache<K, V> {
 
     public ThreadLocalIdentityCache(final Cache<K, V> parent) {
         _parent = parent;
-        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent));
+        threadCaches = ThreadLocal.withInitial(() -> new SatelliteCache<>(_parent, new IdentityHashMap<>()));
     }
 
     @Override

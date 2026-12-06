@@ -1,0 +1,37 @@
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+public class AnnotationDeclarations {
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface NestedAnnotation {
+        float value();
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface TestAnnotation {
+        String value() default "";
+        String name() default "";
+        char[] characters() default { };
+        int integer() default 0;
+        double real() default 0d;
+        NestedAnnotation nested() default @NestedAnnotation(0f);
+    }
+
+    @TestAnnotation
+    public static class Defaulted {
+    }
+
+    public void annotated(
+        @TestAnnotation final int i,
+        @TestAnnotation(nested = @NestedAnnotation(123.45f)) final int j) {
+    }
+
+    public static void main(final String[] args) throws Exception {
+        final TestAnnotation a = Defaulted.class.getAnnotation(TestAnnotation.class);
+        System.out.println("[" + a.value() + "|" + a.name() + "|" + a.characters().length + "|" +
+                           a.integer() + "|" + a.real() + "|" + a.nested().value() + "]");
+        for (final java.lang.annotation.Annotation[] p :
+             AnnotationDeclarations.class.getMethod("annotated", int.class, int.class).getParameterAnnotations()) {
+            System.out.println(((TestAnnotation) p[0]).nested().value());
+        }
+    }
+}

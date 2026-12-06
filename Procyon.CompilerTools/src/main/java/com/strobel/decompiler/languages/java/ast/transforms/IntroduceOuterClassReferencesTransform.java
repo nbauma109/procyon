@@ -153,6 +153,10 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         final TypeDefinition resolvedOuterType = outerTypeReference.resolve();
 
         if (resolvedOuterType != null && resolvedOuterType.isAnonymous()) {
+            if (tryReferenceBySimpleName(node.getParent(), resolvedOuterType)) {
+                return true;
+            }
+
             if (resolvedOuterType.getExplicitInterfaces().isEmpty()) {
                 outerType = new SimpleType(resolvedOuterType.getBaseType().getSimpleName());
                 outerType.putUserData(Keys.ANONYMOUS_BASE_TYPE_REFERENCE, resolvedOuterType.getBaseType());
@@ -179,6 +183,32 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         replacement.putUserData(Keys.TYPE_REFERENCE, outerTypeReference);
 
         node.replaceWith(replacement);
+
+        return true;
+    }
+
+    /**
+     * An anonymous class has no name with which {@code this} could be qualified, so the members it
+     * declares can only be referred to by their simple names from the classes it encloses.
+     */
+    private static boolean tryReferenceBySimpleName(final AstNode node, final TypeDefinition anonymousType) {
+        if (!(node instanceof MemberReferenceExpression)) {
+            return false;
+        }
+
+        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null || !MetadataResolver.areEquivalent(anonymousType, member.getDeclaringType())) {
+            return false;
+        }
+
+        final IdentifierExpression identifier = new IdentifierExpression(
+            ((MemberReferenceExpression) node).getOffset(),
+            ((MemberReferenceExpression) node).getMemberName()
+        );
+
+        identifier.putUserData(Keys.MEMBER_REFERENCE, member);
+        node.replaceWith(identifier);
 
         return true;
     }

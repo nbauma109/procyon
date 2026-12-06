@@ -468,7 +468,7 @@ final class ConstantPool {
         @Override
         public Void visitMethodHandle(final MethodHandle info, final CodeStream codeStream) {
             codeStream.putByte(info.getTag().value);
-            codeStream.putShort(info.referenceKind.ordinal());
+            codeStream.putByte(info.referenceKind.tag);
             codeStream.putShort(info.referenceIndex);
             return null;
         }
@@ -688,6 +688,12 @@ final class ConstantPool {
         @Override
         public <R, D> R accept(final Visitor<R, D> visitor, final D data) {
             return visitor.visitMethodHandle(this, data);
+        }
+
+        @Override
+        public String toString() {
+            return "MethodHandle[index: " + index + ", referenceKind: " + referenceKind.name +
+                   ", referenceIndex: " + referenceIndex + "]";
         }
     }
 

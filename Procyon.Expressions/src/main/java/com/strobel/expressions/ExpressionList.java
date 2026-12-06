@@ -23,6 +23,7 @@ import com.strobel.util.EmptyArrayCache;
 import java.lang.reflect.Array;
 import java.util.Arrays;
 import java.util.ListIterator;
+import java.util.NoSuchElementException;
 import java.util.RandomAccess;
 
 /**
@@ -69,7 +70,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     public ListIterator<T> iterator(final int index) {
-        VerifyArgument.inRange(0, _expressions.length, index, INDEX_ARGUMENT_NAME);
+        VerifyArgument.inRange(0, size(), index, INDEX_ARGUMENT_NAME);
         return new ExpressionListIterator(index);
     }
 
@@ -112,10 +113,6 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     public ExpressionList<T> remove(final T expression) {
-        if (_expressions.length == 1 && _expressions[0].equals(expression)) {
-            return empty();
-        }
-
         return newInstance(ArrayUtilities.removeFirst(_expressions, expression));
     }
 
@@ -176,19 +173,33 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
 
     @SafeVarargs
     public final ExpressionList<T> retainAll(final T... expressions) {
-        if (expressions == null || expressions.length == 0) {
+        if (expressions == null) {
             return this;
         }
 
-        return newInstance(ArrayUtilities.removeAll(_expressions, expressions));
+        return retain(expressions);
     }
 
     public ExpressionList<T> retainAll(final ExpressionList<? extends T> c) {
-        if (c == null || c.size() == 0) {
+        if (c == null) {
             return this;
         }
 
-        return newInstance(ArrayUtilities.removeAll(_expressions, c._expressions));
+        return retain(c._expressions);
+    }
+
+    private ExpressionList<T> retain(final T[] expressions) {
+        final T[] retained = Arrays.copyOf(_expressions, _expressions.length);
+
+        int count = 0;
+
+        for (final T expression : _expressions) {
+            if (ArrayUtilities.contains(expressions, expression)) {
+                retained[count++] = expression;
+            }
+        }
+
+        return newInstance(Arrays.copyOf(retained, count));
     }
 
     public T get(final int index) {
@@ -233,15 +244,13 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
     }
 
     private final class ExpressionListIterator implements ListIterator<T> {
+        /** The index of the element before the cursor. */
         private int _position = -1;
 
         ExpressionListIterator() {}
 
         ExpressionListIterator(final int startPosition) {
-            if (startPosition < -1 || startPosition >= size()) {
-                throw new IllegalArgumentException();
-            }
-            _position = startPosition;
+            _position = startPosition - 1;
         }
 
         @Override
@@ -252,22 +261,22 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
         @Override
         public T next() {
             if (!hasNext()) {
-                throw new IllegalStateException();
+                throw new NoSuchElementException();
             }
             return get(++_position);
         }
 
         @Override
         public boolean hasPrevious() {
-            return _position > 0;
+            return _position >= 0;
         }
 
         @Override
         public T previous() {
             if (!hasPrevious()) {
-                throw new IllegalStateException();
+                throw new NoSuchElementException();
             }
-            return get(--_position);
+            return get(_position--);
         }
 
         @Override
@@ -277,7 +286,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
 
         @Override
         public int previousIndex() {
-            return _position + 1;
+            return _position;
         }
 
         @Override

@@ -355,7 +355,12 @@ public class Flags {
     }
 
     public static Set<Modifier> asModifierSet(final MemberType memberType, final long flags) {
-        Set<Modifier> modifiers = modifierSets.get(flags);
+        long cacheKey = flags;
+        if ((flags & TRANSIENT) != 0 && (memberType.mask & MemberType.Field.mask) == 0) {
+            cacheKey &= ~TRANSIENT;
+        }
+
+        Set<Modifier> modifiers = modifierSets.get(cacheKey);
 
         if (modifiers == null) {
             modifiers = java.util.EnumSet.noneOf(Modifier.class);
@@ -395,7 +400,7 @@ public class Flags {
             }
 
             modifiers = Collections.unmodifiableSet(modifiers);
-            modifierSets.put(flags, modifiers);
+            modifierSets.put(cacheKey, modifiers);
         }
 
         return modifiers;

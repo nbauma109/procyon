@@ -139,7 +139,7 @@ public final class ArrayUtilities {
 
         if (target == null) {
             if (targetOffset == 0) {
-                return Arrays.copyOf(source, source.length);
+                return Arrays.copyOfRange(source, offset, offset + length);
             }
             actualTarget = (T[])Array.newInstance(source.getClass().getComponentType(), requiredLength);
         }
@@ -365,30 +365,25 @@ public final class ArrayUtilities {
             return array;
         }
 
-        final int count = values.length;
-
+        final int[] matchIndices = new int[Math.min(array.length, values.length)];
+        final boolean[] matched = new boolean[array.length];
         int matchCount = 0;
 
-        final int[] matchIndices = new int[count];
-
-        for (int i = 0; i < count; i++) {
-            final T value = values[i];
-            final int index = indexOf(array, value);
-
-            if (index == -1) {
-                matchIndices[i] = Integer.MAX_VALUE;
-                continue;
+        for (final T value : values) {
+            for (int index = 0; index < array.length; index++) {
+                if (!matched[index] && Comparer.equals(value, array[index])) {
+                    matched[index] = true;
+                    matchIndices[matchCount++] = index;
+                    break;
+                }
             }
-
-            matchIndices[i] = index;
-            ++matchCount;
         }
 
         if (matchCount == 0) {
             return array;
         }
 
-        Arrays.sort(matchIndices);
+        Arrays.sort(matchIndices, 0, matchCount);
 
         final T[] newArray = (T[])Array.newInstance(
             array.getClass().getComponentType(),
@@ -400,11 +395,8 @@ public final class ArrayUtilities {
         for (int i = 0; i < matchCount; i++) {
             final int matchIndex = matchIndices[i];
 
-            if (matchIndex == Integer.MAX_VALUE) {
-                break;
-            }
 
-            System.arraycopy(array, sourcePosition, newArray, sourcePosition - i, matchIndex);
+            System.arraycopy(array, sourcePosition, newArray, sourcePosition - i, matchIndex - sourcePosition);
 
             sourcePosition = matchIndex + 1;
         }
@@ -563,7 +555,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new boolean[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -649,7 +641,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new char[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -735,7 +727,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new byte[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -821,7 +813,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new short[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -907,7 +899,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new int[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -993,7 +985,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new long[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -1079,7 +1071,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new float[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {
@@ -1165,7 +1157,7 @@ public final class ArrayUtilities {
         else if (requiredLength > target.length) {
             actualTarget = new double[requiredLength];
             if (targetOffset != 0) {
-                System.arraycopy(target, 0, actualTarget, 0, targetOffset);
+                System.arraycopy(target, 0, actualTarget, 0, Math.min(target.length, targetOffset));
             }
         }
         else {

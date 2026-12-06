@@ -403,7 +403,7 @@ public class ImmutableList<A> extends AbstractCollection<A> implements java.util
                 }
             }
             else {
-                if (l.head.equals(x)) {
+                if (x.equals(l.head)) {
                     return true;
                 }
             }
