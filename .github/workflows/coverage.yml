@@ -48,6 +48,14 @@ jobs:
 
       - name: Run tests and generate merged JaCoCo report
         run: ./gradlew --no-daemon --offline clean test jacocoRootReport
+      - name: Preserve JaCoCo XML
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-xml
+          path: build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml
+          if-no-files-found: error
+          overwrite: true
+
 
       - name: Upload coverage to Codecov
         # Codecov reports nothing on Dependabot pull requests and branches.
