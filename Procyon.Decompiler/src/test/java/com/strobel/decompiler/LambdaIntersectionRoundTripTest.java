@@ -514,6 +514,28 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(ARRAYS_NARROWING_AND_COMPOUND_BOUNDS, "-g:none");
     }
 
+    private static final String COMPOUND_PARAMETERIZED_BOUNDS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public interface F<T extends Number & Comparable<String>> { T get(); }\n" +
+        "    static class N<T> extends Number implements Comparable<T> {\n" +
+        "        public int compareTo(T other) { return 0; }\n" +
+        "        public int intValue() { return 0; }\n" +
+        "        public long longValue() { return 0; }\n" +
+        "        public float floatValue() { return 0; }\n" +
+        "        public double doubleValue() { return 0; }\n" +
+        "    }\n" +
+        "    static F f() { return (F<N<String>> & Serializable) N::new; }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + (f() instanceof Serializable) + f().get().intValue();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void validatesParameterizedComponentsOfCompoundBounds() throws Exception {
+        assertRoundTripsOf(COMPOUND_PARAMETERIZED_BOUNDS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

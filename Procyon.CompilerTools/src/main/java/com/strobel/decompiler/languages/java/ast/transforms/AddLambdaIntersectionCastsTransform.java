@@ -728,11 +728,31 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         // Type arguments of a bound matter, unless they are in terms of the variables themselves.
-        final TypeReference declared = variable.getExtendsBound();
+        return componentsOf(variable.getExtendsBound()).stream().allMatch(
+            component -> !(component instanceof IGenericInstance) ||
+                         mentionsVariable(component) ||
+                         !MetadataHelper.isRawType(argument) && MetadataHelper.isSubType(argument, component)
+        );
+    }
 
-        return !(declared instanceof IGenericInstance) ||
-               mentionsVariable(declared) ||
-               !MetadataHelper.isRawType(argument) && MetadataHelper.isSubType(argument, declared);
+    /** Returns the types a bound is made of, without erasing them. */
+    private static List<TypeReference> componentsOf(final TypeReference bound) {
+        final List<TypeReference> result = new ArrayList<>();
+
+        if (bound instanceof ICompoundType) {
+            final ICompoundType compoundType = (ICompoundType) bound;
+
+            if (compoundType.getBaseType() != null) {
+                result.add(compoundType.getBaseType());
+            }
+
+            result.addAll(compoundType.getInterfaces());
+        }
+        else {
+            result.add(bound);
+        }
+
+        return result;
     }
 
     private static boolean mentionsVariable(final TypeReference type) {
