@@ -581,6 +581,23 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(VARIABLE_BOUNDS_AND_REDECLARED_OBJECT_METHODS, "-g");
     }
 
+    private static final String OVERRIDING_DECLARATIONS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public interface B { Object get(); }\n" +
+        "    public interface A<T> { T get(); }\n" +
+        "    public interface F<T> extends B, A<T> {}\n" +
+        "    static F<String> test() { return (F<String> & Serializable) () -> \"x\"; }\n" +
+        "    public static String run() {\n" +
+        "        return \"\" + (test() instanceof Serializable) + test().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void implementsTheNarrowestOfOverridingDeclarations() throws Exception {
+        assertRoundTripsOf(OVERRIDING_DECLARATIONS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

@@ -901,26 +901,70 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return null;
         }
 
-        final int parameterCount = ((IMethodSignature) signature).getParameters().size();
+        final List<MethodReference> candidates = new ArrayList<>();
 
-        for (final MethodReference method : MetadataHelper.findMethods(type, MetadataFilters.matchName(callSite.getMethodName()))) {
-            final MethodDefinition definition = method.resolve();
+        collectFunctionCandidates(
+            type,
+            callSite.getMethodName(),
+            ((IMethodSignature) signature).getParameters().size(),
+            callSite.getBootstrapArguments().get(0),
+            candidates
+        );
 
-            if (definition != null &&
-                definition.isAbstract() &&
-                !definition.isStatic() &&
-                method.getParameters().size() == parameterCount &&
-                hasDescriptor(method, callSite.getBootstrapArguments().get(0))) {
+        MethodReference result = null;
 
-                // An inherited method is seen with the type arguments its interface is extended with.
-                final TypeReference owner = MetadataHelper.asSuper(method.getDeclaringType(), type);
-
-                return owner == null || MetadataHelper.isRawType(owner) ? method
-                                                                        : MetadataHelper.asMemberOf(method, owner);
+        // Inherited declarations which override each other leave the narrowest result to implement.
+        for (final MethodReference candidate : candidates) {
+            if (result == null || returnsNarrower(candidate, result)) {
+                result = candidate;
             }
         }
 
-        return null;
+        return result;
+    }
+
+    /** Collects the abstract methods of an interface and its parents, as they are seen from the interface. */
+    private static void collectFunctionCandidates(
+        final TypeReference type,
+        final String name,
+        final int parameterCount,
+        final Object erased,
+        final List<MethodReference> result) {
+
+        final TypeDefinition definition = type.resolve();
+
+        if (definition == null) {
+            return;
+        }
+
+        for (final MethodDefinition method : definition.getDeclaredMethods()) {
+            if (method.getName().equals(name) && isFunctionCandidate(method, parameterCount, erased)) {
+                final MethodReference member = type instanceof IGenericInstance ? MetadataHelper.asMemberOf(method, type) : method;
+
+                result.add(member != null ? member : method);
+            }
+        }
+
+        for (final TypeReference parent : MetadataHelper.getInterfaces(type)) {
+            collectFunctionCandidates(parent, name, parameterCount, erased, result);
+        }
+    }
+
+    private static boolean isFunctionCandidate(final MethodReference method, final int parameterCount, final Object erased) {
+        final MethodDefinition definition = method.resolve();
+
+        return definition != null &&
+               definition.isAbstract() &&
+               !definition.isStatic() &&
+               method.getParameters().size() == parameterCount &&
+               hasDescriptor(method, erased);
+    }
+
+    private static boolean returnsNarrower(final MethodReference method, final MethodReference other) {
+        final TypeReference type = method.getReturnType();
+        final TypeReference otherType = other.getReturnType();
+
+        return !MetadataHelper.isSameType(type, otherType) && MetadataHelper.isAssignableFrom(otherType, type);
     }
 
     private static boolean hasDescriptor(final MethodReference method, final Object erased) {
