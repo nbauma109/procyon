@@ -86,6 +86,47 @@ public class JavaResolverTests {
         assertConstant(unary(UnaryOperatorType.BITWISE_NOT, 7L), BuiltinTypes.Long, ~7L);
     }
 
+    @Test
+    public void foldsIncrementsAndDecrementsOfIntegralConstants() {
+        final Object[] values = {(byte) 7, (short) 7, 7, 7L, (char) 7};
+        final TypeReference[] types = {
+            BuiltinTypes.Byte, BuiltinTypes.Short, BuiltinTypes.Integer, BuiltinTypes.Long, BuiltinTypes.Character
+        };
+
+        for (int i = 0; i < values.length; i++) {
+            final Object value = values[i];
+            final Object next = step(value, 1);
+            final Object previous = step(value, -1);
+
+            assertConstant(unary(UnaryOperatorType.INCREMENT, value), types[i], next);
+            assertConstant(unary(UnaryOperatorType.DECREMENT, value), types[i], previous);
+            // The value of a postfix operator is the one before the change.
+            assertConstant(unary(UnaryOperatorType.POST_INCREMENT, value), types[i], value);
+            assertConstant(unary(UnaryOperatorType.POST_DECREMENT, value), types[i], value);
+        }
+
+        assertConstant(unary(UnaryOperatorType.INCREMENT, Byte.MAX_VALUE), BuiltinTypes.Byte, Byte.MIN_VALUE);
+        assertConstant(unary(UnaryOperatorType.DECREMENT, Long.MIN_VALUE), BuiltinTypes.Long, Long.MAX_VALUE);
+        assertNull(resolver.apply(unary(UnaryOperatorType.INCREMENT, "text")).getConstantValue());
+        assertNull(resolver.apply(unary(UnaryOperatorType.POST_DECREMENT, true)).getConstantValue());
+    }
+
+    private static Object step(final Object value, final int delta) {
+        if (value instanceof Byte) {
+            return (byte) ((Byte) value + delta);
+        }
+        if (value instanceof Short) {
+            return (short) ((Short) value + delta);
+        }
+        if (value instanceof Integer) {
+            return (Integer) value + delta;
+        }
+        if (value instanceof Long) {
+            return (Long) value + delta;
+        }
+        return (char) ((Character) value + delta);
+    }
+
     private void assertComparisons(final Number left, final Number right) {
         assertBinary(COMPARISONS, left, right, BuiltinTypes.Boolean,
             new Object[]{true, true, false, false, false, true});

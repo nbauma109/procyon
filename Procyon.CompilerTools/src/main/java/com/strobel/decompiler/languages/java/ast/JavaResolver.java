@@ -558,16 +558,27 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
 
             final TypeReference resultType;
 
-            switch (childResult.getType().getSimpleType()) {
-                case Byte:
-                case Character:
-                case Short:
-                case Integer:
-                    resultType = BuiltinTypes.Integer;
+            switch (node.getOperator()) {
+                case INCREMENT:
+                case DECREMENT:
+                case POST_INCREMENT:
+                case POST_DECREMENT:
+                    // These keep the type of the variable they change, without promotion.
+                    resultType = childResult.getType();
                     break;
 
                 default:
-                    resultType = childResult.getType();
+                    switch (childResult.getType().getSimpleType()) {
+                        case Byte:
+                        case Character:
+                        case Short:
+                        case Integer:
+                            resultType = BuiltinTypes.Integer;
+                            break;
+
+                        default:
+                            resultType = childResult.getType();
+                    }
             }
 
             if (childResult.isCompileTimeConstant()) {
