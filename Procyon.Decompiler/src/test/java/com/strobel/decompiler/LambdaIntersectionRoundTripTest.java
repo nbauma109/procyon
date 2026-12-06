@@ -772,6 +772,27 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(ENUM_CONSTANTS, "-g");
     }
 
+    private static final String ENUM_CONSTANTS_WITH_BODIES =
+        "import java.io.Serializable;\n" +
+        "public enum Sample {\n" +
+        "    B((Runnable) (Runnable & Serializable) () -> {}) { String own() { return \"body\"; } };\n" +
+        "    Sample(Runnable r) {}\n" +
+        "    Sample(Serializable s) {}\n" +
+        "}\n";
+
+    @Test
+    public void looksAtTheConstructorsOfTheEnumForConstantsWithBodies() throws Exception {
+        // Newer class files give the enum a list of permitted subclasses, which is no reason to recompile.
+        final File classes = compile("enum-bodies", "-g", ENUM_CONSTANTS_WITH_BODIES);
+        final File output = folder.newFolder("enum-bodies-output");
+
+        decompile("-o", output.getAbsolutePath(), new File(classes, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(output, "Sample.java").toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("B((Runnable)(Runnable & Serializable)"));
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

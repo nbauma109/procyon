@@ -1313,7 +1313,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final Expression argumentNode = enclosingChoice(node);
         final AstNode parent = argumentNode.getParent();
-        final TypeReference enumType = parent instanceof EnumValueDeclaration ? parent.getUserData(Keys.TYPE_DEFINITION) : null;
+        // The declaration of a constant with a body is of its own class, whereas the constructors are the enum's.
+        final TypeDeclaration declaringEnum = parent instanceof EnumValueDeclaration ? parent.getParent(TypeDeclaration.class) : null;
+        final TypeReference enumType = declaringEnum != null ? declaringEnum.getUserData(Keys.TYPE_DEFINITION) : null;
         final TypeDefinition definition = enumType != null ? enumType.resolve() : null;
 
         if (definition == null) {
