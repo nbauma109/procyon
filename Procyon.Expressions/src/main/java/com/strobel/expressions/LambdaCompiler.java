@@ -1281,7 +1281,8 @@ final class LambdaCompiler {
     private void emitConditionalExpression(final Expression expr, final int flags) {
         final ConditionalExpression node = (ConditionalExpression) expr;
 
-        assert node.getTest().getType() == PrimitiveTypes.Boolean;
+        // A boxed Boolean is unboxed when the branch is emitted.
+        assert node.getTest().getType() == PrimitiveTypes.Boolean || node.getTest().getType() == Types.Boolean;
 
         final Label ifFalse = generator.defineLabel();
 
@@ -2339,25 +2340,25 @@ final class LambdaCompiler {
 
                     case GreaterThan:
                         reallyBranch = branch == (op == ExpressionType.GreaterThan);
-                        generator.emit(reallyBranch ? OpCode.FCMPG : OpCode.FCMPL);
+                        generator.emit(OpCode.FCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGT : OpCode.IFLE, label);
                         break;
 
                     case GreaterThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.GreaterThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.FCMPG : OpCode.FCMPL);
+                        generator.emit(OpCode.FCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGE : OpCode.IFLT, label);
                         break;
 
                     case LessThan:
                         reallyBranch = branch == (op == ExpressionType.LessThan);
-                        generator.emit(reallyBranch ? OpCode.FCMPL : OpCode.FCMPG);
+                        generator.emit(OpCode.FCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLT : OpCode.IFGE, label);
                         break;
 
                     case LessThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.LessThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.FCMPL : OpCode.FCMPG);
+                        generator.emit(OpCode.FCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLE : OpCode.IFGT, label);
                         break;
 
@@ -2379,25 +2380,25 @@ final class LambdaCompiler {
 
                     case GreaterThan:
                         reallyBranch = branch == (op == ExpressionType.GreaterThan);
-                        generator.emit(reallyBranch ? OpCode.DCMPG : OpCode.DCMPL);
+                        generator.emit(OpCode.DCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGT : OpCode.IFLE, label);
                         break;
 
                     case GreaterThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.GreaterThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.DCMPG : OpCode.DCMPL);
+                        generator.emit(OpCode.DCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGE : OpCode.IFLT, label);
                         break;
 
                     case LessThan:
                         reallyBranch = branch == (op == ExpressionType.LessThan);
-                        generator.emit(reallyBranch ? OpCode.DCMPL : OpCode.DCMPG);
+                        generator.emit(OpCode.DCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLT : OpCode.IFGE, label);
                         break;
 
                     case LessThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.LessThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.DCMPL : OpCode.DCMPG);
+                        generator.emit(OpCode.DCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLE : OpCode.IFGT, label);
                         break;
 
