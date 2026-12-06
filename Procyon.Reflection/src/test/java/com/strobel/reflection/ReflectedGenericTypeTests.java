@@ -27,12 +27,16 @@ public class ReflectedGenericTypeTests {
         public Set<? extends Serializable>[][] matrix;
 
         public <U extends Number & Comparable<U>> Map<U, ? super T> convert(final List<? extends U> values) {
+            if (values == null) {
+                throw new IllegalArgumentException("values");
+            }
+
             return null;
         }
     }
 
     @Test
-    public void describesTheTypesOfFieldsAsJavaDoes() throws ReflectiveOperationException {
+    public void describesTheTypesOfFieldsAsJavaDoes() {
         final Type<?> shapes = Type.of(Shapes.class);
         final Set<String> differences = new TreeSet<>();
 
