@@ -735,7 +735,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return result;
     }
 
-    /** Returns what the variables stand for, or null if some argument says nothing of it. */
+    /** Returns what the variables stand for, or nothing at all if some argument says nothing of it. */
     private static Map<TypeReference, TypeReference> substitutionsOf(
         final List<GenericParameter> variables,
         final List<TypeReference> typeArguments) {
@@ -746,7 +746,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             final TypeReference known = knownValue(typeArguments.get(i));
 
             if (known == null) {
-                return null;
+                return Collections.emptyMap();
             }
 
             result.put(variables.get(i), known);
@@ -796,7 +796,8 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final TypeReference bound,
         final Map<TypeReference, TypeReference> substitutions) {
 
-        if (mentionsVariable(bound) && substitutions == null) {
+        // Without substitutions, a bound in terms of the variables cannot be checked.
+        if (mentionsVariable(bound) && substitutions.isEmpty()) {
             return true;
         }
 
