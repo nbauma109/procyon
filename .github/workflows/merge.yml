@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          for workflow in coverage.yml roundtrip.yml jitpack.yml gradle-wrapper-validation.yml; do
+          for workflow in coverage.yml roundtrip.yml jitpack.yml gradle-wrapper-validation.yml update-pull-requests.yml; do
             gh workflow run "${workflow}" --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}"
           done
 
