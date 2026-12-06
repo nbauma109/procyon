@@ -440,13 +440,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             unify(pattern.getElementType(), actual.getElementType(), variables);
         }
         else if (pattern.isWildcardType() && actual.isWildcardType()) {
-            if (pattern.hasExtendsBound() && actual.hasExtendsBound()) {
-                unify(pattern.getExtendsBound(), actual.getExtendsBound(), variables);
-            }
-
-            if (pattern.hasSuperBound() && actual.hasSuperBound()) {
-                unify(pattern.getSuperBound(), actual.getSuperBound(), variables);
-            }
+            unifyBounds(pattern, actual, variables);
         }
         else if (pattern instanceof IGenericInstance && actual instanceof IGenericInstance) {
             final List<TypeReference> patterns = ((IGenericInstance) pattern).getTypeArguments();
@@ -455,6 +449,16 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             for (int i = 0; i < patterns.size() && i < actuals.size(); i++) {
                 unify(patterns.get(i), actuals.get(i), variables);
             }
+        }
+    }
+
+    private static void unifyBounds(final TypeReference pattern, final TypeReference actual, final Map<String, TypeReference> variables) {
+        if (pattern.hasExtendsBound() && actual.hasExtendsBound()) {
+            unify(pattern.getExtendsBound(), actual.getExtendsBound(), variables);
+        }
+
+        if (pattern.hasSuperBound() && actual.hasSuperBound()) {
+            unify(pattern.getSuperBound(), actual.getSuperBound(), variables);
         }
     }
 
