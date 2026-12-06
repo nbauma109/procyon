@@ -1139,11 +1139,14 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         // A bound may depend on a later argument, so what is known is revisited until it stays as it is.
-        for (int round = 0; round <= variables.size() && repair(variables, typeArguments, outOfBounds, substitutions); round++) {
-            // Each round only repairs again what the previous one has changed.
+        boolean changing = true;
+
+        for (int round = 0; round <= variables.size() && changing; round++) {
+            changing = repair(variables, typeArguments, outOfBounds, substitutions);
         }
 
-        return definition.makeGenericType(typeArguments);
+        // Bounds which depend on each other in a circle never settle.
+        return changing ? MetadataHelper.erase(definition) : definition.makeGenericType(typeArguments);
     }
 
     /** Replaces the arguments by what is known of them, and tells whether any of them has changed. */
@@ -1487,7 +1490,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
     /** Returns how many leading parameters of a constructor of an inner class are not written. */
     private static int hiddenParameters(final AstNode parent, final MethodReference method, final int written) {
-        if (!(parent instanceof ObjectCreationExpression)) {
+        if (!(parent instanceof ObjectCreationExpression || method.isConstructor())) {
             return 0;
         }
 

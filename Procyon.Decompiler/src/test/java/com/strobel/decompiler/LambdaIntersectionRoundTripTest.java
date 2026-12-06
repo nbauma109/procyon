@@ -793,6 +793,31 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertTrue(code, code.contains("B((Runnable)(Runnable & Serializable)"));
     }
 
+    private static final String SUPER_CONSTRUCTOR_CALLS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    class Base {\n" +
+        "        Base(Runnable r) {}\n" +
+        "        Base(Serializable s) {}\n" +
+        "    }\n" +
+        "    class Derived extends Base {\n" +
+        "        Derived() { super((Runnable) (Runnable & Serializable) () -> {}); }\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheConstructorSelectedForSuperConstructorCalls() throws Exception {
+        // The constructors of inner classes are declared with their enclosing instance, which is beside the point.
+        final File classes = compile("super-calls", "-g", SUPER_CONSTRUCTOR_CALLS);
+        final File output = folder.newFolder("super-calls-output");
+
+        decompile("-o", output.getAbsolutePath(), new File(classes, "Sample$Derived.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(output, "Sample$Derived.java").toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("(Runnable)(Runnable & Serializable)"));
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
