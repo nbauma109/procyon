@@ -724,9 +724,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final List<GenericParameter> variables = definition.getGenericParameters();
 
         // Bounds in terms of other variables can only be checked once those are known.
-        final Map<TypeReference, TypeReference> substitutions = typeArguments.stream().anyMatch(TypeReference::isWildcardType)
-                                                                ? null
-                                                                : substitutionsOf(variables, typeArguments);
+        final Map<TypeReference, TypeReference> substitutions = substitutionsOf(variables, typeArguments);
 
         for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
             if (!isWithin(typeArguments.get(i), variables.get(i), substitutions)) {
@@ -737,6 +735,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return result;
     }
 
+    /** Returns what the variables stand for, or null if some argument says nothing of it. */
     private static Map<TypeReference, TypeReference> substitutionsOf(
         final List<GenericParameter> variables,
         final List<TypeReference> typeArguments) {
@@ -744,10 +743,27 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final Map<TypeReference, TypeReference> result = new HashMap<>();
 
         for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
-            result.put(variables.get(i), typeArguments.get(i));
+            final TypeReference known = knownValue(typeArguments.get(i));
+
+            if (known == null) {
+                return null;
+            }
+
+            result.put(variables.get(i), known);
         }
 
         return result;
+    }
+
+    /** Returns what an argument tells of the variable, which is the bound of a wildcard. */
+    private static TypeReference knownValue(final TypeReference argument) {
+        if (!argument.isWildcardType()) {
+            return argument;
+        }
+
+        return argument.hasExtendsBound() && !MetadataHelper.isSameType(argument.getExtendsBound(), BuiltinTypes.Object)
+               ? argument.getExtendsBound()
+               : null;
     }
 
     private static boolean isWithin(
@@ -1014,12 +1030,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final Map<String, TypeReference> fixed) {
 
         final List<TypeReference> typeArguments = new ArrayList<>();
+        final Map<TypeReference, TypeReference> known = new HashMap<>();
 
         for (final GenericParameter variable : definition.getGenericParameters()) {
             TypeReference argument = fixed.get(variable.getName());
 
             if (argument == null) {
-                argument = signatureArgument(variable, method, signature, fixed.isEmpty());
+                argument = signatureArgument(variable, method, signature, fixed.isEmpty() ? null : known);
             }
 
             if (argument == null) {
@@ -1027,6 +1044,10 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             }
 
             typeArguments.add(argument);
+
+            if (knownValue(argument) != null) {
+                known.put(variable, knownValue(argument));
+            }
         }
 
         final List<Integer> outOfBounds = outOfBounds(typeArguments, definition);
@@ -1040,13 +1061,14 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
     /**
      * Returns the argument the signature of a call site tells for a variable.  If it does not tell it,
-     * the markers which fix other arguments rule out leaving the interface raw, so it is unknown.
+     * the markers which fix other arguments rule out leaving the interface raw, so it is what is known
+     * of it given the other arguments, if there are any.
      */
     private static TypeReference signatureArgument(
         final GenericParameter variable,
         final MethodReference method,
         final IMethodSignature signature,
-        final boolean noneFixed) {
+        final Map<TypeReference, TypeReference> known) {
 
         final TypeReference instantiated = typeArgument(variable, method, signature);
 
@@ -1054,7 +1076,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return MetadataHelper.erase(instantiated);
         }
 
-        return noneFixed ? null : com.strobel.assembler.metadata.WildcardType.unbounded();
+        return known != null ? boundedUnknown(variable, known) : null;
     }
 
     /**
@@ -1068,7 +1090,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final Map<String, TypeReference> fixed) {
 
         final List<GenericParameter> variables = definition.getGenericParameters();
-        final Map<TypeReference, TypeReference> substitutions = substitutionsOf(variables, typeArguments);
+        final Map<TypeReference, TypeReference> substitutions = new HashMap<>();
+
+        for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
+            if (knownValue(typeArguments.get(i)) != null) {
+                substitutions.put(variables.get(i), knownValue(typeArguments.get(i)));
+            }
+        }
 
         for (final int position : outOfBounds) {
             final GenericParameter variable = variables.get(position);
@@ -1087,9 +1115,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     private static TypeReference boundedUnknown(final GenericParameter variable, final Map<TypeReference, TypeReference> substitutions) {
         final TypeReference bound = variable.hasExtendsBound() ? variable.getExtendsBound() : null;
 
-        return bound == null || bound.isCompoundType()
+        final TypeReference substituted = bound == null || bound.isCompoundType()
+                                          ? null
+                                          : TypeSubstitutionVisitor.instance().visit(bound, substitutions);
+
+        return substituted == null || substituted.isGenericParameter()
                ? com.strobel.assembler.metadata.WildcardType.unbounded()
-               : com.strobel.assembler.metadata.WildcardType.makeExtends(TypeSubstitutionVisitor.instance().visit(bound, substitutions));
+               : com.strobel.assembler.metadata.WildcardType.makeExtends(substituted);
     }
 
     /**
@@ -1159,7 +1191,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final Argument argument = argumentOf(node);
 
         if (argument == null) {
-            return false;
+            return isResultOfLambdaPassedToOverloads(node);
         }
 
         // A cast naming the functional type alone can only keep a method which takes that.
@@ -1176,18 +1208,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return true;
         }
 
-        final TypeReference receiver = ownerType(argument.invocation);
-        final TypeReference declaringType = argument.method.getDeclaringType();
-
-        // The compiler looks among the methods of the type the method is invoked on.  It may declare
-        // more overloads than the class the method is inherited from.
-        final TypeReference searched = receiver != null && implementsInterface(receiver, declaringType)
-                                       ? MetadataHelper.erase(receiver)
-                                       : declaringType;
-
-        for (final MethodReference found : MetadataHelper.findMethods(searched, MetadataFilters.matchName(argument.method.getName()))) {
-            final MethodReference candidate = seenFrom(found, receiver);
-
+        for (final MethodReference candidate : overloadsOf(argument)) {
             if (takes(candidate, argument, functionalType, interfaces) &&
                 !takes(candidate, argument, functionalType, Collections.<TypeReference>emptyList())) {
 
@@ -1196,6 +1217,38 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return false;
+    }
+
+    /**
+     * Tells whether the result of a lambda is what makes it fit another overload of the method it is
+     * passed to, as the result of the lambda is a possible target of its own.
+     */
+    private boolean isResultOfLambdaPassedToOverloads(final Expression node) {
+        final LambdaExpression lambda = lambdaReturning(enclosingChoice(node));
+        final Argument argument = lambda != null ? argumentOf(lambda) : null;
+
+        return argument != null && overloadsOf(argument).stream().filter(
+            candidate -> parameterType(candidate, argument.position, argument.count) != null
+        ).count() > 1;
+    }
+
+    /**
+     * Returns the methods of the type a method is invoked on which the compiler may choose from, as
+     * they are seen from it.  It may declare more overloads than the class the method is inherited from.
+     */
+    private List<MethodReference> overloadsOf(final Argument argument) {
+        final TypeReference receiver = ownerType(argument.invocation);
+        final TypeReference declaringType = argument.method.getDeclaringType();
+        final TypeReference searched = receiver != null && implementsInterface(receiver, declaringType)
+                                       ? MetadataHelper.erase(receiver)
+                                       : declaringType;
+        final List<MethodReference> result = new ArrayList<>();
+
+        for (final MethodReference found : MetadataHelper.findMethods(searched, MetadataFilters.matchName(argument.method.getName()))) {
+            result.add(seenFrom(found, receiver));
+        }
+
+        return result;
     }
 
     /** Tells whether a method would take an argument which is of a functional type and some interfaces. */

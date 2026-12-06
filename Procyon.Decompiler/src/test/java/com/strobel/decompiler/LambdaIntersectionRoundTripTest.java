@@ -598,6 +598,29 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(OVERRIDING_DECLARATIONS, "-g");
     }
 
+    private static final String WILDCARD_FALLBACKS_AND_LAMBDA_OVERLOADS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.concurrent.Callable;\n" +
+        "import java.util.function.Supplier;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<A> {}\n" +
+        "    public interface F<A, B extends A, C extends B> extends Parent<A> { C get(); }\n" +
+        "    public interface M extends Parent<List<String>> {}\n" +
+        "    static F f() { return (F<List<String>, List<String>, ArrayList<String>> & M & Serializable) ArrayList::new; }\n" +
+        "    static String over(Supplier<Runnable> s) { return \"supplier\" + (s.get() instanceof Serializable); }\n" +
+        "    static String over(Callable<Serializable> c) { return \"callable\"; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(f()) + f().get() + over(() -> (Runnable) (Runnable & Serializable) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsWhatIsKnownThroughWildcardsAndLambdaResults() throws Exception {
+        assertRoundTripsOf(WILDCARD_FALLBACKS_AND_LAMBDA_OVERLOADS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
