@@ -13,6 +13,7 @@
 
 package com.strobel.reflection.emit;
 
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.ReadOnlyList;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.MethodInfo;
@@ -33,7 +34,27 @@ public final class AnnotationBuilder<A extends Annotation> {
     private final MethodList _attributes;
     private final ReadOnlyList<Object> _values;
 
-    private A _bakedAnnotation;
+    private final LazyInitializer<A> _bakedAnnotation = new LazyInitializer<A>() {
+        @Override
+        protected A initialize() {
+            final HashMap<String, Object> valueMap = new HashMap<>(_attributes.size());
+
+            for (int i = 0, n = _attributes.size(); i < n; i++) {
+                valueMap.put(
+                    _attributes.get(i).getName(),
+                    _values.get(i)
+                );
+            }
+
+            @SuppressWarnings({ "unchecked", "UnnecessaryLocalVariable" })
+            final A annotation = AnnotationSupport.annotationForMap(
+                _annotationType.getErasedClass(),
+                valueMap
+            );
+
+            return annotation;
+        }
+    };
 
     private AnnotationBuilder(
         final Type<A> annotationType,
@@ -46,14 +67,7 @@ public final class AnnotationBuilder<A extends Annotation> {
     }
 
     public A getAnnotation() {
-        if (_bakedAnnotation == null) {
-            synchronized (this) {
-                if (_bakedAnnotation == null) {
-                    bake();
-                }
-            }
-        }
-        return _bakedAnnotation;
+        return _bakedAnnotation.get();
     }
 
     public Type<A> getAnnotationType() {
@@ -181,25 +195,6 @@ public final class AnnotationBuilder<A extends Annotation> {
     }
 
     void bake() {
-        if (_bakedAnnotation != null) {
-            return;
-        }
-
-        final HashMap<String, Object> valueMap = new HashMap<>(_attributes.size());
-
-        for (int i = 0, n = _attributes.size(); i < n; i++) {
-            valueMap.put(
-                _attributes.get(i).getName(),
-                _values.get(i)
-            );
-        }
-
-        @SuppressWarnings({ "unchecked", "UnnecessaryLocalVariable" })
-        final A annotation = AnnotationSupport.annotationForMap(
-            _annotationType.getErasedClass(),
-            valueMap
-        );
-
-        _bakedAnnotation = annotation;
+        _bakedAnnotation.get();
     }
 }

@@ -48,8 +48,20 @@ jobs:
 
       - name: Run tests and generate merged JaCoCo report
         run: ./gradlew --no-daemon --offline clean test jacocoRootReport
+      - name: Preserve JaCoCo XML
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-xml
+          path: build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml
+          if-no-files-found: error
+          overwrite: true
+
 
       - name: Upload coverage to Codecov
+        # Codecov reports nothing on Dependabot pull requests and branches.
+        if: >-
+          !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
         uses: codecov/codecov-action@v7
         with:
           files: "build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml"
@@ -57,8 +69,12 @@ jobs:
           fail_ci_if_error: true
           verbose: true
 
+      # The following steps run only if this one enables them.
       - name: Check for the SonarQube Cloud token
         id: sonar
+        if: >-
+          !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |

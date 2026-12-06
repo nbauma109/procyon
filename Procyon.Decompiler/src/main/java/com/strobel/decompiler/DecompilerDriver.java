@@ -27,6 +27,7 @@ import com.strobel.assembler.metadata.ITypeLoader;
 import com.strobel.assembler.metadata.JarTypeLoader;
 import com.strobel.assembler.metadata.MetadataParser;
 import com.strobel.assembler.metadata.MetadataSystem;
+import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.ExceptionUtilities;
@@ -63,6 +64,7 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.function.Predicate;
 
 public class DecompilerDriver {
     public static void main(final String... args) {
@@ -412,7 +414,8 @@ public class DecompilerDriver {
 
     /**
      * Decompiles a type with its lines at their original numbers.  If the code does not fit that
-     * way, it is decompiled again with the options which make it shorter.
+     * way, it is decompiled again with the options which make it shorter.  Merged variables are
+     * then chosen method by method, but imports can only be collapsed for the whole file.
      */
     private static String decompileStretched(
         final TypeDefinition type,
@@ -420,33 +423,70 @@ public class DecompilerDriver {
         final EnumSet<LineNumberOption> lineNumberOptions) throws IOException {
 
         final DecompilerSettings settings = options.getSettings();
-        final StretchedSource first = stretch(type, options, lineNumberOptions);
         final boolean mergeVariables = settings.getMergeVariables();
         final boolean forceExplicitImports = settings.getForceExplicitImports();
+        final Predicate<MethodDefinition> filter = settings.getMergeVariablesFilter();
 
-        if (first.overflow == 0) {
-            return first.code;
-        }
-
-        // Imports of whole packages may make a name ambiguous.
-        final boolean collapseImports = forceExplicitImports && CollapsibleImports.areUnambiguous(first.code, type);
-
-        if (mergeVariables && !collapseImports) {
-            return first.code;
-        }
+        // A filter of the caller's own is left to decide.
+        final MethodMerging methods = mergeVariables || filter != null ? null : new MethodMerging();
 
         try {
-            settings.setMergeVariables(true);
-            settings.setForceExplicitImports(forceExplicitImports && !collapseImports);
+            if (methods != null) {
+                settings.setMergeVariablesFilter(methods);
+            }
 
-            final StretchedSource compact = stretch(type, options, lineNumberOptions);
-
-            return compact.cost < first.cost ? compact.code : first.code;
+            return shortestLayout(type, options, lineNumberOptions, methods).code;
         }
         finally {
             settings.setMergeVariables(mergeVariables);
             settings.setForceExplicitImports(forceExplicitImports);
+            settings.setMergeVariablesFilter(filter);
         }
+    }
+
+    /**
+     * Stretches a type, then again with shortening options for as long as one of them may help.
+     * Changes the settings, which the caller restores.
+     */
+    private static StretchedSource shortestLayout(
+        final TypeDefinition type,
+        final DecompilationOptions options,
+        final EnumSet<LineNumberOption> lineNumberOptions,
+        final MethodMerging methods) throws IOException {
+
+        final DecompilerSettings settings = options.getSettings();
+        final boolean mergeVariables = settings.getMergeVariables();
+        final boolean forceExplicitImports = settings.getForceExplicitImports();
+        final StretchedSource first = stretch(type, options, lineNumberOptions);
+
+        if (first.overflow == 0) {
+            return first;
+        }
+
+        // Imports of whole packages may make a name ambiguous.
+        final boolean collapseImports =
+            forceExplicitImports && CollapsibleImports.areUnambiguous(first.code, type);
+
+        if (mergeVariables && !collapseImports) {
+            return first;
+        }
+
+        settings.setMergeVariables(true);
+        settings.setForceExplicitImports(forceExplicitImports && !collapseImports);
+
+        final StretchedSource merged = stretch(type, options, lineNumberOptions);
+        final StretchedSource whole = merged.cost < first.cost ? merged : first;
+
+        if (methods == null || !methods.choose(first.formatter, merged.formatter, collapseImports)) {
+            return whole;
+        }
+
+        settings.setMergeVariables(false);
+
+        final StretchedSource mixed = stretch(type, options, lineNumberOptions);
+
+        // At the same price as merging everywhere, merging only where it helps is preferred.
+        return mixed.cost < whole.cost || mixed.cost == whole.cost && whole == merged ? mixed : whole;
     }
 
     private static StretchedSource stretch(
@@ -470,18 +510,20 @@ public class DecompilerDriver {
 
         final String code = formatter.reformatFile();
 
-        return new StretchedSource(code, formatter.getOverflow(), formatter.getCost());
+        return new StretchedSource(code, formatter);
     }
 
     private static final class StretchedSource {
         final String code;
+        final AbstractLineNumberFormatter formatter;
         final int overflow;
         final long cost;
 
-        StretchedSource(final String code, final int overflow, final long cost) {
+        StretchedSource(final String code, final AbstractLineNumberFormatter formatter) {
             this.code = code;
-            this.overflow = overflow;
-            this.cost = cost;
+            this.formatter = formatter;
+            this.overflow = formatter.getOverflow();
+            this.cost = formatter.getCost();
         }
     }
 

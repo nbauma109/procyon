@@ -20,6 +20,8 @@ import java.util.Iterator;
 import java.lang.reflect.Method;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 import javax.tools.JavaCompiler;
@@ -504,6 +506,104 @@ public class GenericsTests extends DecompilerTest {
         assertEquals(output.toString(), 0, compiler.run(
             null, null, null, "-classpath", classPath, "-d", recompiled.getPath(), decompiled.getPath()
         ));
+    }
+
+    @Test
+    public void testThrownTypeVariablesAreNotJoinedByTheirErasure() throws IOException {
+        final File source = folder.newFile("Thrower.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "import java.io.FileNotFoundException;",
+                "import java.io.IOException;",
+                "import java.sql.SQLException;",
+                "public class Thrower<O extends Exception> {",
+                "    public interface Action<X extends Exception> {",
+                "        void run() throws X;",
+                "    }",
+                "    public interface Chained<X extends IOException, Y extends X> {",
+                "        void run() throws Y, SQLException, IOException;",
+                "    }",
+                "    public interface Intersected<X extends Exception & Cloneable> {",
+                "        <Z extends X> void run() throws Z;",
+                "    }",
+                "    public class Inner {",
+                "        public void run() throws O { }",
+                "    }",
+                "    public static void call(Action<IOException> action) {",
+                "        try { action.run(); }",
+                "        catch (IOException e) { }",
+                "    }",
+                "    public static void chain(Chained<IOException, FileNotFoundException> chained) throws SQLException {",
+                "        try { chained.run(); }",
+                "        catch (IOException e) { }",
+                "    }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+
+        assertEquals(0, compiler.run(null, null, null, "-g", "-d", folder.getRoot().getPath(), source.getPath()));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(folder.getRoot(), "Thrower.class").getPath(), output, defaultSettings());
+
+        final String decompiled = output.toString();
+
+        assertTrue(decompiled, decompiled.contains("void run() throws X;"));
+        assertTrue(decompiled, decompiled.contains("void run() throws Y, SQLException, IOException;"));
+        assertTrue(decompiled, decompiled.contains("<Z extends X> void run() throws Z;"));
+        assertTrue(decompiled, decompiled.contains("void run() throws O {"));
+
+        final File recompiled = folder.newFolder("recompiled");
+        final File result = new File(recompiled, source.getName());
+
+        Files.write(result.toPath(), decompiled.getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(decompiled, 0, compiler.run(null, null, null, "-d", recompiled.getPath(), result.getPath()));
+    }
+
+    @Test
+    public void testThrownTypesOnlyListedByTheExceptionsAttributeAreKept() throws IOException {
+        final File source = folder.newFile("Partial.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public interface Partial<X extends Exception> {",
+                "    void run() throws X, java.io.IOException;",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+
+        assertEquals(0, compiler.run(null, null, null, "-d", folder.getRoot().getPath(), source.getPath()));
+
+        // Drop the second thrown type from the generic signature, leaving it in the Exceptions attribute.
+        final File compiled = new File(folder.getRoot(), "Partial.class");
+        final String contents = new String(Files.readAllBytes(compiled.toPath()), StandardCharsets.ISO_8859_1);
+        final String signature = "()V^TX;^Ljava/io/IOException;";
+        final String shortened = "()V^TX;";
+        final String patched = contents.replace(
+            "\0" + (char) signature.length() + signature,
+            "\0" + (char) shortened.length() + shortened
+        );
+
+        assertNotEquals(contents, patched);
+
+        Files.write(compiled.toPath(), patched.getBytes(StandardCharsets.ISO_8859_1));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(compiled.getPath(), output, defaultSettings());
+
+        assertTrue(output.toString(), output.toString().contains("void run() throws X, IOException;"));
     }
 
     @Test
@@ -1132,7 +1232,7 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Deepest extends Deeper<Deep, Object, IOException>") +
             "    static class Deeper<X extends Comparable<List<Y>>, Y, E extends Exception> {\n" +
-            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
+            emptyBlock("        void act(final X x, final Y y) throws E") +
             "    }\n" +
             "    interface Num {\n" +
             "        void run(final Numbered p0, final Integer p1) throws IOException;\n" +
@@ -1151,11 +1251,11 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Bothing extends Both4<Numbered, Object, IOException>") +
             "    static class Both4<X extends Number & Comparable<Y>, Y, E extends Exception> {\n" +
-            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
+            emptyBlock("        void act(final X x, final Y y) throws E") +
             "    }\n" +
             emptyBlock("    static class Mined extends Mine<String>") +
             "    static class Mine<X> {\n" +
-            emptyBlock("        <E extends Exception> void act(final X x, final E e) throws E, Exception") +
+            emptyBlock("        <E extends Exception> void act(final X x, final E e) throws E") +
             "    }\n" +
             "    interface Peg {\n" +
             "        void run(final Compared p0, final Integer p1) throws IOException;\n" +
@@ -1166,22 +1266,22 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Pegging extends Pegged<Compared, Object, IOException>") +
             "    static class Pegged<X extends Comparable<Y>, Y, E extends Exception> {\n" +
-            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
+            emptyBlock("        void act(final X x, final Y y) throws E") +
             "    }\n" +
             emptyBlock("    static class Owned extends Own<String>") +
             "    static class Own<X> {\n" +
-            emptyBlock("        <E extends Exception> void act(final E e) throws E, Exception") +
+            emptyBlock("        <E extends Exception> void act(final E e) throws E") +
             "    }\n" +
             "    interface Links {\n" +
             "        void run(final String p0, final Integer p1, final Long p2) throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Chained extends Chain<Object, Object, Object, IOException>") +
             "    static class Chain<Z, Y extends Z, X extends Y, E extends Exception> {\n" +
-            emptyBlock("        void act(final X x, final Y y, final Z b) throws E, Exception") +
+            emptyBlock("        void act(final X x, final Y y, final Z b) throws E") +
             "    }\n" +
             emptyBlock("    static class Acting2 extends Acted<String, IOException>") +
             "    static class Acted<X, E extends Exception> {\n" +
-            returnBlock("        String act(final X x) throws E, Exception", "null") +
+            returnBlock("        String act(final X x) throws E", "null") +
             "    }\n" +
             emptyBlock("    interface Merged3 extends First<String>, Second") +
             "    interface First<T> {\n" +
@@ -1195,35 +1295,35 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Tying extends Tied<String, Object, IOException>") +
             "    static class Tied<X extends Y, Y, E extends Exception> {\n" +
-            emptyBlock("        void act(final X x, final Y y) throws E, Exception") +
+            emptyBlock("        void act(final X x, final Y y) throws E") +
             "    }\n" +
             "    interface Comparing {\n" +
             "        List<? extends Comparable<?>> run(final String p0, final Integer p1) throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Orders extends Ordered<Comparable<?>, IOException>") +
             "    static class Ordered<X, E extends Exception> {\n" +
-            returnBlock("        List<X> get(final X x, final X x2) throws E, Exception", "null") +
+            returnBlock("        List<X> get(final X x, final X x2) throws E", "null") +
             "    }\n" +
             "    interface Above {\n" +
             "        List<? super CharSequence> run(final String p0) throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Taken extends Takes2<String, IOException>") +
             "    static class Takes2<X, E extends Exception> {\n" +
-            emptyBlock("        void put(final X x) throws E, Exception") +
+            emptyBlock("        void put(final X x) throws E") +
             "    }\n" +
             "    interface Exact {\n" +
             "        List<CharSequence> run(final String p0) throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Wrapper extends Wrapping<CharSequence, IOException>") +
             "    static class Wrapping<X, E extends Exception> {\n" +
-            returnBlock("        List<X> get(final X x) throws E, Exception", "null") +
+            returnBlock("        List<X> get(final X x) throws E", "null") +
             "    }\n" +
             "    interface Narrow {\n" +
             "        List<? extends String> run() throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Texted2 extends Texts<IOException>") +
             "    static class Texts<E extends Exception> {\n" +
-            returnBlock("        String get() throws E, Exception", "null") +
+            returnBlock("        String get() throws E", "null") +
             "    }\n" +
             "    interface Sides {\n" +
             "        String run(final List<Left> p0, final List<Right> p1) throws IOException;\n" +
@@ -1232,7 +1332,7 @@ public class GenericsTests extends DecompilerTest {
             emptyBlock("    interface Right") +
             emptyBlock("    static class Centred extends Sink<Middle, IOException>") +
             "    static class Sink<X, E extends Exception> {\n" +
-            returnBlock("        String get(final List<? super X> list, final List<? super X> list2) throws E, Exception", "null") +
+            returnBlock("        String get(final List<? super X> list, final List<? super X> list2) throws E", "null") +
             "    }\n" +
             emptyBlock("    static class Middle implements Left, Right") +
             "    interface Drain {\n" +
@@ -1259,14 +1359,14 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Raised extends Raiser<IOException>") +
             "    static class Raiser<E extends IOException> {\n" +
-            returnBlock("        E get() throws E, IOException", "null") +
+            returnBlock("        E get() throws E", "null") +
             "    }\n" +
             "    interface Mapped2 {\n" +
             "        String run(final Map<String, Integer> p0) throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Keyring extends Keys<Serializable, IOException>") +
             "    static class Keys<X, E extends Exception> {\n" +
-            returnBlock("        String get(final Map<? extends X, ? extends X> map) throws E, Exception", "null") +
+            returnBlock("        String get(final Map<? extends X, ? extends X> map) throws E", "null") +
             "    }\n" +
             emptyBlock("    interface Neither extends Io, Sql") +
             "    interface Io {\n" +
@@ -1281,7 +1381,7 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Boundary extends Bounded<Integer, Integer, IOException>") +
             "    static class Bounded<X, Y, E extends Exception> {\n" +
-            returnBlock("        X get(final List<? extends Y> list) throws E, Exception", "null") +
+            returnBlock("        X get(final List<? extends Y> list) throws E", "null") +
             "    }\n" +
             emptyBlock("    static class Texted extends Texts<IOException>") +
             "    interface Grid {\n" +
@@ -1295,7 +1395,7 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Rowed extends Rows<String, IOException>") +
             "    static class Rows<X, E extends Exception> {\n" +
-            returnBlock("        List<X>[] get() throws E, Exception", "null") +
+            returnBlock("        List<X>[] get() throws E", "null") +
             "    }\n" +
             "    interface Both3 extends Dummy, Runner {\n" +
             emptyBlock("        default void dummy()") +
@@ -1308,7 +1408,7 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Joining extends Joiner<Serializable, IOException>") +
             "    static class Joiner<X, E extends Exception> {\n" +
-            returnBlock("        String act(final X x, final X x2) throws E, Exception", "null") +
+            returnBlock("        String act(final X x, final X x2) throws E", "null") +
             "    }\n" +
             "    interface Same<T> {\n" +
             "        T apply(final T p0);\n" +
@@ -1327,14 +1427,14 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Wilder extends Wild<String, IOException>") +
             "    static class Wild<X, E extends Exception> {\n" +
-            returnBlock("        List<? extends X> get() throws E, Exception", "null") +
+            returnBlock("        List<? extends X> get() throws E", "null") +
             "    }\n" +
             "    interface Lists {\n" +
             "        List<String> run() throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Resulting extends Results<String, IOException>") +
             "    static class Results<X, E extends Exception> {\n" +
-            returnBlock("        List<X> get() throws E, Exception", "null") +
+            returnBlock("        List<X> get() throws E", "null") +
             "    }\n" +
             emptyBlock("    static class Piles extends Piled<Integer, Integer>") +
             "    static class Piled<X, Y> {\n" +
@@ -1345,8 +1445,8 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Duals extends Dual<String, IOException>") +
             "    static class Dual<X, E extends Exception> {\n" +
-            returnBlock("        String put(final X x) throws E, Exception", "null") +
-            returnBlock("        String put(final CharSequence charSequence) throws E, Exception", "null") +
+            returnBlock("        String put(final X x) throws E", "null") +
+            returnBlock("        String put(final CharSequence charSequence) throws E", "null") +
             "    }\n" +
             "    interface Listed<T> {\n" +
             "        int apply(final List<T> p0);\n" +
@@ -1365,7 +1465,7 @@ public class GenericsTests extends DecompilerTest {
             "    }\n" +
             emptyBlock("    static class Gives extends Giving<String, IOException>") +
             "    static class Giving<X, E extends Exception> {\n" +
-            returnBlock("        X get() throws E, Exception", "null") +
+            returnBlock("        X get() throws E", "null") +
             "    }\n" +
             emptyBlock("    static class Mapped extends Mapping<Integer, Integer>") +
             "    static class Mapping<X, Y> {\n" +
@@ -1376,14 +1476,14 @@ public class GenericsTests extends DecompilerTest {
             returnBlock("        X get()", "null") +
             "    }\n" +
             "    interface Throwing<E extends Exception> {\n" +
-            "        void run() throws E, Exception;\n" +
+            "        void run() throws E;\n" +
             "    }\n" +
             "    interface Action {\n" +
             "        void run() throws IOException;\n" +
             "    }\n" +
             emptyBlock("    static class Acts extends Acting<IOException>") +
             "    static class Acting<X extends Exception> {\n" +
-            emptyBlock("        void act() throws X, Exception") +
+            emptyBlock("        void act() throws X") +
             "    }\n" +
             emptyBlock("    static class Whole extends Counted2<Integer>") +
             "    static class Counted2<X> {\n" +
@@ -1871,7 +1971,7 @@ public class GenericsTests extends DecompilerTest {
             returnBlock("    List<String> conditional(final boolean flag, final String s, final List<String> other)", "flag ? ((List)this.wrap((CharSequence)s).subList(0, 1)) : other") +
             emptyBlock("    <N extends Number> void bounded(final N n, final List<? extends Number> list)") +
             emptyBlock("    void bounded(final Integer n, final Collection<Integer> list)") +
-            emptyBlock("    <E extends Exception, R> void toss(final E e, final R r) throws E, Exception") +
+            emptyBlock("    <E extends Exception, R> void toss(final E e, final R r) throws E") +
             emptyBlock("    void toss(final IOException e, final String s)") +
             "    void direct(final Integer n, final List<? extends Number> list, final IOException e, final String s) throws IOException {\n" +
             "        this.bounded(n, list);\n" +

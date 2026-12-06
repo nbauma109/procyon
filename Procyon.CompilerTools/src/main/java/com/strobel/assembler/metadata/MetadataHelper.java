@@ -1610,9 +1610,13 @@ public final class MetadataHelper {
         return true;
     }
 
+    // The two sets below guard recursions: every pair is removed again in a finally block, so between calls a
+    // thread retains only an empty JDK set.  Removing the set would just reallocate it on the next outermost call.
+    @SuppressWarnings("java:S5164")
     private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> CONTAINS_TYPE_CACHE =
         ThreadLocal.withInitial(HashSet::new);
 
+    @SuppressWarnings("java:S5164")
     private static final ThreadLocal<HashSet<Pair<TypeReference, TypeReference>>> ADAPT_CACHE =
         ThreadLocal.withInitial(HashSet::new);
 

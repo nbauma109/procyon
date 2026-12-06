@@ -25,11 +25,8 @@ import java.util.ArrayDeque;
 public final class ExpressionContext implements AutoCloseable {
     private static final ExpressionContext DEFAULT = new ExpressionContext(generated.PackageAccess.defaultPackage(), true);
 
-    private static final ThreadLocal<ArrayDeque<ExpressionContext>> THREAD_CONTEXT = ThreadLocal.withInitial(() -> {
-        final ArrayDeque<ExpressionContext> stack = new ArrayDeque<>();
-        stack.push(DEFAULT);
-        return stack;
-    });
+    // Only holds a stack while contexts are pushed, so that idle threads do not keep this class loaded.
+    private static final ThreadLocal<ArrayDeque<ExpressionContext>> THREAD_CONTEXT = new ThreadLocal<>();
 
     private final MethodHandles.Lookup packageAccess;
     private final boolean isDefault;
@@ -60,14 +57,20 @@ public final class ExpressionContext implements AutoCloseable {
     }
 
     public ExpressionContext push() {
-        final ArrayDeque<ExpressionContext> stack = THREAD_CONTEXT.get();
+        ArrayDeque<ExpressionContext> stack = THREAD_CONTEXT.get();
+
+        if (stack == null) {
+            stack = new ArrayDeque<>();
+            THREAD_CONTEXT.set(stack);
+        }
+
         stack.addFirst(this);
         return this;
     }
 
     public static ExpressionContext current() {
         final ArrayDeque<ExpressionContext> stack = THREAD_CONTEXT.get();
-        final ExpressionContext top = stack.peekFirst();
+        final ExpressionContext top = stack != null ? stack.peekFirst() : null;
         return top != null ? top : DEFAULT;
     }
 
@@ -78,6 +81,13 @@ public final class ExpressionContext implements AutoCloseable {
 
     public void pop() {
         final ArrayDeque<ExpressionContext> stack = THREAD_CONTEXT.get();
-        stack.removeFirstOccurrence(this);
+
+        if (stack != null) {
+            stack.removeFirstOccurrence(this);
+        }
+
+        if (stack == null || stack.isEmpty()) {
+            THREAD_CONTEXT.remove();
+        }
     }
 }

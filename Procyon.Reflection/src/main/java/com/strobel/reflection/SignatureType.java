@@ -1,5 +1,6 @@
 package com.strobel.reflection;
 
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.TypeUtils;
 
@@ -12,7 +13,21 @@ public final class SignatureType {
     private final Type<?> _returnType;
     private final TypeList _parameterTypes;
 
-    private SignatureType _erasedSignature;
+    private final LazyInitializer<SignatureType> _erasedSignature = new LazyInitializer<SignatureType>() {
+        @Override
+        protected SignatureType initialize() {
+            final Type<?> returnType = _returnType.getErasedType();
+            final TypeList parameterTypes = _parameterTypes.getErasedTypes();
+
+            if (returnType.isEquivalentTo(_returnType) &&
+                parameterTypes.isEquivalentTo(_parameterTypes)) {
+
+                return SignatureType.this;
+            }
+
+            return new SignatureType(returnType, parameterTypes);
+        }
+    };
 
     public SignatureType(final Type<?> returnType, final TypeList parameterTypes) {
         VerifyArgument.notNull(returnType, "returnType");
@@ -31,24 +46,7 @@ public final class SignatureType {
     }
 
     public final SignatureType getErasedSignature() {
-        if (_erasedSignature == null) {
-            synchronized (this) {
-                if (_erasedSignature == null) {
-                    final Type<?> returnType = _returnType.getErasedType();
-                    final TypeList parameterTypes = _parameterTypes.getErasedTypes();
-
-                    if (returnType.isEquivalentTo(_returnType) &&
-                        parameterTypes.isEquivalentTo(_parameterTypes)) {
-
-                        _erasedSignature = this;
-                    }
-                    else {
-                        _erasedSignature = new SignatureType(returnType, parameterTypes);
-                    }
-                }
-            }
-        }
-        return _erasedSignature;
+        return _erasedSignature.get();
     }
 
     public final boolean isEquivalentTo(final SignatureType other) {

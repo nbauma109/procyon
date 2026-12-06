@@ -27,13 +27,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 public abstract class AbstractLineNumberFormatter {
 
     private final List<LineNumberPosition> _positions;
     private final EnumSet<LineNumberOption> _options;
     private int _overflow;
-    private long _cost;
+    private LineStretcher _stretcher;
     private JavaFormattingOptions _preferences;
 
     /**
@@ -85,7 +86,15 @@ public abstract class AbstractLineNumberFormatter {
      * layouts of the same code.
      */
     long getCost() {
-        return _cost;
+        return _stretcher == null ? 0 : _stretcher.getCost();
+    }
+
+    /**
+     * The price of stretching the code which has the given original line numbers, whatever the rest
+     * of the file costs.
+     */
+    long getCost(final Set<Integer> originalLines) {
+        return _stretcher == null ? 0 : _stretcher.getCost(originalLines);
     }
 
     /**
@@ -162,14 +171,12 @@ public abstract class AbstractLineNumberFormatter {
         final List<OutputLine> output;
 
         _overflow = 0;
-        _cost = 0;
+        _stretcher = null;
 
         if (_options.contains(LineNumberOption.STRETCHED)) {
-            final LineStretcher stretcher = new LineStretcher(source, lineBrokenPositions, _preferences);
-
-            output = stretcher.stretch();
-            _overflow = stretcher.getOverflow();
-            _cost = stretcher.getCost();
+            _stretcher = new LineStretcher(source, lineBrokenPositions, _preferences);
+            output = _stretcher.stretch();
+            _overflow = _stretcher.getOverflow();
         }
         else {
             output = number(source, lineBrokenPositions);

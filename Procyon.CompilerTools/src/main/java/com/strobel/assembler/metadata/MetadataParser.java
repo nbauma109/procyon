@@ -36,6 +36,9 @@ public final class MetadataParser {
     private static final String SIGNATURE_ARGUMENT_NAME = "signature";
     private static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
 
+    // Each thread keeps its parser for reuse, as a parser is not safe to share.  Generic contexts are popped in
+    // finally blocks, so a reused parser carries nothing over from one call to the next.
+    @SuppressWarnings("java:S5164")
     private static final ThreadLocal<MetadataParser> THREAD_UNBOUND_PARSERS = ThreadLocal.withInitial(() -> new MetadataParser(IMetadataResolver.EMPTY));
 
     public static MetadataParser unbound() {

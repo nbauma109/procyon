@@ -17,6 +17,7 @@ import com.strobel.annotations.NotNull;
 import com.strobel.collections.ImmutableList;
 import com.strobel.core.Comparer;
 import com.strobel.core.Fences;
+import com.strobel.core.LazyInitializer;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
@@ -75,11 +76,36 @@ final class RuntimeTypeCache<T> {
     private String _internalName;
     private String _genericSignature;
     private Package _package;
-    private MemberInfoCache<RuntimeMethodInfo> _methodCache;
-    private MemberInfoCache<RuntimeConstructorInfo> _constructorCache;
-    private MemberInfoCache<RuntimeFieldInfo> _fieldCache;
-    private MemberInfoCache<Type<?>> _interfaceCache;
-    private MemberInfoCache<Type<?>> _nestedTypeCache;
+    private final LazyInitializer<MemberInfoCache<RuntimeMethodInfo>> _methodCache = new LazyInitializer<MemberInfoCache<RuntimeMethodInfo>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<RuntimeMethodInfo> initialize() {
+            return new MemberInfoCache<RuntimeMethodInfo>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<RuntimeConstructorInfo>> _constructorCache = new LazyInitializer<MemberInfoCache<RuntimeConstructorInfo>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<RuntimeConstructorInfo> initialize() {
+            return new MemberInfoCache<RuntimeConstructorInfo>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<RuntimeFieldInfo>> _fieldCache = new LazyInitializer<MemberInfoCache<RuntimeFieldInfo>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<RuntimeFieldInfo> initialize() {
+            return new MemberInfoCache<RuntimeFieldInfo>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<Type<?>>> _interfaceCache = new LazyInitializer<MemberInfoCache<Type<?>>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<Type<?>> initialize() {
+            return new MemberInfoCache<Type<?>>(RuntimeTypeCache.this);
+        }
+    };
+    private final LazyInitializer<MemberInfoCache<Type<?>>> _nestedTypeCache = new LazyInitializer<MemberInfoCache<Type<?>>>(Type.CACHE_LOCK) {
+        @Override
+        protected MemberInfoCache<Type<?>> initialize() {
+            return new MemberInfoCache<Type<?>>(RuntimeTypeCache.this);
+        }
+    };
 
 //    private static HashMap<RuntimeMethodInfo, RuntimeMethodInfo> _methodInstantiations;
 
@@ -240,99 +266,36 @@ final class RuntimeTypeCache<T> {
 */
 
     ArrayList<RuntimeMethodInfo> getMethodList(final MemberListType listType, final String name) {
-        if (_methodCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_methodCache == null) {
-                    _methodCache = Fences.orderWrites(new MemberInfoCache<RuntimeMethodInfo>(this));
-                }
-            }
-        }
-
-        return _methodCache.getMemberList(listType, name, CacheType.Method);
+        return _methodCache.get().getMemberList(listType, name, CacheType.Method);
     }
 
     ArrayList<RuntimeConstructorInfo> getConstructorList(final MemberListType listType, final String name) {
-        if (_constructorCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_constructorCache == null) {
-                    _constructorCache = Fences.orderWrites(new MemberInfoCache<RuntimeConstructorInfo>(this));
-                }
-            }
-        }
-
-        return _constructorCache.getMemberList(listType, name, CacheType.Constructor);
+        return _constructorCache.get().getMemberList(listType, name, CacheType.Constructor);
     }
 
     ArrayList<RuntimeFieldInfo> getFieldList(final MemberListType listType, final String name) {
-        if (_fieldCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_fieldCache == null) {
-                    _fieldCache = Fences.orderWrites(new MemberInfoCache<RuntimeFieldInfo>(this));
-                }
-            }
-        }
-
-        return _fieldCache.getMemberList(listType, name, CacheType.Field);
+        return _fieldCache.get().getMemberList(listType, name, CacheType.Field);
     }
 
     @SuppressWarnings("SameParameterValue")
     ArrayList<Type<?>> getInterfaceList(final MemberListType listType, final String name) {
-        if (_interfaceCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_interfaceCache == null) {
-                    _interfaceCache = Fences.orderWrites(new MemberInfoCache<Type<?>>(this));
-                }
-            }
-        }
-
-        return _interfaceCache.getMemberList(listType, name, CacheType.Interface);
+        return _interfaceCache.get().getMemberList(listType, name, CacheType.Interface);
     }
 
     ArrayList<Type<?>> getNestedTypeList(final MemberListType listType, final String name) {
-        if (_nestedTypeCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_nestedTypeCache == null) {
-                    _nestedTypeCache = Fences.orderWrites(new MemberInfoCache<Type<?>>(this));
-                }
-            }
-        }
-
-        return _nestedTypeCache.getMemberList(listType, name, CacheType.NestedType);
+        return _nestedTypeCache.get().getMemberList(listType, name, CacheType.NestedType);
     }
 
     MethodBase getMethod(final Type<? super T> declaringType, final MethodInfo method) {
-        if (_methodCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_methodCache == null) {
-                    _methodCache = Fences.orderWrites(new MemberInfoCache<RuntimeMethodInfo>(this));
-                }
-            }
-        }
-
-        return _methodCache.addMethod(declaringType, method, CacheType.Method);
+        return _methodCache.get().addMethod(declaringType, method, CacheType.Method);
     }
 
     MethodBase getConstructor(final Type<? super T> declaringType, final MethodInfo constructor) {
-        if (_constructorCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_constructorCache == null) {
-                    _constructorCache = Fences.orderWrites(new MemberInfoCache<RuntimeConstructorInfo>(this));
-                }
-            }
-        }
-
-        return _constructorCache.addMethod(declaringType, constructor, CacheType.Constructor);
+        return _constructorCache.get().addMethod(declaringType, constructor, CacheType.Constructor);
     }
 
     FieldInfo getField(final FieldInfo field) {
-        if (_fieldCache == null) {
-            synchronized (Type.CACHE_LOCK) {
-                if (_fieldCache == null) {
-                    _fieldCache = Fences.orderWrites(new MemberInfoCache<RuntimeFieldInfo>(this));
-                }
-            }
-        }
-        return _fieldCache.addField(field);
+        return _fieldCache.get().addField(field);
     }
 
     @SuppressWarnings("unchecked")
@@ -1441,8 +1404,8 @@ final class ErasedField extends FieldInfo {
     }
 }
 
-@SuppressWarnings("DoubleCheckedLocking")
-final class RuntimeType<T> extends Type<T> {
+@SuppressWarnings("java:S2160") // Type equality does not depend on the added fields.
+final class RuntimeType<T> extends DerivedType<T> {
     static final TypeBinder GenericBinder = new TypeBinder();
 
     private final Type<?> _reflectedType;
@@ -1450,13 +1413,6 @@ final class RuntimeType<T> extends Type<T> {
     private final Type<T> _basedOn;
     private final TypeBindings _typeBindings;
     private final TypeBindings _allBindings;
-
-    private Type<? super T> _baseType;
-    private TypeList _interfaces;
-    private FieldList _fields;
-    private ConstructorList _constructors;
-    private MethodList _methods;
-    private TypeList _nestedTypes;
 
     RuntimeType(final Type<?> reflectedType, final Type<T> basedOn, final TypeBindings allBindings) {
         _reflectedType = VerifyArgument.notNull(reflectedType, "reflectedType");
@@ -1471,102 +1427,52 @@ final class RuntimeType<T> extends Type<T> {
         return _reflectedType;
     }
 
-    @SuppressWarnings("unchecked")
-    private void ensureBaseType() {
-        if (_baseType == null) {
-            synchronized (CACHE_LOCK) {
-                if (_baseType == null) {
-                    final Type<?> genericBaseType = _basedOn.getBaseType();
-                    if (genericBaseType == null || genericBaseType == nullType()) {
-                        _baseType = Fences.orderWrites((Type<? super T>) nullType());
-                    }
-                    else {
-                        _baseType = Fences.orderWrites((Type<? super T>) GenericBinder.visit(genericBaseType, _allBindings));
-                    }
-                }
-            }
-        }
+    @Override
+    Type<?> getBaseTypeSource() {
+        return _basedOn.getBaseType();
     }
 
-    private void ensureInterfaces() {
-        if (_interfaces == null) {
-            synchronized (CACHE_LOCK) {
-                if (_interfaces == null) {
-                    final TypeList interfaces = GenericBinder.visit(_basedOn.getExplicitInterfaces(), _allBindings);
-                    _interfaces = Fences.orderWrites(interfaces);
-                }
-            }
-        }
+    @Override
+    Type<?> deriveBaseType(final Type<?> type) {
+        return GenericBinder.visit(type, _allBindings);
     }
 
-    private void ensureFields() {
-        if (_fields == null) {
-            synchronized (CACHE_LOCK) {
-                if (_fields == null) {
-                    final FieldList fields = GenericBinder.visit(this, _basedOn.getDeclaredFields(), _allBindings);
-                    _fields = Fences.orderWrites(fields);
-                }
-            }
-        }
+    @Override
+    TypeList resolveInterfaces() {
+        return GenericBinder.visit(_basedOn.getExplicitInterfaces(), _allBindings);
     }
 
-    private void ensureConstructors() {
-        if (_constructors == null) {
-            synchronized (CACHE_LOCK) {
-                if (_constructors == null) {
-                    final ConstructorList constructors = GenericBinder.visit(this, _basedOn.getDeclaredConstructors(), _allBindings);
-                    _constructors = Fences.orderWrites(constructors);
-                }
-            }
-        }
+    @Override
+    FieldList resolveFields() {
+        return GenericBinder.visit(this, _basedOn.getDeclaredFields(), _allBindings);
     }
 
-    private void ensureMethods() {
-        if (_methods == null) {
-            synchronized (CACHE_LOCK) {
-                if (_methods == null) {
-                    final MethodList methods = GenericBinder.visit(this, _basedOn.getDeclaredMethods(), _allBindings);
-                    _methods = Fences.orderWrites(methods);
-                }
-            }
-        }
+    @Override
+    ConstructorList resolveConstructors() {
+        return GenericBinder.visit(this, _basedOn.getDeclaredConstructors(), _allBindings);
     }
 
-    private void ensureNestedTypes() {
-        if (_nestedTypes == null) {
-            synchronized (CACHE_LOCK) {
-                if (_nestedTypes == null) {
-                    final TypeList nestedTypes = Helper.map(
-                        _basedOn.getDeclaredTypes(),
-                        new TypeMapping() {
-                            @Override
-                            public Type<?> apply(final Type<?> type) {
-                                return new RuntimeType<>(RuntimeType.this, type, _allBindings);
-                            }
-                        }
-                    );
-                    _nestedTypes = Fences.orderWrites(nestedTypes);
+    @Override
+    MethodList resolveMethods() {
+        return GenericBinder.visit(this, _basedOn.getDeclaredMethods(), _allBindings);
+    }
+
+    @Override
+    TypeList resolveNestedTypes() {
+        return Helper.map(
+            _basedOn.getDeclaredTypes(),
+            new TypeMapping() {
+                @Override
+                public Type<?> apply(final Type<?> type) {
+                    return new RuntimeType<>(RuntimeType.this, type, _allBindings);
                 }
             }
-        }
+        );
     }
 
     @Override
     public Class<T> getErasedClass() {
         return _erasedClass;
-    }
-
-    @Override
-    public TypeList getExplicitInterfaces() {
-        ensureInterfaces();
-        return _interfaces;
-    }
-
-    @Override
-    public Type<? super T> getBaseType() {
-        ensureBaseType();
-        final Type<? super T> baseType = _baseType;
-        return baseType == nullType() ? null : baseType;
     }
 
     @Override
@@ -1625,30 +1531,6 @@ final class RuntimeType<T> extends Type<T> {
     @Override
     public <P, R> R accept(final TypeVisitor<P, R> typeVisitor, final P parameter) {
         return typeVisitor.visitClassType(this, parameter);
-    }
-
-    @Override
-    protected ConstructorList getDeclaredConstructors() {
-        ensureConstructors();
-        return _constructors;
-    }
-
-    @Override
-    protected MethodList getDeclaredMethods() {
-        ensureMethods();
-        return _methods;
-    }
-
-    @Override
-    protected FieldList getDeclaredFields() {
-        ensureFields();
-        return _fields;
-    }
-
-    @Override
-    protected TypeList getDeclaredTypes() {
-        ensureNestedTypes();
-        return _nestedTypes;
     }
 
     @Override
