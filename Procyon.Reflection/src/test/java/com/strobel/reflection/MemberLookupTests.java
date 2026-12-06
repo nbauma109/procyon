@@ -23,30 +23,39 @@ public class MemberLookupTests {
         public static int shared;
 
         public Base() {
+            // Only the shape of the members matters here.
         }
 
         Base(final int number) {
+            packaged = number;
         }
 
         private Base(final String text) {
+            hidden = text.length();
         }
 
         public void greet() {
+            // Only the shape of the members matters here.
         }
 
         void stage() {
+            // Only the shape of the members matters here.
         }
 
         private void secret() {
+            // Only the shape of the members matters here.
         }
 
         public static void helper() {
+            // Only the shape of the members matters here.
         }
 
         public static class Nested {
+            // Only the shape of the members matters here.
         }
 
         public class Inner {
+            // Only the shape of the members matters here.
         }
     }
 
@@ -55,13 +64,16 @@ public class MemberLookupTests {
         public int own;
 
         public Derived() {
+            own = 1;
         }
 
         @Override
         public void greet() {
+            own = 2;
         }
 
         public void extra(final String text) {
+            own = text.length();
         }
     }
 
@@ -167,12 +179,7 @@ public class MemberLookupTests {
         final MemberList<? extends MemberInfo> matches = derived.findMembers(
             EnumSet.of(MemberType.Method, MemberType.Field),
             BindingFlags.PublicInstance,
-            new MemberFilter() {
-                @Override
-                public boolean apply(final MemberInfo member, final Object criteria) {
-                    return member.getName().startsWith((String) criteria);
-                }
-            },
+            (member, criteria) -> member.getName().startsWith((String) criteria),
             "gre"
         );
 
@@ -184,7 +191,11 @@ public class MemberLookupTests {
     public void createsInstancesAndLooksUpTypesByName() {
         assertTrue(derived.newInstance() instanceof Derived);
         assertEquals("abc", Type.of(StringBuilder.class).newInstance("abc").toString());
-        assertThrows(RuntimeException.class, () -> Type.of(StringBuilder.class).newInstance(new Object(), 1, 2));
+
+        final Type<StringBuilder> builder = Type.of(StringBuilder.class);
+        final Object[] arguments = { new Object(), 1, 2 };
+
+        assertThrows(RuntimeException.class, () -> builder.newInstance(arguments));
         assertSame(Types.String, Type.forName("java.lang.String"));
         assertNull(Type.forName("no.such.Type", false));
         assertThrows(Throwable.class, () -> Type.forName("no.such.Type"));
@@ -198,14 +209,14 @@ public class MemberLookupTests {
         assertSame(PrimitiveTypes.Integer.makeArrayType(), matrix.getElementType());
         assertSame(PrimitiveTypes.Integer, matrix.getElementType().getElementType());
         assertTrue(matrix.hasElementType());
-        assertThrows(RuntimeException.class, () -> Types.String.getElementType());
+        assertThrows(RuntimeException.class, Types.String::getElementType);
         assertFalse(Types.String.hasElementType());
         assertSame(Types.Number, Type.makeExtendsWildcard(Types.Number).getExtendsBound());
         assertTrue(Type.makeExtendsWildcard(Types.Number).isBoundedType());
         assertTrue(Type.makeSuperWildcard(Types.Integer).isBoundedType());
         assertFalse(Type.makeWildcard().isBoundedType() && Type.makeWildcard().hasSuperBound());
         assertSame(Types.Integer, Type.makeSuperWildcard(Types.Integer).getSuperBound());
-        assertTrue(Type.of(List.class).makeGenericType(Types.String).getGenericTypeDefinition() == Type.of(List.class));
+        assertSame(Type.of(List.class), Type.of(List.class).makeGenericType(Types.String).getGenericTypeDefinition());
         assertTrue(Type.of(java.util.concurrent.TimeUnit.class).implementsInterface(Type.of(java.io.Serializable.class)));
         assertFalse(Types.String.implementsInterface(Type.of(Runnable.class)));
     }
