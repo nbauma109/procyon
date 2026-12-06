@@ -133,7 +133,7 @@ public class ControlFlowExpressionTests {
             makeNew(Type.of(IllegalStateException.class).getConstructor(Types.String), constant("stop")));
         final MethodHandle failing = lambda(tryFinally(thrower, empty())).compileHandle();
 
-        assertEquals("stop", assertThrows(IllegalStateException.class, () -> failing.invoke()).getMessage());
+        assertEquals("stop", assertThrows(IllegalStateException.class, failing::invoke).getMessage());
     }
 
     @Test
@@ -164,16 +164,19 @@ public class ControlFlowExpressionTests {
     @Test
     public void rejectsMalformedTryAndSwitchExpressions() {
         final ParameterExpression key = parameter(PrimitiveTypes.Integer, "key");
+        final Expression one = constant(1);
+        final Expression text = constant("text");
+        final Expression nothing = empty();
+        final SwitchCase caseOne = switchCase(one, one);
+        final SwitchCase mixed = switchCase(one, one, constant("one"));
+        final CatchBlock mistyped = makeCatch(Types.Throwable, text);
 
-        assertThrows(IllegalStateException.class, () -> tryCatch(constant(1)));
-        assertThrows(IllegalStateException.class, () -> makeTry(Types.String, constant(1), empty()));
-        assertThrows(IllegalStateException.class,
-                     () -> tryCatch(constant(1), makeCatch(Types.Throwable, constant("text"))));
-        assertThrows(IllegalStateException.class, () -> makeSwitch(key, switchCase(constant(1), constant(1))));
-        assertThrows(IllegalStateException.class, () -> makeSwitch(
-            key, constant("text"), switchCase(constant(1), constant(1))));
-        assertThrows(IllegalStateException.class, () -> makeSwitch(
-            key, constant(0), switchCase(constant(1), constant(1), constant("one"))));
-        assertThrows(IllegalArgumentException.class, () -> switchCase(constant(1)));
+        assertThrows(IllegalStateException.class, () -> tryCatch(one));
+        assertThrows(IllegalStateException.class, () -> makeTry(Types.String, one, nothing));
+        assertThrows(IllegalStateException.class, () -> tryCatch(one, mistyped));
+        assertThrows(IllegalStateException.class, () -> makeSwitch(key, caseOne));
+        assertThrows(IllegalStateException.class, () -> makeSwitch(key, text, caseOne));
+        assertThrows(IllegalStateException.class, () -> makeSwitch(key, one, mixed));
+        assertThrows(IllegalArgumentException.class, () -> switchCase(one));
     }
 }
