@@ -344,8 +344,8 @@ public class LambdaTargetTest extends RoundTripSupport {
 
         final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), StandardCharsets.UTF_8);
 
-        assertTrue(code, code.contains("stored = () ->"));
-        assertTrue(code, code.contains("marked = () ->"));
+        assertTrue(code, code.contains("stored = (Runnable & Serializable)(() ->"));
+        assertTrue(code, code.contains("marked = (Runnable & Marker)(() ->"));
     }
 
     @Test
