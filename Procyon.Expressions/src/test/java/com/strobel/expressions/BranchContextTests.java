@@ -170,16 +170,7 @@ public class BranchContextTests {
 
     /** The value which a parameter of the type actually holds, so that Java compares the same numbers. */
     private static double narrow(final Type<?> type, final double value) {
-        if (type == PrimitiveTypes.Integer) {
-            return (int) value;
-        }
-        if (type == PrimitiveTypes.Long) {
-            return (long) value;
-        }
-        if (type == PrimitiveTypes.Float) {
-            return (float) value;
-        }
-        return value;
+        return ((Number) convert(type, value)).doubleValue();
     }
 
     private static Object convert(final Type<?> type, final double value) {
