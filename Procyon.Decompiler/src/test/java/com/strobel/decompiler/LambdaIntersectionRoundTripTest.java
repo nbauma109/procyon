@@ -427,6 +427,33 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(INHERITED_MEMBERS_AND_PARTIAL_ANCESTORS, "-g:none");
     }
 
+    private static final String RECEIVERS_MARKERS_AND_BOUNDS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "public class Sample {\n" +
+        "    static class Box<T> {\n" +
+        "        String over(Runnable r) { return \"runnable\" + (r instanceof Serializable); }\n" +
+        "        String over(T t) { return \"t\"; }\n" +
+        "    }\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F extends Parent<String> { String get(); }\n" +
+        "    public interface M<A, B> extends Parent<A> {}\n" +
+        "    public interface G<T extends List<String>> { T get(); }\n" +
+        "    static String call(Box<Serializable> b) { return b.over((Runnable) (Runnable & Serializable) () -> {}); }\n" +
+        "    static F marked() { return (F & M<String, Integer> & Serializable) () -> \"x\"; }\n" +
+        "    static G bounded() { return (G<ArrayList<String>> & Serializable) ArrayList::new; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return call(new Box<Serializable>()) + kind(marked()) + marked().get() + kind(bounded()) + bounded().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsReceiversPartialMarkersAndParameterizedBounds() throws Exception {
+        assertRoundTripsOf(RECEIVERS_MARKERS_AND_BOUNDS, "-g");
+        assertRoundTripsOf(RECEIVERS_MARKERS_AND_BOUNDS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

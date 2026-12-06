@@ -166,9 +166,28 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             }
         }
 
-        final TypeReference fixed = typeFixedBy(definition, fixing);
+        final Map<String, TypeReference> fixed = variablesFixedBy(definition, fixing);
 
-        return fixed != null && isWithinBounds((IGenericInstance) fixed, definition) ? fixed : MetadataHelper.erase(type);
+        if (fixed.isEmpty()) {
+            return MetadataHelper.erase(type);
+        }
+
+        final List<TypeReference> typeArguments = new ArrayList<>();
+
+        for (final GenericParameter variable : definition.getGenericParameters()) {
+            final TypeReference argument = fixed.containsKey(variable.getName()) ? fixed.get(variable.getName())
+                                                                                  : boundOf(variable);
+
+            if (argument == null || argument instanceof IGenericInstance || argument.isGenericParameter()) {
+                return MetadataHelper.erase(type);
+            }
+
+            typeArguments.add(argument);
+        }
+
+        final TypeReference result = definition.makeGenericType(typeArguments);
+
+        return isWithinBounds((IGenericInstance) result, definition) ? result : MetadataHelper.erase(type);
     }
 
     private static TypeReference compatibleFunctionalType(
@@ -339,27 +358,6 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return deriveType(definition, method, signature, fixed);
-    }
-
-    /**
-     * Returns the type arguments an interface has to have for some other types to agree with it about
-     * the interfaces they share, or null if those do not tell all of them.
-     */
-    private static TypeReference typeFixedBy(final TypeDefinition definition, final List<TypeReference> types) {
-        final Map<String, TypeReference> variables = variablesFixedBy(definition, types);
-        final List<TypeReference> typeArguments = new ArrayList<>();
-
-        for (final GenericParameter variable : definition.getGenericParameters()) {
-            final TypeReference argument = variables.get(variable.getName());
-
-            if (argument == null) {
-                return null;
-            }
-
-            typeArguments.add(argument);
-        }
-
-        return definition.makeGenericType(typeArguments);
     }
 
     /**
@@ -607,12 +605,17 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return false;
     }
 
-    private static TypeReference boundOf(final TypeReference wildcard) {
-        if (wildcard.hasSuperBound()) {
-            return wildcard.getSuperBound();
+    /** Returns the bound of a wildcard or of a variable, or Object if a variable has none. */
+    private static TypeReference boundOf(final TypeReference type) {
+        if (type.hasSuperBound()) {
+            return type.getSuperBound();
         }
 
-        return wildcard.hasExtendsBound() ? wildcard.getExtendsBound() : null;
+        if (type.hasExtendsBound()) {
+            return type.getExtendsBound();
+        }
+
+        return type.isGenericParameter() ? BuiltinTypes.Object : null;
     }
 
     /**
@@ -667,9 +670,30 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final List<TypeReference> bounds = boundsOf(argument);
 
-        return boundsOf(variable).stream().allMatch(
-            required -> bounds.stream().anyMatch(bound -> implementsInterface(bound, required))
-        );
+        if (!boundsOf(variable).stream().allMatch(
+            required -> bounds.stream().anyMatch(bound -> implementsInterface(bound, required)))) {
+
+            return false;
+        }
+
+        // Type arguments of a bound matter, unless they are in terms of the variables themselves.
+        final TypeReference declared = variable.getExtendsBound();
+
+        return !(declared instanceof IGenericInstance) ||
+               mentionsVariable(declared) ||
+               !MetadataHelper.isRawType(argument) && MetadataHelper.isSubType(argument, declared);
+    }
+
+    private static boolean mentionsVariable(final TypeReference type) {
+        if (type.isWildcardType()) {
+            final TypeReference bound = boundOf(type);
+
+            return bound != null && mentionsVariable(bound);
+        }
+
+        return type.isGenericParameter() ||
+               type instanceof IGenericInstance &&
+               ((IGenericInstance) type).getTypeArguments().stream().anyMatch(AddLambdaIntersectionCastsTransform::mentionsVariable);
     }
 
     /**
@@ -893,9 +917,18 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return false;
         }
 
-        final TypeReference searched = searchedType(argument.invocation, argument.method);
+        final TypeReference receiver = receiverTypeOf(argument.invocation);
+        final TypeReference declaringType = argument.method.getDeclaringType();
 
-        for (final MethodReference candidate : MetadataHelper.findMethods(searched, MetadataFilters.matchName(argument.method.getName()))) {
+        // The compiler looks among the methods of the type the method is invoked on.  It may declare
+        // more overloads than the class the method is inherited from.
+        final TypeReference searched = receiver != null && implementsInterface(receiver, declaringType)
+                                       ? MetadataHelper.erase(receiver)
+                                       : declaringType;
+
+        for (final MethodReference found : MetadataHelper.findMethods(searched, MetadataFilters.matchName(argument.method.getName()))) {
+            final MethodReference candidate = seenFrom(found, receiver);
+
             if (takes(candidate, argument, functionalType, interfaces) &&
                 !takes(candidate, argument, functionalType, Collections.<TypeReference>emptyList())) {
 
@@ -1071,21 +1104,22 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return definition != null && definition.isVarArgs();
     }
 
-    /**
-     * Returns the type among whose methods the compiler looks for the invoked one.  It may declare
-     * more overloads than the class the method is inherited from.
-     */
-    private TypeReference searchedType(final AstNode invocation, final MethodReference method) {
-        final TypeReference declaringType = method.getDeclaringType();
+    /** Returns the type a method is invoked on, if there is one to see. */
+    private TypeReference receiverTypeOf(final AstNode invocation) {
         final AstNode target = invocation instanceof InvocationExpression ? ((InvocationExpression) invocation).getTarget()
                                                                           : null;
 
-        if (!(target instanceof MemberReferenceExpression)) {
-            return declaringType;
-        }
+        return target instanceof MemberReferenceExpression ? typeOf(((MemberReferenceExpression) target).getTarget()) : null;
+    }
 
-        final TypeReference type = typeOf(((MemberReferenceExpression) target).getTarget());
+    /** Returns a method as it is seen from its receiver, whose type arguments it may be using. */
+    private static MethodReference seenFrom(final MethodReference method, final TypeReference receiver) {
+        final MethodDefinition definition = method.resolve();
+        final TypeReference owner = receiver != null && definition != null
+                                    ? MetadataHelper.asSuper(definition.getDeclaringType(), receiver)
+                                    : null;
+        final MethodReference member = owner instanceof IGenericInstance ? MetadataHelper.asMemberOf(definition, owner) : null;
 
-        return type != null && implementsInterface(type, declaringType) ? MetadataHelper.erase(type) : declaringType;
+        return member != null ? member : method;
     }
 }
