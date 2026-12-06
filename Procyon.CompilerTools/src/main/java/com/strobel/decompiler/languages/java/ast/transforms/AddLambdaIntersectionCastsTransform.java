@@ -975,11 +975,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             TypeReference argument = fixed.get(variable.getName());
 
             if (argument == null) {
-                final TypeReference instantiated = typeArgument(variable, method, signature);
-
-                // The markers fix some of the arguments, and the others cannot be left raw beside them.
-                argument = instantiated != null ? MetadataHelper.erase(instantiated)
-                                                : fixed.isEmpty() ? null : com.strobel.assembler.metadata.WildcardType.unbounded();
+                argument = signatureArgument(variable, method, signature, fixed.isEmpty());
             }
 
             if (argument == null) {
@@ -996,6 +992,25 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return unknownWhereFixedAllow(definition, typeArguments, outOfBounds, fixed);
+    }
+
+    /**
+     * Returns the argument the signature of a call site tells for a variable.  If it does not tell it,
+     * the markers which fix other arguments rule out leaving the interface raw, so it is unknown.
+     */
+    private static TypeReference signatureArgument(
+        final GenericParameter variable,
+        final MethodReference method,
+        final IMethodSignature signature,
+        final boolean noneFixed) {
+
+        final TypeReference instantiated = typeArgument(variable, method, signature);
+
+        if (instantiated != null) {
+            return MetadataHelper.erase(instantiated);
+        }
+
+        return noneFixed ? null : com.strobel.assembler.metadata.WildcardType.unbounded();
     }
 
     /**
