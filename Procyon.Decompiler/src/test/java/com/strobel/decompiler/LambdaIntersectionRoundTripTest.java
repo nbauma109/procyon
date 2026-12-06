@@ -479,6 +479,41 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(CONSTRUCTED_TYPES_AND_FIXED_ARGUMENTS, "-g:none");
     }
 
+    private static final String ARRAYS_NARROWING_AND_COMPOUND_BOUNDS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "import java.util.function.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F<T> extends Parent<T[]> { String get(); }\n" +
+        "    public interface M extends Parent<String[]> {}\n" +
+        "    public interface Narrow<T> extends Consumer<List<T>> {}\n" +
+        "    public interface P<A, B extends Number & Runnable> extends Parent<A> {}\n" +
+        "    public interface Q extends Parent<String> { String get(); }\n" +
+        "    static class N extends Number implements Runnable {\n" +
+        "        public void run() {}\n" +
+        "        public int intValue() { return 0; }\n" +
+        "        public long longValue() { return 0; }\n" +
+        "        public float floatValue() { return 0; }\n" +
+        "        public double doubleValue() { return 0; }\n" +
+        "    }\n" +
+        "    static F array() { return (F<String> & M & Serializable) () -> \"x\"; }\n" +
+        "    static Consumer<List<String>> narrowed() { return (Narrow<String> & Serializable) list -> list.add(\"x\"); }\n" +
+        "    static Q compound() { return (Q & P<String, N> & Serializable) () -> \"q\"; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M) + (o instanceof P); }\n" +
+        "    public static String run() {\n" +
+        "        List<String> list = new ArrayList<>();\n" +
+        "        narrowed().accept(list);\n" +
+        "        return kind(array()) + array().get() + kind(narrowed()) + list + kind(compound()) + compound().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void followsArraysNarrowedInterfacesAndCompoundBounds() throws Exception {
+        assertRoundTripsOf(ARRAYS_NARROWING_AND_COMPOUND_BOUNDS, "-g");
+        assertRoundTripsOf(ARRAYS_NARROWING_AND_COMPOUND_BOUNDS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

@@ -290,11 +290,16 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return result;
     }
 
-    /** Returns what an unconstrained variable stands for, unless its bound could refer to the variables. */
+    /**
+     * Returns what an unconstrained variable stands for: its bound, or unknown if that cannot be
+     * written as a type argument or could refer to the variables.
+     */
     private static TypeReference unfixedArgument(final GenericParameter variable) {
         final TypeReference bound = boundOf(variable);
 
-        return bound == null || bound instanceof IGenericInstance || bound.isGenericParameter() ? null : bound;
+        return bound == null || bound instanceof IGenericInstance || bound.isGenericParameter() || bound.isCompoundType()
+               ? com.strobel.assembler.metadata.WildcardType.unbounded()
+               : bound;
     }
 
     private static boolean implementsInterface(final TypeReference type, final TypeReference candidate) {
@@ -352,10 +357,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         candidates.add(node.getUserData(Keys.TYPE_REFERENCE));
 
         for (final TypeReference stated : candidates) {
-            final TypeReference candidate = withoutWildcards(stated);
+            final TypeReference candidate = narrowedTo(definition, withoutWildcards(stated));
 
             if (candidate != null &&
-                isSameErasure(candidate, requested) &&
                 isWithinBounds((IGenericInstance) candidate, definition) &&
                 hasArguments((IGenericInstance) candidate, definition, fixed) &&
                 agreesWith(method, candidate, signature)) {
@@ -432,6 +436,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         if (pattern.isGenericParameter()) {
             variables.put(pattern.getSimpleName(), actual);
         }
+        else if (pattern.isArray() && actual.isArray()) {
+            unify(pattern.getElementType(), actual.getElementType(), variables);
+        }
         else if (pattern instanceof IGenericInstance && actual instanceof IGenericInstance) {
             final List<TypeReference> patterns = ((IGenericInstance) pattern).getTypeArguments();
             final List<TypeReference> actuals = ((IGenericInstance) actual).getTypeArguments();
@@ -440,6 +447,43 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
                 unify(patterns.get(i), actuals.get(i), variables);
             }
         }
+    }
+
+    /**
+     * Returns the interface with the type arguments which make it the given one, if that is a parent
+     * of it, or else the given type if it is that interface.
+     */
+    private static TypeReference narrowedTo(final TypeDefinition definition, final TypeReference stated) {
+        if (stated == null || isSameErasure(stated, definition)) {
+            return stated;
+        }
+
+        final TypeDefinition parent = stated.resolve();
+        final TypeReference inherited = parent != null && implementsInterface(definition, parent)
+                                        ? MetadataHelper.asSuper(parent, definition)
+                                        : null;
+
+        if (inherited == null) {
+            return null;
+        }
+
+        final Map<String, TypeReference> variables = new HashMap<>();
+
+        unify(inherited, stated, variables);
+
+        final List<TypeReference> typeArguments = new ArrayList<>();
+
+        for (final GenericParameter variable : definition.getGenericParameters()) {
+            final TypeReference argument = variables.get(variable.getName());
+
+            if (argument == null) {
+                return null;
+            }
+
+            typeArguments.add(argument);
+        }
+
+        return definition.makeGenericType(typeArguments);
     }
 
     /** Returns the types which the casts around an expression and what surrounds them state for it. */
@@ -671,7 +715,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     private static boolean isWithin(final TypeReference argument, final GenericParameter variable) {
-        if (!variable.hasExtendsBound()) {
+        if (argument.isWildcardType() || !variable.hasExtendsBound()) {
             return true;
         }
 
