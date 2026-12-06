@@ -5,8 +5,11 @@ name: Merge
 # merge made with the token of a workflow does not start.
 #
 # A comment starts the copy of this file on the default branch: no code of the pull request is
-# checked out or run.  A pull request labelled "hold" is left alone, and so is one which changes
-# workflows, as the token of a workflow may not merge it.
+# checked out or run.  A pull request labelled "hold" is left alone.  The token of a workflow may
+# not merge a pull request which changes workflows, so that one is merged with the secret PAT_TOKEN,
+# which needs write access to the contents, the workflows and the pull requests of the repository,
+# and is given to no other step.  A merge made with it starts the workflows of the default branch
+# by itself.  Without the secret, such a pull request is left to be merged by hand.
 on:
   issue_comment:
     types: [ created ]
@@ -49,6 +52,8 @@ jobs:
     steps:
       - name: Merge if the pull request is ready
         id: merge
+        env:
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -111,21 +116,30 @@ jobs:
 
           workflows="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
               --jq '.[] | .filename, (.previous_filename // empty) | select(startswith(".github/workflows/"))')"
+          merged_with_pat=false
           if [[ -n "${workflows}" ]]; then
-            gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent \
-                -f body="Ready to merge, but left to be merged by hand: it changes workflows, which the token of a workflow may not merge."
-            leave "it changes workflows."
+            if [[ -z "${PAT_TOKEN}" ]]; then
+              gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent \
+                  -f body="Ready to merge, but left to be merged by hand: it changes workflows, which the token of a workflow may not merge."
+              leave "it changes workflows."
+            fi
+            merged_with_pat=true
           fi
 
-          gh pr merge "${PULL_REQUEST}" --repo "${REPOSITORY}" --squash --match-head-commit "${sha}"
+          if "${merged_with_pat}"; then
+            GH_TOKEN="${PAT_TOKEN}" gh pr merge "${PULL_REQUEST}" --repo "${REPOSITORY}" --squash --match-head-commit "${sha}"
+          else
+            gh pr merge "${PULL_REQUEST}" --repo "${REPOSITORY}" --squash --match-head-commit "${sha}"
+          fi
           {
             echo "merged=true"
+            echo "started=${merged_with_pat}"
             echo "branch=$(jq -r '.head.ref' <<< "${pull_request}")"
             echo "sha=${sha}"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Start the workflows of the default branch
-        if: steps.merge.outputs.merged == 'true'
+        if: steps.merge.outputs.merged == 'true' && steps.merge.outputs.started != 'true'
         run: |
           set -euo pipefail
 
