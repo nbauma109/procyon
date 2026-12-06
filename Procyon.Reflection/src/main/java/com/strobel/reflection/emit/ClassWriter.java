@@ -342,7 +342,7 @@ final class ClassWriter {
 
         if (defaultValue != null) {
             final int attributeLengthIndex = writeAttribute("AnnotationDefault");
-            writeAttributeType(body);
+            writeAttributeType(defaultValue);
             endAttribute(attributeLengthIndex);
             attributeCount++;
         }
