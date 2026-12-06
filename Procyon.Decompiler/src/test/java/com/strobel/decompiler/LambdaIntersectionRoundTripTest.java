@@ -716,6 +716,32 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(CHAINED_REPAIRS, "-g");
     }
 
+    private static final String LATER_BOUNDS_AND_GENERIC_SELECTIONS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<A> {}\n" +
+        "    public interface G<A, B extends List<C>, C extends A> extends Parent<A> { C apply(B b); }\n" +
+        "    public interface M extends Parent<List<String>> {}\n" +
+        "    public interface F<T> { T get(); }\n" +
+        "    public interface Job<T> extends F<T>, Serializable {}\n" +
+        "    static G g() {\n" +
+        "        return (G<List<String>, List<ArrayList<String>>, ArrayList<String>> & M & Serializable) b -> b.get(0);\n" +
+        "    }\n" +
+        "    static <T> T over(F<T> f) { return f.get(); }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        String text = over((F<String>) (F<String> & Job<String>) () -> \"x\");\n" +
+        "        return kind(g()) + text;\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void repairsLaterBoundsAndKeepsGenericSelections() throws Exception {
+        assertRoundTripsOf(LATER_BOUNDS_AND_GENERIC_SELECTIONS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

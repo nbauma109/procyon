@@ -100,7 +100,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             cast = node.replaceWith(input -> new CastExpression(castType, (Expression) input));
         }
 
-        keepSelectedOverload(cast, requested, narrowed, functionalType, interfaces, astBuilder);
+        keepSelectedOverload(cast, requested, narrowed, function, interfaces, astBuilder);
     }
 
     /**
@@ -111,7 +111,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final CastExpression cast,
         final TypeReference requested,
         final TypeReference narrowed,
-        final AstType functionalType,
+        final TypeReference function,
         final List<TypeReference> interfaces,
         final AstBuilder astBuilder) {
 
@@ -122,8 +122,14 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         if (isAmbiguousArgument(cast, requested, additional)) {
-            final AstType selecting = narrowed == requested ? functionalType
-                                                            : astBuilder.convertType(MetadataHelper.erase(requested));
+            // The cast keeps the type arguments the requested interface has for the function.
+            final TypeDefinition requestedDefinition = requested.resolve();
+            final TypeReference parent = narrowed != requested && requestedDefinition != null
+                                         ? MetadataHelper.asSuper(requestedDefinition, function)
+                                         : null;
+            final AstType selecting = astBuilder.convertType(
+                narrowed == requested ? function : parent != null ? parent : MetadataHelper.erase(requested)
+            );
 
             cast.replaceWith(input -> new CastExpression(selecting, (Expression) input));
         }
@@ -1111,16 +1117,37 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         for (final int position : outOfBounds) {
-            final GenericParameter variable = variables.get(position);
-
-            if (fixed.isEmpty() || fixed.containsKey(variable.getName())) {
+            if (fixed.isEmpty() || fixed.containsKey(variables.get(position).getName())) {
                 return MetadataHelper.erase(definition);
             }
+        }
 
-            typeArguments.set(position, boundedUnknown(variable, substitutions));
+        // A bound may depend on a later argument, so what is known is revisited until it stays as it is.
+        for (int round = 0; round <= variables.size() && repair(variables, typeArguments, outOfBounds, substitutions); round++) {
+            // Each round only repairs again what the previous one has changed.
+        }
+
+        return definition.makeGenericType(typeArguments);
+    }
+
+    /** Replaces the arguments by what is known of them, and tells whether any of them has changed. */
+    private static boolean repair(
+        final List<GenericParameter> variables,
+        final List<TypeReference> typeArguments,
+        final List<Integer> positions,
+        final Map<TypeReference, TypeReference> substitutions) {
+
+        boolean changed = false;
+
+        for (final int position : positions) {
+            final GenericParameter variable = variables.get(position);
+            final TypeReference unknown = boundedUnknown(variable, substitutions);
+
+            changed |= !String.valueOf(unknown).equals(String.valueOf(typeArguments.get(position)));
+            typeArguments.set(position, unknown);
 
             // The arguments which depend on this one are to be seen with what is known of it now.
-            final TypeReference known = knownValue(typeArguments.get(position));
+            final TypeReference known = knownValue(unknown);
 
             if (known != null) {
                 substitutions.put(variable, known);
@@ -1130,7 +1157,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             }
         }
 
-        return definition.makeGenericType(typeArguments);
+        return changed;
     }
 
     /** Returns a wildcard which stands for anything within the bound of a variable, given the other variables. */
