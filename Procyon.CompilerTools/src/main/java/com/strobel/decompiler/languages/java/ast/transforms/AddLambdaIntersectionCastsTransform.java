@@ -122,7 +122,11 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         if (isAmbiguousArgument(cast, requested, additional)) {
-            final AstType selecting = astBuilder.convertType(selectingType(requested, narrowed, function));
+            final boolean receiver = cast.getParent() instanceof MemberReferenceExpression &&
+                                     ((MemberReferenceExpression) cast.getParent()).getTarget() == cast;
+
+            // What a method is invoked on keeps the type it has, which the function names.
+            final AstType selecting = astBuilder.convertType(receiver ? function : selectingType(requested, narrowed, function));
 
             cast.replaceWith(input -> new CastExpression(selecting, (Expression) input));
         }
@@ -777,6 +781,10 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return result;
     }
 
+    private static boolean isRecursive(final GenericParameter variable) {
+        return variable.hasExtendsBound() && isNested(variable.getExtendsBound(), variable);
+    }
+
     /** Returns what an argument tells of the variable, which is the bound of a wildcard. */
     private static TypeReference knownValue(final TypeReference argument) {
         if (!argument.isWildcardType()) {
@@ -1122,7 +1130,10 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         for (final int position : outOfBounds) {
-            if (fixed.isEmpty() || fixed.containsKey(variables.get(position).getName())) {
+            final GenericParameter variable = variables.get(position);
+
+            // A bound in terms of its own variable has no argument which stands for what is unknown.
+            if (fixed.isEmpty() || fixed.containsKey(variable.getName()) || isRecursive(variable)) {
                 return MetadataHelper.erase(definition);
             }
         }
@@ -1245,7 +1256,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final Argument argument = argumentOf(node);
 
         if (argument == null) {
-            return isResultOfLambdaPassedToOverloads(node);
+            return isReceiverOfAddedMethods(node, interfaces) ||
+                   isArgumentOfEnumConstant(node, functionalType, interfaces) ||
+                   isResultOfLambdaPassedToOverloads(node);
         }
 
         // A cast naming the functional type alone can only keep a method which takes that.
@@ -1265,6 +1278,66 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         for (final MethodReference candidate : overloadsOf(argument)) {
             if (takes(candidate, argument, functionalType, interfaces) &&
                 !takes(candidate, argument, functionalType, Collections.<TypeReference>emptyList())) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Tells whether a method which is invoked on the lambda may also be found among the added
+     * interfaces, where it would be chosen in place of the one of the functional type.
+     */
+    private static boolean isReceiverOfAddedMethods(final Expression node, final List<TypeReference> interfaces) {
+        final AstNode parent = node.getParent();
+
+        if (!(parent instanceof MemberReferenceExpression) || ((MemberReferenceExpression) parent).getTarget() != node) {
+            return false;
+        }
+
+        final String name = ((MemberReferenceExpression) parent).getMemberName();
+
+        return interfaces.stream().anyMatch(type -> !MetadataHelper.findMethods(type, MetadataFilters.matchName(name)).isEmpty());
+    }
+
+    /**
+     * Tells whether the lambda is an argument of an enum constant, whose constructor is not kept with
+     * the declaration, and may fit other constructors with what it is added.
+     */
+    private boolean isArgumentOfEnumConstant(
+        final Expression node,
+        final TypeReference functionalType,
+        final List<TypeReference> interfaces) {
+
+        final Expression argumentNode = enclosingChoice(node);
+        final AstNode parent = argumentNode.getParent();
+        final TypeReference enumType = parent instanceof EnumValueDeclaration ? parent.getUserData(Keys.TYPE_DEFINITION) : null;
+        final TypeDefinition definition = enumType != null ? enumType.resolve() : null;
+
+        if (definition == null) {
+            return false;
+        }
+
+        int position = 0;
+
+        for (final Expression argument : ((EnumValueDeclaration) parent).getArguments()) {
+            if (argument == argumentNode) {
+                break;
+            }
+
+            ++position;
+        }
+
+        // A constructor of an enum also takes the name and the ordinal, which are not written.
+        final int hidden = 2;
+        final Argument place = new Argument(parent, null, position + hidden, ((EnumValueDeclaration) parent).getArguments().size() + hidden);
+
+        for (final MethodDefinition constructor : definition.getDeclaredMethods()) {
+            if (constructor.isConstructor() &&
+                takes(constructor, place, functionalType, interfaces) &&
+                !takes(constructor, place, functionalType, Collections.<TypeReference>emptyList())) {
 
                 return true;
             }

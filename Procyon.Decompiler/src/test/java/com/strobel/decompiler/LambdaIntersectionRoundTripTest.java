@@ -742,6 +742,36 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(LATER_BOUNDS_AND_GENERIC_SELECTIONS, "-g");
     }
 
+    private static final String RECEIVERS_WHICH_ADD_METHODS =
+        "import java.io.Serializable;\n" +
+        "public class Sample {\n" +
+        "    public interface Same extends Runnable { default String over(Object x) { return \"same\"; } }\n" +
+        "    public interface Other { default String over(String x) { return \"other\"; } }\n" +
+        "    public static String run() {\n" +
+        "        return ((Same) (Same & Other) () -> {}).over(\"x\");\n" +
+        "    }\n" +
+        "}\n";
+
+    private static final String ENUM_CONSTANTS =
+        "import java.io.Serializable;\n" +
+        "public enum Sample {\n" +
+        "    A((Runnable) (Runnable & Serializable) () -> {});\n" +
+        "    final String kind;\n" +
+        "    Sample(Runnable r) { kind = \"runnable\" + (r instanceof Serializable); }\n" +
+        "    Sample(Serializable s) { kind = \"serializable\"; }\n" +
+        "    public static String run() { return A.kind; }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTheTypeOfReceiversWhichAddMethods() throws Exception {
+        assertRoundTripsOf(RECEIVERS_WHICH_ADD_METHODS, "-g");
+    }
+
+    @Test
+    public void keepsTheConstructorSelectedForEnumConstants() throws Exception {
+        assertRoundTripsOf(ENUM_CONSTANTS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
