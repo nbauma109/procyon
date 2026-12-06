@@ -536,6 +536,30 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(COMPOUND_PARAMETERIZED_BOUNDS, "-g");
     }
 
+    private static final String DEPENDENT_BOUNDS_WILDCARDS_AND_IDENTITIES =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "public class Sample {\n" +
+        "    public interface G<A, B extends List<A>> { B get(); }\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F<A> extends Parent<List<? extends A>> { String get(); }\n" +
+        "    public interface M extends Parent<List<? extends String>> {}\n" +
+        "    static G dependent() { return (G<String, ArrayList<String>> & Serializable) ArrayList::new; }\n" +
+        "    static F wildcard() { return (F<String> & M & Serializable) () -> \"w\"; }\n" +
+        "    static String over(Runnable r) { return \"runnable\"; }\n" +
+        "    static String over(Serializable s) { return \"serializable\"; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(dependent()) + dependent().get() + kind(wildcard()) + wildcard().get()\n" +
+        "            + over(Objects.requireNonNull((Runnable) (Runnable & Serializable) () -> {}));\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void validatesDependentBoundsAndKeepsOverloadsThroughIdentities() throws Exception {
+        assertRoundTripsOf(DEPENDENT_BOUNDS_WILDCARDS_AND_IDENTITIES, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

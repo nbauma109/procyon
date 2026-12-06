@@ -439,6 +439,15 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         else if (pattern.isArray() && actual.isArray()) {
             unify(pattern.getElementType(), actual.getElementType(), variables);
         }
+        else if (pattern.isWildcardType() && actual.isWildcardType()) {
+            if (pattern.hasExtendsBound() && actual.hasExtendsBound()) {
+                unify(pattern.getExtendsBound(), actual.getExtendsBound(), variables);
+            }
+
+            if (pattern.hasSuperBound() && actual.hasSuperBound()) {
+                unify(pattern.getSuperBound(), actual.getSuperBound(), variables);
+            }
+        }
         else if (pattern instanceof IGenericInstance && actual instanceof IGenericInstance) {
             final List<TypeReference> patterns = ((IGenericInstance) pattern).getTypeArguments();
             final List<TypeReference> actuals = ((IGenericInstance) actual).getTypeArguments();
@@ -705,8 +714,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final List<TypeReference> typeArguments = type.getTypeArguments();
         final List<GenericParameter> variables = definition.getGenericParameters();
 
+        // Bounds in terms of other variables can only be checked once those are known.
+        final Map<TypeReference, TypeReference> substitutions = typeArguments.stream().anyMatch(TypeReference::isWildcardType)
+                                                                ? null
+                                                                : substitutionsOf(variables, typeArguments);
+
         for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
-            if (!isWithin(typeArguments.get(i), variables.get(i))) {
+            if (!isWithin(typeArguments.get(i), variables.get(i), substitutions)) {
                 return false;
             }
         }
@@ -714,7 +728,24 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return true;
     }
 
-    private static boolean isWithin(final TypeReference argument, final GenericParameter variable) {
+    private static Map<TypeReference, TypeReference> substitutionsOf(
+        final List<GenericParameter> variables,
+        final List<TypeReference> typeArguments) {
+
+        final Map<TypeReference, TypeReference> result = new HashMap<>();
+
+        for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
+            result.put(variables.get(i), typeArguments.get(i));
+        }
+
+        return result;
+    }
+
+    private static boolean isWithin(
+        final TypeReference argument,
+        final GenericParameter variable,
+        final Map<TypeReference, TypeReference> substitutions) {
+
         if (argument.isWildcardType() || !variable.hasExtendsBound()) {
             return true;
         }
@@ -727,12 +758,27 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return false;
         }
 
-        // Type arguments of a bound matter, unless they are in terms of the variables themselves.
+        // Type arguments of a bound matter.
         return componentsOf(variable.getExtendsBound()).stream().allMatch(
             component -> !(component instanceof IGenericInstance) ||
-                         mentionsVariable(component) ||
-                         !MetadataHelper.isRawType(argument) && MetadataHelper.isSubType(argument, component)
+                         isSubTypeOfBound(argument, component, substitutions)
         );
+    }
+
+    /** Tells whether an argument is a parameterized subtype of a bound, with the variables it mentions replaced. */
+    private static boolean isSubTypeOfBound(
+        final TypeReference argument,
+        final TypeReference bound,
+        final Map<TypeReference, TypeReference> substitutions) {
+
+        if (mentionsVariable(bound) && substitutions == null) {
+            return true;
+        }
+
+        final TypeReference required = mentionsVariable(bound) ? TypeSubstitutionVisitor.instance().visit(bound, substitutions)
+                                                               : bound;
+
+        return !MetadataHelper.isRawType(argument) && MetadataHelper.isSubType(argument, required);
     }
 
     /** Returns the types a bound is made of, without erasing them. */
@@ -986,6 +1032,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         if (selected != null && !takes(selected, argument, functionalType, Collections.<TypeReference>emptyList())) {
             return false;
+        }
+
+        // A method which returns the type of its argument passes the intersection on to whatever it is used for.
+        final TypeReference passed = selected != null ? parameterType(selected, argument.position, argument.count) : null;
+
+        if (passed instanceof GenericParameter && ((GenericParameter) passed).getOwner() instanceof IMethodSignature) {
+            return true;
         }
 
         final TypeReference receiver = ownerType(argument.invocation);
