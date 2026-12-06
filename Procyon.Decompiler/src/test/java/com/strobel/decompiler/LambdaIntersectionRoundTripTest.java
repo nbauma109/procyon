@@ -560,6 +560,27 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(DEPENDENT_BOUNDS_WILDCARDS_AND_IDENTITIES, "-g");
     }
 
+    private static final String VARIABLE_BOUNDS_AND_REDECLARED_OBJECT_METHODS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "public class Sample {\n" +
+        "    public interface Parent<A> {}\n" +
+        "    public interface F<A, B extends A> extends Parent<A> { B get(); }\n" +
+        "    public interface M extends Parent<List<String>> {}\n" +
+        "    public interface Same<T> { boolean equals(Object x); boolean equals(T[] x); }\n" +
+        "    static F f() { return (F<List<String>, ArrayList<String>> & M & Serializable) ArrayList::new; }\n" +
+        "    static Same<String> same() { return (Same<String> & Serializable) a -> a[0].length() > 0; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return kind(f()) + f().get() + kind(same()) + same().equals(new String[] { \"x\" });\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void substitutesVariableBoundsAndMatchesTheDescriptor() throws Exception {
+        assertRoundTripsOf(VARIABLE_BOUNDS_AND_REDECLARED_OBJECT_METHODS, "-g");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +

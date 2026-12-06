@@ -342,7 +342,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         final Object instantiated = callSite.getBootstrapArguments().get(2);
-        final MethodReference method = functionMethod(definition, callSite.getMethodName(), instantiated);
+        final MethodReference method = functionMethod(definition, callSite);
 
         if (method == null) {
             return MetadataHelper.erase(definition);
@@ -584,7 +584,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return null;
         }
 
-        final MethodReference method = functionMethod(definition, callSite.getMethodName(), callSite.getBootstrapArguments().get(2));
+        final MethodReference method = functionMethod(definition, callSite);
         final MethodReference member = method != null ? MetadataHelper.asMemberOf(method, functionalType) : null;
 
         return member != null ? member.getReturnType() : null;
@@ -715,7 +715,12 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
     }
 
     private static boolean isWithinBounds(final IGenericInstance type, final TypeDefinition definition) {
-        final List<TypeReference> typeArguments = type.getTypeArguments();
+        return outOfBounds(type.getTypeArguments(), definition).isEmpty();
+    }
+
+    /** Returns the positions of the arguments which are not within the bounds of their variables. */
+    private static List<Integer> outOfBounds(final List<TypeReference> typeArguments, final TypeDefinition definition) {
+        final List<Integer> result = new ArrayList<>();
         final List<GenericParameter> variables = definition.getGenericParameters();
 
         // Bounds in terms of other variables can only be checked once those are known.
@@ -725,11 +730,11 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         for (int i = 0; i < variables.size() && i < typeArguments.size(); i++) {
             if (!isWithin(typeArguments.get(i), variables.get(i), substitutions)) {
-                return false;
+                result.add(i);
             }
         }
 
-        return true;
+        return result;
     }
 
     private static Map<TypeReference, TypeReference> substitutionsOf(
@@ -764,7 +769,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         // Type arguments of a bound matter.
         return componentsOf(variable.getExtendsBound()).stream().allMatch(
-            component -> !(component instanceof IGenericInstance) ||
+            component -> !(component instanceof IGenericInstance || component.isGenericParameter()) ||
                          isSubTypeOfBound(argument, component, substitutions)
         );
     }
@@ -884,20 +889,28 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         return null;
     }
 
-    private static MethodReference functionMethod(final TypeDefinition type, final String name, final Object signature) {
+    /**
+     * Returns the abstract method an interface has for the function of a call site, as seen from the
+     * interface.  The erased descriptor of the call site tells it from methods of the same name which
+     * redeclare those of Object, or are overloads.
+     */
+    private static MethodReference functionMethod(final TypeDefinition type, final DynamicCallSite callSite) {
+        final Object signature = callSite.getBootstrapArguments().get(2);
+
         if (!(signature instanceof IMethodSignature)) {
             return null;
         }
 
         final int parameterCount = ((IMethodSignature) signature).getParameters().size();
 
-        for (final MethodReference method : MetadataHelper.findMethods(type, MetadataFilters.matchName(name))) {
+        for (final MethodReference method : MetadataHelper.findMethods(type, MetadataFilters.matchName(callSite.getMethodName()))) {
             final MethodDefinition definition = method.resolve();
 
             if (definition != null &&
                 definition.isAbstract() &&
                 !definition.isStatic() &&
-                method.getParameters().size() == parameterCount) {
+                method.getParameters().size() == parameterCount &&
+                hasDescriptor(method, callSite.getBootstrapArguments().get(0))) {
 
                 // An inherited method is seen with the type arguments its interface is extended with.
                 final TypeReference owner = MetadataHelper.asSuper(method.getDeclaringType(), type);
@@ -908,6 +921,24 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return null;
+    }
+
+    private static boolean hasDescriptor(final MethodReference method, final Object erased) {
+        if (!(erased instanceof IMethodSignature)) {
+            return true;
+        }
+
+        final MethodDefinition definition = method.resolve();
+        final List<ParameterDefinition> parameters = definition != null ? definition.getParameters() : method.getParameters();
+        final List<ParameterDefinition> others = ((IMethodSignature) erased).getParameters();
+
+        for (int i = 0; i < parameters.size() && i < others.size(); i++) {
+            if (!isSameErasure(parameters.get(i).getParameterType(), others.get(i).getParameterType())) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static boolean agreesWith(final MethodReference method, final TypeReference type, final IMethodSignature signature) {
@@ -946,19 +977,60 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             if (argument == null) {
                 final TypeReference instantiated = typeArgument(variable, method, signature);
 
-                if (instantiated == null) {
-                    return MetadataHelper.erase(definition);
-                }
+                // The markers fix some of the arguments, and the others cannot be left raw beside them.
+                argument = instantiated != null ? MetadataHelper.erase(instantiated)
+                                                : fixed.isEmpty() ? null : com.strobel.assembler.metadata.WildcardType.unbounded();
+            }
 
-                argument = MetadataHelper.erase(instantiated);
+            if (argument == null) {
+                return MetadataHelper.erase(definition);
             }
 
             typeArguments.add(argument);
         }
 
-        final TypeReference derived = definition.makeGenericType(typeArguments);
+        final List<Integer> outOfBounds = outOfBounds(typeArguments, definition);
 
-        return isWithinBounds((IGenericInstance) derived, definition) ? derived : MetadataHelper.erase(definition);
+        if (outOfBounds.isEmpty()) {
+            return definition.makeGenericType(typeArguments);
+        }
+
+        return unknownWhereFixedAllow(definition, typeArguments, outOfBounds, fixed);
+    }
+
+    /**
+     * Replaces the arguments which do not fit their bounds with what is known of them, unless the
+     * markers fix them.
+     */
+    private static TypeReference unknownWhereFixedAllow(
+        final TypeDefinition definition,
+        final List<TypeReference> typeArguments,
+        final List<Integer> outOfBounds,
+        final Map<String, TypeReference> fixed) {
+
+        final List<GenericParameter> variables = definition.getGenericParameters();
+        final Map<TypeReference, TypeReference> substitutions = substitutionsOf(variables, typeArguments);
+
+        for (final int position : outOfBounds) {
+            final GenericParameter variable = variables.get(position);
+
+            if (fixed.isEmpty() || fixed.containsKey(variable.getName())) {
+                return MetadataHelper.erase(definition);
+            }
+
+            typeArguments.set(position, boundedUnknown(variable, substitutions));
+        }
+
+        return definition.makeGenericType(typeArguments);
+    }
+
+    /** Returns a wildcard which stands for anything within the bound of a variable, given the other variables. */
+    private static TypeReference boundedUnknown(final GenericParameter variable, final Map<TypeReference, TypeReference> substitutions) {
+        final TypeReference bound = variable.hasExtendsBound() ? variable.getExtendsBound() : null;
+
+        return bound == null || bound.isCompoundType()
+               ? com.strobel.assembler.metadata.WildcardType.unbounded()
+               : com.strobel.assembler.metadata.WildcardType.makeExtends(TypeSubstitutionVisitor.instance().visit(bound, substitutions));
     }
 
     /**
