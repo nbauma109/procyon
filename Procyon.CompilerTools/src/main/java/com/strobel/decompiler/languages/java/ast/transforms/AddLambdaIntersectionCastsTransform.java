@@ -176,9 +176,9 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         for (final GenericParameter variable : definition.getGenericParameters()) {
             final TypeReference argument = fixed.containsKey(variable.getName()) ? fixed.get(variable.getName())
-                                                                                  : boundOf(variable);
+                                                                                  : unfixedArgument(variable);
 
-            if (argument == null || argument instanceof IGenericInstance || argument.isGenericParameter()) {
+            if (argument == null) {
                 return MetadataHelper.erase(type);
             }
 
@@ -288,6 +288,13 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return result;
+    }
+
+    /** Returns what an unconstrained variable stands for, unless its bound could refer to the variables. */
+    private static TypeReference unfixedArgument(final GenericParameter variable) {
+        final TypeReference bound = boundOf(variable);
+
+        return bound == null || bound instanceof IGenericInstance || bound.isGenericParameter() ? null : bound;
     }
 
     private static boolean implementsInterface(final TypeReference type, final TypeReference candidate) {
@@ -917,7 +924,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
             return false;
         }
 
-        final TypeReference receiver = receiverTypeOf(argument.invocation);
+        final TypeReference receiver = ownerType(argument.invocation);
         final TypeReference declaringType = argument.method.getDeclaringType();
 
         // The compiler looks among the methods of the type the method is invoked on.  It may declare
@@ -1102,14 +1109,6 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final MethodDefinition definition = method.resolve();
 
         return definition != null && definition.isVarArgs();
-    }
-
-    /** Returns the type a method is invoked on, if there is one to see. */
-    private TypeReference receiverTypeOf(final AstNode invocation) {
-        final AstNode target = invocation instanceof InvocationExpression ? ((InvocationExpression) invocation).getTarget()
-                                                                          : null;
-
-        return target instanceof MemberReferenceExpression ? typeOf(((MemberReferenceExpression) target).getTarget()) : null;
     }
 
     /** Returns a method as it is seen from its receiver, whose type arguments it may be using. */

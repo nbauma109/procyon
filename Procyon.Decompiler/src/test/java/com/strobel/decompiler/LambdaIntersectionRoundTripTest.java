@@ -454,6 +454,31 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
         assertRoundTripsOf(RECEIVERS_MARKERS_AND_BOUNDS, "-g:none");
     }
 
+    private static final String CONSTRUCTED_TYPES_AND_FIXED_ARGUMENTS =
+        "import java.io.Serializable;\n" +
+        "import java.util.*;\n" +
+        "public class Sample {\n" +
+        "    static class Box<T> {\n" +
+        "        final String kind;\n" +
+        "        Box(Runnable r) { kind = \"runnable\" + (r instanceof Serializable); }\n" +
+        "        Box(T t) { kind = \"t\"; }\n" +
+        "    }\n" +
+        "    public interface Parent<T> {}\n" +
+        "    public interface F extends Parent<List<String>> { String get(); }\n" +
+        "    public interface M<T> extends Parent<T> {}\n" +
+        "    static F listed() { return (F & M<List<String>> & Serializable) () -> \"x\"; }\n" +
+        "    static String kind(Object o) { return \" \" + (o instanceof Serializable) + (o instanceof M); }\n" +
+        "    public static String run() {\n" +
+        "        return new Box<Serializable>((Runnable) (Runnable & Serializable) () -> {}).kind + kind(listed()) + listed().get();\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsConstructedTypesAndFixedArguments() throws Exception {
+        assertRoundTripsOf(CONSTRUCTED_TYPES_AND_FIXED_ARGUMENTS, "-g");
+        assertRoundTripsOf(CONSTRUCTED_TYPES_AND_FIXED_ARGUMENTS, "-g:none");
+    }
+
     private static final String LOCAL_MARKER =
         "import java.io.Serializable;\n" +
         "public class Sample {\n" +
