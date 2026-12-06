@@ -1,7 +1,12 @@
 package com.strobel.decompiler;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import javax.lang.model.SourceVersion;
+import javax.tools.ToolProvider;
 import org.junit.Test;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -619,6 +624,77 @@ public class LambdaIntersectionRoundTripTest extends RoundTripSupport {
     @Test
     public void keepsWhatIsKnownThroughWildcardsAndLambdaResults() throws Exception {
         assertRoundTripsOf(WILDCARD_FALLBACKS_AND_LAMBDA_OVERLOADS, "-g");
+    }
+
+    private static final String INNER_VARARGS_AND_NESTED_RESULTS =
+        "import java.io.Serializable;\n" +
+        "import java.util.concurrent.Callable;\n" +
+        "import java.util.function.Supplier;\n" +
+        "public class Sample {\n" +
+        "    class Holder {\n" +
+        "        final String kind;\n" +
+        "        Holder(Runnable r, int... xs) { kind = \"runnable\" + xs.length; }\n" +
+        "        Holder(Serializable s, int... xs) { kind = \"serializable\" + xs.length; }\n" +
+        "    }\n" +
+        "    static String over(Supplier<Supplier<Runnable>> s) { return \"supplier\"; }\n" +
+        "    static String over(Callable<Callable<Serializable>> c) { return \"callable\"; }\n" +
+        "    static Holder build(Sample outer) { return outer.new Holder((Runnable) (Runnable & Serializable) () -> {}); }\n" +
+        "    public static String run() {\n" +
+        "        return over(() -> () -> (Runnable) (Runnable & Serializable) () -> {});\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void keepsOverloadsOfInnerVarargsConstructorsAndNestedResults() throws Exception {
+        // The constructor of an inner class is declared with its enclosing instance, which is beside the point.
+        final File classes = compile("inner-varargs", "-g", INNER_VARARGS_AND_NESTED_RESULTS);
+        final File output = folder.newFolder("inner-varargs-output");
+
+        decompile("-o", output.getAbsolutePath(), new File(classes, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(output, "Sample.java").toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("new Holder((Runnable)(Runnable & Serializable)"));
+        assertTrue(code, code.contains("() -> (Runnable)(Runnable & Serializable)"));
+    }
+
+    @Test
+    public void keepsWhatIsStatedOfInterfacesWhichCannotBeResolved() throws Exception {
+        final File sources = folder.newFolder("external-sources");
+        final File classes = folder.newFolder("external-classes");
+        final File output = folder.newFolder("external-output");
+        final File external = new File(sources, "ext");
+
+        assertTrue(external.mkdirs());
+
+        Files.write(
+            new File(external, "F.java").toPath(),
+            ("package ext;\npublic interface F<T> { void run(T t); }\n").getBytes(StandardCharsets.UTF_8)
+        );
+
+        Files.write(
+            new File(sources, "Sample.java").toPath(),
+            ("import java.io.Serializable;\nimport java.util.List;\nimport ext.F;\n" +
+             "public class Sample {\n" +
+             "    static F<List<String>> f() {\n" +
+             "        return (F<List<String>> & Serializable) l -> System.out.println(l.get(0).trim());\n" +
+             "    }\n" +
+             "}\n").getBytes(StandardCharsets.UTF_8)
+        );
+
+        final int status = ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-nowarn", "-d", classes.getPath(),
+            new File(sources, "Sample.java").getPath(), new File(external, "F.java").getPath()
+        );
+
+        assertEquals(0, status);
+        assertTrue(new File(classes, "ext/F.class").delete());
+
+        decompile("-o", output.getAbsolutePath(), new File(classes, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(output, "Sample.java").toPath()), StandardCharsets.UTF_8);
+
+        assertTrue(code, code.contains("(F<List<String>> & Serializable)"));
     }
 
     private static final String LOCAL_MARKER =

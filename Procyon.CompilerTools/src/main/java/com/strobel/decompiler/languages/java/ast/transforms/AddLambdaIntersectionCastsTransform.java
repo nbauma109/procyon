@@ -334,7 +334,7 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         final TypeDefinition definition = requested.resolve();
 
         if (definition == null) {
-            return requested;
+            return statedParameterization(node, requested);
         }
 
         if (!definition.isGenericDefinition()) {
@@ -497,6 +497,17 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         return definition.makeGenericType(typeArguments);
+    }
+
+    /** Returns what is stated of an interface which cannot be resolved, as it is the only source of its type arguments. */
+    private TypeReference statedParameterization(final Expression node, final TypeReference requested) {
+        for (final TypeReference stated : statedTypes(node)) {
+            if (stated instanceof IGenericInstance && isSameErasure(stated, requested)) {
+                return stated;
+            }
+        }
+
+        return requested;
     }
 
     /** Returns the types which the casts around an expression and what surrounds them state for it. */
@@ -1225,12 +1236,21 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
      * passed to, as the result of the lambda is a possible target of its own.
      */
     private boolean isResultOfLambdaPassedToOverloads(final Expression node) {
-        final LambdaExpression lambda = lambdaReturning(enclosingChoice(node));
-        final Argument argument = lambda != null ? argumentOf(lambda) : null;
+        // The lambda may be the result of another lambda, which is what is passed.
+        for (LambdaExpression lambda = lambdaReturning(enclosingChoice(node));
+             lambda != null;
+             lambda = lambdaReturning(enclosingChoice(lambda))) {
 
-        return argument != null && overloadsOf(argument).stream().filter(
-            candidate -> parameterType(candidate, argument.position, argument.count) != null
-        ).count() > 1;
+            final Argument argument = argumentOf(lambda);
+
+            if (argument != null) {
+                return overloadsOf(argument).stream().filter(
+                    candidate -> parameterType(candidate, argument.position, argument.count) != null
+                ).count() > 1;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1343,12 +1363,25 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
 
         final MethodReference method = (MethodReference) invoked;
 
-        // A constructor of an inner class has leading parameters which are not written.
-        final int hidden = parent instanceof ObjectCreationExpression && !isVarArgs(method)
-                           ? Math.max(0, method.getParameters().size() - arguments.size())
-                           : 0;
+        final int hidden = hiddenParameters(parent, method, arguments.size());
 
         return new Argument(parent, method, position + hidden, arguments.size() + hidden);
+    }
+
+    /** Returns how many leading parameters of a constructor of an inner class are not written. */
+    private static int hiddenParameters(final AstNode parent, final MethodReference method, final int written) {
+        if (!(parent instanceof ObjectCreationExpression)) {
+            return 0;
+        }
+
+        if (!isVarArgs(method)) {
+            return Math.max(0, method.getParameters().size() - written);
+        }
+
+        // The number of arguments written does not tell for variable arguments.
+        final TypeDefinition type = method.getDeclaringType().resolve();
+
+        return type != null && type.isInnerClass() && !type.isStatic() && !type.isLocalClass() ? 1 : 0;
     }
 
     /**
