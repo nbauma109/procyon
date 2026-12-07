@@ -11,17 +11,22 @@ import static org.junit.Assert.assertEquals;
  */
 public class GenericConstructorTests {
     public static final class Fixture {
+        private final Object[] _arguments;
+
         public <T> Fixture(final List<T> items) {
+            _arguments = new Object[] { items };
         }
 
         public <N extends Number> Fixture(final N number, final N[] numbers) {
+            _arguments = new Object[] { number, numbers };
         }
 
         public <C extends Comparable<C>> Fixture(final C first, final List<? extends C> rest, final int count) {
+            _arguments = new Object[] { first, rest, count };
         }
 
         public int size() {
-            return 0;
+            return _arguments.length;
         }
     }
 
