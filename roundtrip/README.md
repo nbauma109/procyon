@@ -54,6 +54,10 @@ Add an entry to `projects.json` with `repo`, `ref` (a tag or branch), and option
 `module` (sub-directory of a multi-module build), `maven_args` and `ecj`. The project must
 build with Maven and run its tests with Surefire.
 
+For a project which cannot be built this way, such as a Gradle one, `artifact` (Maven
+coordinates) replaces `repo` and `ref`: the published jar is decompiled and recompiled, and no
+tests are run.
+
 `ecj` is a version of the Eclipse compiler (`org.eclipse.jdt:ecj`): the classes of `src/main/java`
 are compiled again with it after the Maven build, and the baseline runs on those.
 

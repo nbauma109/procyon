@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -166,6 +167,22 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(roundtrip.PipelineError):
                 self.project.checkout()
         self.assertIsNone(roundtrip.read_json(os.path.join(self.project.work, "checkout.json")))
+
+    def test_takes_the_classes_of_a_published_jar(self):
+        def copy(command, **_):
+            directory = [a for a in command if a.startswith("-DoutputDirectory=")][0].split("=", 1)[1]
+            os.makedirs(directory)
+            with zipfile.ZipFile(os.path.join(directory, "a.jar"), "w") as jar:
+                jar.writestr("a/B.class", b"")
+            return 0, ""
+
+        with mock.patch.object(roundtrip, "run", copy):
+            self.project.fetch("g:a:1")
+        self.assertEqual(["a/B.class"], roundtrip.list_classes(self.project.original))
+        self.assertEqual([], self.project.dependencies)
+        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "[ERROR] not found")):
+            with self.assertRaises(roundtrip.PipelineError):
+                self.project.fetch("g:a:2")
 
     def test_says_why_the_build_failed(self):
         output = "[INFO] building\n[ERROR] no such release\n[INFO] BUILD FAILURE"

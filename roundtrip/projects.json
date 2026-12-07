@@ -72,5 +72,32 @@
     "repo": "https://github.com/apache/commons-collections",
     "ref": "commons-commons-collections-4.4",
     "ecj": "3.16.0"
+  },
+  "commons-math3": {
+    "repo": "https://github.com/apache/commons-math",
+    "ref": "MATH_3_6_1"
+  },
+  "commons-geometry-euclidean": {
+    "repo": "https://github.com/apache/commons-geometry",
+    "ref": "rel/commons-geometry-1.0",
+    "module": "commons-geometry-euclidean"
+  },
+  "commons-statistics-distribution": {
+    "repo": "https://github.com/apache/commons-statistics",
+    "ref": "rel/commons-statistics-1.1",
+    "module": "commons-statistics-distribution"
+  },
+  "commons-rng-sampling": {
+    "repo": "https://github.com/apache/commons-rng",
+    "ref": "rel/commons-rng-1.6",
+    "module": "commons-rng-sampling"
+  },
+  "commonmark": {
+    "repo": "https://github.com/commonmark/commonmark-java",
+    "ref": "commonmark-parent-0.21.0",
+    "module": "commonmark"
+  },
+  "rsyntaxtextarea": {
+    "artifact": "com.fifesoft:rsyntaxtextarea:3.6.3"
   }
 }

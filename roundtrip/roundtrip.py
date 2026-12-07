@@ -344,6 +344,22 @@ class Project:
         if code != 0:
             raise PipelineError("ECJ failed, see " + self.log("ecj"))
 
+    def fetch(self, artifact):
+        """Takes the classes of a published jar, for a project which this pipeline cannot build."""
+        self.step("fetching " + artifact)
+        os.makedirs(self.module, exist_ok=True)
+        downloads = os.path.join(self.work, "artifact")
+        shutil.rmtree(downloads, ignore_errors=True)
+        code, output = self.maven(["dependency:copy", "-Dartifact=" + artifact,
+                                   "-DoutputDirectory=" + downloads], "fetch")
+        jars = glob.glob(os.path.join(downloads, "*.jar"))
+        if code != 0 or not jars:
+            raise PipelineError("could not get %s, see %s\n%s" % (artifact, self.log("fetch"), failure_lines(output)))
+        shutil.rmtree(self.original, ignore_errors=True)
+        with zipfile.ZipFile(jars[0]) as jar:
+            jar.extractall(self.original)
+        self.dependencies = []
+
     def install_classes(self, directory):
         shutil.rmtree(self.classes)
         shutil.copytree(directory, self.classes)
@@ -429,18 +445,22 @@ class Project:
 
     def run(self):
         os.makedirs(self.logs, exist_ok=True)
-        self.checkout()
-        self.build()
+        artifact = self.config.get("artifact")
+        if artifact:
+            self.fetch(artifact)
+        else:
+            self.checkout()
+            self.build()
         units = group_units(list_classes(self.original))
 
-        baseline = {} if self.options.skip_tests else self.baseline()
+        baseline = {} if artifact or self.options.skip_tests else self.baseline()
 
         results = self.recompile(units, self.decompile(units))
         compiled = {unit: result["directory"] for unit, result in results.items()
                     if result["status"] == "recompiled" and not result.get("incomplete")}
         report = {
             "project": self.name,
-            "ref": self.config["ref"],
+            "ref": artifact or self.config["ref"],
             "units": len(units),
             "recompiled": len(compiled),
             "incomplete": sorted(unit for unit, result in results.items() if result.get("incomplete")),
