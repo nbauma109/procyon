@@ -303,11 +303,39 @@ class Project:
                               "-Dmdep.outputFile=" + classpath_file], "build")
         if code != 0 or not os.path.isdir(self.classes):
             raise PipelineError("build failed, see " + self.log("build"))
+        with open(classpath_file, encoding="utf-8") as stream:
+            self.dependencies = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
+        if "ecj" in self.config:
+            self.compile_with_ecj(self.config["ecj"])
         if os.path.exists(self.original):
             shutil.rmtree(self.original)
         shutil.copytree(self.classes, self.original)
-        with open(classpath_file, encoding="utf-8") as stream:
-            self.dependencies = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
+
+    def compile_with_ecj(self, version):
+        """Replaces the classes built by javac with those of the Eclipse compiler, whose bytecode differs.
+
+        Resources and the compiled tests are left as Maven built them.
+        """
+        self.step("compiling the project with ECJ " + version)
+        units = group_units(list_classes(self.classes))
+        if not units:
+            raise PipelineError("no classes to compile again, see " + self.log("build"))
+        release = release_for(max(class_major_version(os.path.join(self.classes, unit + ".class")) for unit in units))
+        tools = os.path.join(self.work, "ecj")
+        code, _ = self.maven(["dependency:copy", "-Dartifact=org.eclipse.jdt:ecj:" + version,
+                              "-DoutputDirectory=" + tools], "ecj-download")
+        if code != 0:
+            raise PipelineError("could not get ECJ, see " + self.log("ecj-download"))
+        for relative in list_classes(self.classes):
+            os.remove(os.path.join(self.classes, relative))
+        command = [self.options.java, "-jar", os.path.join(tools, "ecj-%s.jar" % version),
+                   "-source", release, "-target", release, "-g", "-nowarn", "-proc:none", "-encoding", "UTF-8"]
+        if self.dependencies:
+            command += ["-classpath", os.pathsep.join(self.dependencies)]
+        command += ["-d", self.classes, os.path.join(self.module, "src", "main", "java")]
+        code, _ = run(command, log=self.log("ecj"), timeout=600)
+        if code != 0:
+            raise PipelineError("ECJ failed, see " + self.log("ecj"))
 
     def install_classes(self, directory):
         shutil.rmtree(self.classes)

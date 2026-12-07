@@ -167,6 +167,36 @@ class ProjectTests(unittest.TestCase):
                 self.project.checkout()
         self.assertIsNone(roundtrip.read_json(os.path.join(self.project.work, "checkout.json")))
 
+    def test_compiles_the_classes_again_with_ecj(self):
+        original = os.path.join(self.project.classes, "a", "B.class")
+        write(original, b"\xca\xfe\xba\xbe\x00\x00\x00\x31")
+        write(os.path.join(self.project.classes, "a", "b.properties"))
+        self.project.dependencies = ["dependency.jar"]
+        commands = []
+
+        def compile_(command, **_):
+            commands.append(command)
+            return 0, ""
+
+        with mock.patch.object(roundtrip, "run", compile_):
+            self.project.compile_with_ecj("3.16.0")
+        download, ecj = commands
+        self.assertIn("-Dartifact=org.eclipse.jdt:ecj:3.16.0", download)
+        self.assertEqual("1.5", ecj[ecj.index("-target") + 1])
+        self.assertEqual("dependency.jar", ecj[ecj.index("-classpath") + 1])
+        self.assertFalse(os.path.exists(original))
+        self.assertTrue(os.path.exists(os.path.join(self.project.classes, "a", "b.properties")))
+
+    def test_reports_an_ecj_step_which_fails(self):
+        self.project.dependencies = []
+        with self.assertRaises(roundtrip.PipelineError):
+            self.project.compile_with_ecj("3.16.0")
+        for codes in ([1], [0, 1]):
+            write(os.path.join(self.project.classes, "A.class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
+            with mock.patch.object(roundtrip, "run", lambda *_, **__: (codes.pop(0), "")):
+                with self.assertRaises(roundtrip.PipelineError):
+                    self.project.compile_with_ecj("3.16.0")
+
     def test_rejects_an_interrupted_or_empty_baseline(self):
         for outcome in ((False, {"a.T#x": "passed"}), (True, {})):
             with mock.patch.object(self.project, "test", lambda *_: outcome):

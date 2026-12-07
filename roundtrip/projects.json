@@ -43,5 +43,38 @@
   "junit4": {
     "repo": "https://github.com/junit-team/junit4",
     "ref": "r4.13.2"
+  },
+  "commons-lang2": {
+    "repo": "https://github.com/apache/commons-lang",
+    "ref": "LANG_2_6"
+  },
+  "commons-collections3": {
+    "repo": "https://github.com/apache/commons-collections",
+    "ref": "collections-3.2.2"
+  },
+  "joda-time-nodebug": {
+    "repo": "https://github.com/JodaOrg/joda-time",
+    "ref": "v2.12.7",
+    "maven_args": ["-Dmaven.compiler.debug=false"]
+  },
+  "commons-compress-nodebug": {
+    "repo": "https://github.com/apache/commons-compress",
+    "ref": "rel/commons-compress-1.26.2",
+    "maven_args": ["-Dmaven.compiler.debug=false"]
+  },
+  "joda-time-ecj": {
+    "repo": "https://github.com/JodaOrg/joda-time",
+    "ref": "v2.12.7",
+    "ecj": "3.16.0"
+  },
+  "commons-codec-ecj": {
+    "repo": "https://github.com/apache/commons-codec",
+    "ref": "rel/commons-codec-1.17.1",
+    "ecj": "3.16.0"
+  },
+  "commons-collections-ecj": {
+    "repo": "https://github.com/apache/commons-collections",
+    "ref": "commons-commons-collections-4.4",
+    "ecj": "3.16.0"
   }
 }

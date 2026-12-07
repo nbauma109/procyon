@@ -51,8 +51,15 @@ recompilation failures and test regressions are reported without failing it.
 ## Adding a project
 
 Add an entry to `projects.json` with `repo`, `ref` (a tag or branch), and optionally
-`module` (sub-directory of a multi-module build) and `maven_args`. The project must
+`module` (sub-directory of a multi-module build), `maven_args` and `ecj`. The project must
 build with Maven and run its tests with Surefire.
+
+`ecj` is a version of the Eclipse compiler (`org.eclipse.jdt:ecj`): the classes of `src/main/java`
+are compiled again with it after the Maven build, and the baseline runs on those.
+
+Several entries exist to give the decompiler bytecode which a current `javac` does not produce by
+default: releases targeting Java 1.2 and 1.3 (`commons-collections3`, `commons-lang2`), classes
+without debug information (`-nodebug`) and classes compiled by ECJ (`-ecj`).
 
 ## Testing the pipeline itself
 
