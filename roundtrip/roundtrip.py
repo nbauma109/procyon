@@ -78,6 +78,13 @@ def run(command, cwd=None, log=None, timeout=None):
     return code, output
 
 
+def failure_lines(output, limit=40):
+    """The lines of a Maven log which tell why it failed, for the log of a CI job."""
+    lines = output.splitlines()
+    errors = [line for line in lines if line.startswith("[ERROR]")]
+    return "\n".join(errors[:limit] if errors else lines[-limit:])
+
+
 def read_json(path):
     """Returns the parsed content of a JSON file, or None if it is missing or invalid."""
     try:
@@ -299,10 +306,10 @@ class Project:
     def build(self):
         self.step("building the original project")
         classpath_file = os.path.join(self.work, "classpath.txt")
-        code, _ = self.maven(["clean", "test-compile", "dependency:build-classpath",
+        code, output = self.maven(["clean", "test-compile", "dependency:build-classpath",
                               "-Dmdep.outputFile=" + classpath_file], "build")
         if code != 0 or not os.path.isdir(self.classes):
-            raise PipelineError("build failed, see " + self.log("build"))
+            raise PipelineError("build failed, see %s\n%s" % (self.log("build"), failure_lines(output)))
         with open(classpath_file, encoding="utf-8") as stream:
             self.dependencies = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
         if "ecj" in self.config:

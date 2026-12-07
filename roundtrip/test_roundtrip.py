@@ -167,6 +167,15 @@ class ProjectTests(unittest.TestCase):
                 self.project.checkout()
         self.assertIsNone(roundtrip.read_json(os.path.join(self.project.work, "checkout.json")))
 
+    def test_says_why_the_build_failed(self):
+        output = "[INFO] building\n[ERROR] no such release\n[INFO] BUILD FAILURE"
+        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, output)):
+            with self.assertRaises(roundtrip.PipelineError) as raised:
+                self.project.build()
+        self.assertIn("\n[ERROR] no such release", str(raised.exception))
+        self.assertNotIn("[INFO]", str(raised.exception))
+        self.assertEqual("b\nc", roundtrip.failure_lines("a\nb\nc", 2))
+
     def test_compiles_the_classes_again_with_ecj(self):
         original = os.path.join(self.project.classes, "a", "B.class")
         write(original, b"\xca\xfe\xba\xbe\x00\x00\x00\x31")
