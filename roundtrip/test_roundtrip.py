@@ -168,6 +168,33 @@ class ProjectTests(unittest.TestCase):
                 self.project.checkout()
         self.assertIsNone(roundtrip.read_json(os.path.join(self.project.work, "checkout.json")))
 
+    def test_fetches_a_commit_given_as_the_revision(self):
+        commands = []
+
+        def git(command, **_):
+            commands.append(command)
+            os.makedirs(self.project.source, exist_ok=True)
+            return 0, ""
+
+        self.config["ref"] = "0123456789" * 4
+        with mock.patch.object(roundtrip, "run", git):
+            self.project.checkout()
+        self.assertEqual(["init", "fetch", "checkout"],
+                         [next(word for word in command if word in ("init", "fetch", "checkout")) for command in commands])
+
+    def test_uses_the_configured_jdk_for_maven_and_javac(self):
+        self.project.use_configured_jdk()
+        self.assertIsNone(self.project.environment)
+        self.config["java"] = "21"
+        with mock.patch.dict(os.environ, {"JAVA_HOME_21_X64": "/jdk21"}):
+            self.project.use_configured_jdk()
+        self.assertEqual(os.path.join("/jdk21", "bin", "javac"), self.project.javac)
+        self.assertEqual("/jdk21", self.project.environment["JAVA_HOME"])
+        self.assertNotIn("jdk21", self.project.options.java)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(roundtrip.PipelineError):
+                self.project.use_configured_jdk()
+
     def test_takes_the_classes_of_a_published_jar(self):
         def copy(command, **_):
             directory = [a for a in command if a.startswith("-DoutputDirectory=")][0].split("=", 1)[1]

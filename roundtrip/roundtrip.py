@@ -53,14 +53,14 @@ class PipelineError(Exception):
     pass
 
 
-def run(command, cwd=None, log=None, timeout=None):
+def run(command, cwd=None, log=None, timeout=None, env=None):
     """Runs a command, returning (exit code, combined output). A timeout yields code -1.
 
     The command gets its own process group so that a timeout also stops the processes
     it forked, such as the test JVM started by Maven.
     """
     process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               start_new_session=True)
+                               start_new_session=True, env=env)
     try:
         output = process.communicate(timeout=timeout)[0]
         code = process.returncode
@@ -83,6 +83,14 @@ def failure_lines(output, limit=40):
     lines = output.splitlines()
     errors = [line for line in lines if line.startswith("[ERROR]")]
     return "\n".join(errors[:limit] if errors else lines[-limit:])
+
+
+def jdk_home(version):
+    """The JDK of the given version, as named by the environment of GitHub's setup-java action."""
+    for name in ("JAVA_HOME_%s_X64" % version, "JAVA_HOME_%s" % version):
+        if os.environ.get(name):
+            return os.environ[name]
+    raise PipelineError("set JAVA_HOME_%s to a JDK %s" % (version, version))
 
 
 def read_json(path):
@@ -273,6 +281,15 @@ class Project:
         self.original = os.path.join(self.work, "original-classes")
         self.reports = os.path.join(self.module, "target", "surefire-reports")
         self.timeout = options.test_timeout
+        self.javac = options.javac
+        self.environment = None  # of Maven, when the project needs another JDK
+
+    def use_configured_jdk(self):
+        """Builds, tests and recompiles with the project's JDK; the decompiler keeps its own."""
+        if "java" in self.config:
+            home = jdk_home(self.config["java"])
+            self.javac = os.path.join(home, "bin", "javac")
+            self.environment = dict(os.environ, JAVA_HOME=home)
 
     def log(self, name):
         return os.path.join(self.logs, name + ".log")
@@ -282,7 +299,7 @@ class Project:
 
     def maven(self, goals, log, timeout=None):
         command = [self.options.maven, "-B", "-ntp"] + MAVEN_SKIPS + self.config.get("maven_args", []) + goals
-        return run(command, cwd=self.module, log=self.log(log), timeout=timeout)
+        return run(command, cwd=self.module, log=self.log(log), timeout=timeout, env=self.environment)
 
     def checkout(self):
         """Clones the configured revision, unless it is what a previous run already cloned."""
@@ -296,10 +313,19 @@ class Project:
         if os.path.exists(marker):
             os.remove(marker)
         self.step("cloning %s at %s" % (wanted["repo"], wanted["ref"]))
-        code, output = run(["git", "clone", "--quiet", "--depth", "1", "--branch", wanted["ref"],
-                            wanted["repo"], self.source], log=self.log("clone"))
-        if code != 0:
-            raise PipelineError("clone failed:\n" + output)
+        if re.fullmatch("[0-9a-f]{40}", wanted["ref"]):
+            # A commit of a project without releases; clone only accepts the name of a branch or tag.
+            commands = [["git", "init", "--quiet", self.source],
+                        ["git", "-C", self.source, "fetch", "--quiet", "--depth", "1", wanted["repo"], wanted["ref"]],
+                        ["git", "-C", self.source, "checkout", "--quiet", "FETCH_HEAD"]]
+        else:
+            commands = [["git", "clone", "--quiet", "--depth", "1", "--branch", wanted["ref"],
+                         wanted["repo"], self.source]]
+        for command in commands:
+            code, output = run(command, log=self.log("clone"))
+            if code != 0:
+                shutil.rmtree(self.source, ignore_errors=True)
+                raise PipelineError("clone failed:\n" + output)
         with open(marker, "w", encoding="utf-8") as stream:
             json.dump(wanted, stream)
 
@@ -420,7 +446,7 @@ class Project:
         destination = os.path.join(self.work, "recompiled", unit.replace("/", "."))
         os.makedirs(destination, exist_ok=True)
         release = release_for(class_major_version(os.path.join(self.original, unit + ".class")))
-        command = [self.options.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
+        command = [self.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
                    "-source", release, "-target", release, "-sourcepath", "",
                    "-cp", os.pathsep.join([self.original] + self.dependencies), "-d", destination, source]
         code, output = run(command, timeout=300)
@@ -445,6 +471,7 @@ class Project:
 
     def run(self):
         os.makedirs(self.logs, exist_ok=True)
+        self.use_configured_jdk()
         artifact = self.config.get("artifact")
         if artifact:
             self.fetch(artifact)

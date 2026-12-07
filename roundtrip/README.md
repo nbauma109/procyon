@@ -18,7 +18,7 @@ no longer does is a *semantic* failure: the code compiles but behaves differentl
 
 ## Running
 
-Requirements: Python 3.8+, Git, Maven and a JDK 8 (`JAVA_HOME`). The pipeline builds and
+Requirements: Python 3.8+, Git, Maven and a JDK 8 (`JAVA_HOME`), plus the JDKs which projects name. The pipeline builds and
 runs third-party code, and needs network access to GitHub and Maven Central.
 
 ```sh
@@ -51,8 +51,13 @@ recompilation failures and test regressions are reported without failing it.
 ## Adding a project
 
 Add an entry to `projects.json` with `repo`, `ref` (a tag or branch), and optionally
-`module` (sub-directory of a multi-module build), `maven_args` and `ecj`. The project must
+`module` (sub-directory of a multi-module build), `maven_args`, `java` and `ecj`. The project must
 build with Maven and run its tests with Surefire.
+
+`ref` may also be a full commit hash, for a project without releases. `java` is the version of
+the JDK which builds, tests and recompiles a project needing more than Java 8, read from
+`JAVA_HOME_<version>`; the decompiler itself still runs on `JAVA_HOME`. The workflow installs
+17 and 21.
 
 For a project which cannot be built this way, such as a Gradle one, `artifact` (Maven
 coordinates) replaces `repo` and `ref`: the published jar is decompiled and recompiled, and no

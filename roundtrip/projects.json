@@ -94,8 +94,14 @@
   },
   "commonmark": {
     "repo": "https://github.com/commonmark/commonmark-java",
-    "ref": "commonmark-parent-0.21.0",
-    "module": "commonmark"
+    "ref": "commonmark-parent-0.33.0",
+    "module": "commonmark",
+    "java": "17"
+  },
+  "thealgorithms": {
+    "repo": "https://github.com/TheAlgorithms/Java",
+    "ref": "b595fda309b6b2ad5b7f3f4d3be28fa1824f0a07",
+    "java": "21"
   },
   "rsyntaxtextarea": {
     "artifact": "com.fifesoft:rsyntaxtextarea:3.6.3"
