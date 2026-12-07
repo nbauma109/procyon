@@ -18,6 +18,7 @@ import com.strobel.core.Comparer;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -291,6 +292,11 @@ final class Resolver {
 
                     currentFrame = currentFrame._previous;
                 }
+
+                // The model has no generic constructors: their type variables stand for their erasure.
+                if (typeVariable.getGenericDeclaration() instanceof Constructor<?>) {
+                    return resolveType(erasureOf(typeVariable));
+                }
             }
 
             if (t instanceof ParameterizedType) {
@@ -318,7 +324,10 @@ final class Resolver {
                             continue;
                         }
 
-                        if (genericDeclaration instanceof Method) {
+                        if (genericDeclaration instanceof Constructor<?>) {
+                            resolvedTypeArguments[i] = resolveType(typeVariable);
+                        }
+                        else if (genericDeclaration instanceof Method) {
                             final ReflectedType<?> declaringType = (ReflectedType<?>) resolveType(((Method) genericDeclaration).getDeclaringClass());
                             final Method method = (Method) genericDeclaration;
                             final int position = ArrayUtilities.indexOf(method.getTypeParameters(), typeVariable);
@@ -370,6 +379,22 @@ final class Resolver {
             }
 
             return null;
+        }
+
+        private Class<?> erasureOf(final java.lang.reflect.Type type) {
+            if (type instanceof java.lang.reflect.TypeVariable<?>) {
+                return erasureOf(((java.lang.reflect.TypeVariable<?>) type).getBounds()[0]);
+            }
+
+            if (type instanceof ParameterizedType) {
+                return erasureOf(((ParameterizedType) type).getRawType());
+            }
+
+            if (type instanceof GenericArrayType) {
+                return Array.newInstance(erasureOf(((GenericArrayType) type).getGenericComponentType()), 0).getClass();
+            }
+
+            return (Class<?>) type;
         }
 
         Frame findFrame(final java.lang.reflect.Type e) {
