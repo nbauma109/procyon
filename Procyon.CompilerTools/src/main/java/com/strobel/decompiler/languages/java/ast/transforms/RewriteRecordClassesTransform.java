@@ -320,7 +320,9 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
         private void rewrite0() {
             recordDeclaration.getBaseType().remove();
             recordDeclaration.setClassType(ClassType.RECORD);
-            recordDeclaration.getModifiers().clear();
+            // Only the implicit modifiers go: the access modifier is part of the declaration.
+            recordDeclaration.removeModifier(Flags.Flag.FINAL);
+            recordDeclaration.removeModifier(Flags.Flag.STATIC);
 
             for (final MethodDeclaration accessor : removableAccessors.values()) {
                 accessor.remove();
