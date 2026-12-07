@@ -48,10 +48,6 @@
     "repo": "https://github.com/apache/commons-lang",
     "ref": "LANG_2_6"
   },
-  "commons-collections3": {
-    "repo": "https://github.com/apache/commons-collections",
-    "ref": "collections-3.2.2"
-  },
   "joda-time-nodebug": {
     "repo": "https://github.com/JodaOrg/joda-time",
     "ref": "v2.12.7",

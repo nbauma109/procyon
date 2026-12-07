@@ -58,7 +58,7 @@ build with Maven and run its tests with Surefire.
 are compiled again with it after the Maven build, and the baseline runs on those.
 
 Several entries exist to give the decompiler bytecode which a current `javac` does not produce by
-default: releases targeting Java 1.2 and 1.3 (`commons-collections3`, `commons-lang2`), classes
+default: a release targeting Java 1.3 (`commons-lang2`), classes
 without debug information (`-nodebug`) and classes compiled by ECJ (`-ecj`).
 
 ## Testing the pipeline itself
