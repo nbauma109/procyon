@@ -189,6 +189,22 @@ public final class JavaNameResolver {
 
                     lastTypeDeclaration = (TypeDeclaration) n;
                 }
+                else if (n instanceof CatchClause || n instanceof LambdaExpression) {
+                    // The exception variable and the lambda parameters are visible throughout their bodies.
+                    final Set<Object> scopeResults = n.acceptVisitor(visitor, name);
+
+                    if (!scopeResults.isEmpty()) {
+                        if (results == null) {
+                            results = new LinkedHashSet<>();
+                        }
+
+                        results.addAll(scopeResults);
+
+                        if (mode == NameResolveMode.EXPRESSION) {
+                            return results;
+                        }
+                    }
+                }
                 else if (n instanceof Statement) {
                     final Statement s = (Statement) n;
                     final Set<Object> statementResults = s.acceptVisitor(visitor, name);

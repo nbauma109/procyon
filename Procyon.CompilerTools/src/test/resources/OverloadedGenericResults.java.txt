@@ -1,0 +1,97 @@
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Function;
+
+public class OverloadedGenericResults {
+    static <T> T make(final Function<T, T> function) {
+        @SuppressWarnings("unchecked")
+        final T seed = (T) " seed ";
+        return function.apply(seed);
+    }
+
+    static void foo(final String text, final int count) {
+        System.out.println("text " + text + " " + count);
+    }
+
+    static void foo(final Integer number, final String text) {
+        System.out.println("number " + number + " " + text);
+    }
+
+    static <T> T id(final T value) {
+        return value;
+    }
+
+    static void bar(final String text, final Integer count) {
+        System.out.println("text " + text + " " + count);
+    }
+
+    static void bar(final Integer number, final String text) {
+        System.out.println("number " + number + " " + text);
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T extends Number> T number() {
+        return (T) Integer.valueOf(7);
+    }
+
+    static void baz(final String text, final Number number) {
+        System.out.println("text " + text + " " + number);
+    }
+
+    static void baz(final Integer number, final String text) {
+        System.out.println("number " + number + " " + text);
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T[] array() {
+        return (T[]) new Object[2];
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T extends Number> T[] numbers() {
+        return (T[]) new Number[3];
+    }
+
+    static void qux(final String text, final Object[] values) {
+        System.out.println("text " + text + " " + values.length);
+    }
+
+    static void qux(final Integer number, final String text) {
+        System.out.println("number " + number + " " + text);
+    }
+
+    static void quux(final String text, final Number[] values) {
+        System.out.println("text " + text + " " + values.length);
+    }
+
+    static void quux(final Integer number, final String[] texts) {
+        System.out.println("number " + number + " " + texts.length);
+    }
+
+    static void sum(final String text, final List<Integer> values) {
+        System.out.println("text " + text + " " + values);
+    }
+
+    static void sum(final Integer number, final List<String> texts) {
+        System.out.println("number " + number + " " + texts);
+    }
+
+    static void both(final String text, final int count) {
+        System.out.println("text " + text + " " + count);
+    }
+
+    static void both(final Integer number, final int count) {
+        System.out.println("number " + number + " " + count);
+    }
+
+    public static void main(final String[] args) {
+        foo(make(x -> x.trim()), 1);
+        bar(make(x -> x.trim()), id(1));
+        bar(make(x -> x.trim()), id(id(2)));
+        baz(make(x -> x.trim()), number());
+        qux(make(x -> x.trim()), array());
+        quux(make(x -> x.trim()), numbers());
+        sum(make(x -> x.trim()), Collections.singletonList(1));
+        both(OverloadedGenericResults.<String>make(x -> x.trim()), 2);
+    }
+}

@@ -377,39 +377,6 @@ public abstract class MetadataResolver implements IMetadataResolver, IGenericCon
         return true; //areEquivalent(a.getDeclaringType(), b.getDeclaringType());
     }
 
-    static boolean areParametersEquivalent(final List<ParameterDefinition> a, final List<ParameterDefinition> b) {
-        final int count = a.size();
-
-        if (b.size() != count) {
-            return false;
-        }
-
-        if (count == 0) {
-            return true;
-        }
-
-        for (int i = 0; i < count; i++) {
-            final ParameterDefinition pb = b.get(i);
-            final ParameterDefinition pa = a.get(i);
-            final TypeReference tb = pb.getParameterType();
-
-            TypeReference ta = pa.getParameterType();
-
-            if (ta.isGenericParameter() &&
-                !tb.isGenericParameter() &&
-                ((GenericParameter) ta).getOwner() == pa.getMethod()) {
-
-                ta = ta.getExtendsBound();
-            }
-
-            if (!areEquivalent(ta, tb)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     static <T extends TypeReference> boolean areEquivalent(final List<T> a, final List<T> b) {
         final int count = a.size();
 

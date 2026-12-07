@@ -128,7 +128,7 @@ public class SourceAttribute {
                         catchType = null;
                     }
                     else {
-                        catchType = resolver.lookupType(scope.<String>lookupConstant(catchTypeToken));
+                        catchType = scope.lookupType(catchTypeToken);
                     }
 
                     exceptionTable[k] = new ExceptionTableEntry(
@@ -196,7 +196,7 @@ public class SourceAttribute {
                     TypeReference parsedType;
 
                     try {
-                        parsedType = resolver.lookupType(descriptor);
+                        parsedType = new MetadataParser(resolver).parseTypeSignature(descriptor);
                     }
                     catch (final java.lang.Error | Exception ignored) {
                         parsedType = null;
@@ -244,7 +244,7 @@ public class SourceAttribute {
 
             case AttributeNames.RuntimeVisibleParameterAnnotations:
             case AttributeNames.RuntimeInvisibleParameterAnnotations: {
-                final CustomAnnotation[][] annotations = new CustomAnnotation[buffer.readUnsignedShort()][];
+                final CustomAnnotation[][] annotations = new CustomAnnotation[buffer.readUnsignedByte()][];
 
                 for (int i = 0; i < annotations.length; i++) {
                     final CustomAnnotation[] parameterAnnotations = new CustomAnnotation[buffer.readUnsignedShort()];

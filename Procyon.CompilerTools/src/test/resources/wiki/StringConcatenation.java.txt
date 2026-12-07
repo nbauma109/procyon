@@ -1,0 +1,9 @@
+public class StringConcatenation {
+    static String join(final String s, final char c, final byte b, final float f, final Object d) {
+        return b + ":" + c + ":" + s + ":" + f + ":" + d;
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(join("s", 'c', (byte) -3, 1.5f, null));
+    }
+}

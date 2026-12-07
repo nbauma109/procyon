@@ -1,0 +1,88 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public class Java17Features {
+    record Point(int x, int y) implements Comparable<Point> {
+        Point {
+            if (x < 0) {
+                throw new IllegalArgumentException();
+            }
+        }
+
+        @Override
+        public int compareTo(final Point other) {
+            return Integer.compare(x * x + y * y, other.x * other.x + other.y * other.y);
+        }
+    }
+
+    sealed interface Shape permits Square, Circle {
+    }
+
+    record Square(double side) implements Shape {
+    }
+
+    record Circle(double radius) implements Shape {
+    }
+
+    enum Color {
+        RED, GREEN, BLUE
+    }
+
+    static double area(final Shape shape) {
+        if (shape instanceof Square square) {
+            return square.side() * square.side();
+        }
+        else if (shape instanceof Circle circle && circle.radius() > 0) {
+            return 3 * circle.radius() * circle.radius();
+        }
+        return 0;
+    }
+
+    static int rank(final Color color) {
+        return switch (color) {
+            case RED -> 1;
+            case GREEN -> 2;
+            case BLUE -> {
+                final int base = color.name().length();
+                yield base * 2;
+            }
+        };
+    }
+
+    static String name(final String key) {
+        return switch (key) {
+            case "one", "uno" -> "1";
+            case "two" -> "2";
+            default -> "?";
+        };
+    }
+
+    static String block() {
+        return """
+            first
+              second
+            """;
+    }
+
+    private interface Greeter {
+        default String greet() {
+            return decorate("hi");
+        }
+
+        private String decorate(final String text) {
+            return "<" + text + ">";
+        }
+    }
+
+    public static void main(final String[] args) {
+        final var points = new ArrayList<Point>(List.of(new Point(3, 4), new Point(1, 1)));
+        points.sort(null);
+        System.out.println(points);
+        System.out.println(area(new Square(2)) + " " + area(new Circle(1)));
+        System.out.println(rank(Color.BLUE) + rank(Color.RED));
+        System.out.println(name("uno") + name("two") + name("three"));
+        System.out.println(block());
+        System.out.println(new Greeter() {
+        }.greet());
+    }
+}

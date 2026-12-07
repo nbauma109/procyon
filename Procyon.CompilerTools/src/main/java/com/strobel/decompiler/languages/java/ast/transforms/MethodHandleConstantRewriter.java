@@ -295,7 +295,7 @@ public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
                                    type,
                                    tryCatch,
                                    new ExpressionStatement(
-                                       new AssignmentExpression(makeReference(definition.fdHandle),
+                                       new AssignmentExpression(new IdentifierExpression(Expression.MYSTERY_OFFSET, definition.fdHandle.getName()),
                                                                 varReference(vHandle))
                                    )
                 )

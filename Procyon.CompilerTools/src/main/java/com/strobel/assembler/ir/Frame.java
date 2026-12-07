@@ -332,6 +332,37 @@ public final class Frame {
         return t;
     }
 
+    private static FrameValue mergedValue(
+        final FrameValue t,
+        final FrameValueType tType,
+        final FrameValue u,
+        final FrameValueType uType) {
+
+        if (uType == FrameValueType.Reference) {
+            if (t == FrameValue.NULL) {
+                // Null is compatible with any reference, so the existing value stays.
+                return u;
+            }
+
+            if (tType == FrameValueType.Reference) {
+                return FrameValue.makeReference(
+                    MetadataHelper.findCommonSuperType(
+                        (TypeReference) t.getParameter(),
+                        (TypeReference) u.getParameter()
+                    )
+                );
+            }
+
+            return FrameValue.TOP;
+        }
+
+        if (u == FrameValue.NULL && tType == FrameValueType.Reference) {
+            return t;
+        }
+
+        return FrameValue.TOP;
+    }
+
     private static boolean merge(final FrameValue t, final FrameValue[] values, final int index) {
         final FrameValue u = values[index];
 
@@ -347,7 +378,7 @@ public final class Frame {
             return false;
         }
 
-        if (u == FrameValue.EMPTY) {
+        if (u == null || u == FrameValue.EMPTY) {
             values[index] = t;
             return true;
         }
@@ -355,31 +386,7 @@ public final class Frame {
         final FrameValueType tType = t.getType();
         final FrameValueType uType = u.getType();
 
-        final FrameValue v;
-
-        if (uType == FrameValueType.Reference) {
-            if (t == FrameValue.NULL) {
-                return false;
-            }
-
-            if (tType == FrameValueType.Reference) {
-                v = FrameValue.makeReference(
-                    MetadataHelper.findCommonSuperType(
-                        (TypeReference) t.getParameter(),
-                        (TypeReference) u.getParameter()
-                    )
-                );
-            }
-            else {
-                v = FrameValue.TOP;
-            }
-        }
-        else if (u == FrameValue.NULL && tType == FrameValueType.Reference) {
-            v = t;
-        }
-        else {
-            v = FrameValue.TOP;
-        }
+        final FrameValue v = mergedValue(t, tType, u, uType);
 
         if (!u.equals(v)) {
             values[index] = v;

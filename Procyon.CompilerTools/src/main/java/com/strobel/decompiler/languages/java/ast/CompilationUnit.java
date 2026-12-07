@@ -21,7 +21,9 @@ import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.Role;
 import com.strobel.util.ContractUtils;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Stack;
 
@@ -56,10 +58,6 @@ public class CompilationUnit extends AstNode {
 
     public final AstNode getTopExpression() {
         return _topExpression;
-    }
-
-    final void setTopExpression(final AstNode topExpression) {
-        _topExpression = topExpression;
     }
 
     public final AstNodeCollection<TypeDeclaration> getTypes() {
@@ -109,19 +107,38 @@ public class CompilationUnit extends AstNode {
 
                     if (current instanceof TypeDeclaration) {
                         next = (TypeDeclaration) current;
-                        break;
-                    }
 
-                    for (final AstNode child : current.getChildren()) {
-                        if (!(child instanceof Statement || child instanceof Expression) &&
-                            (child.getRole() != Roles.TYPE_MEMBER || (child instanceof TypeDeclaration && includeInnerTypes))) {
-
-                            nodeStack.push(child);
+                        if (includeInnerTypes) {
+                            pushChildren(current, true);
                         }
+
+                        return next;
                     }
+
+                    pushChildren(current, false);
                 }
 
                 return null;
+            }
+
+            /** Pushes the children in reverse, so that they are popped in the order of the source. */
+            private void pushChildren(final AstNode parent, final boolean innerTypesOnly) {
+                final List<AstNode> children = new ArrayList<>();
+
+                for (final AstNode child : parent.getChildren()) {
+                    final boolean isInnerType = child instanceof TypeDeclaration && child.getRole() == Roles.TYPE_MEMBER;
+
+                    if (innerTypesOnly ? isInnerType
+                                       : !(child instanceof Statement || child instanceof Expression) &&
+                                         (child.getRole() != Roles.TYPE_MEMBER || isInnerType && includeInnerTypes)) {
+
+                        children.add(child);
+                    }
+                }
+
+                for (int i = children.size() - 1; i >= 0; i--) {
+                    nodeStack.push(children.get(i));
+                }
             }
 
             @Override

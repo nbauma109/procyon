@@ -361,7 +361,7 @@ public final class PatternMatching {
             if (match(e, AstCode.PutField)) {
                 final Expression arg0 = e.getArguments().get(0).clone();
                 assignedValue.set(e.getArguments().get(1));
-                equivalentLoad.set(new Expression(AstCode.GetField, null, arg0.getOffset(), arg0));
+                equivalentLoad.set(new Expression(AstCode.GetField, e.getOperand(), arg0.getOffset(), arg0));
                 return true;
             }
         }

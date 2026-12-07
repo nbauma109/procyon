@@ -1,0 +1,32 @@
+import java.util.function.IntFunction;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+public class LambdaCaptures {
+    private final String prefix = "p:";
+
+    String member(final int seed) {
+        final int doubled = seed * 2;
+        final Supplier<String> supplier = () -> prefix + doubled;
+        return supplier.get();
+    }
+
+    public static void main(final String[] args) {
+        final String[] words = { "one", "two" };
+        final IntFunction<String> element = i -> words[i];
+        System.out.println(element.apply(0) + element.apply(1));
+
+        final String computed = args.length + "x";
+        final Runnable print = () -> System.out.println(computed);
+        print.run();
+        print.run();
+
+        final long wide = args.length + 40L;
+        final IntSupplier outer = () -> {
+            final IntSupplier inner = () -> (int) wide + words.length;
+            return inner.getAsInt();
+        };
+        System.out.println(outer.getAsInt());
+        System.out.println(new LambdaCaptures().member(21));
+    }
+}

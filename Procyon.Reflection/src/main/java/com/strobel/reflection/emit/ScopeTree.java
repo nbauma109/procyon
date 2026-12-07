@@ -66,27 +66,6 @@ final class ScopeTree {
         _localSymInfos[i].addLocalSymInfo(name, signature, slot, startOffset, endOffset);
     }
 
-    void addScopeInfo(final ScopeAction action, final int offset) {
-        if (action == ScopeAction.Close && _openScopeCount <= 0) {
-            throw new IllegalStateException("Tried to close unmatched symbol scope.");
-        }
-
-        // make sure that arrays are large enough to hold addition info
-        ensureCapacity();
-
-        _scopeActions[_count] = action;
-        _offsets[_count] = offset;
-        _localSymInfos[_count] = null;
-        _count++;
-        
-        if (action == ScopeAction.Open) {
-            _openScopeCount++;
-        }
-        else {
-            _openScopeCount--;
-        }
-    }
-
     /**
      * Helper to ensure arrays are large enough
      */

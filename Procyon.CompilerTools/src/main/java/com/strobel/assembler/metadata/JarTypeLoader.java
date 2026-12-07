@@ -56,24 +56,15 @@ public class JarTypeLoader implements ITypeLoader {
                        !mappedName.equals(internalName) && tryLoadType(mappedName, buffer);
             }
 
-            final InputStream inputStream = _jarFile.getInputStream(entry);
-
-            int remainingBytes = inputStream.available();
-
-            buffer.reset(remainingBytes);
-
-            while (remainingBytes > 0) {
-                final int bytesRead = inputStream.read(buffer.array(), buffer.position(), remainingBytes);
-
-                if (bytesRead < 0) {
-                    break;
+            try (final InputStream inputStream = _jarFile.getInputStream(entry)) {
+                buffer.reset();
+                final byte[] chunk = new byte[4096];
+                int bytesRead;
+                while ((bytesRead = inputStream.read(chunk)) != -1) {
+                    buffer.putByteArray(chunk, 0, bytesRead);
                 }
-
-                buffer.position(buffer.position() + bytesRead);
-                remainingBytes -= bytesRead;
+                buffer.flip();
             }
-
-            buffer.position(0);
 
             final String actualName = getInternalNameFromClassFile(buffer);
 

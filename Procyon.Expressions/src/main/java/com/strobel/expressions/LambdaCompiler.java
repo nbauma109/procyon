@@ -1026,7 +1026,7 @@ final class LambdaCompiler {
         if (b.getMethod() != null) {
             throw Error.andAlsoCannotProvideMethod();
         }
-        else if (b.getLeft().getType() == Types.Boolean) {
+        else if (b.getLeft().getType() == Types.Boolean || b.getRight().getType() == Types.Boolean) {
             emitUnboxingAndAlso(b);
         }
         else {
@@ -1098,6 +1098,7 @@ final class LambdaCompiler {
         generator.emitBoolean(false);
 
         generator.markLabel(exit);
+        generator.emitConversion(PrimitiveTypes.Boolean, b.getType());
     }
 
     // </editor-fold>
@@ -1110,7 +1111,7 @@ final class LambdaCompiler {
         if (b.getMethod() != null) {
             throw Error.orElseCannotProvideMethod();
         }
-        else if (b.getLeft().getType() == Types.Boolean) {
+        else if (b.getLeft().getType() == Types.Boolean || b.getRight().getType() == Types.Boolean) {
             emitUnboxingOrElse(b);
         }
         else {
@@ -1182,6 +1183,7 @@ final class LambdaCompiler {
         generator.emitBoolean(true);
 
         generator.markLabel(exit);
+        generator.emitConversion(PrimitiveTypes.Boolean, b.getType());
     }
 
     // </editor-fold>
@@ -1279,7 +1281,8 @@ final class LambdaCompiler {
     private void emitConditionalExpression(final Expression expr, final int flags) {
         final ConditionalExpression node = (ConditionalExpression) expr;
 
-        assert node.getTest().getType() == PrimitiveTypes.Boolean;
+        // A boxed Boolean is unboxed when the branch is emitted.
+        assert node.getTest().getType() == PrimitiveTypes.Boolean || node.getTest().getType() == Types.Boolean;
 
         final Label ifFalse = generator.defineLabel();
 
@@ -1391,13 +1394,26 @@ final class LambdaCompiler {
             }
         }
 
-        if (leftIsNullable && TypeUtils.isArithmetic(rightType) || rightIsNullable && TypeUtils.isArithmetic(leftType)) {
+        if (isBoxedLogic(op, leftType, rightType)) {
+            emitUnboxingBinaryArithmetic(op, leftType, rightType, resultType);
+
+            if (resultType == Types.Boolean) {
+                generator.emitConversion(PrimitiveTypes.Boolean, Types.Boolean);
+            }
+        }
+        else if (leftIsNullable && TypeUtils.isArithmetic(rightType) || rightIsNullable && TypeUtils.isArithmetic(leftType)) {
             emitUnboxingBinaryOp(op, leftType, rightType, resultType);
         }
         else {
             final Type<?> opResultType = emitPrimitiveBinaryOp(op, leftType, rightType);
             emitConvertArithmeticResult(opResultType, resultType);
         }
+    }
+
+    /** Tells whether a bit operator applies to booleans of which at least one is boxed. */
+    private static boolean isBoxedLogic(final ExpressionType op, final Type<?> leftType, final Type<?> rightType) {
+        return (op == ExpressionType.And || op == ExpressionType.Or || op == ExpressionType.ExclusiveOr) &&
+               (leftType == Types.Boolean || rightType == Types.Boolean);
     }
 
     private void emitConvertArithmeticResult(final Type<?> sourceType, final Type<?> resultType) {
@@ -1506,7 +1522,8 @@ final class LambdaCompiler {
             case Divide:
             case Modulo:
             case LeftShift:
-            case RightShift: {
+            case RightShift:
+            case UnsignedRightShift: {
                 emitUnboxingBinaryArithmetic(op, leftType, rightType, resultType);
                 break;
             }
@@ -1737,6 +1754,7 @@ final class LambdaCompiler {
             case And:
             case AndAlso: {
                 switch (operandType.getKind()) {
+                    case BOOLEAN:
                     case BYTE:
                     case SHORT:
                     case INT:
@@ -1783,6 +1801,7 @@ final class LambdaCompiler {
 
             case ExclusiveOr: {
                 switch (operandType.getKind()) {
+                    case BOOLEAN:
                     case BYTE:
                     case SHORT:
                     case INT:
@@ -1876,6 +1895,7 @@ final class LambdaCompiler {
             case Or:
             case OrElse: {
                 switch (operandType.getKind()) {
+                    case BOOLEAN:
                     case BYTE:
                     case SHORT:
                     case INT:
@@ -2088,6 +2108,11 @@ final class LambdaCompiler {
                 }
             }
             emitExpression(node, CompilationFlags.EmitAsNoTail | CompilationFlags.EmitNoExpressionStart);
+
+            if (node.getType() == Types.Boolean) {
+                generator.emitConversion(Types.Boolean, PrimitiveTypes.Boolean);
+            }
+
             emitBranchOp(branchValue, label);
         }
         finally {
@@ -2315,25 +2340,25 @@ final class LambdaCompiler {
 
                     case GreaterThan:
                         reallyBranch = branch == (op == ExpressionType.GreaterThan);
-                        generator.emit(reallyBranch ? OpCode.FCMPG : OpCode.FCMPL);
+                        generator.emit(OpCode.FCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGT : OpCode.IFLE, label);
                         break;
 
                     case GreaterThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.GreaterThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.FCMPG : OpCode.FCMPL);
+                        generator.emit(OpCode.FCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGE : OpCode.IFLT, label);
                         break;
 
                     case LessThan:
                         reallyBranch = branch == (op == ExpressionType.LessThan);
-                        generator.emit(reallyBranch ? OpCode.FCMPL : OpCode.FCMPG);
+                        generator.emit(OpCode.FCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLT : OpCode.IFGE, label);
                         break;
 
                     case LessThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.LessThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.FCMPL : OpCode.FCMPG);
+                        generator.emit(OpCode.FCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLE : OpCode.IFGT, label);
                         break;
 
@@ -2355,25 +2380,25 @@ final class LambdaCompiler {
 
                     case GreaterThan:
                         reallyBranch = branch == (op == ExpressionType.GreaterThan);
-                        generator.emit(reallyBranch ? OpCode.DCMPG : OpCode.DCMPL);
+                        generator.emit(OpCode.DCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGT : OpCode.IFLE, label);
                         break;
 
                     case GreaterThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.GreaterThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.DCMPG : OpCode.DCMPL);
+                        generator.emit(OpCode.DCMPL);
                         generator.emit(reallyBranch ? OpCode.IFGE : OpCode.IFLT, label);
                         break;
 
                     case LessThan:
                         reallyBranch = branch == (op == ExpressionType.LessThan);
-                        generator.emit(reallyBranch ? OpCode.DCMPL : OpCode.DCMPG);
+                        generator.emit(OpCode.DCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLT : OpCode.IFGE, label);
                         break;
 
                     case LessThanOrEqual:
                         reallyBranch = branch == (op == ExpressionType.LessThanOrEqual);
-                        generator.emit(reallyBranch ? OpCode.DCMPL : OpCode.DCMPG);
+                        generator.emit(OpCode.DCMPG);
                         generator.emit(reallyBranch ? OpCode.IFLE : OpCode.IFGT, label);
                         break;
 

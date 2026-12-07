@@ -182,7 +182,20 @@ final class Helper {
         }
 
         if (sourceType instanceof TypeBuilder) {
-            return isAssignable(sourceType.getBaseType(), targetType);
+            final Type<?> baseType = sourceType.getBaseType();
+
+            if (baseType != null && isAssignable(baseType, targetType)) {
+                return true;
+            }
+
+            // An interface has no base type, and a class may implement the target.
+            for (final Type<?> interfaceType : sourceType.getExplicitInterfaces()) {
+                if (isAssignable(interfaceType, targetType)) {
+                    return true;
+                }
+            }
+
+            return targetType == Types.Object;
         }
 
         if (targetType instanceof TypeBuilder) {
@@ -358,7 +371,8 @@ final class Helper {
     private static TypeList freshTypeVariables(final TypeList types) {
         final ListBuffer<Type<?>> result = lb();
         for (final Type<?> t : types) {
-            if (t.isWildcardType()) {
+            // An argument which was captured already has nothing left to capture.
+            if (t.isWildcardType() && !(t instanceof ICapturedType)) {
                 final Type<?> bound = t.getExtendsBound();
                 result.append(new CapturedType<>(Type.bottomType(), bound, Type.bottomType(), t));
             }
@@ -1390,6 +1404,11 @@ final class Helper {
         public Boolean visitArrayType(final Type<?> t, final Type<?> s) {
             final Type<?> elementType = t.getElementType();
 
+            // JLS 10.8: every array is an Object, a Cloneable and a Serializable.
+            if (!s.isArray()) {
+                return s == Types.Object || s == Types.Cloneable || s == Types.Serializable;
+            }
+
             if (elementType.isPrimitive()) {
                 return isSameType(elementType, elementType(s));
             }
@@ -1676,7 +1695,7 @@ final class Helper {
                         return s;
                     }
                     t = t.getDeclaringType();
-                } while (t.getKind() == TypeKind.DECLARED);
+                } while (t != null && t.getKind() == TypeKind.DECLARED);
                 return null;
             case ARRAY:
                 return isSubtype(t, type) ? type : null;
@@ -1691,7 +1710,7 @@ final class Helper {
 
     public static MemberInfo asMemberOf(final Type<?> type, final MemberInfo member) {
         return member.isStatic()
-               ? member.getDeclaringType()
+               ? member
                : asMemberOfVisitor.visit(type, member);
     }
 

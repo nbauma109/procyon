@@ -479,7 +479,7 @@ public class InnerClassTests extends DecompilerTest {
             "                return new Iterator<String>() {\n" +
             "                    @Override\n" +
             "                    public boolean hasNext() {\n" +
-            "                        return A.this.x && Iterable.this.y;\n" +
+            "                        return A.this.x && y;\n" +
             "                    }\n" +
             "                    @Override\n" +
             "                    public String next() {\n" +

@@ -1218,16 +1218,6 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return rootElementType;
     }
 
-    Type<?> getMostSpecificType(final Type<?> t1, final Type<?> t2) {
-        if (t1.isSubTypeOf(t2)) {
-            return t1;
-        }
-        if (t2.isSubTypeOf(t1)) {
-            return t2;
-        }
-        return null;
-    }
-
     // </editor-fold>
 
     // <editor-fold defaultstate="collapsed" desc="Name and Signature Formatting">
@@ -2008,7 +1998,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             final FieldInfo field = fields.get(i);
             final Set<BindingFlags> fieldFlags = BindingFlags.fromMember(field);
 
-            if (!flags.containsAll(fieldFlags)) {
+            if (!flags.containsAll(fieldFlags) || bindingFlags.contains(BindingFlags.DeclaredOnly) && isInherited(field)) {
                 continue;
             }
 
@@ -2038,6 +2028,10 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         final FieldInfo[] results = new FieldInfo[candidates.size()];
 
         return candidates.toArray(results);
+    }
+
+    private boolean isInherited(final MemberInfo member) {
+        return member.getDeclaringType() != (isGenericType() ? getGenericTypeDefinition() : this);
     }
 
     private Type<?>[] getNestedTypeCandidates(final String fullName, final Set<BindingFlags> bindingFlags, final boolean allowPrefixLookup) {

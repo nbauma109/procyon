@@ -1,0 +1,56 @@
+package com.strobel.decompiler.languages.java.ast;
+
+import com.strobel.assembler.metadata.BuiltinTypes;
+import com.strobel.assembler.metadata.ParameterDefinition;
+import com.strobel.decompiler.ast.Variable;
+import org.junit.Test;
+
+import static org.junit.Assert.*;
+
+/** A name is resolved to the lambda parameter or the caught exception which declares it. */
+public class JavaNameResolverTests {
+    @Test
+    public void resolvesTheParametersOfEnclosingLambdas() {
+        final ParameterDefinition definition = new ParameterDefinition(0, "value", BuiltinTypes.Integer);
+        final ParameterDeclaration declaration = new ParameterDeclaration("value", new SimpleType("int"));
+        final IdentifierExpression use = new IdentifierExpression("value");
+        final LambdaExpression lambda = new LambdaExpression(Expression.MYSTERY_OFFSET);
+
+        declaration.putUserData(Keys.PARAMETER_DEFINITION, definition);
+        lambda.getParameters().add(declaration);
+        lambda.setBody(new BlockStatement(new ExpressionStatement(use)));
+
+        final NameResolveResult found = JavaNameResolver.resolve("value", use);
+
+        assertTrue(found.hasMatch());
+        assertFalse(found.isAmbiguous());
+        assertEquals(NameResolveMode.EXPRESSION, found.getMode());
+        assertSame(definition, found.getCandidates().get(0));
+        assertFalse(JavaNameResolver.resolve("other", use).hasMatch());
+        assertFalse(JavaNameResolver.resolveAsType("value", use).hasMatch());
+        assertEquals(NameResolveMode.TYPE, JavaNameResolver.resolveAsType("value", use).getMode());
+    }
+
+    @Test
+    public void resolvesTheVariableOfAnEnclosingCatchClause() {
+        final Variable variable = new Variable();
+        final IdentifierExpression use = new IdentifierExpression("error");
+        final CatchClause clause = new CatchClause(new BlockStatement(new ExpressionStatement(use)));
+
+        variable.setName("error");
+        clause.setVariableName("error");
+        clause.putUserData(Keys.VARIABLE, variable);
+
+        final NameResolveResult found = JavaNameResolver.resolve("error", use);
+
+        assertTrue(found.hasMatch());
+        assertSame(variable, found.getCandidates().get(0));
+        assertFalse(JavaNameResolver.resolve("other", use).hasMatch());
+        assertFalse(JavaNameResolver.resolveAsType("error", use).hasMatch());
+    }
+
+    @Test
+    public void findsNothingForANodeWithoutAnAncestor() {
+        assertFalse(JavaNameResolver.resolve("anything", new IdentifierExpression("anything")).hasMatch());
+    }
+}

@@ -712,7 +712,7 @@ final class StackSpiller {
             case Extension:
                 return rewriteExtensionAssignment(node, stack);
             case ArrayIndex:
-                return rewriteVariableAssignment(node, stack);
+                return rewriteElementAssignment(node, stack);
             default:
                 throw Error.invalidLValue(node.getLeft().getNodeType());
         }
@@ -735,6 +735,23 @@ final class StackSpiller {
             return new Result(right.Action, Expression.assign(node.getLeft(), right.Node));
         }
         return new Result(right.Action, node);
+    }
+
+    private Result rewriteElementAssignment(final BinaryExpression node, final Stack stack) {
+        final BinaryExpression element = (BinaryExpression) node.getLeft();
+        final ChildRewriter cr = new ChildRewriter(stack, 3);
+
+        // The array executes on the stack in current state, while the index and the value are
+        // evaluated with the preceding ones on it.
+        cr.add(element.getLeft());
+        cr.add(element.getRight());
+        cr.add(node.getRight());
+
+        if (cr.didRewrite()) {
+            return cr.Finish(Expression.assign(Expression.arrayIndex(cr.get(0), cr.get(1)), cr.get(2)));
+        }
+
+        return new Result(RewriteAction.None, node);
     }
 
     private Result rewriteMemberAssignment(final BinaryExpression node, final Stack stack) {
@@ -1225,6 +1242,7 @@ final class StackSpiller {
         private void ensureDone() {
             // done adding arguments, build the comma if necessary 
             if (!_done) {
+                assert _expressionsCount == _expressions.length;
                 _done = true;
 
                 if (_action == RewriteAction.SpillStack) {
@@ -1257,7 +1275,6 @@ final class StackSpiller {
             ensureDone();
 
             if (_action == RewriteAction.SpillStack) {
-                assert(_comma.size() == _expressions.length + 1);
                 _comma.add(expr);
                 final Expression[] expressions = _comma.toArray(new Expression[_comma.size()]);
                 expr = makeBlock(new ExpressionList<>(expressions));

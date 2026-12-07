@@ -324,6 +324,10 @@ public final class HashUtilities {
     };
 
     public static boolean isPrime(final int candidate) {
+        if (candidate < 2) {
+            return false;
+        }
+
         if ((candidate & 1) != 0) {
             final int limit = (int)Math.sqrt(candidate);
             for (int divisor = 3; divisor <= limit; divisor += 2) {

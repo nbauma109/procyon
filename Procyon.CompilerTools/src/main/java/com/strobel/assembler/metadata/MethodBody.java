@@ -74,10 +74,6 @@ public final class MethodBody extends Freezable {
                                       : Collections.<StackMapFrame>emptyList();
     }
 
-    final void setStackMapFrames(final List<StackMapFrame> stackMapFrames) {
-        _stackMapFrames = stackMapFrames;
-    }
-
     public final MethodDefinition getMethod() {
         return _method;
     }

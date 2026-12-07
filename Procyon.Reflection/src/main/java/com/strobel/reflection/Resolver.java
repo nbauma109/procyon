@@ -90,14 +90,6 @@ final class Resolver {
             return _type;
         }
 
-        void pushMethod(final ReflectedMethod method) {
-            _methods.push(method);
-        }
-
-        ReflectedMethod popMethod() {
-            return _methods.pop();
-        }
-
         ReflectedMethod currentMethod() {
             return _methods.peek();
         }
@@ -454,19 +446,17 @@ final class Resolver {
             currentType.setDeclaringType(declaringType);
 
             if (declaringMethod != null) {
-                for (final MethodInfo method : declaringType.getMethods(BindingFlags.AllDeclared)) {
-                    if (declaringMethod.equals(method.getRawMethod())) {
-                        currentType.setDeclaringMethod(method);
-                        break;
-                    }
+                final MethodBase method = findDeclaringMethod(declaringType, declaringMethod, currentFrame);
+
+                if (method != null) {
+                    currentType.setDeclaringMethod(method);
                 }
             }
             else if (declaringConstructor != null) {
-                for (final ConstructorInfo constructor : declaringType.getConstructors(BindingFlags.AllDeclared)) {
-                    if (declaringConstructor.equals(constructor.getRawConstructor())) {
-                        currentType.setDeclaringMethod(constructor);
-                        break;
-                    }
+                final MethodBase constructor = findDeclaringConstructor(declaringType, declaringConstructor, currentFrame);
+
+                if (constructor != null) {
+                    currentType.setDeclaringMethod(constructor);
                 }
             }
 
@@ -767,6 +757,55 @@ final class Resolver {
         return type;
     }
 
+    /**
+     * Finds the method which declares a local class.  While the members of its type are being
+     * resolved, as when the signature of a lambda body mentions the class, listing them would start
+     * over, so only that method is resolved.
+     */
+    private MethodBase findDeclaringMethod(final Type<?> declaringType, final Method rawMethod, final Frame frame) {
+        if (declaringType instanceof ReflectedType<?> && ((ReflectedType<?>) declaringType).isResolvingMembers()) {
+            final ReflectedType<?> owner = (ReflectedType<?>) declaringType;
+
+            if (owner.findMethod(rawMethod) == null) {
+                visitMethod(rawMethod, new Frame(owner, frame));
+            }
+
+            return owner.findMethod(rawMethod);
+        }
+
+        for (final MethodInfo method : declaringType.getMethods(BindingFlags.AllDeclared)) {
+            if (rawMethod.equals(method.getRawMethod())) {
+                return method;
+            }
+        }
+
+        return null;
+    }
+
+    private MethodBase findDeclaringConstructor(
+        final Type<?> declaringType,
+        final Constructor<?> rawConstructor,
+        final Frame frame) {
+
+        if (declaringType instanceof ReflectedType<?> && ((ReflectedType<?>) declaringType).isResolvingMembers()) {
+            final ReflectedType<?> owner = (ReflectedType<?>) declaringType;
+
+            if (owner.findConstructor(rawConstructor) == null) {
+                visitConstructor(rawConstructor, new Frame(owner, frame));
+            }
+
+            return owner.findConstructor(rawConstructor);
+        }
+
+        for (final ConstructorInfo constructor : declaringType.getConstructors(BindingFlags.AllDeclared)) {
+            if (rawConstructor.equals(constructor.getRawConstructor())) {
+                return constructor;
+            }
+        }
+
+        return null;
+    }
+
     @SuppressWarnings("UnusedReturnValue")
     public Type<?> visitField(final Field field, final Frame frame) {
         final ReflectedType<?> declaringType = frame.getCurrentClass();
@@ -1038,6 +1077,10 @@ class ReflectedType<T> extends Type<T> {
             }
         }
         return null;
+    }
+
+    boolean isResolvingMembers() {
+        return checkFlags(FLAG_RESOLVING_MEMBERS);
     }
 
     ReflectedMethod findMethod(final Method rawMethod) {

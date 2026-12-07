@@ -47,10 +47,18 @@ public final class ControlFlowEdge {
             final ControlFlowEdge other = (ControlFlowEdge) obj;
 
             return other._source == _source &&
-                   other._target == _target;
+                   other._target == _target &&
+                   other._type == _type;
         }
 
         return false;
+    }
+
+    @Override
+    public int hashCode() {
+        int hash = System.identityHashCode(_source);
+        hash = 31 * hash + System.identityHashCode(_target);
+        return 31 * hash + _type.hashCode();
     }
 
     @Override

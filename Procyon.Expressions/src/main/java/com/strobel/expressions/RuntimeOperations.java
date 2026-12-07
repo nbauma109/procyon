@@ -27,6 +27,10 @@ public final class RuntimeOperations {
         throw ContractUtils.unreachable();
     }
 
+    public static IRuntimeVariables createRuntimeVariables() {
+        return createRuntimeVariables(new Object[0], new long[0]);
+    }
+
     public static IRuntimeVariables createRuntimeVariables(final Object[] data, final long[] indexes) {
         return new RuntimeVariableList(data, indexes);
     }

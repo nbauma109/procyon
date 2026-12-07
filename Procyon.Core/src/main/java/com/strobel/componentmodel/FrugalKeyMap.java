@@ -18,8 +18,6 @@ import com.strobel.annotations.Nullable;
 import com.strobel.core.VerifyArgument;
 
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
 
 public interface FrugalKeyMap {
     public static final FrugalKeyMap EMPTY = new EmptyKeyMap();
@@ -200,8 +198,6 @@ final class PairKeyMap implements FrugalKeyMap {
 }
 
 final class ArrayKeyMap implements FrugalKeyMap {
-    static final int ARRAY_THRESHOLD = 8;
-
     private final int[] _keyIndexes;
     private final Object[] _values;
 
@@ -266,11 +262,11 @@ final class ArrayKeyMap implements FrugalKeyMap {
                 if (newLength == 2) {
                     switch (i) {
                         case 0:
-                            return new PairKeyMap(1, oldValues[1], oldKeys[2], oldValues[2]);
+                            return new PairKeyMap(oldKeys[1], oldValues[1], oldKeys[2], oldValues[2]);
                         case 1:
-                            return new PairKeyMap(0, oldValues[0], oldKeys[2], oldValues[2]);
+                            return new PairKeyMap(oldKeys[0], oldValues[0], oldKeys[2], oldValues[2]);
                         default:
-                            return new PairKeyMap(0, oldValues[0], oldKeys[1], oldValues[1]);
+                            return new PairKeyMap(oldKeys[0], oldValues[0], oldKeys[1], oldValues[1]);
                     }
                 }
 
@@ -303,105 +299,6 @@ final class ArrayKeyMap implements FrugalKeyMap {
         }
 
         return null;
-    }
-
-    @Override
-    public final boolean isEmpty() {
-        return false;
-    }
-}
-
-final class DictionaryKeyMap implements FrugalKeyMap {
-    private final Map<Integer, Object> _map;
-
-    DictionaryKeyMap(final DictionaryKeyMap oldMap, final int excludeIndex) {
-        _map = new HashMap<>(
-            excludeIndex < 0 ? oldMap._map.size()
-                             : oldMap._map.size() - 1
-        );
-
-        for (final Integer keyIndex : oldMap._map.keySet()) {
-            if (keyIndex != excludeIndex) {
-                _map.put(keyIndex, oldMap._map);
-            }
-        }
-    }
-
-    DictionaryKeyMap(final int[] keyIndexes, final int newKey, final Object[] values, final Object newValue) {
-        assert newKey >= 0;
-
-        _map = new HashMap<>(keyIndexes.length + 1);
-
-        for (int i = 0; i < keyIndexes.length; i++) {
-            _map.put(keyIndexes[i], values[i]);
-        }
-
-        _map.put(newKey, newValue);
-
-        assert _map.size() > ArrayKeyMap.ARRAY_THRESHOLD;
-    }
-
-    @NotNull
-    @Override
-    @SuppressWarnings("unchecked")
-    public final <V> FrugalKeyMap plus(@NotNull final Key<V> key, @NotNull final V value) {
-        VerifyArgument.notNull(key, "key");
-        VerifyArgument.notNull(value, FrugalKeyMapConstants.VALUE_ARGUMENT_NAME);
-
-        final int keyIndex = key.hashCode();
-        final V oldValue = (V)_map.get(keyIndex);
-
-        if (oldValue == value) {
-            return this;
-        }
-
-        final DictionaryKeyMap newMap = new DictionaryKeyMap(this, -1);
-        newMap._map.put(keyIndex, value);
-        return newMap;
-    }
-
-    @NotNull
-    @Override
-    @SuppressWarnings("unchecked")
-    public final <V> FrugalKeyMap minus(@NotNull final Key<V> key) {
-        VerifyArgument.notNull(key, "key");
-
-        final int keyIndex = key.hashCode();
-
-        if (!_map.containsKey(keyIndex)) {
-            return this;
-        }
-
-        final int oldSize = _map.size();
-        final int newSize = oldSize - 1;
-
-        if (newSize > ArrayKeyMap.ARRAY_THRESHOLD) {
-            return new DictionaryKeyMap(this, keyIndex);
-        }
-
-        final int[] newKeys = new int[newSize];
-        final Object[] newValues = new Object[newSize];
-
-        int currentIndex = 0;
-
-        for (final Integer oldKey : _map.keySet()) {
-            if (oldKey != keyIndex) {
-                final int i = currentIndex++;
-
-                newKeys[i] = oldKey;
-                newValues[i] = _map.get(oldKey);
-            }
-        }
-
-        return new ArrayKeyMap(newKeys, newValues);
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public final <V> V get(@NotNull final Key<V> key) {
-        VerifyArgument.notNull(key, "key");
-
-        return (V)_map.get(key.hashCode());
     }
 
     @Override

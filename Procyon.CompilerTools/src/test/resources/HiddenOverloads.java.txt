@@ -1,0 +1,23 @@
+import java.util.function.Function;
+
+class HiddenOverloadsBase {
+    static <T> T make(final Function<T, T> function) {
+        @SuppressWarnings("unchecked")
+        final T seed = (T) " seed ";
+        return function.apply(seed);
+    }
+
+    static void foo(final String text) {
+        System.out.println("text " + text);
+    }
+
+    private static void foo(final Integer number) {
+        System.out.println("number " + number);
+    }
+}
+
+public class HiddenOverloads {
+    public static void main(final String[] args) {
+        HiddenOverloadsBase.foo(HiddenOverloadsBase.make(x -> x.trim()));
+    }
+}
