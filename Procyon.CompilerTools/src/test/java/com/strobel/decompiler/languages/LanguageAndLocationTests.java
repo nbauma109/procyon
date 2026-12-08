@@ -103,13 +103,17 @@ public class LanguageAndLocationTests {
         final Frame frame = new Frame(FrameType.Full, integers, floats);
         final Frame same = new Frame(FrameType.Full, integers, floats);
 
-        assertEquals(frame, frame);
+        // Typed as an object so that equals() is exercised with the frame itself and with another type.
+        final Object itself = frame;
+        final Object unrelated = "frame";
+
+        assertEquals(itself, frame);
         assertEquals(frame, same);
         assertEquals(frame.hashCode(), same.hashCode());
         assertNotEquals(frame, new Frame(FrameType.New, integers, floats));
         assertNotEquals(frame, new Frame(FrameType.Full, floats, floats));
         assertNotEquals(frame, new Frame(FrameType.Full, integers, none));
-        assertNotEquals(frame, "frame");
+        assertNotEquals(unrelated, frame);
         assertFalse(frame.toString().isEmpty());
     }
 }

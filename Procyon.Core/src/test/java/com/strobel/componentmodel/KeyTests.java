@@ -19,7 +19,7 @@ public class KeyTests {
         final Key<String> second = new Key<>("name");
 
         assertNotEquals(first, second);
-        assertEquals(first, first);
+        assertEquals(first, Key.<String>getKeyByIndex(first.hashCode()));
         assertEquals("Key(name)", first.toString());
         assertSame(first, Key.getKeyByIndex(first.hashCode()));
         assertSame(second, Key.getKeyByIndex(second.hashCode()));
