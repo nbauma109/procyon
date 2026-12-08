@@ -1,5 +1,8 @@
 package com.strobel.assembler;
 
+import com.strobel.assembler.metadata.BuiltinTypes;
+import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.expressions.Expression;
 import com.strobel.expressions.ExpressionType;
 import com.strobel.expressions.ParameterExpression;
@@ -106,6 +109,12 @@ public class DiagnosticFactoryTests {
         }
         if (type == Expression.class) {
             return Expression.constant("sample");
+        }
+        if (type == TypeReference.class) {
+            return BuiltinTypes.Object;
+        }
+        if (type == MethodReference.class) {
+            return BuiltinTypes.Object.resolve().getDeclaredMethods().get(0);
         }
         return UNAVAILABLE;
     }

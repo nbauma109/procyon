@@ -577,10 +577,6 @@ public final class MethodBuilder extends MethodInfo {
             throw Error.bytecodeGeneratorNotOwnedByMethodBuilder();
         }
 
-        if (code.scopeTree._openScopeCount != 0) {
-            throw Error.methodHasOpenLocalScope();
-        }
-
         _body = code.bakeByteArray();
 
         _isFinished = true;

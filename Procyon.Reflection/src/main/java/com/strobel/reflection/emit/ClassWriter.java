@@ -38,6 +38,10 @@ import static com.strobel.reflection.Flags.*;
 final class ClassWriter {
     private static final int JAVA_MAGIC = 0xCAFEBABE;
 
+    /** The class files written are those of Java 5. */
+    private static final short CLASS_MAJOR_VERSION = 49;
+    private static final short CLASS_MINOR_VERSION = 0;
+
     private static final int DATA_BUFFER_SIZE = 0x0fff0;
     private static final int POOL_BUFFER_SIZE = 0x1fff0;
 
@@ -153,8 +157,8 @@ final class ClassWriter {
         attributeCount += writeInnerTypes();
 
         _poolBuffer.putInt(JAVA_MAGIC);
-        _poolBuffer.putShort(CompilationTarget.JDK1_5.minorVersion);
-        _poolBuffer.putShort(CompilationTarget.JDK1_5.majorVersion);
+        _poolBuffer.putShort(CLASS_MINOR_VERSION);
+        _poolBuffer.putShort(CLASS_MAJOR_VERSION);
 
         t.constantPool.write(_poolBuffer);
 

@@ -74,7 +74,6 @@ public class CodeGenerator {
     private __ExceptionInfo[] _currentExceptionStack;   // This is the stack of exceptions which we're currently in.
     private Type<?>[] _unhandledExceptions;             // This is the list of all of the unhandled checked exceptions we've encountered.
 
-    ScopeTree scopeTree;                // This variable tracks all debugging scope information.
 
     final MethodBuilder methodBuilder;
     int localCount;
@@ -99,7 +98,6 @@ public class CodeGenerator {
             _codeStream = new CodeStream(initialSize);
         }
 
-        this.scopeTree = new ScopeTree();
     }
 
     public int offset() {
