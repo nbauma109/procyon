@@ -19,8 +19,8 @@ public class CharAndBoxedBooleanOperatorTests {
 
         for (final Boolean a : new Boolean[] { false, true }) {
             for (final Boolean b : new Boolean[] { false, true }) {
-                assertEquals(a & b, both.invokeWithArguments(a, b));
-                assertEquals(a | b, either.invokeWithArguments(a, b));
+                assertEquals(a && b, both.invokeWithArguments(a, b));
+                assertEquals(a || b, either.invokeWithArguments(a, b));
             }
         }
     }

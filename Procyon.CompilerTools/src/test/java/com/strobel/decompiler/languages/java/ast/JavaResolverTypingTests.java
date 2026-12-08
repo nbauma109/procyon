@@ -80,7 +80,8 @@ public class JavaResolverTypingTests {
 
     @Test
     public void takesTheTypeOfAShiftFromItsLeftOperand() {
-        assertFolds(1, SHIFT_LEFT, 40L, 1 << 40L);
+        // An int keeps the low five bits of the distance, whatever its type: 40 shifts by 8.
+        assertFolds(1, SHIFT_LEFT, 40L, 256);
         assertFolds(-256, SHIFT_RIGHT, 4L, -256 >> 4L);
         assertFolds(-256, UNSIGNED_SHIFT_RIGHT, 4L, -256 >>> 4L);
         assertFolds(1L, SHIFT_LEFT, 40, 1L << 40);
