@@ -458,7 +458,20 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 return null;
             }
 
-            final TypeReference operandType = doBinaryPromotionStrict(leftResult, rightResult);
+            final TypeReference operandType;
+
+            switch (node.getOperator()) {
+                case SHIFT_LEFT:
+                case SHIFT_RIGHT:
+                case UNSIGNED_SHIFT_RIGHT:
+                    // The type of a shift comes from its left operand alone.
+                    operandType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(leftType);
+                    break;
+
+                default:
+                    operandType = doBinaryPromotionStrict(leftResult, rightResult);
+                    break;
+            }
 
             if (operandType == null) {
                 return null;
@@ -809,11 +822,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() + ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() + ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() + ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() + ((Number) right).intValue();
                     case Long:
@@ -832,11 +842,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() - ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() - ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() - ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() - ((Number) right).intValue();
                     case Long:
@@ -855,11 +862,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() * ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() * ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() * ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() * ((Number) right).intValue();
                     case Long:
@@ -881,11 +885,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 }
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() / ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() / ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() / ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() / ((Number) right).intValue();
                     case Long:
@@ -904,11 +905,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() % ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() % ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() % ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() % ((Number) right).intValue();
                     case Long:
@@ -927,11 +925,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() & ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() & ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() & ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() & ((Number) right).intValue();
                     case Long:
@@ -946,11 +941,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() | ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() | ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() | ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() | ((Number) right).intValue();
                     case Long:
@@ -965,11 +957,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() ^ ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() ^ ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() ^ ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() ^ ((Number) right).intValue();
                     case Long:
@@ -984,11 +973,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() << ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() << ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() << ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() << ((Number) right).intValue();
                     case Long:
@@ -1003,11 +989,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() >> ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() >> ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() >> ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() >> ((Number) right).intValue();
                     case Long:
@@ -1022,11 +1005,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             if (left instanceof Number && right instanceof Number) {
                 switch (type) {
                     case Byte:
-                        return (byte) (((Number) left).intValue() >>> ((Number) right).intValue());
                     case Character:
-                        return (char) ((Number) left).intValue() >>> ((Number) right).intValue();
                     case Short:
-                        return (short) ((Number) left).intValue() >>> ((Number) right).intValue();
                     case Integer:
                         return ((Number) left).intValue() >>> ((Number) right).intValue();
                     case Long:
