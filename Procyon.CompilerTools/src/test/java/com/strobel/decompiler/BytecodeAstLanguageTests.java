@@ -49,6 +49,8 @@ public class BytecodeAstLanguageTests extends DecompilerTest {
         assertFalse(text, text.contains("!!! ERROR"));
         assertFalse(text, text.contains("// java.lang."));
         assertFalse(text, text.contains("// com.strobel."));
+        // A failure in whatever package is written as a commented stack trace.
+        assertFalse(text, text.contains("at com.strobel."));
         return text;
     }
 
