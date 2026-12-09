@@ -3341,31 +3341,43 @@ public class AstMethodBodyBuilder {
         return true;
     }
 
-    /** Tells whether an argument is a lambda which returns a single expression of a type which does not fit the given one. */
+    /** Tells whether an argument is a lambda which may return something which does not fit the given type. */
     private boolean returnsWiderThan(final Expression argument, final TypeReference type) {
         if (!(argument instanceof LambdaExpression)) {
             return false;
         }
 
         final AstNode body = ((LambdaExpression) argument).getBody();
-        final Expression returned;
+        final List<Expression> returned = new ArrayList<>();
 
         if (body instanceof Expression) {
-            returned = (Expression) body;
-        }
-        else if (body instanceof BlockStatement && ((BlockStatement) body).getStatements().hasSingleElement() &&
-                 ((BlockStatement) body).getStatements().firstOrNullObject() instanceof ReturnStatement) {
-            returned = ((ReturnStatement) ((BlockStatement) body).getStatements().firstOrNullObject()).getExpression();
+            returned.add((Expression) body);
         }
         else {
-            return false;
+            for (final AstNode node : body.getDescendantsAndSelf()) {
+                if (node instanceof ReturnStatement && !((ReturnStatement) node).getExpression().isNull()) {
+                    returned.add(((ReturnStatement) node).getExpression());
+                }
+            }
         }
 
-        final ResolveResult result = new JavaResolver(_context).apply(returned);
+        // Without a returned expression to check, a cast is the safe choice.
+        if (returned.isEmpty()) {
+            return true;
+        }
 
-        return result == null ||
-               result.getType() == null ||
-               !MetadataHelper.isAssignableFrom(type, result.getType());
+        final JavaResolver resolver = new JavaResolver(_context);
+
+        return any(
+            returned,
+            expression -> {
+                final ResolveResult result = resolver.apply(expression);
+
+                return result == null ||
+                       result.getType() == null ||
+                       !MetadataHelper.isAssignableFrom(type, result.getType());
+            }
+        );
     }
 
     /**

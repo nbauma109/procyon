@@ -131,6 +131,43 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Lambdas", text);
     }
 
+    @Test
+    public void keepsTheCastWhichSelectsAnOverloadOfAMultiStatementLambdaResult() throws IOException {
+        final File source = folder.newFile("Blocks.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "import java.util.function.Supplier;",
+                "public class Blocks {",
+                "    static int calls;",
+                "    static Object value() { return \"x\"; }",
+                "    static void sideEffect() { calls++; }",
+                "    static <T> T make(Supplier<T> supplier) { return supplier.get(); }",
+                "    static String pick(String text) { return \"S\" + text; }",
+                "    static String pick(Integer number) { return \"I\" + number; }",
+                "    public static String run() { return pick((String) make(() -> { sideEffect(); return value(); })); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("blocks");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Blocks.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Blocks", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");
