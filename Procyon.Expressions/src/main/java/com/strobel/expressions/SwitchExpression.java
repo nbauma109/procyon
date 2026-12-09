@@ -118,6 +118,11 @@ public final class SwitchExpression extends Expression {
             return false;
         }
 
+        // Hashing needs the strings themselves: other values can only be tested by the comparison.
+        if (_switchValue.getType() == Types.String && !hasOnlyStringConstants()) {
+            return true;
+        }
+
         try {
             final MethodInfo defaultEquality = Expression.equal(_switchValue, _cases.get(0).getTestValues().get(0)).getMethod();
 
@@ -127,6 +132,18 @@ public final class SwitchExpression extends Expression {
             // The values cannot be compared with the equality of their types at all.
             return true;
         }
+    }
+
+    private boolean hasOnlyStringConstants() {
+        for (final SwitchCase switchCase : _cases) {
+            for (final Expression testValue : switchCase.getTestValues()) {
+                if (!(testValue instanceof ConstantExpression) || !(((ConstantExpression) testValue).getValue() instanceof String)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     @Override

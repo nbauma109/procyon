@@ -70,6 +70,15 @@ public class StackMapAnalyzerTests {
     }
 
     @Test
+    public void aMergeWhichDropsALocalLeavesTheFrameItIsMergedIntoUnchanged() {
+        final Frame one = frame(new FrameValue[]{FrameValue.INTEGER});
+        final Frame two = frame(new FrameValue[]{FrameValue.INTEGER, FrameValue.INTEGER});
+
+        // The second local is not in the frame, so it must not look like a change: that would never end a loop.
+        assertSame(one, Frame.merge(one, two, one, null));
+    }
+
+    @Test
     public void computesNoFramesForStraightLineMethod() {
         assertTrue(StackMapAnalyzer.computeStackMapTable(method("identity").getBody()).isEmpty());
     }

@@ -258,10 +258,14 @@ public final class Frame {
 
         final FrameValue[] nextLocals = next._localValues.toArray(new FrameValue[tempLocalCount]);
 
+        // The slots the merged frame drops cannot make it differ from the one it replaces.
+        final boolean firstMerge = next._localsUnknown;
+        final int newLocalCount = mergedLocalCount(firstMerge, outgoingLocalCount, nextLocalCount);
+
         FrameValue t;
         boolean changed = false;
 
-        for (int i = 0; i < outgoingLocalCount; i++) {
+        for (int i = 0; i < newLocalCount; i++) {
             if (i < outputLocalCount) {
                 t = outputLocals.get(i);
             }
@@ -298,9 +302,6 @@ public final class Frame {
 
             changed |= merge(t, nextStack, i);
         }
-
-        final boolean firstMerge = next._localsUnknown;
-        final int newLocalCount = mergedLocalCount(firstMerge, outgoingLocalCount, nextLocalCount);
 
         if (!changed && !firstMerge && newLocalCount == nextLocalCount) {
             return next;
