@@ -234,6 +234,11 @@ final class DefaultBinder extends Binder {
             element = element.getElementType();
         }
 
+        // A constructed type has the class of its generic definition.
+        if (element != null && element.isGenericType() && !element.isGenericTypeDefinition()) {
+            element = element.getGenericTypeDefinition();
+        }
+
         return element instanceof TypeBuilder<?> && !((TypeBuilder<?>) element).isCreated();
     }
 
