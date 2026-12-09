@@ -300,7 +300,7 @@ public final class Frame {
         }
 
         final boolean firstMerge = next._localsUnknown;
-        final int newLocalCount = mergedLocalCount(firstMerge, inputLocalCount, outgoingLocalCount, nextLocalCount);
+        final int newLocalCount = mergedLocalCount(firstMerge, outgoingLocalCount, nextLocalCount);
 
         if (!changed && !firstMerge && newLocalCount == nextLocalCount) {
             return next;
@@ -336,8 +336,8 @@ public final class Frame {
      * The locals of the first instruction a handler covers are all it has so far; those of the others
      * can only take some of them away, as the locals of a frame are the ones all the paths to it share.
      */
-    private static int mergedLocalCount(final boolean firstMerge, final int inputLocalCount, final int outgoingLocalCount, final int nextLocalCount) {
-        return firstMerge ? inputLocalCount : Math.min(outgoingLocalCount, nextLocalCount);
+    private static int mergedLocalCount(final boolean firstMerge, final int outgoingLocalCount, final int nextLocalCount) {
+        return firstMerge ? outgoingLocalCount : Math.min(outgoingLocalCount, nextLocalCount);
     }
 
     private static FrameValue initialize(final Map<Instruction, TypeReference> initializations, FrameValue t) {

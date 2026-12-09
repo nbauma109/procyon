@@ -249,7 +249,7 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
      * Returns {@code false} when no such scope is found.
      */
     private static boolean renameShadowing(final AstNode node, final String name, final Object shadowing) {
-        final AstNode scope = declaringScope(node, name);
+        final AstNode scope = declaringScope(node, name, shadowing);
 
         if (scope == null) {
             return false;
@@ -274,11 +274,11 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         return true;
     }
 
-    /** The nearest method or lambda around a node which declares the name. */
-    private static AstNode declaringScope(final AstNode node, final String name) {
+    /** The nearest method or lambda around a node which declares the variable itself, not another of the same name. */
+    private static AstNode declaringScope(final AstNode node, final String name, final Object shadowing) {
         for (AstNode ancestor = node.getParent(); ancestor != null && !ancestor.isNull(); ancestor = ancestor.getParent()) {
             if ((ancestor instanceof MethodDeclaration || ancestor instanceof ConstructorDeclaration || ancestor instanceof LambdaExpression) &&
-                declares(ancestor, name)) {
+                declaresVariable(ancestor, name, shadowing)) {
 
                 return ancestor;
             }
@@ -341,6 +341,19 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
 
         return node instanceof ParameterDeclaration && node.getUserData(Keys.PARAMETER_DEFINITION) == shadowing ||
                node instanceof VariableInitializer && node.getParent().getUserData(Keys.VARIABLE) == shadowing;
+    }
+
+    private static boolean declaresVariable(final AstNode scope, final String name, final Object variable) {
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if ((descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName()) ||
+                 descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) &&
+                isBoundTo(descendant, variable)) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean declares(final AstNode scope, final String name) {
