@@ -608,12 +608,17 @@ final class Resolver {
         return currentType;
     }
 
+    /** Resolves a type inside the frame of the class being resolved, or on its own when there is none. */
+    private Type<?> resolveWithin(final Frame frame, final java.lang.reflect.Type type) {
+        return frame != null ? frame.resolveType(type) : resolveExisting(null, type, true);
+    }
+
     private Type<?> visitTypeVariable(final java.lang.reflect.TypeVariable<?> type, final Frame frame) {
         return frame.findType(type);
     }
 
     private Type<?> visitGenericArrayType(final GenericArrayType type, final Frame frame) {
-        final Type<?> elementType = frame.resolveType(type.getGenericComponentType());
+        final Type<?> elementType = resolveWithin(frame, type.getGenericComponentType());
 
         if (elementType != null) {
             return elementType.makeArrayType();
@@ -631,7 +636,7 @@ final class Resolver {
         List<Type<?>> resolvedLowerBounds = null;
 
         for (final java.lang.reflect.Type lowerBound : lowerBounds) {
-            final Type<?> resolvedLowerBound = visit(lowerBound, frame);
+            final Type<?> resolvedLowerBound = resolveWithin(frame, lowerBound);
 
             if (resolvedLowerBound == null) {
                 continue;
@@ -649,7 +654,7 @@ final class Resolver {
         }
 
         for (final java.lang.reflect.Type upperBound : upperBounds) {
-            final Type<?> resolvedUpperBound = visit(upperBound, frame);
+            final Type<?> resolvedUpperBound = resolveWithin(frame, upperBound);
 
             if (resolvedUpperBound == null) {
                 continue;
@@ -691,7 +696,7 @@ final class Resolver {
     }
 
     private Type<?> visitParameterizedType(final ParameterizedType type, final Frame frame) {
-        final Type<?> rawType = frame.resolveType(type.getRawType());
+        final Type<?> rawType = resolveWithin(frame, type.getRawType());
 
         if (rawType == null) {
             return null;
@@ -701,7 +706,7 @@ final class Resolver {
         final Type<?>[] resolvedTypeArguments = new Type<?>[typeArguments.length];
 
         for (int i = 0, n = typeArguments.length; i < n; i++) {
-            resolvedTypeArguments[i] = frame.resolveType(typeArguments[i]);
+            resolvedTypeArguments[i] = resolveWithin(frame, typeArguments[i]);
 
             if (resolvedTypeArguments[i] == null) {
                 return null;

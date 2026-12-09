@@ -27,9 +27,7 @@ import com.strobel.assembler.ir.*;
 import com.strobel.assembler.metadata.*;
 import com.strobel.core.*;
 import com.strobel.decompiler.DecompilerContext;
-import com.strobel.decompiler.ITextOutput;
 import com.strobel.decompiler.InstructionHelper;
-import com.strobel.decompiler.PlainTextOutput;
 import com.strobel.functions.Function;
 
 import java.util.*;
@@ -4451,36 +4449,6 @@ public final class AstBuilder {
             }
 
             return false;
-        }
-
-        @SuppressWarnings("UnusedDeclaration")
-        private static void dumpHandlerNodes(
-            final ExceptionHandler handler,
-            final List<ControlFlowNode> tryNodes,
-            final List<ControlFlowNode> handlerNodes) {
-
-            final ITextOutput output = new PlainTextOutput();
-
-            output.writeLine(handler.toString());
-            output.writeLine("Try Nodes:");
-            output.indent();
-
-            for (final ControlFlowNode node : tryNodes) {
-                output.writeLine(node.toString());
-            }
-
-            output.unindent();
-            output.writeLine("Handler Nodes:");
-            output.indent();
-
-            for (final ControlFlowNode node : handlerNodes) {
-                output.writeLine(node.toString());
-            }
-
-            output.unindent();
-            output.writeLine();
-
-            System.out.println(output);
         }
 
         static void run(

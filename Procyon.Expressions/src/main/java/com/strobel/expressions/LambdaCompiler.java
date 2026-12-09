@@ -1495,26 +1495,8 @@ final class LambdaCompiler {
         assert TypeUtils.isAutoUnboxed(leftType) || TypeUtils.isAutoUnboxed(rightType);
 
         switch (op) {
-            case And: {
-                if (leftType == Types.Boolean) {
-                    emitLiftedBooleanAnd(leftType, rightType);
-                }
-                else {
-                    emitUnboxingBinaryArithmetic(op, leftType, rightType, resultType);
-                }
-                break;
-            }
-
-            case Or: {
-                if (leftType == Types.Boolean) {
-                    emitLiftedBooleanOr(leftType, rightType);
-                }
-                else {
-                    emitUnboxingBinaryArithmetic(op, leftType, rightType, resultType);
-                }
-                break;
-            }
-
+            case And:
+            case Or:
             case ExclusiveOr:
             case Add:
             case Subtract:
@@ -1618,62 +1600,6 @@ final class LambdaCompiler {
         freeLocal(rightStorage);
 
         return finalLeftType;
-    }
-
-    private void emitLiftedBooleanAnd(final Type<?> leftType, final Type<?> rightType) {
-        final Type<?> type = PrimitiveTypes.Boolean;
-        final Label returnFalse = generator.defineLabel();
-        final Label exit = generator.defineLabel();
-
-        final LocalBuilder rightStorage = getLocal(type);
-
-        generator.emitStore(rightStorage);
-
-        generator.emitConversion(leftType, PrimitiveTypes.Boolean);
-        generator.emit(OpCode.IFEQ, returnFalse);
-
-        generator.emitLoad(rightStorage);
-        generator.emitConversion(rightType, PrimitiveTypes.Boolean);
-        generator.emit(OpCode.IFEQ, returnFalse);
-
-        generator.emitBoolean(true);
-        generator.emitGoto(exit);
-
-        generator.markLabel(returnFalse);
-        generator.emitBoolean(false);
-        generator.emitGoto(exit);
-
-        generator.markLabel(exit);
-
-        freeLocal(rightStorage);
-    }
-
-    private void emitLiftedBooleanOr(final Type<?> leftType, final Type<?> rightType) {
-        final Type<?> type = PrimitiveTypes.Boolean;
-        final Label returnTrue = generator.defineLabel();
-        final Label exit = generator.defineLabel();
-
-        final LocalBuilder rightStorage = getLocal(type);
-
-        generator.emitStore(rightStorage);
-
-        generator.emitConversion(leftType, PrimitiveTypes.Boolean);
-        generator.emit(OpCode.IFNE, returnTrue);
-
-        generator.emitLoad(rightStorage);
-        generator.emitConversion(rightType, PrimitiveTypes.Boolean);
-        generator.emit(OpCode.IFNE, returnTrue);
-
-        generator.emitBoolean(false);
-        generator.emitGoto(exit);
-
-        generator.markLabel(returnTrue);
-        generator.emitBoolean(true);
-        generator.emitGoto(exit);
-
-        generator.markLabel(exit);
-
-        freeLocal(rightStorage);
     }
 
     private void emitObjectBinaryOp(final ExpressionType op) {

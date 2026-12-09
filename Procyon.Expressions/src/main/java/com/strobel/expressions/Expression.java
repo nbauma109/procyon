@@ -2917,7 +2917,7 @@ public abstract class Expression {
 
         // if we have a non-boolean user-defined equals, we don't want it.
         if (comparison != null &&
-            TypeUtils.hasIdentityPrimitiveOrBoxingConversion(comparison.getReturnType(), PrimitiveTypes.Boolean)) {
+            !TypeUtils.hasIdentityPrimitiveOrBoxingConversion(comparison.getReturnType(), PrimitiveTypes.Boolean)) {
 
             throw Error.equalityMustReturnBoolean(comparison);
         }
