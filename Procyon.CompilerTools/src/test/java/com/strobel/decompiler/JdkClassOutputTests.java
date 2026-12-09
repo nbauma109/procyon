@@ -91,6 +91,7 @@ public class JdkClassOutputTests {
         final String coloured = render(language, settings, new AnsiTextOutput());
 
         assertFalse(plain, plain.contains("could not be decompiled"));
+        assertFalse(plain, plain.contains("!!! ERROR"));
         // A syntax tree which fails to build is rendered as a stack trace.
         assertFalse(plain, plain.contains("at com.strobel."));
         assertEquals(plain, ESCAPE_SEQUENCE.matcher(coloured).replaceAll(""));

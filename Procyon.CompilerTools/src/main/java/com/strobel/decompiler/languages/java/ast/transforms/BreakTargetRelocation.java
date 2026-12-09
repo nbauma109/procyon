@@ -112,21 +112,24 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
      * all of its sections jump beyond an enclosing statement.  Java rejects unreachable statements.
      */
     private static void removeUnreachableBreaks(final AstNode method) {
-        final List<Statement> unreachable = new ArrayList<>();
+        final List<AstNode> nodes = new ArrayList<>();
 
         for (final AstNode node : method.getDescendantsAndSelf()) {
+            nodes.add(node);
+        }
+
+        // Inner statements first, as removing a break can stop an enclosing switch from completing normally.
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            final AstNode node = nodes.get(i);
+
             if (node instanceof SwitchStatement &&
                 node.getNextSibling() instanceof BreakStatement &&
                 // The branches of an if statement are siblings too, but they are not one after the other.
                 node.getRole() == node.getNextSibling().getRole() &&
                 !canCompleteNormally((SwitchStatement) node)) {
 
-                unreachable.add((Statement) node.getNextSibling());
+                node.getNextSibling().remove();
             }
-        }
-
-        for (final Statement statement : unreachable) {
-            statement.remove();
         }
     }
 

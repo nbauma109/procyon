@@ -160,8 +160,8 @@ public final class JavaNameResolver {
                         }
                         results.addAll(methodResults);
 
-                        // The parameters of a method hide those of the lambda around its class.
-                        if (mode == NameResolveMode.EXPRESSION) {
+                        // The parameters of a method hide those of the lambda around its class: a type parameter does not.
+                        if (mode == NameResolveMode.EXPRESSION && any(methodResults, Predicates.instanceOf(ParameterDefinition.class))) {
                             return results;
                         }
                     }
