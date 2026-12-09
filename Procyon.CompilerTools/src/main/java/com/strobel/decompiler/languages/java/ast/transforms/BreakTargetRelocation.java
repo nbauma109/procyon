@@ -117,6 +117,8 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         for (final AstNode node : method.getDescendantsAndSelf()) {
             if (node instanceof SwitchStatement &&
                 node.getNextSibling() instanceof BreakStatement &&
+                // The branches of an if statement are siblings too, but they are not one after the other.
+                node.getRole() == node.getNextSibling().getRole() &&
                 !canCompleteNormally((SwitchStatement) node)) {
 
                 unreachable.add((Statement) node.getNextSibling());

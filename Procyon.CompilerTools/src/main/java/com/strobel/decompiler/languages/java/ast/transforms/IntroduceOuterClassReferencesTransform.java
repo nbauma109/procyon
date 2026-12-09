@@ -358,14 +358,29 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
 
     private static boolean declares(final AstNode scope, final String name) {
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
-            if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName()) ||
-                descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) {
-
+            if (name.equals(declaredName(descendant))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** The name a node declares as a parameter, a variable, a caught exception or a loop variable. */
+    private static String declaredName(final AstNode node) {
+        if (node instanceof ParameterDeclaration) {
+            return ((ParameterDeclaration) node).getName();
+        }
+
+        if (node instanceof VariableInitializer) {
+            return ((VariableInitializer) node).getName();
+        }
+
+        if (node instanceof CatchClause) {
+            return ((CatchClause) node).getVariableName();
+        }
+
+        return node instanceof ForEachStatement ? ((ForEachStatement) node).getVariableName() : null;
     }
 
     @Override

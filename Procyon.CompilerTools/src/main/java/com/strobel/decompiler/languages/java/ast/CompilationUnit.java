@@ -126,7 +126,8 @@ public class CompilationUnit extends AstNode {
                 final List<AstNode> children = new ArrayList<>();
 
                 for (final AstNode child : parent.getChildren()) {
-                    final boolean isInnerType = child instanceof TypeDeclaration && child.getRole() == Roles.TYPE_MEMBER;
+                    final boolean isInnerType = child instanceof TypeDeclaration && child.getRole() == Roles.TYPE_MEMBER ||
+                                                innerTypesOnly && child instanceof EnumValueDeclaration;
 
                     if (innerTypesOnly ? isInnerType
                                        : !(child instanceof Statement || child instanceof Expression) &&
