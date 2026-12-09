@@ -71,6 +71,7 @@ public class ConstructorDeclaration extends EntityDeclaration {
                    matchAnnotationsAndModifiers(otherDeclaration, match) &&
                    getTypeParameters().matches(otherDeclaration.getTypeParameters(), match) &&
                    getParameters().matches(otherDeclaration.getParameters(), match) &&
+                   getThrownTypes().matches(otherDeclaration.getThrownTypes(), match) &&
                    getBody().matches(otherDeclaration.getBody(), match);
         }
 

@@ -809,9 +809,12 @@ final class LambdaCompiler {
         final Expression right = node.getRight();
         final ExpressionType rightNodeType = right.getNodeType();
 
+        // Only x = x + 1 or x = x - 1 on a local can be an increment of that local.
         if ((rightNodeType == ExpressionType.Increment ||
              rightNodeType == ExpressionType.Decrement) &&
-            right.getType() == PrimitiveTypes.Integer) {
+            right.getType() == PrimitiveTypes.Integer &&
+            ((UnaryExpression) right).getOperand() == variable &&
+            ((UnaryExpression) right).getMethod() == null) {
 
             final LocalBuilder local = _scope.getLocalForVariable(variable);
 

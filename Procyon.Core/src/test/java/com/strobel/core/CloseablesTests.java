@@ -67,8 +67,8 @@ public class CloseablesTests {
     public void escapesTheCharactersAnIdentifierCannotHold() {
         assertEquals("name", StringUtilities.escapeIdentifier("name", false));
         assertEquals("a\\u002db", StringUtilities.escapeIdentifier("a-b", false));
-        assertEquals("ab\\u00e9", StringUtilities.escapeIdentifier("abé", false));
-        assertEquals("abé", StringUtilities.escapeIdentifier("abé", true));
+        assertEquals("ab\\u00e9", StringUtilities.escapeIdentifier("ab\u00e9", false));
+        assertEquals("ab\u00e9", StringUtilities.escapeIdentifier("ab\u00e9", true));
         assertEquals("", StringUtilities.escapeIdentifier("", true));
     }
 }

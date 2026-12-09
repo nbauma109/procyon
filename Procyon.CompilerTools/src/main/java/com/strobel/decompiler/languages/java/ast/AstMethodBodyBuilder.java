@@ -3264,7 +3264,8 @@ public class AstMethodBodyBuilder {
         }
 
         for (final MethodDefinition method : type.getDeclaredMethods()) {
-            if (!method.isStatic() && !isPublicObjectMethod(method)) {
+            // A private method is not inherited and a bridge only forwards to another declaration.
+            if (!method.isStatic() && !method.isPrivate() && !method.isBridgeMethod() && !isPublicObjectMethod(method)) {
                 declarations.put(signatureOf(method), method);
             }
         }
