@@ -267,9 +267,7 @@ public final class Frame {
                 t = inputLocals.get(i);
             }
 
-            if (initializations != null) {
-                t = initialize(initializations, t);
-            }
+            t = initialize(initializations, t);
 
             changed |= merge(t, nextLocals, i);
         }
@@ -286,9 +284,7 @@ public final class Frame {
         for (int i = 0, max = Math.min(nextStackSize, inputStackSize); i < max; i++) {
             t = inputStack.get(i);
 
-            if (initializations != null) {
-                t = initialize(initializations, t);
-            }
+            t = initialize(initializations, t);
 
             changed |= merge(t, nextStack, i);
         }
@@ -296,9 +292,7 @@ public final class Frame {
         for (int i = inputStackSize, max = Math.min(nextStackSize, outputStackSize); i < max; i++) {
             t = outputStack.get(i);
 
-            if (initializations != null) {
-                t = initialize(initializations, t);
-            }
+            t = initialize(initializations, t);
 
             changed |= merge(t, nextStack, i);
         }
@@ -338,7 +332,8 @@ public final class Frame {
     }
 
     private static FrameValue initialize(final Map<Instruction, TypeReference> initializations, FrameValue t) {
-        if (t == null) {
+        // Without initializations, or without a value, there is nothing to replace.
+        if (t == null || initializations == null) {
             return t;
         }
 

@@ -255,6 +255,16 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             replacement = name + i;
         }
 
+        renameIn(scope, name, replacement);
+
+        if (shadowing instanceof Variable) {
+            ((Variable) shadowing).setName(replacement);
+        }
+
+        return true;
+    }
+
+    private static void renameIn(final AstNode scope, final String name, final String replacement) {
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
             if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())) {
                 ((ParameterDeclaration) descendant).setName(replacement);
@@ -269,12 +279,6 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
                 ((IdentifierExpression) descendant).setIdentifier(replacement);
             }
         }
-
-        if (shadowing instanceof Variable) {
-            ((Variable) shadowing).setName(replacement);
-        }
-
-        return true;
     }
 
     private static boolean declares(final AstNode scope, final String name) {
