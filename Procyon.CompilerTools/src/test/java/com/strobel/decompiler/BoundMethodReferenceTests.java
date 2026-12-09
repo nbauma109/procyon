@@ -239,6 +239,42 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Arguments", text);
     }
 
+    @Test
+    public void castsAMethodReferenceToAnInterfaceWhoseFunctionIsNamedLikeAnObjectMethod() throws IOException {
+        final File source = folder.newFile("Named.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Named {",
+                "    interface Same { boolean equals(String text); }",
+                "    interface Check { boolean test(String text); }",
+                "    static boolean same(String text) { return true; }",
+                "    static boolean same(Integer number) { return true; }",
+                "    static void pick(Same same) { }",
+                "    static void pick(Check check) { }",
+                "    public static void run() { pick((Same) Named::same); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("named-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Named.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Named", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");

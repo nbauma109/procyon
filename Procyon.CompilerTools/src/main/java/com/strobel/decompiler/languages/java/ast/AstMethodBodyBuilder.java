@@ -3230,8 +3230,8 @@ public class AstMethodBodyBuilder {
 
         for (final MethodDefinition method : type.getDeclaredMethods()) {
             if (method.isAbstract() && !method.isStatic() && !isPublicObjectMethod(method)) {
-                // A redeclaration in a subinterface is the same method.
-                abstractMethods.putIfAbsent(method.getName() + '/' + method.getParameters().size(), method);
+                // A redeclaration in a subinterface is the same method: one with the same parameter types.
+                abstractMethods.putIfAbsent(signatureOf(method), method);
             }
         }
 
@@ -3244,12 +3244,24 @@ public class AstMethodBodyBuilder {
         }
     }
 
+    private static String signatureOf(final MethodDefinition method) {
+        final StringBuilder signature = new StringBuilder(method.getName()).append('(');
+
+        for (final ParameterDefinition parameter : method.getParameters()) {
+            signature.append(parameter.getParameterType().getErasedSignature());
+        }
+
+        return signature.append(')').toString();
+    }
+
+    /** Tells whether an interface may declare the method without it being a function: those of {@code Object}. */
     private static boolean isPublicObjectMethod(final MethodDefinition method) {
         final String name = method.getName();
-        final int parameters = method.getParameters().size();
+        final List<ParameterDefinition> parameters = method.getParameters();
 
-        return "equals".equals(name) && parameters == 1 ||
-               ("hashCode".equals(name) || "toString".equals(name)) && parameters == 0;
+        return "equals".equals(name) && parameters.size() == 1 &&
+               CommonTypeReferences.Object.isEquivalentTo(parameters.get(0).getParameterType()) ||
+               ("hashCode".equals(name) || "toString".equals(name)) && parameters.isEmpty();
     }
 
     /** Tells whether a method reference may fit both functional methods: those take as many arguments and both return something, or nothing. */
