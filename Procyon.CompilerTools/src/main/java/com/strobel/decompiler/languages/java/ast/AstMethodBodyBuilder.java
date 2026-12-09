@@ -3212,25 +3212,21 @@ public class AstMethodBodyBuilder {
 
     /** The only abstract method of an interface and its superinterfaces, or {@code null} when it has none or several. */
     private static MethodDefinition functionalMethod(final TypeDefinition type) {
-        final Map<String, MethodDefinition> abstractMethods = new HashMap<>();
-        final Set<String> defaultMethods = new HashSet<>();
-
-        collectMethods(type, abstractMethods, defaultMethods, new HashSet<String>());
-
-        // A default method of a subinterface implements what a superinterface declares abstract.
-        abstractMethods.keySet().removeAll(defaultMethods);
+        final Map<String, MethodDefinition> abstractMethods = abstractMethodsOf(type);
 
         return abstractMethods.size() == 1 ? abstractMethods.values().iterator().next() : null;
     }
 
-    private static void collectMethods(
-        final TypeDefinition type,
-        final Map<String, MethodDefinition> abstractMethods,
-        final Set<String> defaultMethods,
-        final Set<String> visited) {
+    /** The abstract methods an interface has: what it declares overrides what its superinterfaces declare. */
+    private static Map<String, MethodDefinition> abstractMethodsOf(final TypeDefinition type) {
+        final Map<String, MethodDefinition> abstractMethods = new HashMap<>();
 
-        if (!visited.add(type.getInternalName())) {
-            return;
+        for (final TypeReference superInterface : type.getExplicitInterfaces()) {
+            final TypeDefinition resolved = superInterface.resolve();
+
+            if (resolved != null) {
+                abstractMethods.putAll(abstractMethodsOf(resolved));
+            }
         }
 
         for (final MethodDefinition method : type.getDeclaredMethods()) {
@@ -3239,21 +3235,15 @@ public class AstMethodBodyBuilder {
             }
 
             if (method.isAbstract()) {
-                // A redeclaration in a subinterface is the same method: one with the same parameter types.
-                abstractMethods.putIfAbsent(signatureOf(method), method);
+                abstractMethods.put(signatureOf(method), method);
             }
             else {
-                defaultMethods.add(signatureOf(method));
+                // A default method implements what a superinterface declares abstract.
+                abstractMethods.remove(signatureOf(method));
             }
         }
 
-        for (final TypeReference superInterface : type.getExplicitInterfaces()) {
-            final TypeDefinition resolved = superInterface.resolve();
-
-            if (resolved != null) {
-                collectMethods(resolved, abstractMethods, defaultMethods, visited);
-            }
-        }
+        return abstractMethods;
     }
 
     private static String signatureOf(final MethodDefinition method) {

@@ -255,7 +255,7 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             replacement = name + i;
         }
 
-        renameIn(scope, name, replacement);
+        renameIn(scope, name, replacement, shadowing);
 
         if (shadowing instanceof Variable) {
             ((Variable) shadowing).setName(replacement);
@@ -264,22 +264,35 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         return true;
     }
 
-    private static void renameIn(final AstNode scope, final String name, final String replacement) {
+    private static void renameIn(final AstNode scope, final String name, final String replacement, final Object shadowing) {
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
-            if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())) {
+            if (!isBoundTo(descendant, shadowing)) {
+                continue;
+            }
+
+            if (descendant instanceof ParameterDeclaration) {
                 ((ParameterDeclaration) descendant).setName(replacement);
             }
-            else if (descendant instanceof VariableInitializer && !(descendant.getParent() instanceof FieldDeclaration) &&
-                     name.equals(((VariableInitializer) descendant).getName())) {
+            else if (descendant instanceof VariableInitializer) {
                 ((VariableInitializer) descendant).setName(replacement);
             }
-            else if (descendant instanceof IdentifierExpression &&
-                     name.equals(((IdentifierExpression) descendant).getIdentifier()) &&
-                     descendant.getUserData(Keys.MEMBER_REFERENCE) == null) {
-
+            else if (descendant instanceof IdentifierExpression && name.equals(((IdentifierExpression) descendant).getIdentifier())) {
                 ((IdentifierExpression) descendant).setIdentifier(replacement);
             }
         }
+    }
+
+    /** Tells whether a declaration or a use is of the variable itself, not of another which has the same name. */
+    private static boolean isBoundTo(final AstNode node, final Object shadowing) {
+        final Variable variable = node.getUserData(Keys.VARIABLE);
+
+        if (variable != null && (variable == shadowing ||
+                                 variable.getOriginalParameter() != null && variable.getOriginalParameter() == shadowing)) {
+            return true;
+        }
+
+        return node instanceof ParameterDeclaration && node.getUserData(Keys.PARAMETER_DEFINITION) == shadowing ||
+               node instanceof VariableInitializer && node.getParent().getUserData(Keys.VARIABLE) == shadowing;
     }
 
     private static boolean declares(final AstNode scope, final String name) {

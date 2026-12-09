@@ -348,6 +348,81 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Results", text);
     }
 
+    @Test
+    public void doesNotCastToAnInterfaceWithTwoAbstractMethodsOfTheSameName() throws IOException {
+        final File source = folder.newFile("Several.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Several {",
+                "    interface Two { void accept(String text); void accept(Integer number); }",
+                "    interface Printer { void print(String text); }",
+                "    static void emit(String text) { }",
+                "    static void emit(Integer number) { }",
+                "    static void pick(Two two) { }",
+                "    static void pick(Printer printer) { }",
+                "    public static void run() { pick((Printer) Several::emit); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("several-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Several.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        // Two has two functions, so it is no target of a method reference: nothing competes with Printer.
+        assertFalse(text, text.contains("(Printer)"));
+        assertRecompiles("Several", text);
+    }
+
+    @Test
+    public void keepsAnAbstractRedeclarationOfADefaultAsTheFunction() throws IOException {
+        final File source = folder.newFile("Redeclared.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Redeclared {",
+                "    interface Base { default void accept(String text) { } }",
+                "    interface A extends Base { void accept(String text); }",
+                "    interface B { void accept(String text); }",
+                "    static void emit(String text) { }",
+                "    static void emit(Integer number) { }",
+                "    static void pick(A a) { }",
+                "    static void pick(B b) { }",
+                "    public static void run() { pick((A) Redeclared::emit); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("redeclared-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Redeclared.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Redeclared", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");
