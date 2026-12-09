@@ -3300,7 +3300,9 @@ public class AstMethodBodyBuilder {
 
         // A method reference may return a wider type than the one named, which only a cast tolerates:
         // an Object method reference does not fit a Supplier<String>.
-        if (any(((InvocationExpression) value).getArguments(), MethodGroupExpression.class::isInstance)) {
+        if (any(((InvocationExpression) value).getArguments(), MethodGroupExpression.class::isInstance) ||
+            any(((InvocationExpression) value).getArguments(), a -> returnsWiderThan(a, type))) {
+
             return false;
         }
 
@@ -3337,6 +3339,33 @@ public class AstMethodBodyBuilder {
         access.getTypeArguments().clear();
         access.getTypeArguments().add(_astBuilder.convertType(type, options));
         return true;
+    }
+
+    /** Tells whether an argument is a lambda which returns a single expression of a type which does not fit the given one. */
+    private boolean returnsWiderThan(final Expression argument, final TypeReference type) {
+        if (!(argument instanceof LambdaExpression)) {
+            return false;
+        }
+
+        final AstNode body = ((LambdaExpression) argument).getBody();
+        final Expression returned;
+
+        if (body instanceof Expression) {
+            returned = (Expression) body;
+        }
+        else if (body instanceof BlockStatement && ((BlockStatement) body).getStatements().hasSingleElement() &&
+                 ((BlockStatement) body).getStatements().firstOrNullObject() instanceof ReturnStatement) {
+            returned = ((ReturnStatement) ((BlockStatement) body).getStatements().firstOrNullObject()).getExpression();
+        }
+        else {
+            return false;
+        }
+
+        final ResolveResult result = new JavaResolver(_context).apply(returned);
+
+        return result == null ||
+               result.getType() == null ||
+               !MetadataHelper.isAssignableFrom(type, result.getType());
     }
 
     /**

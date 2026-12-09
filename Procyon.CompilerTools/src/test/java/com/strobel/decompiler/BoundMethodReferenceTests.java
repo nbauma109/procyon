@@ -96,6 +96,41 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Example", text);
     }
 
+    @Test
+    public void keepsTheCastWhichSelectsAnOverloadOfAGenericLambdaResult() throws IOException {
+        final File source = folder.newFile("Lambdas.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "import java.util.function.Supplier;",
+                "public class Lambdas {",
+                "    static Object value() { return \"x\"; }",
+                "    static <T> T make(Supplier<T> supplier) { return supplier.get(); }",
+                "    static String pick(String text) { return \"S\" + text; }",
+                "    static String pick(Integer number) { return \"I\" + number; }",
+                "    public static String run() { return pick((String) make(() -> value())); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("lambdas");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Lambdas.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Lambdas", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");
