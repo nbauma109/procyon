@@ -79,10 +79,10 @@ public class BytecodeReplayTests {
             int index = 0;
             while (entries.hasMoreElements() && report.count < limit) {
                 final String entry = entries.nextElement().getName();
-                if (entry.endsWith(".class") && !entry.startsWith("META-INF/") && !entry.equals("module-info.class")) {
-                    if (index++ % SAMPLING_INTERVAL == 0) {
-                        replayArchiveClass(loader, entry, report);
-                    }
+                final boolean isClass = entry.endsWith(".class") && !entry.startsWith("META-INF/") &&
+                                        !entry.equals("module-info.class");
+                if (isClass && index++ % SAMPLING_INTERVAL == 0) {
+                    replayArchiveClass(loader, entry, report);
                 }
             }
             report.print(archive.getName());
