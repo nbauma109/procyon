@@ -216,7 +216,7 @@ final class DefaultBinder extends Binder {
     /** Tells whether a parameterized parameter takes an argument of a raw type, as an unchecked conversion. */
     private static boolean acceptsRawArgument(final Type<?> parameterType, final Type<?> argumentType) {
         // A type which is still being built has no class to compare yet.
-        if (argumentType instanceof TypeBuilder<?> && !((TypeBuilder<?>) argumentType).isCreated()) {
+        if (isUncreated(argumentType) || isUncreated(parameterType)) {
             return false;
         }
 
@@ -224,6 +224,10 @@ final class DefaultBinder extends Binder {
                parameterType.isGenericType() &&
                !parameterType.isGenericParameter() &&
                parameterType.getErasedClass().isAssignableFrom(argumentType.getErasedClass());
+    }
+
+    private static boolean isUncreated(final Type<?> type) {
+        return type instanceof TypeBuilder<?> && !((TypeBuilder<?>) type).isCreated();
     }
 
     /** Tells whether the parameter types describe a call of a method. */

@@ -269,7 +269,8 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())) {
                 ((ParameterDeclaration) descendant).setName(replacement);
             }
-            else if (descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) {
+            else if (descendant instanceof VariableInitializer && !(descendant.getParent() instanceof FieldDeclaration) &&
+                     name.equals(((VariableInitializer) descendant).getName())) {
                 ((VariableInitializer) descendant).setName(replacement);
             }
             else if (descendant instanceof IdentifierExpression &&

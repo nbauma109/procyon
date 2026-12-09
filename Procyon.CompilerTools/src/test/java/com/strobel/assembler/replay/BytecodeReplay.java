@@ -412,7 +412,15 @@ final class BytecodeReplay {
                 code.emit(opcode, ((Number) instruction.getOperand(0)).shortValue());
                 break;
             case Local:
-                code.emit(opcode, (byte) ((VariableReference) instruction.getOperand(0)).getSlot());
+                final int parameterSlot = ((VariableReference) instruction.getOperand(0)).getSlot();
+
+                // The wide form takes a slot of two bytes.
+                if (instruction.getOpCode().name().endsWith("_W")) {
+                    code.emit(opcode, (short) parameterSlot);
+                }
+                else {
+                    code.emit(opcode, (byte) parameterSlot);
+                }
                 break;
             case LocalI1:
                 final int slot = ((VariableReference) instruction.getOperand(0)).getSlot();

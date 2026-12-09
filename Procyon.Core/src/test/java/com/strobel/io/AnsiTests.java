@@ -92,10 +92,10 @@ public class AnsiTests {
                                                          new PrintStream(err, true, "UTF-8"))) {
             ansi.out("a");
             ansi.outLine("b");
-            ansi.outFormat("%d", 1);
+            ansi.outFormat("%s", 1);
             ansi.err("a");
             ansi.errLine("b");
-            ansi.errFormat("%d", 1);
+            ansi.errFormat("%s", 1);
         }
 
         assertEquals(ansi.colorize("a") + ansi.colorize("b") + System.lineSeparator() + ansi.colorize("1"),

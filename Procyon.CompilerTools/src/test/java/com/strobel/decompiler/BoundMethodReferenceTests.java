@@ -275,6 +275,79 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Named", text);
     }
 
+    @Test
+    public void findsTheFunctionOfAnInterfaceWhichOverridesAnInheritedOneWithADefault() throws IOException {
+        final File source = folder.newFile("Defaults.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Defaults {",
+                "    interface Base { void reset(); }",
+                "    interface A extends Base { default void reset() { } void accept(String text); }",
+                "    interface B { void accept(String text); }",
+                "    static void emit(String text) { }",
+                "    static void emit(Integer number) { }",
+                "    static void pick(A a) { }",
+                "    static void pick(B b) { }",
+                "    public static void run() { pick((A) Defaults::emit); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("defaults-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Defaults.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Defaults", text);
+    }
+
+    @Test
+    public void castsAMethodReferenceWhichFitsAFunctionReturningNothingAndOneReturningAValue() throws IOException {
+        final File source = folder.newFile("Results.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Results {",
+                "    interface Void1 { void accept(String text); }",
+                "    interface Result1 { String accept(String text); }",
+                "    static String emit(String text) { return text; }",
+                "    static String emit(Integer number) { return \"n\"; }",
+                "    static void pick(Void1 action) { }",
+                "    static void pick(Result1 function) { }",
+                "    public static void run() { pick((Void1) Results::emit); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("results-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Results.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Results", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");

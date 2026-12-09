@@ -75,7 +75,8 @@ public class IdentifierAndTextNodeTests {
         printer.decreaseIndent();
         printer.flush();
 
-        assertEquals("1,2,1,5;2.5", writer.toString());
+        // The calls without a locale format the digits as the default locale does.
+        assertEquals(String.format("%d,%d,", 1, 2) + "1,5;2.5", writer.toString());
 
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         final ByteArrayOutputStream buffered = new ByteArrayOutputStream();

@@ -37,6 +37,20 @@ public class StackMapAnalyzerTests {
     }
 
     @Test
+    public void aMergeKeepsOnlyTheLocalsAllPathsShare() {
+        final Frame three = frame(new FrameValue[]{FrameValue.INTEGER, FrameValue.INTEGER, FrameValue.INTEGER});
+        final Frame two = frame(new FrameValue[]{FrameValue.INTEGER, FrameValue.INTEGER});
+        final Frame handler = Frame.forHandler(new FrameValue[]{FrameValue.INTEGER});
+
+        // The first path into a handler gives it its locals, and a path with fewer of them takes some away.
+        final Frame first = Frame.merge(three, three, handler, null);
+
+        assertEquals(3, first.getLocalValues().size());
+        assertEquals(2, Frame.merge(two, two, first, null).getLocalValues().size());
+        assertEquals(2, Frame.merge(three, three, Frame.merge(two, two, first, null), null).getLocalValues().size());
+    }
+
+    @Test
     public void computesNoFramesForStraightLineMethod() {
         assertTrue(StackMapAnalyzer.computeStackMapTable(method("identity").getBody()).isEmpty());
     }

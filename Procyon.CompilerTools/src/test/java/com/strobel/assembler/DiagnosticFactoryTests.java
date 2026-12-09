@@ -169,7 +169,7 @@ public class DiagnosticFactoryTests {
 
             final String message = describe(factory, arguments);
 
-            if (message != null && (message.trim().isEmpty() || message.contains("%s") || message.contains("{0}"))) {
+            if (message == null || (message.trim().isEmpty() || message.contains("%s") || message.contains("{0}"))) {
                 problems.add(factory.getName() + ": " + message);
             }
         }

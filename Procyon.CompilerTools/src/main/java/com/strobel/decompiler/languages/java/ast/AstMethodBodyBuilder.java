@@ -3213,15 +3213,20 @@ public class AstMethodBodyBuilder {
     /** The only abstract method of an interface and its superinterfaces, or {@code null} when it has none or several. */
     private static MethodDefinition functionalMethod(final TypeDefinition type) {
         final Map<String, MethodDefinition> abstractMethods = new HashMap<>();
+        final Set<String> defaultMethods = new HashSet<>();
 
-        collectAbstractMethods(type, abstractMethods, new HashSet<String>());
+        collectMethods(type, abstractMethods, defaultMethods, new HashSet<String>());
+
+        // A default method of a subinterface implements what a superinterface declares abstract.
+        abstractMethods.keySet().removeAll(defaultMethods);
 
         return abstractMethods.size() == 1 ? abstractMethods.values().iterator().next() : null;
     }
 
-    private static void collectAbstractMethods(
+    private static void collectMethods(
         final TypeDefinition type,
         final Map<String, MethodDefinition> abstractMethods,
+        final Set<String> defaultMethods,
         final Set<String> visited) {
 
         if (!visited.add(type.getInternalName())) {
@@ -3229,9 +3234,16 @@ public class AstMethodBodyBuilder {
         }
 
         for (final MethodDefinition method : type.getDeclaredMethods()) {
-            if (method.isAbstract() && !method.isStatic() && !isPublicObjectMethod(method)) {
+            if (method.isStatic() || isPublicObjectMethod(method)) {
+                continue;
+            }
+
+            if (method.isAbstract()) {
                 // A redeclaration in a subinterface is the same method: one with the same parameter types.
                 abstractMethods.putIfAbsent(signatureOf(method), method);
+            }
+            else {
+                defaultMethods.add(signatureOf(method));
             }
         }
 
@@ -3239,7 +3251,7 @@ public class AstMethodBodyBuilder {
             final TypeDefinition resolved = superInterface.resolve();
 
             if (resolved != null) {
-                collectAbstractMethods(resolved, abstractMethods, visited);
+                collectMethods(resolved, abstractMethods, defaultMethods, visited);
             }
         }
     }
@@ -3264,12 +3276,11 @@ public class AstMethodBodyBuilder {
                ("hashCode".equals(name) || "toString".equals(name)) && parameters.isEmpty();
     }
 
-    /** Tells whether a method reference may fit both functional methods: those take as many arguments and both return something, or nothing. */
+    /** Tells whether a method reference may fit both functional methods: those take as many arguments (one which returns a value also fits a function which returns nothing). */
     private static boolean sameShape(final MethodDefinition first, final MethodDefinition second) {
         return first != null &&
                second != null &&
-               first.getParameters().size() == second.getParameters().size() &&
-               (first.getReturnType().getSimpleType() == JvmType.Void) == (second.getReturnType().getSimpleType() == JvmType.Void);
+               first.getParameters().size() == second.getParameters().size();
     }
 
     /**

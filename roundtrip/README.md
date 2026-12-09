@@ -100,5 +100,7 @@ On CI, the job aggregating the coverage replays methods of the round-trip projec
 
 Multiple archives can be separated by the platform path separator. Generated
 class bytes are kept in memory. Only the fixed standard-library subset is
-invoked for behavioral comparisons; additional archives are structurally
-validated without loading their original classes into the JVM.
+invoked for behavioral comparisons; the methods of additional archives are never
+invoked, but their classes are loadable: the archives are on the class path of the
+tests, which resolve the receivers of instance methods through it, so they must be
+loadable by the JVM running the tests.
