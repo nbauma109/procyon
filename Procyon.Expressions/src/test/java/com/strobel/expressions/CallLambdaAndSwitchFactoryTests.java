@@ -72,7 +72,9 @@ public class CallLambdaAndSwitchFactoryTests extends AbstractExpressionTest {
         assertEquals("increment", namedTail.getName());
         assertNull(plain.getName());
         assertTrue(tail.isTailCall());
+        assertTrue(namedTail.isTailCall());
         assertFalse(plain.isTailCall());
+        assertFalse(named.isTailCall());
     }
 
     @Test
@@ -109,6 +111,8 @@ public class CallLambdaAndSwitchFactoryTests extends AbstractExpressionTest {
         assertEquals("hey!", listed.compile().apply("hey"));
         assertEquals("hey!", listedTail.compile().apply("hey"));
         assertEquals(function, plain.getType());
+        assertTrue(namedTail.isTailCall());
+        assertFalse(named.isTailCall());
     }
 
     @Test

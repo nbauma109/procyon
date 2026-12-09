@@ -2144,7 +2144,16 @@ public class CodeGenerator {
 
         Arrays.sort(ordered);
 
-        return ordered;
+        // A key which is given twice is still only one case.
+        int count = 0;
+
+        for (int i = 0; i < ordered.length; i++) {
+            if (i == 0 || ordered[i] != ordered[i - 1]) {
+                ordered[count++] = ordered[i];
+            }
+        }
+
+        return count == ordered.length ? ordered : Arrays.copyOf(ordered, count);
     }
 
     public void emitSwitch(final int[] keys, final SwitchCallback callback) {

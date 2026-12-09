@@ -2419,7 +2419,7 @@ public abstract class Expression {
         final boolean tailCall,
         final ParameterExpression... parameters) {
 
-        return lambda(null, name, body, false, arrayToList(parameters));
+        return lambda(null, name, body, tailCall, arrayToList(parameters));
     }
 
     public static LambdaExpression<?> lambda(
@@ -2470,7 +2470,7 @@ public abstract class Expression {
         final boolean tailCall,
         final ParameterExpression... parameters) {
 
-        return lambda(interfaceType, name, body, false, arrayToList(parameters));
+        return lambda(interfaceType, name, body, tailCall, arrayToList(parameters));
     }
 
     public static <T> LambdaExpression<T> lambda(
