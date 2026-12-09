@@ -1,6 +1,8 @@
 package com.strobel.decompiler.languages.java.ast;
 
 import com.strobel.assembler.metadata.BuiltinTypes;
+import com.strobel.assembler.metadata.FieldDefinition;
+import com.strobel.assembler.metadata.GenericParameter;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.decompiler.ast.Variable;
 import org.junit.Test;
@@ -109,5 +111,35 @@ public class JavaNameResolverTests {
     @Test
     public void findsNothingForANodeWithoutAnAncestor() {
         assertFalse(JavaNameResolver.resolve("anything", new IdentifierExpression("anything")).hasMatch());
+    }
+
+    @Test
+    public void aFieldWinsOverATypeParameterOfTheMethodWhichHasTheSameName() {
+        final FieldDefinition field = new FieldDefinition(BuiltinTypes.Integer) {};
+        final FieldDeclaration fieldDeclaration = new FieldDeclaration();
+        final TypeParameterDeclaration typeParameter = new TypeParameterDeclaration("T");
+        final GenericParameter parameter = new GenericParameter("T");
+        final IdentifierExpression use = new IdentifierExpression("T");
+        final MethodDeclaration method = new MethodDeclaration();
+        final TypeDeclaration type = new TypeDeclaration();
+
+        fieldDeclaration.setName("T");
+        fieldDeclaration.putUserData(Keys.FIELD_DEFINITION, field);
+        typeParameter.putUserData(Keys.TYPE_DEFINITION, parameter);
+        method.getTypeParameters().add(typeParameter);
+        method.setBody(new BlockStatement(new ExpressionStatement(use)));
+        type.getMembers().add(fieldDeclaration);
+        type.getMembers().add(method);
+
+        final NameResolveResult found = JavaNameResolver.resolve("T", use);
+
+        assertFalse(found.isAmbiguous());
+        assertEquals(1, found.getCandidates().size());
+        assertSame(field, found.getCandidates().get(0));
+
+        // Without the field, the type parameter is all there is.
+        fieldDeclaration.remove();
+
+        assertSame(parameter, JavaNameResolver.resolve("T", use).getCandidates().get(0));
     }
 }
