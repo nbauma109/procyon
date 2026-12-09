@@ -120,6 +120,39 @@ public class GeneratedProgramTests {
     }
 
     @Test
+    public void aDenseSwitchGivenItsKeysInReverseKeepsItsCompactTable() throws Exception {
+        final int[] keys = new int[0x2001];
+
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = keys.length - 1 - i;
+        }
+
+        // The default choice of a table must not depend on the order of the keys.
+        final Method method = define(PrimitiveTypes.Integer, Type.list(PrimitiveTypes.Integer), code -> {
+            code.emitLoadArgument(0);
+            code.emitSwitch(keys, new SwitchCallback() {
+                @Override
+                public void emitCase(final int key, final Label breakTarget) {
+                    code.emitInteger(1);
+                    code.emitReturn(PrimitiveTypes.Integer);
+                }
+
+                @Override
+                public void emitDefault(final Label breakTarget) {
+                    code.emitInteger(-1);
+                    code.emitReturn(PrimitiveTypes.Integer);
+                }
+            });
+            code.emitInteger(-2);
+            code.emitReturn(PrimitiveTypes.Integer);
+        });
+
+        assertEquals(1, method.invoke(null, 0));
+        assertEquals(1, method.invoke(null, 0x2000));
+        assertEquals(-1, method.invoke(null, 0x2001));
+    }
+
+    @Test
     public void switchesOnEnumsAndLeavesThroughTheBreakLabel() throws Exception {
         final TimeUnit[] keys = { TimeUnit.MICROSECONDS, TimeUnit.SECONDS, TimeUnit.DAYS };
         final Method method = define(PrimitiveTypes.Integer, Type.list(PrimitiveTypes.Integer), code -> {

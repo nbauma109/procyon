@@ -290,14 +290,16 @@ public class MethodHandleConstantRewriter extends AbstractHelperClassTransform {
 
             tryCatch.getCatchClauses().add(cc);
 
+            // The bare name assigns the blank final field; the reference keeps its link in structured output.
+            final IdentifierExpression handleTarget = new IdentifierExpression(Expression.MYSTERY_OFFSET, definition.fdHandle.getName());
+
+            handleTarget.putUserData(Keys.MEMBER_REFERENCE, definition.fdHandle);
+
             declaration.setBody(
                 new BlockStatement(handle,
                                    type,
                                    tryCatch,
-                                   new ExpressionStatement(
-                                       new AssignmentExpression(new IdentifierExpression(Expression.MYSTERY_OFFSET, definition.fdHandle.getName()),
-                                                                varReference(vHandle))
-                                   )
+                                   new ExpressionStatement(new AssignmentExpression(handleTarget, varReference(vHandle)))
                 )
             );
 

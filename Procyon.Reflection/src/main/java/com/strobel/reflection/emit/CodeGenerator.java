@@ -2139,20 +2139,30 @@ public class CodeGenerator {
         ObjectHashCodeMethod = Types.Object.getMethod("hashCode");
     }
 
+    private static int[] sortedKeys(final int[] keys) {
+        final int[] ordered = keys.clone();
+
+        Arrays.sort(ordered);
+
+        return ordered;
+    }
+
     public void emitSwitch(final int[] keys, final SwitchCallback callback) {
         VerifyArgument.notNull(keys, "keys");
 
+        // The density of the keys does not depend on the order they were given in.
+        final int[] ordered = sortedKeys(keys);
         final float density;
 
-        if (keys.length == 0) {
+        if (ordered.length == 0) {
             density = 0;
         }
         else {
-            density = (float)keys.length / tableSize(keys);
+            density = (float)ordered.length / tableSize(ordered);
         }
 
         emitSwitch(
-            keys,
+            ordered,
             callback, density >= 0.5f ? SwitchOptions.PreferTable
                                       : SwitchOptions.PreferLookup
         );
@@ -2166,15 +2176,12 @@ public class CodeGenerator {
         final Label breakTarget = defineLabel();
         final Label defaultLabel = defineLabel();
         final int start = offset();
-        final SwitchOptions resolvedOptions = resolveSwitchOptions(keys, options);
+        // Both kinds of switch need the keys in increasing order, which the caller may not have given.
+        final int[] ordered = sortedKeys(keys);
+        final SwitchOptions resolvedOptions = resolveSwitchOptions(ordered, options);
 
         try {
-            if (keys.length > 0) {
-                // Both kinds of switch need the keys in increasing order, which the caller may not have given.
-                final int[] ordered = keys.clone();
-
-                Arrays.sort(ordered);
-
+            if (ordered.length > 0) {
                 final int length = ordered.length;
                 final int minimum = ordered[0];
                 final int maximum = ordered[length - 1];
