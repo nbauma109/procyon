@@ -192,27 +192,7 @@ final class Helper {
         }
 
         if (sourceType instanceof TypeBuilder) {
-            final Set<Type<?>> examined = visited != null ? visited
-                                                          : Collections.newSetFromMap(new IdentityHashMap<Type<?>, Boolean>());
-
-            if (!examined.add(sourceType)) {
-                return false;
-            }
-
-            final Type<?> baseType = sourceType.getBaseType();
-
-            if (baseType != null && isAssignable(baseType, targetType, examined)) {
-                return true;
-            }
-
-            // An interface has no base type, and a class may implement the target.
-            for (final Type<?> interfaceType : sourceType.getExplicitInterfaces()) {
-                if (isAssignable(interfaceType, targetType, examined)) {
-                    return true;
-                }
-            }
-
-            return targetType == Types.Object;
+            return isBuilderAssignable(sourceType, targetType, visited);
         }
 
         if (targetType instanceof TypeBuilder) {
@@ -223,6 +203,30 @@ final class Helper {
         }
 
         return isConvertible(sourceType, targetType);
+    }
+
+    private static boolean isBuilderAssignable(final Type<?> builder, final Type<?> targetType, final Set<Type<?>> visited) {
+        final Set<Type<?>> examined = visited != null ? visited
+                                                      : Collections.newSetFromMap(new IdentityHashMap<Type<?>, Boolean>());
+
+        if (!examined.add(builder)) {
+            return false;
+        }
+
+        final Type<?> baseType = builder.getBaseType();
+
+        if (baseType != null && isAssignable(baseType, targetType, examined)) {
+            return true;
+        }
+
+        // An interface has no base type, and a class may implement the target.
+        for (final Type<?> interfaceType : builder.getExplicitInterfaces()) {
+            if (isAssignable(interfaceType, targetType, examined)) {
+                return true;
+            }
+        }
+
+        return targetType == Types.Object;
     }
 
     public static boolean isConvertible(final Type<?> sourceType, final Type<?> targetType) {

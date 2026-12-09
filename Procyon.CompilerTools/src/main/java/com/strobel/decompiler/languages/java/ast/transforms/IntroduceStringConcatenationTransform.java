@@ -161,37 +161,35 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
 
         for (int i = 0, n = Math.min(operands.size(), parameters.size()); i < n; i++) {
             final Expression operand = operands.get(i);
+            final TypeReference conversion = conversionFor(operand, parameters.get(i), resolver);
 
-            if (operand instanceof PrimitiveExpression) {
-                continue;
+            if (conversion != null) {
+                operand.remove();
+                operands.set(i, new CastExpression(astBuilder.convertType(conversion), operand));
             }
-
-            final ResolveResult resolved = resolver.apply(operand);
-
-            if (resolved == null || resolved.getType() == null) {
-                continue;
-            }
-
-            final JvmType actual = resolved.getType().getSimpleType();
-            final JvmType taken = parameters.get(i).getParameterType().getSimpleType();
-            final TypeReference conversion;
-
-            if (taken == JvmType.Character && actual != JvmType.Character && isIntegral(actual)) {
-                conversion = BuiltinTypes.Character;
-            }
-            else if (isIntegral(taken) && taken != JvmType.Character && actual == JvmType.Character) {
-                conversion = BuiltinTypes.Integer;
-            }
-            else {
-                continue;
-            }
-
-            operand.remove();
-
-            final Expression converted = new CastExpression(astBuilder.convertType(conversion), operand);
-
-            operands.set(i, converted);
         }
+    }
+
+    /** The type an operand has to be cast to, or {@code null} when it is a literal or already as the call site takes it. */
+    private static TypeReference conversionFor(final Expression operand, final ParameterDefinition parameter, final JavaResolver resolver) {
+        final ResolveResult resolved = operand instanceof PrimitiveExpression ? null : resolver.apply(operand);
+
+        if (resolved == null || resolved.getType() == null) {
+            return null;
+        }
+
+        final JvmType actual = resolved.getType().getSimpleType();
+        final JvmType taken = parameter.getParameterType().getSimpleType();
+
+        if (taken == JvmType.Character && actual != JvmType.Character && isIntegral(actual)) {
+            return BuiltinTypes.Character;
+        }
+
+        if (isIntegral(taken) && taken != JvmType.Character && actual == JvmType.Character) {
+            return BuiltinTypes.Integer;
+        }
+
+        return null;
     }
 
     private static boolean isIntegral(final JvmType type) {

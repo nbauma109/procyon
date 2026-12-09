@@ -3081,20 +3081,22 @@ public class AstMethodBodyBuilder {
         for (int i = 0, n = arguments.size(); i < n; i++) {
             final Expression argument = arguments.get(i);
 
-            if (argument instanceof MethodGroupExpression &&
-                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType())) {
+            final boolean castsMethodReference =
+                argument instanceof MethodGroupExpression &&
+                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType());
 
+            if (castsMethodReference) {
                 // The compiler cannot choose between functional interfaces by a method reference alone.
                 final Expression cast = new CastExpression(_astBuilder.convertType(parameters.get(i).getParameterType(), options), argument);
 
                 cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
                 arguments.set(i, cast);
-                continue;
             }
 
             final ResolveResult resolvedArgument = resolver.apply(argument);
 
-            if (resolvedArgument == null ||
+            if (castsMethodReference ||
+                resolvedArgument == null ||
                 argument instanceof LambdaExpression /*||
                 argument instanceof MethodGroupExpression*/) {
 
@@ -3298,7 +3300,7 @@ public class AstMethodBodyBuilder {
 
         // A method reference may return a wider type than the one named, which only a cast tolerates:
         // an Object method reference does not fit a Supplier<String>.
-        if (any(((InvocationExpression) value).getArguments(), a -> a instanceof MethodGroupExpression)) {
+        if (any(((InvocationExpression) value).getArguments(), MethodGroupExpression.class::isInstance)) {
             return false;
         }
 
