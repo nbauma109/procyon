@@ -14,11 +14,11 @@ import static org.junit.Assert.assertNull;
 public class BinderRawArgumentTests {
     public static class Overloads {
         public static String pick(final Object value) {
-            return "object";
+            return "object " + value;
         }
 
         public static String pick(final List<String> value) {
-            return "list";
+            return "list " + value.size();
         }
 
         @SafeVarargs
