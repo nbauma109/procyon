@@ -47,6 +47,7 @@ public class ConstantPoolReferenceTests {
         final ConstantPool.MethodTypeEntry restoredType = restored.getEntry(methodType.index);
         final ConstantPool.InvokeDynamicInfoEntry restoredDynamic = restored.getEntry(dynamic.index);
         assertEquals(method.index, restoredHandle.getReference().index);
+        assertEquals(ConstantPool.ReferenceKind.InvokeVirtual, restoredHandle.referenceKind);
         assertEquals("()I", restoredType.getType());
         assertEquals("value", restoredDynamic.getNameAndTypeDescriptor().getName());
         assertEquals("()I", restoredDynamic.getNameAndTypeDescriptor().getType());

@@ -4084,7 +4084,7 @@ public abstract class Expression {
 
     /**
      * Tells whether a value can be shifted in place: the shift count must be integral, and must not widen
-     * the shifted value, which has to be stored back into its own type.
+     * the shifted value, which has to be stored back into its own type: only ints and longs qualify.
      */
     private static boolean isShiftable(final Type<?> leftType, final Type<?> rightType) {
         if (!TypeUtils.isIntegral(leftType) || !TypeUtils.isIntegral(rightType)) {
@@ -4094,7 +4094,9 @@ public abstract class Expression {
         final Type<?> shifted = TypeUtils.getUnderlyingPrimitiveOrSelf(leftType);
         final Type<?> count = TypeUtils.getUnderlyingPrimitiveOrSelf(rightType);
 
-        return performBinaryNumericPromotion(shifted, count) == performBinaryNumericPromotion(shifted, shifted);
+        // Operands narrower than an int are promoted by a shift, and the result could not be stored back.
+        return performBinaryNumericPromotion(shifted, shifted) == shifted &&
+               performBinaryNumericPromotion(shifted, count) == shifted;
     }
 
     static Type<?> performBinaryNumericPromotion(final Type<?> leftType, final Type<?> rightType) {

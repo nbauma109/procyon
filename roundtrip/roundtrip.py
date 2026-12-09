@@ -282,6 +282,7 @@ class Project:
         self.reports = os.path.join(self.module, "target", "surefire-reports")
         self.timeout = options.test_timeout
         self.javac = options.javac
+        self.build_java = options.java  # runs ECJ: the JDK of the project, unlike the decompiler's
         self.environment = None  # of Maven, when the project needs another JDK
 
     def use_configured_jdk(self):
@@ -289,6 +290,7 @@ class Project:
         if "java" in self.config:
             home = jdk_home(self.config["java"])
             self.javac = os.path.join(home, "bin", "javac")
+            self.build_java = os.path.join(home, "bin", "java")
             self.environment = dict(os.environ, JAVA_HOME=home)
 
     def log(self, name):
@@ -297,9 +299,9 @@ class Project:
     def step(self, message):
         print("[%s] %s" % (self.name, message), flush=True)
 
-    def maven(self, goals, log, timeout=None):
+    def maven(self, goals, log, timeout=None, cwd=None):
         command = [self.options.maven, "-B", "-ntp"] + MAVEN_SKIPS + self.config.get("maven_args", []) + goals
-        return run(command, cwd=self.module, log=self.log(log), timeout=timeout, env=self.environment)
+        return run(command, cwd=cwd or self.module, log=self.log(log), timeout=timeout, env=self.environment)
 
     def checkout(self):
         """Clones the configured revision, unless it is what a previous run already cloned."""
@@ -361,7 +363,7 @@ class Project:
             raise PipelineError("could not get ECJ, see " + self.log("ecj-download"))
         for relative in list_classes(self.classes):
             os.remove(os.path.join(self.classes, relative))
-        command = [self.options.java, "-jar", os.path.join(tools, "ecj-%s.jar" % version),
+        command = [self.build_java, "-jar", os.path.join(tools, "ecj-%s.jar" % version),
                    "-source", release, "-target", release, "-g", "-nowarn", "-proc:none", "-encoding", "UTF-8"]
         if self.dependencies:
             command += ["-classpath", os.pathsep.join(self.dependencies)]
@@ -373,11 +375,13 @@ class Project:
     def fetch(self, artifact):
         """Takes the classes of a published jar, for a project which this pipeline cannot build."""
         self.step("fetching " + artifact)
-        os.makedirs(self.module, exist_ok=True)
-        downloads = os.path.join(self.work, "artifact")
-        shutil.rmtree(downloads, ignore_errors=True)
+        # Not in the directory of a source checkout, which a project of that name once was: its pom would apply.
+        directory = os.path.join(self.work, "fetch")
+        downloads = os.path.join(directory, "jars")
+        shutil.rmtree(directory, ignore_errors=True)
+        os.makedirs(downloads)
         code, output = self.maven(["dependency:copy", "-Dartifact=" + artifact,
-                                   "-DoutputDirectory=" + downloads], "fetch")
+                                   "-DoutputDirectory=" + downloads], "fetch", cwd=directory)
         jars = glob.glob(os.path.join(downloads, "*.jar"))
         if code != 0 or not jars:
             raise PipelineError("could not get %s, see %s\n%s" % (artifact, self.log("fetch"), failure_lines(output)))

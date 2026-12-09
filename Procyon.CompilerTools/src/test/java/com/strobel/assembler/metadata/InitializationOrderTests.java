@@ -15,7 +15,13 @@ public class InitializationOrderTests {
         public static void main(final String[] args) {
             final boolean builtinFirst = "builtin".equals(args[0]);
 
-            if (!builtinFirst) {
+            if (builtinFirst) {
+                // Initialize BuiltinTypes before anything touches MetadataSystem.
+                if (BuiltinTypes.Object == null) {
+                    System.exit(4);
+                }
+            }
+            else {
                 MetadataSystem.instance();
             }
 

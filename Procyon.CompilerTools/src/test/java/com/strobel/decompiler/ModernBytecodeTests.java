@@ -42,6 +42,16 @@ public class ModernBytecodeTests {
     }
 
     @Test
+    public void concatenatedCharactersKeepTheirTypeOfTheCallSite() throws Exception {
+        final JavaSamples java = new JavaSamples(folder);
+        final String source = decompile("modern/concat/CharConcat.class", new DecompilerSettings());
+        final File recompiled = java.compile("CharConcat", source, "-g");
+
+        // A character passed as an int is a number, and an int passed as a char is a letter.
+        assertEquals(source, "65|B|C67", java.run(recompiled, "CharConcat").trim());
+    }
+
+    @Test
     public void java17ConstructsCanBeDecompiled() throws URISyntaxException, IOException {
         for (final String name : new String[] {
             "Java17Features", "Java17Features$Point", "Java17Features$Shape", "Java17Features$Square",

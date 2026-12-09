@@ -2044,8 +2044,12 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         return candidates.toArray(results);
     }
 
+    /** Members of a constructed generic type may be declared by the type itself or by its definition. */
     private boolean isInherited(final MemberInfo member) {
-        return member.getDeclaringType() != (isGenericType() ? getGenericTypeDefinition() : this);
+        final Type<?> declaringType = member.getDeclaringType();
+
+        return declaringType != this &&
+               declaringType != (isGenericType() ? getGenericTypeDefinition() : this);
     }
 
     private Type<?>[] getNestedTypeCandidates(final String fullName, final Set<BindingFlags> bindingFlags, final boolean allowPrefixLookup) {
@@ -2199,8 +2203,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             }
         }
 
-        final Type<?> thisType = isGenericType() ? getGenericTypeDefinition() : this;
-        final boolean isInherited = member.getDeclaringType() != thisType;
+        final boolean isInherited = isInherited(member);
 
         if (isInherited && bindingFlags.contains(BindingFlags.DeclaredOnly)) {
             return false;

@@ -2175,7 +2175,10 @@ public class CodeGenerator {
                 final int maximum = keys[length - 1];
                 final long size = tableSize(keys);
 
-                if (resolvedOptions == SwitchOptions.PreferTable && size <= MAX_TABLE_SIZE) {
+                // A table is only refused when it is both large and bigger than the lookup it would be replaced by.
+                final boolean tableFits = size <= MAX_TABLE_SIZE || size * 4 <= (long) length * 8;
+
+                if (resolvedOptions == SwitchOptions.PreferTable && tableFits) {
                     final int range = (int) size;
                     final Label[] labels = new Label[range];
 

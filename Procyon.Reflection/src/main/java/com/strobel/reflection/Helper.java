@@ -25,6 +25,8 @@ import com.strobel.util.TypeUtils;
 
 import javax.lang.model.type.TypeKind;
 import java.lang.reflect.Method;
+import java.util.IdentityHashMap;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -171,6 +173,14 @@ final class Helper {
     }
 
     public static boolean isAssignable(final Type<?> sourceType, final Type<?> targetType) {
+        return isAssignable(sourceType, targetType, null);
+    }
+
+    /**
+     * @param visited the builders already examined by this query, so that an ancestor shared by several
+     *                paths is only searched once
+     */
+    private static boolean isAssignable(final Type<?> sourceType, final Type<?> targetType, final Set<Type<?>> visited) {
         if (VerifyArgument.notNull(sourceType, "sourceType") ==
             VerifyArgument.notNull(targetType, "targetType")) {
 
@@ -178,19 +188,26 @@ final class Helper {
         }
 
         if (targetType.isGenericParameter() || targetType.hasExtendsBound()) {
-            return isAssignable(sourceType, targetType.getExtendsBound());
+            return isAssignable(sourceType, targetType.getExtendsBound(), visited);
         }
 
         if (sourceType instanceof TypeBuilder) {
+            final Set<Type<?>> examined = visited != null ? visited
+                                                          : Collections.newSetFromMap(new IdentityHashMap<Type<?>, Boolean>());
+
+            if (!examined.add(sourceType)) {
+                return false;
+            }
+
             final Type<?> baseType = sourceType.getBaseType();
 
-            if (baseType != null && isAssignable(baseType, targetType)) {
+            if (baseType != null && isAssignable(baseType, targetType, examined)) {
                 return true;
             }
 
             // An interface has no base type, and a class may implement the target.
             for (final Type<?> interfaceType : sourceType.getExplicitInterfaces()) {
-                if (isAssignable(interfaceType, targetType)) {
+                if (isAssignable(interfaceType, targetType, examined)) {
                     return true;
                 }
             }
@@ -202,7 +219,7 @@ final class Helper {
             final TypeBuilder<?> targetTypeBuilder = (TypeBuilder<?>) targetType;
 
             return targetTypeBuilder.isCreated() &&
-                   isAssignable(sourceType, targetTypeBuilder.createType());
+                   isAssignable(sourceType, targetTypeBuilder.createType(), visited);
         }
 
         return isConvertible(sourceType, targetType);

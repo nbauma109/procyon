@@ -3080,6 +3080,18 @@ public class AstMethodBodyBuilder {
 
         for (int i = 0, n = arguments.size(); i < n; i++) {
             final Expression argument = arguments.get(i);
+
+            if (argument instanceof MethodGroupExpression &&
+                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType())) {
+
+                // The compiler cannot choose between functional interfaces by a method reference alone.
+                final Expression cast = new CastExpression(_astBuilder.convertType(parameters.get(i).getParameterType(), options), argument);
+
+                cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
+                arguments.set(i, cast);
+                continue;
+            }
+
             final ResolveResult resolvedArgument = resolver.apply(argument);
 
             if (resolvedArgument == null ||
@@ -3167,6 +3179,61 @@ public class AstMethodBodyBuilder {
     }
 
     /**
+     * Tells whether another overload takes a different functional interface at a position, so that a
+     * method reference passed there is ambiguous without a cast: {@code each(consumer::accept)}.
+     */
+    private boolean competesWithFunctionalOverload(final MethodReference method, final int position, final TypeReference parameterType) {
+        final TypeDefinition resolved = parameterType.resolve();
+
+        if (method == null || resolved == null || !resolved.isInterface() || !isOverloaded(method)) {
+            return false;
+        }
+
+        return any(
+            overloads(method),
+            other -> {
+                if (other.getParameters().size() != method.getParameters().size() || !isAccessible(other)) {
+                    return false;
+                }
+
+                final TypeReference otherType = other.getParameters().get(position).getParameterType();
+                final TypeDefinition resolvedOther = otherType.resolve();
+
+                return resolvedOther != null &&
+                       resolvedOther.isInterface() &&
+                       !MetadataHelper.isAssignableFrom(otherType, parameterType) &&
+                       !MetadataHelper.isAssignableFrom(parameterType, otherType) &&
+                       sameShape(functionalMethod(resolved), functionalMethod(resolvedOther));
+            }
+        );
+    }
+
+    /** The only abstract method of an interface, or {@code null} when it has none or several. */
+    private static MethodDefinition functionalMethod(final TypeDefinition type) {
+        MethodDefinition found = null;
+
+        for (final MethodDefinition method : type.getDeclaredMethods()) {
+            if (method.isAbstract() && !method.isStatic()) {
+                if (found != null) {
+                    return null;
+                }
+
+                found = method;
+            }
+        }
+
+        return found;
+    }
+
+    /** Tells whether a method reference may fit both functional methods: those take as many arguments and both return something, or nothing. */
+    private static boolean sameShape(final MethodDefinition first, final MethodDefinition second) {
+        return first != null &&
+               second != null &&
+               first.getParameters().size() == second.getParameters().size() &&
+               (first.getReturnType().getSimpleType() == JvmType.Void) == (second.getReturnType().getSimpleType() == JvmType.Void);
+    }
+
+    /**
      * Tells whether an argument is the result of a generic method whose type only lambdas and method
      * references determine, passed to a method which another overload could take it as well.  The
      * compiler does not consider those before choosing: {@code println(make(StringBuilder::new))} is
@@ -3228,6 +3295,12 @@ public class AstMethodBodyBuilder {
         final MethodReference invoked = (MethodReference) value.getUserData(Keys.MEMBER_REFERENCE);
         final MethodDefinition definition = invoked != null ? invoked.resolve() : null;
         final TypeDefinition resolvedType = type.resolve();
+
+        // A method reference may return a wider type than the one named, which only a cast tolerates:
+        // an Object method reference does not fit a Supplier<String>.
+        if (any(((InvocationExpression) value).getArguments(), a -> a instanceof MethodGroupExpression)) {
+            return false;
+        }
 
         if (definition == null || definition.getGenericParameters().size() != 1 ||
             resolvedType == null || !resolvedType.isFinal() || resolvedType.isGenericType() || type.isArray() ||

@@ -309,7 +309,8 @@ final class BytecodeReplay {
         if (macro >= 0) {
             return macro;
         }
-        if (opcode.getOperandType() == OperandType.Local || opcode.getOperandType() == OperandType.LocalI1) {
+        if (opcode.getOperandType() == OperandType.Local || opcode.getOperandType() == OperandType.LocalI1 ||
+            opcode.getOperandType() == OperandType.LocalI2) {
             return ((VariableReference) instruction.getOperand(0)).getSlot();
         }
         return -1;
@@ -491,10 +492,10 @@ final class BytecodeReplay {
             return Arrays.asList(opcode, target);
         }
         if (opcode.getOperandType() == OperandType.Local) {
-            return Arrays.asList(opcode.name(), localSlot(instruction));
+            return Arrays.asList(narrowName(opcode), localSlot(instruction));
         }
-        if (opcode.getOperandType() == OperandType.LocalI1) {
-            return Arrays.asList(opcode.name(), localSlot(instruction), ((Number) instruction.getOperand(1)).intValue());
+        if (opcode.getOperandType() == OperandType.LocalI1 || opcode.getOperandType() == OperandType.LocalI2) {
+            return Arrays.asList(narrowName(opcode), localSlot(instruction), ((Number) instruction.getOperand(1)).intValue());
         }
         final List<Object> normalized = new ArrayList<>();
         normalized.add(opcode);
@@ -502,6 +503,12 @@ final class BytecodeReplay {
             normalized.add(describe(instruction.getOperand(i)));
         }
         return normalized;
+    }
+
+    /** The name of the instruction, without the suffix of its wide form, which only changes how it is encoded. */
+    private static String narrowName(final OpCode opcode) {
+        final String name = opcode.name();
+        return name.endsWith("_W") ? name.substring(0, name.length() - 2) : name;
     }
 
     /** Describes an operand so that references read from different class files can be compared. */

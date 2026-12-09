@@ -134,7 +134,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
             return this;
         }
 
-        return newInstance(ArrayUtilities.insert(_expressions, index, c._expressions));
+        return newInstance(ArrayUtilities.insert(_expressions, index, c.toArray()));
     }
 
     @SafeVarargs
@@ -151,7 +151,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
             return this;
         }
 
-        return newInstance(ArrayUtilities.insert(_expressions, size(), c._expressions));
+        return newInstance(ArrayUtilities.insert(_expressions, size(), c.toArray()));
     }
 
     @SafeVarargs
@@ -168,7 +168,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
             return this;
         }
 
-        return newInstance(ArrayUtilities.removeAll(_expressions, c._expressions));
+        return newInstance(ArrayUtilities.removeAll(_expressions, c.toArray()));
     }
 
     @SafeVarargs
@@ -185,7 +185,7 @@ public class ExpressionList<T extends Expression> implements Iterable<T>, Random
             return this;
         }
 
-        return retain(c._expressions);
+        return retain(c.toArray());
     }
 
     private ExpressionList<T> retain(final T[] expressions) {

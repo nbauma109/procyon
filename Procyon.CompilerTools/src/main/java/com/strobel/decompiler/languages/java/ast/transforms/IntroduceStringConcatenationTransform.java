@@ -16,6 +16,7 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.JvmType;
 import com.strobel.assembler.metadata.CommonTypeReferences;
@@ -98,6 +99,7 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         final List<Expression> operands = new ArrayList<>(arguments);
 
         typeLiterals(operands, callSite.getMethodType().getParameters());
+        convertOperands(operands, callSite.getMethodType().getParameters());
 
         Expression concatenation = null;
 
@@ -142,6 +144,58 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
                 literal.setValue(value != 0);
             }
         }
+    }
+
+    /**
+     * Converts the operands which are not literals to the type the call site takes them as: a character
+     * passed as an int concatenates as a number, and an int passed as a character as a letter.
+     */
+    private void convertOperands(final List<Expression> operands, final List<ParameterDefinition> parameters) {
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null) {
+            return;
+        }
+
+        final JavaResolver resolver = new JavaResolver(context);
+
+        for (int i = 0, n = Math.min(operands.size(), parameters.size()); i < n; i++) {
+            final Expression operand = operands.get(i);
+
+            if (operand instanceof PrimitiveExpression) {
+                continue;
+            }
+
+            final ResolveResult resolved = resolver.apply(operand);
+
+            if (resolved == null || resolved.getType() == null) {
+                continue;
+            }
+
+            final JvmType actual = resolved.getType().getSimpleType();
+            final JvmType taken = parameters.get(i).getParameterType().getSimpleType();
+            final TypeReference conversion;
+
+            if (taken == JvmType.Character && actual != JvmType.Character && isIntegral(actual)) {
+                conversion = BuiltinTypes.Character;
+            }
+            else if (isIntegral(taken) && taken != JvmType.Character && actual == JvmType.Character) {
+                conversion = BuiltinTypes.Integer;
+            }
+            else {
+                continue;
+            }
+
+            operand.remove();
+
+            final Expression converted = new CastExpression(astBuilder.convertType(conversion), operand);
+
+            operands.set(i, converted);
+        }
+    }
+
+    private static boolean isIntegral(final JvmType type) {
+        return type == JvmType.Byte || type == JvmType.Short || type == JvmType.Integer || type == JvmType.Character;
     }
 
     private void handleIndyConcatWithConstants(final InvocationExpression parent,

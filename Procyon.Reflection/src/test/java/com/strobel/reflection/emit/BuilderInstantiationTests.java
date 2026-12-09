@@ -30,6 +30,16 @@ public class BuilderInstantiationTests {
         );
     }
 
+    private static TypeBuilder<?> interfaceBuilder() {
+        return new TypeBuilder<>(
+            "com.strobel.reflection.emit.Layer" + COUNTER.incrementAndGet(),
+            Modifier.PUBLIC | Modifier.INTERFACE | Modifier.ABSTRACT,
+            null,
+            TypeList.empty(),
+            MethodHandles.lookup()
+        );
+    }
+
     @Test
     public void onlyAGenericDefinitionCanBeInstantiated() {
         final TypeBuilder<?> plain = builder(Types.Object);
@@ -90,6 +100,26 @@ public class BuilderInstantiationTests {
         assertTrue(box.makeGenericType(variable).isEquivalentTo(box));
         assertFalse(ofString.isEquivalentTo(box));
         assertFalse(ofString.isEquivalentTo(Types.String));
+    }
+
+    @Test(timeout = 20000)
+    public void assignabilityVisitsEachSharedAncestorOnce() {
+        // Each layer extends both interfaces of the layer before it: 2^31 paths lead to the first one.
+        TypeBuilder<?> left = interfaceBuilder();
+        TypeBuilder<?> right = interfaceBuilder();
+
+        for (int layer = 0; layer < 31; layer++) {
+            final TypeBuilder<?> nextLeft = interfaceBuilder();
+            final TypeBuilder<?> nextRight = interfaceBuilder();
+
+            nextLeft.setInterfaces(Type.list(left, right));
+            nextRight.setInterfaces(Type.list(left, right));
+            left = nextLeft;
+            right = nextRight;
+        }
+
+        assertTrue(Types.Object.isAssignableFrom(left));
+        assertFalse(Types.String.isAssignableFrom(left));
     }
 
     @Test

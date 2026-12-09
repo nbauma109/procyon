@@ -120,7 +120,8 @@ public final class JavaNameResolver {
             AstNode n = node;
             Set<Object> results = null;
 
-            while (n instanceof Expression) {
+            // A lambda is an expression, but also the scope of its parameters, whatever its body is.
+            while (n instanceof Expression && !(n instanceof LambdaExpression)) {
                 n = n.getParent();
             }
 
@@ -563,8 +564,13 @@ public final class JavaNameResolver {
             if (_mode == NameResolveMode.EXPRESSION) {
                 final VariableInitializer v = node.getVariable(name);
 
-                if (v != null) {
-                    final Variable variable = v.getUserData(Keys.VARIABLE);
+                if (v != null && !v.isNull()) {
+                    // The declaration carries the variable it was made for; its initializer may not.
+                    Variable variable = v.getUserData(Keys.VARIABLE);
+
+                    if (variable == null) {
+                        variable = node.getUserData(Keys.VARIABLE);
+                    }
 
                     if (variable != null) {
                         return Collections.<Object>singleton(variable);
@@ -934,7 +940,7 @@ public final class JavaNameResolver {
                 for (final Statement initializer : node.getInitializers()) {
                     final Set<Object> initializerResults = initializer.acceptVisitor(this, name);
 
-                    if (node.getInitializers().isEmpty()) {
+                    if (initializerResults.isEmpty()) {
                         continue;
                     }
 
@@ -943,6 +949,10 @@ public final class JavaNameResolver {
                     }
 
                     results.addAll(initializerResults);
+                }
+
+                if (results != null) {
+                    return results;
                 }
             }
 
@@ -1015,12 +1025,13 @@ public final class JavaNameResolver {
                 for (final ParameterDeclaration pd : node.getParameters()) {
                     if (StringUtilities.equals(pd.getName(), name)) {
                         final ParameterDefinition p = pd.getUserData(Keys.PARAMETER_DEFINITION);
+                        final Object parameter = p != null ? p : pd.getUserData(Keys.VARIABLE);
 
-                        if (p != null) {
+                        if (parameter != null) {
                             if (results == null) {
                                 results = new LinkedHashSet<>();
                             }
-                            results.add(p);
+                            results.add(parameter);
                         }
                     }
                 }

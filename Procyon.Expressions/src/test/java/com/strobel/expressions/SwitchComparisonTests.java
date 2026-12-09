@@ -6,8 +6,11 @@ import com.strobel.reflection.Type;
 import com.strobel.reflection.Types;
 import org.junit.Test;
 
+import java.lang.invoke.MethodHandle;
+
 import static com.strobel.expressions.Expression.*;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 public class SwitchComparisonTests {
@@ -22,6 +25,10 @@ public class SwitchComparisonTests {
 
         public static int notABoolean(final String left, final String right) {
             return left.compareTo(right);
+        }
+
+        public static boolean sameParity(final int left, final int right) {
+            return (left & 1) == (right & 1);
         }
 
         public static boolean oneArgument(final String left) {
@@ -49,6 +56,46 @@ public class SwitchComparisonTests {
         assertEquals(comparison, body.getComparison());
         assertEquals(2, body.getCases().size());
         assertEquals(PrimitiveTypes.Integer, body.getType());
+    }
+
+    @Test
+    public void aStringSwitchMatchesCasesWithItsComparisonMethod() throws Throwable {
+        final ParameterExpression text = parameter(Types.String, "text");
+        final Expression body = makeSwitch(
+            text,
+            constant(-1),
+            method("sameLength", Types.String, Types.String),
+            switchCase(constant(1), constant("a")),
+            switchCase(constant(2), constant("bb"), constant("cc")));
+        final MethodHandle handle = lambda(body, text).compileHandle();
+
+        assertEquals(1, handle.invokeWithArguments("x"));
+        assertEquals(2, handle.invokeWithArguments("zz"));
+        assertEquals(-1, handle.invokeWithArguments("zzz"));
+    }
+
+    @Test
+    public void anIntegerSwitchMatchesCasesWithItsComparisonMethod() throws Throwable {
+        final ParameterExpression number = parameter(PrimitiveTypes.Integer, "number");
+        final Expression body = makeSwitch(
+            number,
+            constant("none"),
+            method("sameParity", PrimitiveTypes.Integer, PrimitiveTypes.Integer),
+            switchCase(constant("even"), constant(0)),
+            switchCase(constant("odd"), constant(1)));
+        final MethodHandle handle = lambda(body, number).compileHandle();
+
+        assertEquals("even", handle.invokeWithArguments(10));
+        assertEquals("odd", handle.invokeWithArguments(7));
+    }
+
+    @Test
+    public void aSwitchWithoutAComparisonMethodUsesTheDefaultEquality() {
+        final ParameterExpression text = parameter(Types.String, "text");
+        final ParameterExpression number = parameter(PrimitiveTypes.Integer, "number");
+
+        assertEquals("equals", makeSwitch(text, constant(0), switchCase(constant(1), constant("a"))).getComparison().getName());
+        assertNull(makeSwitch(number, constant(0), switchCase(constant(1), constant(1))).getComparison());
     }
 
     @Test

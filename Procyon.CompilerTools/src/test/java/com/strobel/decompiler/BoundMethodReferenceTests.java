@@ -5,6 +5,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -56,5 +57,54 @@ public class BoundMethodReferenceTests extends DecompilerTest {
 
         assertFalse(text, text.contains("could not be decompiled"));
         assertTrue(text, text.contains("::accept"));
+        assertRecompiles("Iter", text);
+    }
+
+    @Test
+    public void keepsTheCastWhichSelectsAnOverloadOfAGenericResult() throws IOException {
+        final File source = folder.newFile("Example.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "import java.util.function.Supplier;",
+                "public class Example {",
+                "    static Object value() { return \"x\"; }",
+                "    static <T> T make(Supplier<T> supplier) { return supplier.get(); }",
+                "    static String pick(String text) { return \"S\" + text; }",
+                "    static String pick(Integer number) { return \"I\" + number; }",
+                "    public static String run() { return pick((String) make(Example::value)); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("example");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Example.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertFalse(text, text.contains(".<String>make"));
+        assertRecompiles("Example", text);
+    }
+
+    private void assertRecompiles(final String name, final String text) throws IOException {
+        final File directory = folder.newFolder("again-" + name);
+        final File source = new File(directory, name + ".java");
+
+        Files.write(source.toPath(), text.getBytes(StandardCharsets.UTF_8));
+
+        final ByteArrayOutputStream errors = new ByteArrayOutputStream();
+
+        assertEquals(text + new String(errors.toByteArray(), StandardCharsets.UTF_8), 0,
+                     ToolProvider.getSystemJavaCompiler().run(null, null, errors, "-d", directory.getPath(), source.getPath()));
     }
 }

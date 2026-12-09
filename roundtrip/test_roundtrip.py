@@ -190,21 +190,28 @@ class ProjectTests(unittest.TestCase):
             self.project.use_configured_jdk()
         self.assertEqual(os.path.join("/jdk21", "bin", "javac"), self.project.javac)
         self.assertEqual("/jdk21", self.project.environment["JAVA_HOME"])
+        # ECJ runs on the JDK of the project, which a recent one may need.
+        self.assertEqual(os.path.join("/jdk21", "bin", "java"), self.project.build_java)
         self.assertNotIn("jdk21", self.project.options.java)
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(roundtrip.PipelineError):
                 self.project.use_configured_jdk()
 
     def test_takes_the_classes_of_a_published_jar(self):
-        def copy(command, **_):
+        working = []
+
+        def copy(command, **options):
+            working.append(options.get("cwd"))
             directory = [a for a in command if a.startswith("-DoutputDirectory=")][0].split("=", 1)[1]
-            os.makedirs(directory)
+            os.makedirs(directory, exist_ok=True)
             with zipfile.ZipFile(os.path.join(directory, "a.jar"), "w") as jar:
                 jar.writestr("a/B.class", b"")
             return 0, ""
 
         with mock.patch.object(roundtrip, "run", copy):
             self.project.fetch("g:a:1")
+        # Maven runs where no pom of an earlier checkout of the project is found.
+        self.assertEqual(os.path.join(self.project.work, "fetch"), working[0])
         self.assertEqual(["a/B.class"], roundtrip.list_classes(self.project.original))
         self.assertEqual([], self.project.dependencies)
         with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "[ERROR] not found")):
@@ -235,6 +242,7 @@ class ProjectTests(unittest.TestCase):
             self.project.compile_with_ecj("3.16.0")
         download, ecj = commands
         self.assertIn("-Dartifact=org.eclipse.jdt:ecj:3.16.0", download)
+        self.assertEqual(self.project.build_java, ecj[0])
         self.assertEqual("1.5", ecj[ecj.index("-target") + 1])
         self.assertEqual("dependency.jar", ecj[ecj.index("-classpath") + 1])
         self.assertFalse(os.path.exists(original))

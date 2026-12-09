@@ -83,6 +83,23 @@ public class TypeLookupTests {
         assertNull(FIXTURE.getField("label", BindingFlags.PublicInstance));
     }
 
+    public static class GenericFields<T> {
+        public T value;
+        public static int count;
+    }
+
+    @Test
+    public void aConstructedGenericTypeKeepsItsOwnDeclaredFields() {
+        final Type<?> ofString = Type.of(GenericFields.class).makeGenericType(Types.String);
+        final java.util.Set<BindingFlags> declared = BindingFlags.AllDeclared;
+
+        assertEquals("value", ofString.getField("value", declared).getName());
+        assertTrue(ofString.getFields(declared).stream().anyMatch(f -> "value".equals(f.getName())));
+        assertTrue(ofString.getFields(declared).stream().anyMatch(f -> "count".equals(f.getName())));
+        assertNull(ofString.getField("hashCode", declared));
+        assertEquals(Types.String, ofString.getField("value", declared).getFieldType());
+    }
+
     @Test
     public void nestedTypesAreFoundByShortAndLongName() {
         assertEquals(Fixture.Inner.class, FIXTURE.getNestedType("Inner").getErasedClass());

@@ -109,6 +109,10 @@ public class OwnClassesDecompilationTests extends DecompilerTest {
 
                 final String text = output.toString();
 
+                if (text.contains("Failed to load class")) {
+                    problems.add(internalName + ": the class could not be loaded");
+                }
+
                 if (!text.contains(name)) {
                     problems.add(internalName + ": the declaration is missing");
                 }

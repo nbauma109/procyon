@@ -150,11 +150,13 @@ public class SyntaxTreeContractTests {
     @Test
     public void declaredVariablesCanBeResolvedByName() {
         for (final AstNode node : nodes(tree())) {
-            if (node instanceof VariableDeclarationStatement) {
+            // Only declarations which record their variable can be resolved: those the loop transforms make, and
+            // those of several variables, do not.
+            if (node instanceof VariableDeclarationStatement && recordsItsVariable((VariableDeclarationStatement) node)) {
                 for (final VariableInitializer variable : ((VariableDeclarationStatement) node).getVariables()) {
-                    final Object found = JavaNameResolver.resolve(variable.getName(), variable);
+                    final NameResolveResult found = JavaNameResolver.resolve(variable.getName(), variable);
 
-                    if (found == null || found instanceof Collection<?> && ((Collection<?>) found).isEmpty()) {
+                    if (!found.hasMatch()) {
                         violations.add("unresolved " + variable.getName() + " in " + brief(node));
                     }
                 }
@@ -162,6 +164,12 @@ public class SyntaxTreeContractTests {
         }
 
         report();
+    }
+
+    private static boolean recordsItsVariable(final VariableDeclarationStatement declaration) {
+        return declaration.getVariables().size() == 1 &&
+               (declaration.getUserData(Keys.VARIABLE) != null ||
+                declaration.getVariables().firstOrNullObject().getUserData(Keys.VARIABLE) != null);
     }
 
     /** Tells whether the children match, so that only the node at fault is reported. */

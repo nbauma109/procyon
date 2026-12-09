@@ -85,9 +85,11 @@ public class MetadataParityTests {
 
                 assertNotNull(pair, common);
 
-                if (first.isAssignableFrom(second)) {
-                    assertTrue(pair, MetadataHelper.isAssignableFrom(common, typeOf(second)));
-                }
+                // The result may be a generic definition, which only raw types are assigned to.
+                final TypeReference erased = MetadataHelper.erase(common);
+
+                assertTrue(pair + " -> " + common, MetadataHelper.isAssignableFrom(erased, typeOf(first)));
+                assertTrue(pair + " -> " + common, MetadataHelper.isAssignableFrom(erased, typeOf(second)));
             }
         }
     }

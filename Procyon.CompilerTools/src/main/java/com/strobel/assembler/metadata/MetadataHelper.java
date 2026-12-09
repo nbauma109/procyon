@@ -182,15 +182,16 @@ public final class MetadataHelper {
         }
 
         if (rank1 != 0 && (elementType1.isPrimitive() || elementType2.isPrimitive())) {
-            if (elementType1.isPrimitive() && elementType2.isPrimitive()) {
-                TypeReference promotedType = doNumericPromotion(elementType1, elementType2);
+            if (elementType1.isPrimitive() && elementType2.isPrimitive() && isSameType(elementType1, elementType2)) {
+                TypeReference sameType = elementType1;
 
                 while (rank1-- > 0) {
-                    promotedType = promotedType.makeArrayType();
+                    sameType = sameType.makeArrayType();
                 }
 
-                return promotedType;
+                return sameType;
             }
+            // Arrays of different primitive types are not related, whatever their numeric promotion.
             return BuiltinTypes.Object;
         }
 

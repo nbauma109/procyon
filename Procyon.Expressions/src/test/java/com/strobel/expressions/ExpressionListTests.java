@@ -54,6 +54,18 @@ public class ExpressionListTests {
     }
 
     @Test
+    public void readsTheLogicalContentsOfAListItIsGiven() {
+        // The list of a block is virtual: its elements are not held in an array of its own.
+        @SuppressWarnings("unchecked")
+        final ExpressionList<Expression> blockElements = (ExpressionList<Expression>) Expression.block(A, B).getExpressions();
+
+        assertElements(new ExpressionList<>(A, C).retainAll(blockElements), A);
+        assertElements(new ExpressionList<>(A, B, C).removeAll(blockElements), C);
+        assertElements(new ExpressionList<>(C).addAll(blockElements), C, A, B);
+        assertElements(new ExpressionList<>(C).addAll(0, blockElements), A, B, C);
+    }
+
+    @Test
     public void finds() {
         final ExpressionList<Expression> list = new ExpressionList<>(A, B, A);
 

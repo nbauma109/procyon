@@ -107,13 +107,35 @@ public final class SwitchExpression extends Expression {
     public boolean canReduce() {
         final Type<?> switchValueType = _switchValue.getType();
 
-        return (switchValueType == Types.String && _options != SwitchOptions.PreferTrie ||
-                switchValueType.isEnum());
+        return hasCustomComparison() ||
+               switchValueType == Types.String && _options != SwitchOptions.PreferTrie ||
+               switchValueType.isEnum();
+    }
+
+    /** Tells whether cases are matched by a method of the caller, not by the equality of the switched type. */
+    private boolean hasCustomComparison() {
+        if (_comparison == null) {
+            return false;
+        }
+
+        try {
+            final MethodInfo defaultEquality = Expression.equal(_switchValue, _cases.get(0).getTestValues().get(0)).getMethod();
+
+            return defaultEquality == null || !_comparison.isEquivalentTo(defaultEquality);
+        }
+        catch (final RuntimeException e) {
+            // The values cannot be compared with the equality of their types at all.
+            return true;
+        }
     }
 
     @Override
     public Expression reduce() {
         final Type<?> switchValueType = _switchValue.getType();
+
+        if (hasCustomComparison()) {
+            return rewriteWithComparison();
+        }
 
         if (switchValueType == Types.String && _options != SwitchOptions.PreferTrie) {
             return rewriteStringSwitch();
@@ -124,6 +146,34 @@ public final class SwitchExpression extends Expression {
         }
 
         return this;
+    }
+
+    /** Tests the cases in order with the comparison method, which hashing or a lookup table could not honour. */
+    private Expression rewriteWithComparison() {
+        final ParameterExpression value = Expression.variable(_switchValue.getType(), "$switchValue");
+
+        Expression result = _defaultBody != null ? _defaultBody : Expression.empty();
+
+        for (int i = _cases.size() - 1; i >= 0; i--) {
+            final SwitchCase switchCase = _cases.get(i);
+
+            Expression test = null;
+
+            for (final Expression testValue : switchCase.getTestValues()) {
+                final Expression matches = Expression.call(_comparison, value, testValue);
+
+                test = test == null ? matches : Expression.orElse(test, matches);
+            }
+
+            result = Expression.condition(test, switchCase.getBody(), result, _type);
+        }
+
+        return Expression.block(
+            _type,
+            new ParameterExpressionList(value),
+            Expression.assign(value, _switchValue),
+            result
+        );
     }
 
     private Expression rewriteStringSwitch() {

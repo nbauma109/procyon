@@ -86,6 +86,40 @@ public class GeneratedProgramTests {
     }
 
     @Test
+    public void aLargeDenseSwitchKeepsItsCompactTable() throws Exception {
+        // Dense keys beyond the size limit of a table: a lookup switch would need twice the space.
+        final int[] keys = new int[0x2001];
+
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = i;
+        }
+
+        final Method method = define(PrimitiveTypes.Integer, Type.list(PrimitiveTypes.Integer), code -> {
+            code.emitLoadArgument(0);
+            code.emitSwitch(keys, new SwitchCallback() {
+                @Override
+                public void emitCase(final int key, final Label breakTarget) {
+                    code.emitInteger(1);
+                    code.emitReturn(PrimitiveTypes.Integer);
+                }
+
+                @Override
+                public void emitDefault(final Label breakTarget) {
+                    code.emitInteger(-1);
+                    code.emitReturn(PrimitiveTypes.Integer);
+                }
+            }, SwitchOptions.PreferTable);
+            code.emitInteger(-2);
+            code.emitReturn(PrimitiveTypes.Integer);
+        });
+
+        assertEquals(1, method.invoke(null, 0));
+        assertEquals(1, method.invoke(null, 0x2000));
+        assertEquals(-1, method.invoke(null, 0x2001));
+        assertEquals(-1, method.invoke(null, -1));
+    }
+
+    @Test
     public void switchesOnEnumsAndLeavesThroughTheBreakLabel() throws Exception {
         final TimeUnit[] keys = { TimeUnit.MICROSECONDS, TimeUnit.SECONDS, TimeUnit.DAYS };
         final Method method = define(PrimitiveTypes.Integer, Type.list(PrimitiveTypes.Integer), code -> {
