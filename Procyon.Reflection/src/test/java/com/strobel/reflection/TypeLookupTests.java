@@ -126,9 +126,13 @@ public class TypeLookupTests {
         assertSame(Types.Object, interfacesOnly.getBaseType());
         assertEquals(2, interfacesOnly.getExplicitInterfaces().size());
         assertSame(Types.Number, Type.makeCompoundType(Types.Number, Type.list(serializable)).getBaseType());
-        assertThrows(RuntimeException.class, () -> Type.makeCompoundType(Types.Number, Type.list(Types.String)));
-        assertThrows(RuntimeException.class, () -> Type.makeCompoundType(
-            Type.of(List.class).getGenericTypeParameters().get(0), Type.list(serializable)));
+
+        final TypeList onlyString = Type.list(Types.String);
+        final TypeList onlySerializable = Type.list(serializable);
+        final Type<?> variable = Type.of(List.class).getGenericTypeParameters().get(0);
+
+        assertThrows(RuntimeException.class, () -> Type.makeCompoundType(Types.Number, onlyString));
+        assertThrows(RuntimeException.class, () -> Type.makeCompoundType(variable, onlySerializable));
     }
 
     @Test

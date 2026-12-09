@@ -1115,11 +1115,13 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     }
 
     public Object[] getEnumConstants() {
-        if (!isEnum()) {
+        final Object[] constants = isEnum() ? getErasedClass().getEnumConstants() : null;
+
+        if (constants == null) {
             throw Error.notEnumType(this);
         }
 
-        return getErasedClass().getEnumConstants();
+        return constants;
     }
 
     public String[] getEnumNames() {

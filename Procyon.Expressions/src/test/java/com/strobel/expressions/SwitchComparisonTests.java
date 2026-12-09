@@ -56,26 +56,29 @@ public class SwitchComparisonTests {
         final ParameterExpression text = parameter(Types.String, "text");
         final MethodInfo comparison = method("sameLengthObjects", Types.String, Types.Object);
 
-        assertEquals(comparison, makeSwitch(text, constant(0), comparison, switchCase(constant(5), constant(12345))).getComparison());
-        assertThrows(RuntimeException.class, () -> makeSwitch(
-            text, constant(0), method("sameLength", Types.String, Types.String),
-            switchCase(constant(1), constant(1))));
+        final Expression zero = constant(0);
+        final MethodInfo strict = method("sameLength", Types.String, Types.String);
+        final SwitchCase integerCase = switchCase(constant(1), constant(1));
+
+        assertEquals(comparison, makeSwitch(text, zero, comparison, switchCase(constant(5), constant(12345))).getComparison());
+        assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, strict, integerCase));
     }
 
     @Test
     public void rejectsComparisonsAndCasesWhichCannotWork() {
         final ParameterExpression text = parameter(Types.String, "text");
         final SwitchCase stringCase = switchCase(constant(1), constant("a"));
+        final SwitchCase integerCase = switchCase(constant(2), constant(2));
+        final Expression zero = constant(0);
+        final MethodInfo oneArgument = method("oneArgument", Types.String);
+        final MethodInfo notABoolean = method("notABoolean", Types.String, Types.String);
 
-        assertThrows(RuntimeException.class, () -> makeSwitch(
-            text, constant(0), method("oneArgument", Types.String), stringCase));
-        assertThrows(RuntimeException.class, () -> makeSwitch(
-            text, constant(0), method("notABoolean", Types.String, Types.String), stringCase));
-        assertThrows(RuntimeException.class, () -> makeSwitch(text, constant(0)));
+        assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, oneArgument, stringCase));
+        assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, notABoolean, stringCase));
+        assertThrows(RuntimeException.class, () -> makeSwitch(text, zero));
         assertThrows(RuntimeException.class, () -> makeSwitch(text, stringCase));
-        assertThrows(RuntimeException.class, () -> makeSwitch(null, constant(0), stringCase));
-        assertThrows(RuntimeException.class, () -> makeSwitch(
-            text, constant(0), switchCase(constant(1), constant("a")), switchCase(constant(2), constant(2))));
-        assertEquals(PrimitiveTypes.Integer, makeSwitch(text, constant(0), stringCase).getType());
+        assertThrows(RuntimeException.class, () -> makeSwitch(null, zero, stringCase));
+        assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, stringCase, integerCase));
+        assertEquals(PrimitiveTypes.Integer, makeSwitch(text, zero, stringCase).getType());
     }
 }
