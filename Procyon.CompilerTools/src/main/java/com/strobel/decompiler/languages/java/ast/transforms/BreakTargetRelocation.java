@@ -131,7 +131,8 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
     private static boolean canCompleteNormally(final SwitchStatement statement) {
         final SwitchSection last = statement.getSwitchSections().lastOrNullObject();
 
-        return last.isNull() ||
+        return last == null ||
+               last.isNull() ||
                !hasDefaultLabel(statement) ||
                isTargetOfBreak(statement) ||
                !isAbrupt(last.getStatements().lastOrNullObject());

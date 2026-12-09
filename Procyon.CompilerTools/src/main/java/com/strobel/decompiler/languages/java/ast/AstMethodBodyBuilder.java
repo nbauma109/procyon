@@ -3210,21 +3210,46 @@ public class AstMethodBodyBuilder {
         );
     }
 
-    /** The only abstract method of an interface, or {@code null} when it has none or several. */
+    /** The only abstract method of an interface and its superinterfaces, or {@code null} when it has none or several. */
     private static MethodDefinition functionalMethod(final TypeDefinition type) {
-        MethodDefinition found = null;
+        final Map<String, MethodDefinition> abstractMethods = new HashMap<>();
+
+        collectAbstractMethods(type, abstractMethods, new HashSet<String>());
+
+        return abstractMethods.size() == 1 ? abstractMethods.values().iterator().next() : null;
+    }
+
+    private static void collectAbstractMethods(
+        final TypeDefinition type,
+        final Map<String, MethodDefinition> abstractMethods,
+        final Set<String> visited) {
+
+        if (!visited.add(type.getInternalName())) {
+            return;
+        }
 
         for (final MethodDefinition method : type.getDeclaredMethods()) {
-            if (method.isAbstract() && !method.isStatic()) {
-                if (found != null) {
-                    return null;
-                }
-
-                found = method;
+            if (method.isAbstract() && !method.isStatic() && !isPublicObjectMethod(method)) {
+                // A redeclaration in a subinterface is the same method.
+                abstractMethods.putIfAbsent(method.getName() + '/' + method.getParameters().size(), method);
             }
         }
 
-        return found;
+        for (final TypeReference superInterface : type.getExplicitInterfaces()) {
+            final TypeDefinition resolved = superInterface.resolve();
+
+            if (resolved != null) {
+                collectAbstractMethods(resolved, abstractMethods, visited);
+            }
+        }
+    }
+
+    private static boolean isPublicObjectMethod(final MethodDefinition method) {
+        final String name = method.getName();
+        final int parameters = method.getParameters().size();
+
+        return "equals".equals(name) && parameters == 1 ||
+               ("hashCode".equals(name) || "toString".equals(name)) && parameters == 0;
     }
 
     /** Tells whether a method reference may fit both functional methods: those take as many arguments and both return something, or nothing. */
@@ -3298,6 +3323,12 @@ public class AstMethodBodyBuilder {
         final MethodDefinition definition = invoked != null ? invoked.resolve() : null;
         final TypeDefinition resolvedType = type.resolve();
 
+        // Arguments which are not functions fix the type variable as well, and the one named could not take them:
+        // make(new Object[0], () -> "ok") cannot be given <String>.
+        if (hasArgumentOfTypeVariable(definition, (InvocationExpression) value)) {
+            return false;
+        }
+
         // A method reference may return a wider type than the one named, which only a cast tolerates:
         // an Object method reference does not fit a Supplier<String>.
         if (any(((InvocationExpression) value).getArguments(), MethodGroupExpression.class::isInstance) ||
@@ -3339,6 +3370,25 @@ public class AstMethodBodyBuilder {
         access.getTypeArguments().clear();
         access.getTypeArguments().add(_astBuilder.convertType(type, options));
         return true;
+    }
+
+    /** Tells whether an argument which is neither a lambda nor a method reference is passed to a parameter typed by a type variable. */
+    private static boolean hasArgumentOfTypeVariable(final MethodDefinition method, final InvocationExpression invocation) {
+        final List<ParameterDefinition> parameters = method == null ? Collections.<ParameterDefinition>emptyList() : method.getParameters();
+        final List<Expression> arguments = toList(invocation.getArguments());
+
+        for (int i = 0, n = Math.min(parameters.size(), arguments.size()); i < n; i++) {
+            final Expression argument = arguments.get(i);
+
+            if (!(argument instanceof LambdaExpression) &&
+                !(argument instanceof MethodGroupExpression) &&
+                parameters.get(i).getParameterType().containsGenericParameters()) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Tells whether an argument is a lambda which may return something which does not fit the given type. */

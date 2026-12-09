@@ -191,8 +191,15 @@ public final class MetadataHelper {
 
                 return sameType;
             }
-            // Arrays of different primitive types are not related, whatever their numeric promotion.
-            return BuiltinTypes.Object;
+            // Arrays of different primitive types are not related, whatever their numeric promotion: all
+            // they share is Object, or an array of Object when they are arrays of arrays.
+            TypeReference shared = BuiltinTypes.Object;
+
+            for (int dimension = 1; dimension < rank1; dimension++) {
+                shared = shared.makeArrayType();
+            }
+
+            return shared;
         }
 
         while (!elementType1.isUnbounded()) {

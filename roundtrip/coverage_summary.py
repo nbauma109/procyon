@@ -14,7 +14,7 @@ def summarize(report, limit):
             lines = source.findall("line")
             source_missed = sum(int(line.get("ci", 0)) == 0 for line in lines)
             source_partial = sum(int(line.get("ci", 0)) > 0 and
-                                 int(line.get("mb", 0)) > 0 for line in lines)
+                                 (int(line.get("mb", 0)) > 0 or int(line.get("mi", 0)) > 0) for line in lines)
             source_covered = len(lines) - source_missed - source_partial
             covered += source_covered
             missed += source_missed
@@ -27,7 +27,7 @@ def summarize(report, limit):
         raise ValueError("The coverage report contains no executable source lines")
     yield "## Coverage gap inventory"
     yield ""
-    yield "Fully covered: %d/%d (%.2f%%); missed: %d; partial branches: %d" % (
+    yield "Fully covered: %d/%d (%.2f%%); missed: %d; partially covered: %d" % (
         covered, total, 100.0 * covered / total, missed, partial)
     yield ""
     yield "Additional fully covered lines needed for 80%%: %d" % max(0, (4 * total + 4) // 5 - covered)

@@ -15,6 +15,18 @@ import static org.junit.Assert.*;
 /** Switches and exception handling give the results of the Java statements, wherever they are nested. */
 public class ControlFlowExpressionTests {
     private static final MethodInfo SUM = Type.of(Integer.class).getMethod("sum", PrimitiveTypes.Integer, PrimitiveTypes.Integer);
+    /** The message of the failure of parsing a text, which depends on the JDK. */
+    private static String parseFailure(final String text) {
+        try {
+            Integer.parseInt(text);
+        }
+        catch (final NumberFormatException e) {
+            return e.getMessage();
+        }
+
+        throw new AssertionError(text + " parses");
+    }
+
     private static final MethodInfo PARSE = Type.of(Integer.class).getMethod("parseInt", Types.String);
 
     @Test
@@ -126,8 +138,8 @@ public class ControlFlowExpressionTests {
         );
         final MethodHandle handle = lambda(guarded, text).compileHandle();
         assertEquals("42", (String) handle.invoke("42"));
-        assertTrue((String) handle.invoke("x"), ((String) handle.invoke("x")).contains("x"));
-        assertEquals("null", (String) handle.invoke((String) null));
+        assertEquals(parseFailure("x"), (String) handle.invoke("x"));
+        assertEquals(parseFailure(null), (String) handle.invoke((String) null));
 
         final Expression thrower = makeThrow(
             makeNew(Type.of(IllegalStateException.class).getConstructor(Types.String), constant("stop")));

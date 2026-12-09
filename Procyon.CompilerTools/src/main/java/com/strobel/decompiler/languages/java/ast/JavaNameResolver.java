@@ -131,6 +131,9 @@ public final class JavaNameResolver {
 
             TypeDeclaration lastTypeDeclaration = null;
 
+            // Whether n is a statement before the location, not one around it: a loop which is over declares nothing.
+            boolean precedesLocation = false;
+
             final FindDeclarationVisitor visitor = new FindDeclarationVisitor(mode, isStaticContext(node));
 
             while (n != null && !n.isNull()) {
@@ -208,7 +211,8 @@ public final class JavaNameResolver {
                 }
                 else if (n instanceof Statement) {
                     final Statement s = (Statement) n;
-                    final Set<Object> statementResults = s.acceptVisitor(visitor, name);
+                    final boolean scoped = precedesLocation && (s instanceof ForStatement || s instanceof ForEachStatement);
+                    final Set<Object> statementResults = scoped ? Collections.<Object>emptySet() : s.acceptVisitor(visitor, name);
 
                     if (!statementResults.isEmpty()) {
                         if (results == null) {
@@ -228,11 +232,13 @@ public final class JavaNameResolver {
 
                     if (previousStatement != null) {
                         n = previousStatement;
+                        precedesLocation = true;
                         continue;
                     }
                 }
 
                 n = parent;
+                precedesLocation = false;
             }
 
             if (results != null) {

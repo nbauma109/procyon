@@ -14,6 +14,7 @@
 package com.strobel.reflection;
 
 import com.strobel.core.ArrayUtilities;
+import com.strobel.reflection.emit.TypeBuilder;
 import com.strobel.util.TypeUtils;
 
 import java.util.Set;
@@ -214,6 +215,11 @@ final class DefaultBinder extends Binder {
 
     /** Tells whether a parameterized parameter takes an argument of a raw type, as an unchecked conversion. */
     private static boolean acceptsRawArgument(final Type<?> parameterType, final Type<?> argumentType) {
+        // A type which is still being built has no class to compare yet.
+        if (argumentType instanceof TypeBuilder<?> && !((TypeBuilder<?>) argumentType).isCreated()) {
+            return false;
+        }
+
         return argumentType.isGenericTypeDefinition() &&
                parameterType.isGenericType() &&
                !parameterType.isGenericParameter() &&
@@ -251,7 +257,8 @@ final class DefaultBinder extends Binder {
                parameterType == Types.Object ||
                parameterType.isAssignableFrom(argumentType) ||
                acceptsRawArgument(parameterType, argumentType) ||
-               isVariableArity && parameterType.getElementType().isAssignableFrom(argumentType);
+               isVariableArity && (parameterType.getElementType().isAssignableFrom(argumentType) ||
+                                   acceptsRawArgument(parameterType.getElementType(), argumentType));
     }
 
     /** Tells whether the arguments from the variable arity parameter onwards are all elements of it. */
@@ -260,7 +267,7 @@ final class DefaultBinder extends Binder {
         final Type<?> elementType = parameters.get(last).getParameterType().getElementType();
 
         for (int i = Math.max(last, 0); i < types.length; i++) {
-            if (!elementType.isAssignableFrom(types[i])) {
+            if (!elementType.isAssignableFrom(types[i]) && !acceptsRawArgument(elementType, types[i])) {
                 return false;
             }
         }

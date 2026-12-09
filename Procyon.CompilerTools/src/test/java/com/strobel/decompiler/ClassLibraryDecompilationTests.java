@@ -75,6 +75,12 @@ public class ClassLibraryDecompilationTests {
             return e.toString();
         }
 
-        return output.toString().contains("could not be decompiled") ? "a method could not be decompiled" : null;
+        final String text = output.toString();
+
+        if (text.contains("!!! ERROR")) {
+            return "the class could not be loaded";
+        }
+
+        return text.contains("could not be decompiled") ? "a method could not be decompiled" : null;
     }
 }

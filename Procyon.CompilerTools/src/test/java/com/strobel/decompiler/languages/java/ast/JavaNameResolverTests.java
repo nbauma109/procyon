@@ -87,6 +87,26 @@ public class JavaNameResolverTests {
     }
 
     @Test
+    public void aLoopDoesNotDeclareItsVariableAfterItEnds() {
+        final Variable variable = new Variable();
+        final VariableDeclarationStatement declaration = new VariableDeclarationStatement(new SimpleType("int"), "i", 0);
+        final IdentifierExpression inside = new IdentifierExpression("i");
+        final IdentifierExpression after = new IdentifierExpression("i");
+        final ForStatement loop = new ForStatement(Expression.MYSTERY_OFFSET);
+
+        variable.setName("i");
+        declaration.putUserData(Keys.VARIABLE, variable);
+        loop.getInitializers().add(declaration);
+        loop.setEmbeddedStatement(new BlockStatement(new ExpressionStatement(inside)));
+
+        final BlockStatement block = new BlockStatement(loop, new ExpressionStatement(after));
+
+        assertTrue(JavaNameResolver.resolve("i", inside).hasMatch());
+        assertFalse(JavaNameResolver.resolve("i", after).hasMatch());
+        assertNotNull(block);
+    }
+
+    @Test
     public void findsNothingForANodeWithoutAnAncestor() {
         assertFalse(JavaNameResolver.resolve("anything", new IdentifierExpression("anything")).hasMatch());
     }

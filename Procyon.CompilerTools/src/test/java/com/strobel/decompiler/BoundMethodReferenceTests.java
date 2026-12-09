@@ -168,6 +168,77 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Blocks", text);
     }
 
+    @Test
+    public void castsAMethodReferenceBetweenInterfacesWhichInheritTheirFunction() throws IOException {
+        final File source = folder.newFile("Inherited.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Inherited {",
+                "    interface Sink { void accept(String text); }",
+                "    interface Sub extends Sink { }",
+                "    interface Printer { void print(String text); }",
+                "    static void emit(String text) { }",
+                "    static void emit(Integer number) { }",
+                "    static void pick(Sub sink) { }",
+                "    static void pick(Printer printer) { }",
+                "    public static void run() { pick((Sub) Inherited::emit); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("inherited-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Inherited.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Inherited", text);
+    }
+
+    @Test
+    public void keepsTheCastOfAGenericResultWhoseOtherArgumentsFixItsType() throws IOException {
+        final File source = folder.newFile("Arguments.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "import java.util.function.Supplier;",
+                "public class Arguments {",
+                "    static <T> T make(T[] values, Supplier<T> supplier) { return supplier.get(); }",
+                "    static String pick(String text) { return \"S\" + text; }",
+                "    static String pick(Integer number) { return \"I\" + number; }",
+                "    public static String run() { return pick((String) make(new Object[0], () -> \"ok\")); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("arguments-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Arguments.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Arguments", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");
