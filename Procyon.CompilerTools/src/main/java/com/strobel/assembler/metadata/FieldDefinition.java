@@ -287,7 +287,7 @@ public class FieldDefinition extends FieldReference implements IMemberDefinition
             s.append(' ');
         }
 
-        s = getFieldType().appendErasedDescription(s);
+        s = MetadataHelper.erase(getFieldType()).appendErasedDescription(s);
         s.append(' ');
         s.append(getName());
 

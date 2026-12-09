@@ -51,6 +51,15 @@ public class StackMapAnalyzerTests {
     }
 
     @Test
+    public void aStoreOnAPathKeepsTheLocalItCreates() {
+        final Frame one = frame(new FrameValue[]{FrameValue.INTEGER});
+        final Frame two = frame(new FrameValue[]{FrameValue.INTEGER, FrameValue.INTEGER});
+
+        // The path stores into the second local: what it leaves has two, though what it started from has one.
+        assertEquals(2, Frame.merge(one, two, two, null).getLocalValues().size());
+    }
+
+    @Test
     public void computesNoFramesForStraightLineMethod() {
         assertTrue(StackMapAnalyzer.computeStackMapTable(method("identity").getBody()).isEmpty());
     }

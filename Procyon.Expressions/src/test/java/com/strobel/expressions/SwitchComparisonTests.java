@@ -31,6 +31,10 @@ public class SwitchComparisonTests {
             return (left & 1) == (right & 1);
         }
 
+        public static Object objectResult(final String left, final String right) {
+            return left.equals(right);
+        }
+
         public static boolean oneArgument(final String left) {
             return left.isEmpty();
         }
@@ -122,6 +126,9 @@ public class SwitchComparisonTests {
 
         assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, oneArgument, stringCase));
         assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, notABoolean, stringCase));
+        final MethodInfo objectResult = method("objectResult", Types.String, Types.String);
+
+        assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, objectResult, stringCase));
         assertThrows(RuntimeException.class, () -> makeSwitch(text, zero));
         assertThrows(RuntimeException.class, () -> makeSwitch(text, stringCase));
         assertThrows(RuntimeException.class, () -> makeSwitch(null, zero, stringCase));

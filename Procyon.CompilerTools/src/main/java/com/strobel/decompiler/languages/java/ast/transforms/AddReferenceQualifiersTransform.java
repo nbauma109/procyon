@@ -234,6 +234,11 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
             }
         }
 
+        // A declaration which is not in a tree has nothing around it in which a name could be found.
+        if (scope == null || scope.isNull()) {
+            return null;
+        }
+
         final NameResolveResult result;
 
         if (mode == NameResolveMode.TYPE) {

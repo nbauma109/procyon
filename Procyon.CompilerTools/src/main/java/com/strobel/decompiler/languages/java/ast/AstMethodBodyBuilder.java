@@ -3214,7 +3214,7 @@ public class AstMethodBodyBuilder {
     private static MethodDefinition functionalMethod(final TypeDefinition type) {
         MethodDefinition found = null;
 
-        for (final MethodDefinition method : declarationsOf(type).values()) {
+        for (final MethodDefinition method : declarationsOf(type, new HashMap<String, Map<String, MethodDefinition>>()).values()) {
             if (method.isAbstract()) {
                 if (found != null) {
                     return null;
@@ -3232,7 +3232,17 @@ public class AstMethodBodyBuilder {
      * itself overrides what its superinterfaces declare, and among them the one of the subinterface wins,
      * whichever path leads to it.
      */
-    private static Map<String, MethodDefinition> declarationsOf(final TypeDefinition type) {
+    private static Map<String, MethodDefinition> declarationsOf(
+        final TypeDefinition type,
+        final Map<String, Map<String, MethodDefinition>> known) {
+
+        // An interface reached by several paths is worked out once.
+        final Map<String, MethodDefinition> cached = known.get(type.getInternalName());
+
+        if (cached != null) {
+            return cached;
+        }
+
         final Map<String, MethodDefinition> declarations = new HashMap<>();
 
         for (final TypeReference superInterface : type.getExplicitInterfaces()) {
@@ -3242,7 +3252,7 @@ public class AstMethodBodyBuilder {
                 continue;
             }
 
-            for (final Map.Entry<String, MethodDefinition> inherited : declarationsOf(resolved).entrySet()) {
+            for (final Map.Entry<String, MethodDefinition> inherited : declarationsOf(resolved, known).entrySet()) {
                 final MethodDefinition existing = declarations.get(inherited.getKey());
 
                 if (existing == null ||
@@ -3258,6 +3268,8 @@ public class AstMethodBodyBuilder {
                 declarations.put(signatureOf(method), method);
             }
         }
+
+        known.put(type.getInternalName(), declarations);
 
         return declarations;
     }

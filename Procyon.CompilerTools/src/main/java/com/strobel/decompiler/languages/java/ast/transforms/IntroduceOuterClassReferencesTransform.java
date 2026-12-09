@@ -204,18 +204,22 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
 
         final String name = ((MemberReferenceExpression) node).getMemberName();
 
-        // A variable of the same name in scope would capture the simple name: it has to be renamed first.
-        final NameResolveResult existing = JavaNameResolver.resolve(name, node);
+        // Variables of the same name in scope would capture the simple name: they have to be renamed first,
+        // the nearest one at a time, as each hides the next.
+        for (int shadowed = 0; shadowed < MAX_SHADOWING_VARIABLES; shadowed++) {
+            final Object shadowing = shadowingVariable(node, name);
 
-        if (existing.hasMatch()) {
-            final Object shadowing = firstOrDefault(
-                existing.getCandidates(),
-                candidate -> candidate instanceof Variable || candidate instanceof ParameterDefinition
-            );
+            if (shadowing == null) {
+                break;
+            }
 
-            if (shadowing != null && !renameShadowing(node, name, shadowing)) {
+            if (!renameShadowing(node, name, shadowing)) {
                 return false;
             }
+        }
+
+        if (shadowingVariable(node, name) != null) {
+            return false;
         }
 
         final IdentifierExpression identifier = new IdentifierExpression(
@@ -227,6 +231,17 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         node.replaceWith(identifier);
 
         return true;
+    }
+
+    private static final int MAX_SHADOWING_VARIABLES = 8;
+
+    private static Object shadowingVariable(final AstNode node, final String name) {
+        final NameResolveResult existing = JavaNameResolver.resolve(name, node);
+
+        return existing.hasMatch() ? firstOrDefault(
+            existing.getCandidates(),
+            candidate -> candidate instanceof Variable || candidate instanceof ParameterDefinition
+        ) : null;
     }
 
     /**
@@ -249,13 +264,33 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             return false;
         }
 
+        final List<AstNode> bound = new ArrayList<>();
+
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if (isBoundTo(descendant, shadowing) &&
+                (!(descendant instanceof IdentifierExpression) || name.equals(((IdentifierExpression) descendant).getIdentifier()))) {
+
+                bound.add(descendant);
+            }
+        }
+
         String replacement = name + "2";
 
-        for (int i = 3; JavaNameResolver.resolve(replacement, node).hasMatch() || declares(scope, replacement); i++) {
+        for (int i = 3; !isFree(replacement, node, scope, bound); i++) {
             replacement = name + i;
         }
 
-        renameIn(scope, name, replacement, shadowing);
+        for (final AstNode declaration : bound) {
+            if (declaration instanceof ParameterDeclaration) {
+                ((ParameterDeclaration) declaration).setName(replacement);
+            }
+            else if (declaration instanceof VariableInitializer) {
+                ((VariableInitializer) declaration).setName(replacement);
+            }
+            else {
+                ((IdentifierExpression) declaration).setIdentifier(replacement);
+            }
+        }
 
         if (shadowing instanceof Variable) {
             ((Variable) shadowing).setName(replacement);
@@ -264,22 +299,19 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         return true;
     }
 
-    private static void renameIn(final AstNode scope, final String name, final String replacement, final Object shadowing) {
-        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
-            if (!isBoundTo(descendant, shadowing)) {
-                continue;
-            }
+    /** Tells whether a name can replace another without being declared nearby or captured by something at a use. */
+    private static boolean isFree(final String name, final AstNode node, final AstNode scope, final List<AstNode> bound) {
+        if (declares(scope, name) || JavaNameResolver.resolve(name, node).hasMatch()) {
+            return false;
+        }
 
-            if (descendant instanceof ParameterDeclaration) {
-                ((ParameterDeclaration) descendant).setName(replacement);
-            }
-            else if (descendant instanceof VariableInitializer) {
-                ((VariableInitializer) descendant).setName(replacement);
-            }
-            else if (descendant instanceof IdentifierExpression && name.equals(((IdentifierExpression) descendant).getIdentifier())) {
-                ((IdentifierExpression) descendant).setIdentifier(replacement);
+        for (final AstNode use : bound) {
+            if (use instanceof IdentifierExpression && JavaNameResolver.resolve(name, use).hasMatch()) {
+                return false;
             }
         }
+
+        return true;
     }
 
     /** Tells whether a declaration or a use is of the variable itself, not of another which has the same name. */

@@ -39,6 +39,18 @@ public class GenericDescriptionTests {
         assertTrue(variable.hasExtendsBound());
     }
 
+    public static class Box<T extends Number> {
+        public T[] values;
+    }
+
+    @Test
+    public void aFieldOfAGenericArrayTypeIsErasedToTheBoundOfItsComponent() {
+        final TypeDefinition box = type(Box.class.getName().replace('.', '/')).resolve();
+        final FieldDefinition values = box.getDeclaredFields().get(0);
+
+        assertEquals("public java.lang.Number[] values", values.getErasedDescription());
+    }
+
     @Test
     public void aGenericMethodSignsAndDescribesItsTypeVariables() {
         final MethodDefinition max = collectionsMax();
