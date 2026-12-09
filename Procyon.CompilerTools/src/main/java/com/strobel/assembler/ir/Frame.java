@@ -252,14 +252,16 @@ public final class Frame {
         final int inputLocalCount = inputLocals.size();
         final int outputLocalCount = outputLocals.size();
         final int nextLocalCount = next._localValues.size();
-        final int tempLocalCount = Math.max(nextLocalCount, inputLocalCount);
+        // The locals a path leaves are those after its instruction: a store may have created some.
+        final int outgoingLocalCount = Math.max(inputLocalCount, outputLocalCount);
+        final int tempLocalCount = Math.max(nextLocalCount, outgoingLocalCount);
 
         final FrameValue[] nextLocals = next._localValues.toArray(new FrameValue[tempLocalCount]);
 
         FrameValue t;
         boolean changed = false;
 
-        for (int i = 0; i < inputLocalCount; i++) {
+        for (int i = 0; i < outgoingLocalCount; i++) {
             if (i < outputLocalCount) {
                 t = outputLocals.get(i);
             }
@@ -298,7 +300,7 @@ public final class Frame {
         }
 
         final boolean firstMerge = next._localsUnknown;
-        final int newLocalCount = mergedLocalCount(firstMerge, inputLocalCount, Math.max(inputLocalCount, outputLocalCount), nextLocalCount);
+        final int newLocalCount = mergedLocalCount(firstMerge, inputLocalCount, outgoingLocalCount, nextLocalCount);
 
         if (!changed && !firstMerge && newLocalCount == nextLocalCount) {
             return next;

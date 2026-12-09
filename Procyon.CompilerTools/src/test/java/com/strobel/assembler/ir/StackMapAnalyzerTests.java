@@ -60,6 +60,16 @@ public class StackMapAnalyzerTests {
     }
 
     @Test
+    public void aStoreOnAPathMergesTheLocalItCreatesWithWhatTheFrameHolds() {
+        final Frame one = frame(new FrameValue[]{FrameValue.INTEGER});
+        final Frame two = frame(new FrameValue[]{FrameValue.INTEGER, FrameValue.INTEGER});
+        final Frame known = frame(new FrameValue[]{FrameValue.INTEGER, FrameValue.FLOAT});
+
+        // The second local holds an int on this path and a float on the other: the merge cannot keep either.
+        assertEquals(FrameValue.TOP, Frame.merge(one, two, known, null).getLocalValues().get(1));
+    }
+
+    @Test
     public void computesNoFramesForStraightLineMethod() {
         assertTrue(StackMapAnalyzer.computeStackMapTable(method("identity").getBody()).isEmpty());
     }
