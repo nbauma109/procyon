@@ -249,21 +249,46 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
      * Returns {@code false} when no such scope is found.
      */
     private static boolean renameShadowing(final AstNode node, final String name, final Object shadowing) {
-        AstNode scope = null;
-
-        for (AstNode ancestor = node.getParent(); ancestor != null && !ancestor.isNull(); ancestor = ancestor.getParent()) {
-            if ((ancestor instanceof MethodDeclaration || ancestor instanceof ConstructorDeclaration || ancestor instanceof LambdaExpression) &&
-                declares(ancestor, name)) {
-
-                scope = ancestor;
-                break;
-            }
-        }
+        final AstNode scope = declaringScope(node, name);
 
         if (scope == null) {
             return false;
         }
 
+        final List<AstNode> bound = boundTo(scope, name, shadowing);
+
+        String replacement = name + "2";
+
+        for (int i = 3; !isFree(replacement, node, scope, bound); i++) {
+            replacement = name + i;
+        }
+
+        for (final AstNode declaration : bound) {
+            rename(declaration, replacement);
+        }
+
+        if (shadowing instanceof Variable) {
+            ((Variable) shadowing).setName(replacement);
+        }
+
+        return true;
+    }
+
+    /** The nearest method or lambda around a node which declares the name. */
+    private static AstNode declaringScope(final AstNode node, final String name) {
+        for (AstNode ancestor = node.getParent(); ancestor != null && !ancestor.isNull(); ancestor = ancestor.getParent()) {
+            if ((ancestor instanceof MethodDeclaration || ancestor instanceof ConstructorDeclaration || ancestor instanceof LambdaExpression) &&
+                declares(ancestor, name)) {
+
+                return ancestor;
+            }
+        }
+
+        return null;
+    }
+
+    /** The declaration of a variable and its uses in a scope. */
+    private static List<AstNode> boundTo(final AstNode scope, final String name, final Object shadowing) {
         final List<AstNode> bound = new ArrayList<>();
 
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
@@ -274,29 +299,19 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             }
         }
 
-        String replacement = name + "2";
+        return bound;
+    }
 
-        for (int i = 3; !isFree(replacement, node, scope, bound); i++) {
-            replacement = name + i;
+    private static void rename(final AstNode declarationOrUse, final String replacement) {
+        if (declarationOrUse instanceof ParameterDeclaration) {
+            ((ParameterDeclaration) declarationOrUse).setName(replacement);
         }
-
-        for (final AstNode declaration : bound) {
-            if (declaration instanceof ParameterDeclaration) {
-                ((ParameterDeclaration) declaration).setName(replacement);
-            }
-            else if (declaration instanceof VariableInitializer) {
-                ((VariableInitializer) declaration).setName(replacement);
-            }
-            else {
-                ((IdentifierExpression) declaration).setIdentifier(replacement);
-            }
+        else if (declarationOrUse instanceof VariableInitializer) {
+            ((VariableInitializer) declarationOrUse).setName(replacement);
         }
-
-        if (shadowing instanceof Variable) {
-            ((Variable) shadowing).setName(replacement);
+        else {
+            ((IdentifierExpression) declarationOrUse).setIdentifier(replacement);
         }
-
-        return true;
     }
 
     /** Tells whether a name can replace another without being declared nearby or captured by something at a use. */
