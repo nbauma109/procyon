@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.strobel.core.CollectionUtilities.all;
 import static com.strobel.core.CollectionUtilities.any;
 
 public final class JavaNameResolver {
@@ -89,6 +90,23 @@ public final class JavaNameResolver {
         );
     }
 
+    /** A name used as an expression is a value when there is one: a type parameter of the same name does not compete. */
+    private static Set<Object> valuesBeforeTypes(final Set<Object> results, final NameResolveMode mode) {
+        if (mode != NameResolveMode.EXPRESSION || all(results, Predicates.instanceOf(TypeReference.class))) {
+            return results;
+        }
+
+        final Set<Object> values = new LinkedHashSet<>();
+
+        for (final Object result : results) {
+            if (!(result instanceof TypeReference)) {
+                values.add(result);
+            }
+        }
+
+        return values;
+    }
+
     private static List<Object> resolveCore(
         final AstNode location,
         final String name,
@@ -100,7 +118,7 @@ public final class JavaNameResolver {
             return ReadOnlyList.emptyList();
         }
 
-        return new ReadOnlyList<>(Object.class, results);
+        return new ReadOnlyList<>(Object.class, valuesBeforeTypes(results, mode));
     }
 
     private static final class FindDeclarationVisitor implements IAstVisitor<String, Set<Object>> {

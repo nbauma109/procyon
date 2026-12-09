@@ -2170,10 +2170,15 @@ public class CodeGenerator {
 
         try {
             if (keys.length > 0) {
-                final int length = keys.length;
-                final int minimum = keys[0];
-                final int maximum = keys[length - 1];
-                final long size = tableSize(keys);
+                // Both kinds of switch need the keys in increasing order, which the caller may not have given.
+                final int[] ordered = keys.clone();
+
+                Arrays.sort(ordered);
+
+                final int length = ordered.length;
+                final int minimum = ordered[0];
+                final int maximum = ordered[length - 1];
+                final long size = tableSize(ordered);
 
                 // A table is only refused when it is both large and bigger than the lookup it would be replaced by.
                 final boolean tableFits = size <= MAX_TABLE_SIZE || size * 4 <= (long) length * 8;
@@ -2184,7 +2189,7 @@ public class CodeGenerator {
 
                     Arrays.fill(labels, defaultLabel);
 
-                    for (final int key : keys) {
+                    for (final int key : ordered) {
                         labels[key - minimum] = defineLabel();
                     }
 
@@ -2233,14 +2238,14 @@ public class CodeGenerator {
                     emitIntOperand(length);
 
                     for (int i = 0; i < length; i++) {
-                        emitIntOperand(keys[i]);
+                        emitIntOperand(ordered[i]);
                         addFixup(labels[i], start, offset(), 4);
                         emitIntOperand(0);
                     }
 
                     for (int i = 0; i < length; i++) {
                         markLabel(labels[i]);
-                        callback.emitCase(keys[i], breakTarget);
+                        callback.emitCase(ordered[i], breakTarget);
                     }
                 }
             }
