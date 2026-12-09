@@ -125,7 +125,8 @@ jobs:
             # Each attempt writes its own execution data: a failed one must not add to the file which is uploaded.
             attempt_data="$PWD/roundtrip-attempt-${attempt}.exec"
             rm -f "$attempt_data"
-            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --coverage-agent "$agent" --coverage-data "$attempt_data" --no-bisect --test-timeout 900 ${DECOMPILER_OPTIONS}; then
+            # A decompiler which timed out can leave no execution data: that attempt does not count.
+            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --coverage-agent "$agent" --coverage-data "$attempt_data" --no-bisect --test-timeout 900 ${DECOMPILER_OPTIONS} && test -s "$attempt_data"; then
               mv "$attempt_data" "$PWD/roundtrip.exec"
               exit 0
             fi

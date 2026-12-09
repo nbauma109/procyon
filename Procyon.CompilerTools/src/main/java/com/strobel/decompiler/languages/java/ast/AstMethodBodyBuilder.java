@@ -3127,7 +3127,7 @@ public class AstMethodBodyBuilder {
                                       );
 
             if (ambiguous && !specifyTypeArgument(argument, pType)) {
-                final Expression cast = argument instanceof CastExpression
+                final Expression cast = argument instanceof CastExpression && MetadataHelper.isSameType(aType, pType)
                                         ? argument
                                         : new CastExpression(_astBuilder.convertType(pType, options), argument);
 

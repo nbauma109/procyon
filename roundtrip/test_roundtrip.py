@@ -202,7 +202,13 @@ class ProjectTests(unittest.TestCase):
 
         def copy(command, **options):
             working.append(options.get("cwd"))
-            directory = [a for a in command if a.startswith("-DoutputDirectory=")][0].split("=", 1)[1]
+            output = [a for a in command if a.startswith("-DoutputDirectory=")]
+            if not output:
+                # The classpath of the artifact: itself and one dependency.
+                file = [a for a in command if a.startswith("-Dmdep.outputFile=")][0].split("=", 1)[1]
+                write(file, os.pathsep.join(["/m2/a-1.jar", "/m2/dep-2.jar"]).encode())
+                return 0, ""
+            directory = output[0].split("=", 1)[1]
             os.makedirs(directory, exist_ok=True)
             with zipfile.ZipFile(os.path.join(directory, "a.jar"), "w") as jar:
                 jar.writestr("a/B.class", b"")
@@ -213,7 +219,7 @@ class ProjectTests(unittest.TestCase):
         # Maven runs where no pom of an earlier checkout of the project is found.
         self.assertEqual(os.path.join(self.project.work, "fetch"), working[0])
         self.assertEqual(["a/B.class"], roundtrip.list_classes(self.project.original))
-        self.assertEqual([], self.project.dependencies)
+        self.assertEqual(["/m2/dep-2.jar"], self.project.dependencies)
         with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "[ERROR] not found")):
             with self.assertRaises(roundtrip.PipelineError):
                 self.project.fetch("g:a:2")

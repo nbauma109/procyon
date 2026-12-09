@@ -75,12 +75,14 @@ public class BytecodeReplayTests {
             final ReplayReport report = new ReplayReport();
             final JarTypeLoader loader = new JarTypeLoader(jar);
             final Enumeration<JarEntry> entries = jar.entries();
-            for (int index = 0; entries.hasMoreElements() && report.count < limit; index++) {
+            // The sample is taken among the classes: other entries of an archive must not use up its turns.
+            int index = 0;
+            while (entries.hasMoreElements() && report.count < limit) {
                 final String entry = entries.nextElement().getName();
-                if (index % SAMPLING_INTERVAL == 0 && entry.endsWith(".class") && !entry.startsWith("META-INF/") &&
-                    !entry.equals("module-info.class")) {
-
-                    replayArchiveClass(loader, entry, report);
+                if (entry.endsWith(".class") && !entry.startsWith("META-INF/") && !entry.equals("module-info.class")) {
+                    if (index++ % SAMPLING_INTERVAL == 0) {
+                        replayArchiveClass(loader, entry, report);
+                    }
                 }
             }
             report.print(archive.getName());

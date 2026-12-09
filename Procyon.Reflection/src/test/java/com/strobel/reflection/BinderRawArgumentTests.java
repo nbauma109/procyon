@@ -43,6 +43,19 @@ public class BinderRawArgumentTests {
     }
 
     @Test
+    public void anArrayOfATypeWhichIsStillBeingBuiltFitsTheOverloadTakingObject() {
+        final TypeBuilder<?> builder = new TypeBuilder<>(
+            "com.strobel.reflection.BuiltRawArray", Modifier.PUBLIC, Types.Object, TypeList.empty(), MethodHandles.lookup());
+
+        builder.defineGenericParameters("T");
+
+        final MethodInfo picked = OVERLOADS.getMethod("pick", BindingFlags.PublicStatic, builder.makeArrayType());
+
+        assertNotNull(picked);
+        assertEquals(Types.Object, picked.getParameters().get(0).getParameterType());
+    }
+
+    @Test
     public void rawElementsFitAVariableArityParameterOfParameterizedTypes() {
         final Type<?> raw = Type.of(List.class);
 

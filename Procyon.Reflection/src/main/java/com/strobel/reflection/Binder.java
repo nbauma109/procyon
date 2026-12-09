@@ -227,7 +227,14 @@ final class DefaultBinder extends Binder {
     }
 
     private static boolean isUncreated(final Type<?> type) {
-        return type instanceof TypeBuilder<?> && !((TypeBuilder<?>) type).isCreated();
+        // An array has the class of its element.
+        Type<?> element = type;
+
+        while (element != null && element.isArray()) {
+            element = element.getElementType();
+        }
+
+        return element instanceof TypeBuilder<?> && !((TypeBuilder<?>) element).isCreated();
     }
 
     /** Tells whether the parameter types describe a call of a method. */

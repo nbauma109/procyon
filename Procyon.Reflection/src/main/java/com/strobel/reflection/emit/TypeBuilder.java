@@ -52,6 +52,7 @@ public final class TypeBuilder<T> extends Type<T> {
         return generated.PackageAccess.defaultPackage();
     }
 
+    private static final int ACC_ANNOTATION = 0x2000;
     private static final String DumpGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.DumpGeneratedClasses";
     private static final String GeneratedClassOutputPathProperty = "com.strobel.reflection.emit.TypeBuilder.GeneratedClassOutputPath";
     private static final String VerifyGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.VerifyGeneratedClasses";
@@ -290,7 +291,7 @@ public final class TypeBuilder<T> extends Type<T> {
         _declaringType = declaringType;
 
         if (Modifier.isInterface(modifiers)) {
-            _modifiers = modifiers & (Modifier.interfaceModifiers() | Modifier.INTERFACE) | Modifier.ABSTRACT;
+            _modifiers = modifiers & (Modifier.interfaceModifiers() | Modifier.INTERFACE | ACC_ANNOTATION) | Modifier.ABSTRACT;
         }
         else {
             _modifiers = modifiers & Modifier.classModifiers();

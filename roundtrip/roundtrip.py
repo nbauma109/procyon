@@ -388,7 +388,28 @@ class Project:
         shutil.rmtree(self.original, ignore_errors=True)
         with zipfile.ZipFile(jars[0]) as jar:
             jar.extractall(self.original)
-        self.dependencies = []
+        self.dependencies = self.artifact_dependencies(artifact, directory)
+
+    def artifact_dependencies(self, artifact, directory):
+        """The jars an artifact needs, which recompiling its sources has to find."""
+        group, name, version = artifact.split(":")[:3]
+        with open(os.path.join(directory, "pom.xml"), "w", encoding="utf-8") as stream:
+            stream.write(
+                '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
+                "<groupId>roundtrip</groupId><artifactId>fetch</artifactId><version>1</version>"
+                "<dependencies><dependency><groupId>%s</groupId><artifactId>%s</artifactId>"
+                "<version>%s</version></dependency></dependencies></project>" % (group, name, version))
+        classpath_file = os.path.join(directory, "classpath.txt")
+        code, output = self.maven(["dependency:build-classpath", "-Dmdep.outputFile=" + classpath_file],
+                                  "fetch-classpath", cwd=directory)
+        if code != 0:
+            raise PipelineError("could not get the dependencies of %s, see %s\n%s"
+                                % (artifact, self.log("fetch-classpath"), failure_lines(output)))
+        with open(classpath_file, encoding="utf-8") as stream:
+            entries = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
+        # The artifact itself is what gets decompiled, not something it is compiled against.
+        own = name + "-" + version
+        return [entry for entry in entries if not os.path.basename(entry).startswith(own)]
 
     def install_classes(self, directory):
         shutil.rmtree(self.classes)

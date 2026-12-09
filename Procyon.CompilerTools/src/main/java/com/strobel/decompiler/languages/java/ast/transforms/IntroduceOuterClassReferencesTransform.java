@@ -292,7 +292,8 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         final List<AstNode> bound = new ArrayList<>();
 
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
-            if (isBoundTo(descendant, shadowing) &&
+            if ((descendant instanceof ParameterDeclaration || descendant instanceof VariableInitializer || descendant instanceof IdentifierExpression) &&
+                isBoundTo(descendant, shadowing) &&
                 (!(descendant instanceof IdentifierExpression) || name.equals(((IdentifierExpression) descendant).getIdentifier()))) {
 
                 bound.add(descendant);

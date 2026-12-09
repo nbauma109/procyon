@@ -134,7 +134,7 @@ public class SyntaxTreeContractTests {
                 else if (value instanceof AstNode && !((AstNode) value).isNull()) {
                     final AstNode child = (AstNode) value;
 
-                    if (child.getParent() != null && child.getParent() != node) {
+                    if (child.getParent() != node) {
                         violations.add(name(node) + '.' + getter.getName() + " is not a child");
                     }
                     else if (child.getParent() == node) {

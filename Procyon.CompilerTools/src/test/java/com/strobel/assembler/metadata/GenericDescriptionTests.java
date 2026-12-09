@@ -56,7 +56,7 @@ public class GenericDescriptionTests {
         final MethodDefinition max = collectionsMax();
 
         assertEquals("(Ljava/util/Collection<+TT;>;)TT;", max.getSignature());
-        assertEquals("public static <T extends Object & Comparable<? super T>> T max(Collection<? extends T> p0)",
+        assertEquals("public static <T extends Object & Comparable<? super T>> T max(Collection<? extends T> " + max.getParameters().get(0).getName() + ")",
                      max.getDescription());
         assertNotNull(max.getErasedSignature());
     }

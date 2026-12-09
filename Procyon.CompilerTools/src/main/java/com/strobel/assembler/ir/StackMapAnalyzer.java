@@ -200,9 +200,8 @@ public final class StackMapAnalyzer {
                 if (handler != null) {
                     final Instruction handlerStart = handler.getHandlerBlock().getFirstInstruction();
 
-                    while (stackMappingVisitor.getStackSize() > 0) {
-                        stackMappingVisitor.pop();
-                    }
+                    // The handler is entered from the state before the instruction, not from what it leaves.
+                    stackMappingVisitor.visitFrame(inputFrame.withEmptyStack());
 
                     if (handler.isCatch()) {
                         stackMappingVisitor.push(handler.getCatchType());
@@ -217,7 +216,7 @@ public final class StackMapAnalyzer {
                         handlerStart,
                         inputFrame.withEmptyStack(),
                         stackMappingVisitor.buildFrame(),
-                        stackMappingVisitor.getInitializations(),
+                        null,
                         frames
                     );
 

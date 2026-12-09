@@ -159,6 +159,11 @@ public final class JavaNameResolver {
                             results = new LinkedHashSet<>();
                         }
                         results.addAll(methodResults);
+
+                        // The parameters of a method hide those of the lambda around its class.
+                        if (mode == NameResolveMode.EXPRESSION) {
+                            return results;
+                        }
                     }
 
                     final MethodDefinition method = n.getUserData(Keys.METHOD_DEFINITION);

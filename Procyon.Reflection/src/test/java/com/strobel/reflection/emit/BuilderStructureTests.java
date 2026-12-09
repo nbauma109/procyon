@@ -104,6 +104,7 @@ public class BuilderStructureTests {
 
         final Class<?> generated = builder.createType().getErasedClass();
 
+        assertTrue(generated.isAnnotation());
         assertEquals(5, generated.getMethod("value").getDefaultValue());
     }
 

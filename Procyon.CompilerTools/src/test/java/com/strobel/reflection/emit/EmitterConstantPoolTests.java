@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.Assert.*;
 
@@ -78,7 +79,7 @@ public class EmitterConstantPoolTests {
             dynamic
         )) {
             assertSame(entry, pool.get(entry.index));
-            assertTrue(entry.toString(), entry.toString().toLowerCase().contains("index"));
+            assertTrue(entry.toString(), entry.toString().toLowerCase(Locale.ROOT).contains("index"));
         }
     }
 
