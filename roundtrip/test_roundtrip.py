@@ -183,6 +183,7 @@ class ProjectTests(unittest.TestCase):
                          [next(word for word in command if word in ("init", "fetch", "checkout")) for command in commands])
 
     def test_uses_the_configured_jdk_for_maven_and_javac(self):
+        decompiler = self.project.options.java
         self.project.use_configured_jdk()
         self.assertIsNone(self.project.environment)
         self.config["java"] = "21"
@@ -192,7 +193,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual("/jdk21", self.project.environment["JAVA_HOME"])
         # ECJ runs on the JDK of the project, which a recent one may need.
         self.assertEqual(os.path.join("/jdk21", "bin", "java"), self.project.build_java)
-        self.assertNotIn("jdk21", self.project.options.java)
+        # The decompiler keeps running on the executable it was given.
+        self.assertEqual(decompiler, self.project.options.java)
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(roundtrip.PipelineError):
                 self.project.use_configured_jdk()
