@@ -3212,38 +3212,54 @@ public class AstMethodBodyBuilder {
 
     /** The only abstract method of an interface and its superinterfaces, or {@code null} when it has none or several. */
     private static MethodDefinition functionalMethod(final TypeDefinition type) {
-        final Map<String, MethodDefinition> abstractMethods = abstractMethodsOf(type);
+        MethodDefinition found = null;
 
-        return abstractMethods.size() == 1 ? abstractMethods.values().iterator().next() : null;
+        for (final MethodDefinition method : declarationsOf(type).values()) {
+            if (method.isAbstract()) {
+                if (found != null) {
+                    return null;
+                }
+
+                found = method;
+            }
+        }
+
+        return found;
     }
 
-    /** The abstract methods an interface has: what it declares overrides what its superinterfaces declare. */
-    private static Map<String, MethodDefinition> abstractMethodsOf(final TypeDefinition type) {
-        final Map<String, MethodDefinition> abstractMethods = new HashMap<>();
+    /**
+     * The most derived declaration of each method an interface has, abstract or default: what it declares
+     * itself overrides what its superinterfaces declare, and among them the one of the subinterface wins,
+     * whichever path leads to it.
+     */
+    private static Map<String, MethodDefinition> declarationsOf(final TypeDefinition type) {
+        final Map<String, MethodDefinition> declarations = new HashMap<>();
 
         for (final TypeReference superInterface : type.getExplicitInterfaces()) {
             final TypeDefinition resolved = superInterface.resolve();
 
-            if (resolved != null) {
-                abstractMethods.putAll(abstractMethodsOf(resolved));
+            if (resolved == null) {
+                continue;
+            }
+
+            for (final Map.Entry<String, MethodDefinition> inherited : declarationsOf(resolved).entrySet()) {
+                final MethodDefinition existing = declarations.get(inherited.getKey());
+
+                if (existing == null ||
+                    MetadataHelper.isSubType(inherited.getValue().getDeclaringType(), existing.getDeclaringType())) {
+
+                    declarations.put(inherited.getKey(), inherited.getValue());
+                }
             }
         }
 
         for (final MethodDefinition method : type.getDeclaredMethods()) {
-            if (method.isStatic() || isPublicObjectMethod(method)) {
-                continue;
-            }
-
-            if (method.isAbstract()) {
-                abstractMethods.put(signatureOf(method), method);
-            }
-            else {
-                // A default method implements what a superinterface declares abstract.
-                abstractMethods.remove(signatureOf(method));
+            if (!method.isStatic() && !isPublicObjectMethod(method)) {
+                declarations.put(signatureOf(method), method);
             }
         }
 
-        return abstractMethods;
+        return declarations;
     }
 
     private static String signatureOf(final MethodDefinition method) {

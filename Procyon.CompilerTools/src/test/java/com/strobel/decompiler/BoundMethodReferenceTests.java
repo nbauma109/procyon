@@ -423,6 +423,45 @@ public class BoundMethodReferenceTests extends DecompilerTest {
         assertRecompiles("Redeclared", text);
     }
 
+    @Test
+    public void findsTheMostDerivedDeclarationAcrossSeveralPathsOfSuperinterfaces() throws IOException {
+        final File source = folder.newFile("Paths.java");
+
+        Files.write(
+            source.toPath(),
+            Arrays.asList(
+                "public class Paths {",
+                "    interface Root { void reset(); }",
+                "    interface DefaultReset extends Root { default void reset() { } }",
+                "    interface Pass extends Root { }",
+                "    interface A extends DefaultReset, Pass { void accept(String text); }",
+                "    interface B { void accept(String text); }",
+                "    static void emit(String text) { }",
+                "    static void emit(Integer number) { }",
+                "    static void pick(A a) { }",
+                "    static void pick(B b) { }",
+                "    public static void run() { pick((A) Paths::emit); }",
+                "}"
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        final File classes = folder.newFolder("paths-classes");
+
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-g:none", "-d", classes.getPath(), source.getPath()
+        ));
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(classes, "Paths.class").getCanonicalPath(), output, defaultSettings());
+
+        final String text = output.toString();
+
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertRecompiles("Paths", text);
+    }
+
     private void assertRecompiles(final String name, final String text) throws IOException {
         final File directory = folder.newFolder("again-" + name);
         final File source = new File(directory, name + ".java");
