@@ -58,9 +58,7 @@ public final class StackMapAnalyzer {
 
             frames.put(
                 handlerStart,
-                new Frame(
-                    FrameType.New,
-                    FrameValue.EMPTY_VALUES,
+                Frame.forHandler(
                     new FrameValue[] {
                         FrameValue.makeReference(
                             handler.isCatch() ? handler.getCatchType()

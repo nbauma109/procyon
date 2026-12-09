@@ -1,0 +1,23 @@
+public class Collide {
+    public static String run() {
+        return new Object() {
+            int value = 7;
+
+            public String toString() {
+                return new Object() {
+                    int get(int valuf) {
+                        return value + valuf;
+                    }
+
+                    public String toString() {
+                        return "" + get(1);
+                    }
+                }.toString();
+            }
+        }.toString();
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(run());
+    }
+}

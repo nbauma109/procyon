@@ -52,6 +52,17 @@ public class ModernBytecodeTests {
     }
 
     @Test
+    public void aParameterNamedLikeAFieldOfTheEnclosingClassDoesNotCaptureIt() throws Exception {
+        // In Collide$1$1 a parameter is named "value", like the field of the anonymous class around it
+        // which the method reads (the class file was patched to give it that name).
+        final JavaSamples java = new JavaSamples(folder);
+        final String source = decompile("shadow/Collide.class", new DecompilerSettings());
+        final File recompiled = java.compile("Collide", source, "-g");
+
+        assertEquals(source, "8", java.run(recompiled, "Collide").trim());
+    }
+
+    @Test
     public void java17ConstructsCanBeDecompiled() throws URISyntaxException, IOException {
         for (final String name : new String[] {
             "Java17Features", "Java17Features$Point", "Java17Features$Shape", "Java17Features$Square",

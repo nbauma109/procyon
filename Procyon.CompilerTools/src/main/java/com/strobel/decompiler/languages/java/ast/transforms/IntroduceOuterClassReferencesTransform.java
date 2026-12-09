@@ -202,15 +202,91 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             return false;
         }
 
+        final String name = ((MemberReferenceExpression) node).getMemberName();
+
+        // A variable of the same name in scope would capture the simple name: it has to be renamed first.
+        final NameResolveResult existing = JavaNameResolver.resolve(name, node);
+
+        if (existing.hasMatch()) {
+            final Object shadowing = firstOrDefault(
+                existing.getCandidates(),
+                candidate -> candidate instanceof Variable || candidate instanceof ParameterDefinition
+            );
+
+            if (shadowing != null && !renameShadowing(node, name, shadowing)) {
+                return false;
+            }
+        }
+
         final IdentifierExpression identifier = new IdentifierExpression(
             ((MemberReferenceExpression) node).getOffset(),
-            ((MemberReferenceExpression) node).getMemberName()
+            name
         );
 
         identifier.putUserData(Keys.MEMBER_REFERENCE, member);
         node.replaceWith(identifier);
 
         return true;
+    }
+
+    /**
+     * Renames the variable which declares a name, and its uses, in the method or lambda which declares it.
+     * Returns {@code false} when no such scope is found.
+     */
+    private static boolean renameShadowing(final AstNode node, final String name, final Object shadowing) {
+        AstNode scope = null;
+
+        for (AstNode ancestor = node.getParent(); ancestor != null && !ancestor.isNull(); ancestor = ancestor.getParent()) {
+            if ((ancestor instanceof MethodDeclaration || ancestor instanceof ConstructorDeclaration || ancestor instanceof LambdaExpression) &&
+                declares(ancestor, name)) {
+
+                scope = ancestor;
+                break;
+            }
+        }
+
+        if (scope == null) {
+            return false;
+        }
+
+        String replacement = name + "2";
+
+        for (int i = 3; JavaNameResolver.resolve(replacement, node).hasMatch() || declares(scope, replacement); i++) {
+            replacement = name + i;
+        }
+
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())) {
+                ((ParameterDeclaration) descendant).setName(replacement);
+            }
+            else if (descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) {
+                ((VariableInitializer) descendant).setName(replacement);
+            }
+            else if (descendant instanceof IdentifierExpression &&
+                     name.equals(((IdentifierExpression) descendant).getIdentifier()) &&
+                     descendant.getUserData(Keys.MEMBER_REFERENCE) == null) {
+
+                ((IdentifierExpression) descendant).setIdentifier(replacement);
+            }
+        }
+
+        if (shadowing instanceof Variable) {
+            ((Variable) shadowing).setName(replacement);
+        }
+
+        return true;
+    }
+
+    private static boolean declares(final AstNode scope, final String name) {
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName()) ||
+                descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     @Override

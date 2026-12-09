@@ -28,6 +28,15 @@ public class StackMapAnalyzerTests {
     }
 
     @Test
+    public void aHandlerKeepsTheLocalsItReads() {
+        // The handler returns the parameter: its frame must still hold it, as the frame before the try does.
+        final List<StackMapFrame> frames = StackMapAnalyzer.computeStackMapTable(method("recover").getBody());
+        final StackMapFrame handler = frames.get(frames.size() - 1);
+
+        assertEquals(FrameType.Same1, handler.getFrame().getFrameType());
+    }
+
+    @Test
     public void computesNoFramesForStraightLineMethod() {
         assertTrue(StackMapAnalyzer.computeStackMapTable(method("identity").getBody()).isEmpty());
     }
@@ -111,6 +120,15 @@ public class StackMapAnalyzerTests {
                 case 100: return 20;
                 case 1000: return 30;
                 default: return -1;
+            }
+        }
+
+        public static int recover(final int value) {
+            try {
+                return 1 / value;
+            }
+            catch (final ArithmeticException e) {
+                return value;
             }
         }
 

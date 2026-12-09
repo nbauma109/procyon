@@ -54,17 +54,37 @@ public final class Frame {
     private final FrameType _frameType;
     private final List<FrameValue> _localValues;
     private final List<FrameValue> _stackValues;
+    private final boolean _localsUnknown;
+
+    /**
+     * Makes the frame at the start of an exception handler before any instruction it covers has been
+     * seen: the locals it has are those of the first of them, and then only the ones all of them share.
+     */
+    static Frame forHandler(final FrameValue[] stackValues) {
+        return new Frame(
+            FrameType.New,
+            Collections.<FrameValue>emptyList(),
+            ArrayUtilities.asUnmodifiableList(VerifyArgument.notNull(stackValues, "stackValues").clone()),
+            true
+        );
+    }
 
     public Frame(final FrameType frameType, final FrameValue[] localValues, final FrameValue[] stackValues) {
         _frameType = VerifyArgument.notNull(frameType, "frameType");
         _localValues = ArrayUtilities.asUnmodifiableList(VerifyArgument.notNull(localValues, "localValues").clone());
         _stackValues = ArrayUtilities.asUnmodifiableList(VerifyArgument.notNull(stackValues, "stackValues").clone());
+        _localsUnknown = false;
     }
 
     private Frame(final FrameType frameType, final List<FrameValue> localValues, final List<FrameValue> stackValues) {
+        this(frameType, localValues, stackValues, false);
+    }
+
+    private Frame(final FrameType frameType, final List<FrameValue> localValues, final List<FrameValue> stackValues, final boolean localsUnknown) {
         _frameType = frameType;
         _localValues = localValues;
         _stackValues = stackValues;
+        _localsUnknown = localsUnknown;
     }
 
     public final FrameType getFrameType() {
@@ -84,7 +104,7 @@ public final class Frame {
             throw new IllegalStateException("Can only call withEmptyStack() on New frames.");
         }
 
-        return new Frame(_frameType, _localValues, Collections.<FrameValue>emptyList());
+        return new Frame(_frameType, _localValues, Collections.<FrameValue>emptyList(), _localsUnknown);
     }
 
     @Override
@@ -283,11 +303,14 @@ public final class Frame {
             changed |= merge(t, nextStack, i);
         }
 
-        if (!changed) {
+        final boolean firstMerge = next._localsUnknown;
+
+        if (!changed && !firstMerge) {
             return next;
         }
 
-        int newLocalCount = nextLocalCount;
+        // The locals of the first instruction a handler covers are all it has so far; later ones can only remove some.
+        int newLocalCount = firstMerge ? inputLocalCount : nextLocalCount;
 /*
         int newStackSize;
 
