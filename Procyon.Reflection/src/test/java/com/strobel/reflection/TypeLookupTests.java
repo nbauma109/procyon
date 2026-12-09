@@ -83,7 +83,11 @@ public class TypeLookupTests {
         assertNull(FIXTURE.getField("label", BindingFlags.PublicInstance));
     }
 
-    public static class GenericFields<T> {
+    public static class GenericFieldsBase {
+        public int inherited;
+    }
+
+    public static class GenericFields<T> extends GenericFieldsBase {
         public T value;
         public static int count;
     }
@@ -96,7 +100,9 @@ public class TypeLookupTests {
         assertEquals("value", ofString.getField("value", declared).getName());
         assertTrue(ofString.getFields(declared).stream().anyMatch(f -> "value".equals(f.getName())));
         assertTrue(ofString.getFields(declared).stream().anyMatch(f -> "count".equals(f.getName())));
-        assertNull(ofString.getField("hashCode", declared));
+        // A field of the superclass is inherited, whatever the type arguments are.
+        assertNull(ofString.getField("inherited", declared));
+        assertEquals("inherited", ofString.getField("inherited", BindingFlags.PublicInstance).getName());
         assertEquals(Types.String, ofString.getField("value", declared).getFieldType());
     }
 
