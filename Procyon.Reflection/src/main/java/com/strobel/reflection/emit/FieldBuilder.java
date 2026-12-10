@@ -64,6 +64,12 @@ public final class FieldBuilder extends FieldInfo {
         return _annotations;
     }
 
+    void verifyTypeNotCreated() {
+        if (_typeBuilder.isCreated() || generatedField != null) {
+            throw Error.cannotModifyFieldAfterTypeCreated();
+        }
+    }
+
     @Override
     public Type<?> getFieldType() {
         if (generatedField != null) {

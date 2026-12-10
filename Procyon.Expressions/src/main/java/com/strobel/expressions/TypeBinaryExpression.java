@@ -73,7 +73,7 @@ public final class TypeBinaryExpression extends Expression {
         if (constantValue == null) {
             return constant(false);
         }
-        return constant(_typeOperand.getErasedClass().equals(constantValue.getClass()));
+        return constant(_typeOperand.getErasedClass().isInstance(constantValue));
     }
 
     private Expression reduceParameterTypeEqual(final ParameterExpression value) {

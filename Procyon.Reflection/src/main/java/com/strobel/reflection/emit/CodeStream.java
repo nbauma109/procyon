@@ -80,6 +80,22 @@ public final class CodeStream {
     }
 
     /**
+     * Puts two bytes into this byte stream. The byte stream is automatically
+     * enlarged if necessary.
+     * @param b1 a byte.
+     * @param b2 another byte.
+     * @return this byte stream.
+     */
+    CodeStream put11(final int b1, final int b2) {
+        ensureCapacity(2);
+
+        _data[_length++] = (byte)(b1 & 0xFF);
+        _data[_length++] = (byte)(b2 & 0xFF);
+
+        return this;
+    }
+
+    /**
      * Puts a short into this byte stream. The byte stream is automatically
      * enlarged if necessary.
      * @param s a short.
@@ -88,6 +104,23 @@ public final class CodeStream {
     public CodeStream putShort(final int s) {
         ensureCapacity(2);
 
+        _data[_length++] = (byte)((s >>> 8) & 0xFF);
+        _data[_length++] = (byte)(s & 0xFF);
+
+        return this;
+    }
+
+    /**
+     * Puts a byte and a short into this byte stream. The byte stream is
+     * automatically enlarged if necessary.
+     * @param b a byte.
+     * @param s a short.
+     * @return this byte stream.
+     */
+    CodeStream put12(final int b, final int s) {
+        ensureCapacity(3);
+
+        _data[_length++] = (byte)(b & 0xFF);
         _data[_length++] = (byte)((s >>> 8) & 0xFF);
         _data[_length++] = (byte)(s & 0xFF);
 

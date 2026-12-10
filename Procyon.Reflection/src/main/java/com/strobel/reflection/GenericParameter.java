@@ -32,7 +32,7 @@ class GenericParameter<T> extends Type<T> {
     private final String _name;
     private final int _position;
     private Type<?> _upperBound;
-    private final Type<?> _lowerBound;
+    private Type<?> _lowerBound;
     private MethodInfo _declaringMethod;
     private Type<?> _declaringType;
     private final LazyInitializer<Class<T>> _erasedClass = new LazyInitializer<Class<T>>(CACHE_LOCK) {
@@ -110,6 +110,10 @@ class GenericParameter<T> extends Type<T> {
 
     final void setUpperBound(final Type<?> upperBound) {
         _upperBound = upperBound;
+    }
+
+    final void setLowerBound(final Type<?> lowerBound) {
+        _lowerBound = lowerBound;
     }
 
     @Override

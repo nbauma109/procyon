@@ -238,7 +238,7 @@ public final class GenericParameterBuilder<T> extends Type<T> {
 
     @Override
     public TypeKind getKind() {
-        return TypeKind.TYPEVAR;
+        return typeBuilder.getKind();
     }
 
     @Override

@@ -186,9 +186,12 @@ final class CompoundType<T> extends Type<T> {
         if (_baseType != null && _baseType != Types.Object)
             s = _baseType.appendSignature(s);
 
-        // Each interface bound of a class file signature is introduced by a colon of its own.
+        if (_interfaces.isEmpty())
+            return s;
+
+        s.append(':');
+
         for (final Type<?> interfaceType : _interfaces) {
-            s.append(':');
             s = interfaceType.appendSignature(s);
         }
 

@@ -56,9 +56,6 @@ public class CodeGenerator {
     private static final int MIN_BYTE = 0x00;
     private static final int MAX_BYTE = 0xFF;
 
-    /** The largest jump table emitted, leaving room for other code within the 64K limit of a method. */
-    private static final int MAX_TABLE_SIZE = 0x2000;
-
     private final CodeStream _codeStream;
 
     private int[] _labelList;
@@ -74,6 +71,7 @@ public class CodeGenerator {
     private __ExceptionInfo[] _currentExceptionStack;   // This is the stack of exceptions which we're currently in.
     private Type<?>[] _unhandledExceptions;             // This is the list of all of the unhandled checked exceptions we've encountered.
 
+    ScopeTree scopeTree;                // This variable tracks all debugging scope information.
 
     final MethodBuilder methodBuilder;
     int localCount;
@@ -98,6 +96,7 @@ public class CodeGenerator {
             _codeStream = new CodeStream(initialSize);
         }
 
+        this.scopeTree = new ScopeTree();
     }
 
     public int offset() {
@@ -482,6 +481,7 @@ public class CodeGenerator {
             for (final ParameterInfo p : constructor.getParameters()) {
                 stackChange -= stackSize(p.getParameterType());
             }
+            stackChange -= constructor.getParameters().size();
         }
 
         updateStackSize(opCode, stackChange);
@@ -862,15 +862,6 @@ public class CodeGenerator {
             local.startOffset = offset();
         }
 
-        if (delta < Short.MIN_VALUE || delta > Short.MAX_VALUE) {
-            // No form of the increment instruction holds so large an amount.
-            emitLoad(local);
-            emitInteger(delta);
-            emit(OpCode.IADD);
-            emitStore(local);
-            return;
-        }
-
         if (localIndex < MAX_BYTE && delta <= Byte.MAX_VALUE && delta >= Byte.MIN_VALUE) {
             emit(OpCode.IINC);
             emitByteOperand(localIndex);
@@ -1138,44 +1129,75 @@ public class CodeGenerator {
             case CHAR:
             case SHORT:
             case INT:
-                return selectStoreOpCode(
-                    localIndex, OpCode.ISTORE, OpCode.ISTORE_W,
-                    OpCode.ISTORE_0, OpCode.ISTORE_1, OpCode.ISTORE_2, OpCode.ISTORE_3);
+                switch (localIndex) {
+                    case 0:
+                        return OpCode.ISTORE_0;
+                    case 1:
+                        return OpCode.ISTORE_1;
+                    case 2:
+                        return OpCode.ISTORE_2;
+                    case 3:
+                        return OpCode.ISTORE_3;
+                    default:
+                        return OpCode.ISTORE;
+                }
 
             case LONG:
-                return selectStoreOpCode(
-                    localIndex, OpCode.LSTORE, OpCode.LSTORE_W,
-                    OpCode.LSTORE_0, OpCode.LSTORE_1, OpCode.LSTORE_2, OpCode.LSTORE_3);
+                switch (localIndex) {
+                    case 0:
+                        return OpCode.LSTORE_0;
+                    case 1:
+                        return OpCode.LSTORE_1;
+                    case 2:
+                        return OpCode.LSTORE_2;
+                    case 3:
+                        return OpCode.LSTORE_3;
+                    default:
+                        return OpCode.LSTORE;
+                }
 
             case FLOAT:
-                return selectStoreOpCode(
-                    localIndex, OpCode.FSTORE, OpCode.FSTORE_W,
-                    OpCode.FSTORE_0, OpCode.FSTORE_1, OpCode.FSTORE_2, OpCode.FSTORE_3);
+                switch (localIndex) {
+                    case 0:
+                        return OpCode.FSTORE_0;
+                    case 1:
+                        return OpCode.FSTORE_1;
+                    case 2:
+                        return OpCode.FSTORE_2;
+                    case 3:
+                        return OpCode.FSTORE_3;
+                    default:
+                        return OpCode.FSTORE;
+                }
 
             case DOUBLE:
-                return selectStoreOpCode(
-                    localIndex, OpCode.DSTORE, OpCode.DSTORE_W,
-                    OpCode.DSTORE_0, OpCode.DSTORE_1, OpCode.DSTORE_2, OpCode.DSTORE_3);
+                switch (localIndex) {
+                    case 0:
+                        return OpCode.DSTORE_0;
+                    case 1:
+                        return OpCode.DSTORE_1;
+                    case 2:
+                        return OpCode.DSTORE_2;
+                    case 3:
+                        return OpCode.DSTORE_3;
+                    default:
+                        return OpCode.DSTORE;
+                }
 
             default:
-                return selectStoreOpCode(
-                    localIndex, OpCode.ASTORE, OpCode.ASTORE_W,
-                    OpCode.ASTORE_0, OpCode.ASTORE_1, OpCode.ASTORE_2, OpCode.ASTORE_3);
+                switch (localIndex) {
+                    case 0:
+                        return OpCode.ASTORE_0;
+                    case 1:
+                        return OpCode.ASTORE_1;
+                    case 2:
+                        return OpCode.ASTORE_2;
+                    case 3:
+                        return OpCode.ASTORE_3;
+                    default:
+                        return OpCode.ASTORE;
+                }
         }
-    }
-
-    /** Picks the dedicated instruction of the first registers, or else the narrow or wide form. */
-    private static OpCode selectStoreOpCode(
-        final int localIndex,
-        final OpCode narrow,
-        final OpCode wide,
-        final OpCode... dedicated) {
-
-        if (localIndex < dedicated.length) {
-            return dedicated[localIndex];
-        }
-
-        return localIndex > MAX_BYTE ? wide : narrow;
     }
 
     final int translateParameter(final int localIndex) {
@@ -1483,9 +1505,8 @@ public class CodeGenerator {
                     emitString((String)value);
                     return true;
                 }
-                if (value instanceof Enum<?>) {
-                    final Enum<?> constant = (Enum<?>) value;
-                    getField(Type.of(constant.getDeclaringClass()).getField(constant.name()));
+                if (unboxedType.isEnum()) {
+                    getField(unboxedType.getField(value.toString()));
                     return true;
                 }
                 return false;
@@ -1632,8 +1653,7 @@ public class CodeGenerator {
     }
 
     public void emitFloat(final float value) {
-        // The instruction pushes the positive zero only.
-        if (Float.floatToIntBits(value) == 0) {
+        if (value == 0f) {
             emit(OpCode.FCONST_0);
             return;
         }
@@ -1660,7 +1680,7 @@ public class CodeGenerator {
     }
 
     public void emitDouble(final double value) {
-        if (Double.doubleToLongBits(value) == 0L) {
+        if (value == 0d) {
             emit(OpCode.DCONST_0);
             return;
         }
@@ -1882,6 +1902,7 @@ public class CodeGenerator {
         final Label end = defineLabel();
 
         emitStore(sourceLocal);
+        emitStore(targetLocal);
 
         // test source value for null
         emitLoad(sourceLocal);
@@ -2139,39 +2160,20 @@ public class CodeGenerator {
         ObjectHashCodeMethod = Types.Object.getMethod("hashCode");
     }
 
-    private static int[] sortedKeys(final int[] keys) {
-        final int[] ordered = keys.clone();
-
-        Arrays.sort(ordered);
-
-        // A key which is given twice is still only one case.
-        int count = 0;
-
-        for (int i = 0; i < ordered.length; i++) {
-            if (i == 0 || ordered[i] != ordered[i - 1]) {
-                ordered[count++] = ordered[i];
-            }
-        }
-
-        return count == ordered.length ? ordered : Arrays.copyOf(ordered, count);
-    }
-
     public void emitSwitch(final int[] keys, final SwitchCallback callback) {
         VerifyArgument.notNull(keys, "keys");
 
-        // The density of the keys does not depend on the order they were given in.
-        final int[] ordered = sortedKeys(keys);
         final float density;
 
-        if (ordered.length == 0) {
+        if (keys.length == 0) {
             density = 0;
         }
         else {
-            density = (float)ordered.length / tableSize(ordered);
+            density = (float)keys.length / (keys[keys.length - 1] - keys[0] + 1);
         }
 
         emitSwitch(
-            ordered,
+            keys,
             callback, density >= 0.5f ? SwitchOptions.PreferTable
                                       : SwitchOptions.PreferLookup
         );
@@ -2185,27 +2187,21 @@ public class CodeGenerator {
         final Label breakTarget = defineLabel();
         final Label defaultLabel = defineLabel();
         final int start = offset();
-        // Both kinds of switch need the keys in increasing order, which the caller may not have given.
-        final int[] ordered = sortedKeys(keys);
-        final SwitchOptions resolvedOptions = resolveSwitchOptions(ordered, options);
+        final SwitchOptions resolvedOptions = resolveSwitchOptions(keys, options);
 
         try {
-            if (ordered.length > 0) {
-                final int length = ordered.length;
-                final int minimum = ordered[0];
-                final int maximum = ordered[length - 1];
-                final long size = tableSize(ordered);
+            if (keys.length > 0) {
+                final int length = keys.length;
+                final int minimum = keys[0];
+                final int maximum = keys[length - 1];
+                final int range = maximum - minimum + 1;
 
-                // A table is only refused when it is both large and bigger than the lookup it would be replaced by.
-                final boolean tableFits = size <= MAX_TABLE_SIZE || size * 4 <= (long) length * 8;
-
-                if (resolvedOptions == SwitchOptions.PreferTable && tableFits) {
-                    final int range = (int) size;
+                if (resolvedOptions == SwitchOptions.PreferTable && range >= 0) {
                     final Label[] labels = new Label[range];
 
                     Arrays.fill(labels, defaultLabel);
 
-                    for (final int key : ordered) {
+                    for (final int key : keys) {
                         labels[key - minimum] = defineLabel();
                     }
 
@@ -2254,14 +2250,14 @@ public class CodeGenerator {
                     emitIntOperand(length);
 
                     for (int i = 0; i < length; i++) {
-                        emitIntOperand(ordered[i]);
+                        emitIntOperand(keys[i]);
                         addFixup(labels[i], start, offset(), 4);
                         emitIntOperand(0);
                     }
 
                     for (int i = 0; i < length; i++) {
                         markLabel(labels[i]);
-                        callback.emitCase(ordered[i], breakTarget);
+                        callback.emitCase(keys[i], breakTarget);
                     }
                 }
             }
@@ -2275,14 +2271,9 @@ public class CodeGenerator {
         }
     }
 
-    /** The number of entries a table covering the sorted keys needs, which may exceed the range of an int. */
-    private static long tableSize(final int[] keys) {
-        return (long) keys[keys.length - 1] - keys[0] + 1;
-    }
-
     private static SwitchOptions resolveSwitchOptions(final int[] keys, final SwitchOptions options) {
         if (options == SwitchOptions.Default || options == null) {
-            if (keys.length > 0 && (float)keys.length / tableSize(keys) >= 0.5f) {
+            if (keys.length > 0 && (float)keys.length / (keys[keys.length - 1] - keys[0] + 1) >= 0.5f) {
                 return SwitchOptions.PreferTable;
             }
             else {
@@ -2389,15 +2380,9 @@ public class CodeGenerator {
             intKeys,
             new SwitchCallback() {
                 @Override
-                public void emitCase(final int key, final Label ignore) throws Exception {
+                public void emitCase(final int key, final Label ignore) {
                     final List<String> bucket = buckets.get(key);
-                    if (key == 0) {
-                        pop();
-                        callback.emitCase(bucket.get(0), breakTarget);
-                    }
-                    else {
-                        stringSwitchHelper(bucket, callback, defaultLabel, breakTarget, 0);
-                    }
+                    stringSwitchHelper(bucket, callback, defaultLabel, breakTarget, 0);
                 }
 
                 @Override
@@ -2543,6 +2528,10 @@ public class CodeGenerator {
         _codeStream.putByte(value);
     }
 
+    final void emitCharOperand(final char value) {
+        _codeStream.putShort(value);
+    }
+
     final void emitShortOperand(final int value) {
         _codeStream.putShort(value);
     }
@@ -2575,12 +2564,50 @@ public class CodeGenerator {
         updateStackSize(opCode, opCode.getStackChange());
     }
 
+    static byte getByteOperand(final byte[] codes, final int index) {
+        return codes[index];
+    }
+
+    static char getCharOperand(final byte[] codes, final int index) {
+        final int hi = ((codes[index + 0] & 0xFF) << 8);
+        final int lo = ((codes[index + 1] & 0xFF) << 0);
+        return (char)(hi + lo);
+    }
+
+    static short getShortOperand(final byte[] codes, final int index) {
+        final int hi = ((codes[index + 0] & 0xFF) << 8);
+        final int lo = ((codes[index + 1] & 0xFF) << 0);
+        return (short)(hi + lo);
+    }
+
     static int getIntOperand(final byte[] codes, final int index) {
         final int hh = ((codes[index + 0] & 0xFF) << 24);
         final int hl = ((codes[index + 1] & 0xFF) << 16);
         final int lh = ((codes[index + 2] & 0xFF) << 8);
         final int ll = ((codes[index + 3] & 0xFF) << 0);
         return hh + hl + lh + ll;
+    }
+
+    static long getLongOperand(final byte[] codes, final int index) {
+        return ((long)getIntOperand(codes, index) << 32) +
+               ((long)getIntOperand(codes, index) << 0);
+    }
+
+    static float getFloatOperand(final byte[] codes, final int index) {
+        return Float.intBitsToFloat(getIntOperand(codes, index));
+    }
+
+    static double getDoubleOperand(final byte[] codes, final int index) {
+        return Double.longBitsToDouble(getIntOperand(codes, index));
+    }
+
+    static void putByteOperand(final byte[] codes, final int index, final byte value) {
+        codes[index] = value;
+    }
+
+    static void putCharOperand(final byte[] codes, final int index, final char value) {
+        codes[index + 0] = (byte)((value >> 8) & 0xFF);
+        codes[index + 1] = (byte)((value >> 0) & 0xFF);
     }
 
     static void putShortOperand(final byte[] codes, final int index, final short value) {
@@ -2604,6 +2631,14 @@ public class CodeGenerator {
         codes[index + 5] = (byte)((value >> 16) & 0xFF);
         codes[index + 6] = (byte)((value >> 8) & 0xFF);
         codes[index + 7] = (byte)((value >> 0) & 0xFF);
+    }
+
+    static void putFloatOperand(final byte[] codes, final int index, final float value) {
+        putIntOperand(codes, index, Float.floatToRawIntBits(value));
+    }
+
+    static void putDoubleOperand(final byte[] codes, final int index, final double value) {
+        putLongOperand(codes, index, Double.doubleToRawLongBits(value));
     }
 
     private void addFixup(final Label label, final int offsetOrigin, final int fixupPosition, final int operandSize) {
@@ -2775,6 +2810,14 @@ public class CodeGenerator {
         sortExceptions(temp);
 
         return temp;
+    }
+
+    final Type<?>[] getUnhandledCheckedExceptions() {
+        if (_unhandledExceptionCount == 0) {
+            return Type.EmptyTypes;
+        }
+
+        return Arrays.copyOf(_unhandledExceptions, _unhandledExceptionCount);
     }
 
     final int getMaxStackSize() {

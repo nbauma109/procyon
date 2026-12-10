@@ -1115,25 +1115,11 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
     }
 
     public Object[] getEnumConstants() {
-        final Class<?> erasedClass = isEnum() ? getErasedClass() : null;
-        final Object[] constants = erasedClass != null ? erasedClass.getEnumConstants() : null;
-
-        if (constants == null) {
-            throw Error.notEnumType(this);
-        }
-
-        return constants;
+        throw Error.notEnumType(this);
     }
 
     public String[] getEnumNames() {
-        final Object[] constants = getEnumConstants();
-        final String[] names = new String[constants.length];
-
-        for (int i = 0; i < names.length; i++) {
-            names[i] = ((Enum<?>) constants[i]).name();
-        }
-
-        return names;
+        throw Error.notEnumType(this);
     }
 
     @Override
@@ -1230,6 +1216,16 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         }
 
         return rootElementType;
+    }
+
+    Type<?> getMostSpecificType(final Type<?> t1, final Type<?> t2) {
+        if (t1.isSubTypeOf(t2)) {
+            return t1;
+        }
+        if (t2.isSubTypeOf(t1)) {
+            return t2;
+        }
+        return null;
     }
 
     // </editor-fold>
@@ -2012,7 +2008,7 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             final FieldInfo field = fields.get(i);
             final Set<BindingFlags> fieldFlags = BindingFlags.fromMember(field);
 
-            if (!flags.containsAll(fieldFlags) || bindingFlags.contains(BindingFlags.DeclaredOnly) && isInherited(field)) {
+            if (!flags.containsAll(fieldFlags)) {
                 continue;
             }
 
@@ -2042,14 +2038,6 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
         final FieldInfo[] results = new FieldInfo[candidates.size()];
 
         return candidates.toArray(results);
-    }
-
-    /** Members of a constructed generic type may be declared by the type itself or by its definition. */
-    private boolean isInherited(final MemberInfo member) {
-        final Type<?> declaringType = member.getDeclaringType();
-
-        return declaringType != this &&
-               declaringType != (isGenericType() ? getGenericTypeDefinition() : this);
     }
 
     private Type<?>[] getNestedTypeCandidates(final String fullName, final Set<BindingFlags> bindingFlags, final boolean allowPrefixLookup) {
@@ -2203,7 +2191,8 @@ public abstract class Type<T> extends MemberInfo implements java.lang.reflect.Ty
             }
         }
 
-        final boolean isInherited = isInherited(member);
+        final Type<?> thisType = isGenericType() ? getGenericTypeDefinition() : this;
+        final boolean isInherited = member.getDeclaringType() != thisType;
 
         if (isInherited && bindingFlags.contains(BindingFlags.DeclaredOnly)) {
             return false;

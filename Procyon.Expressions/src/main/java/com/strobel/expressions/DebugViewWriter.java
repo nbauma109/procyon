@@ -422,7 +422,7 @@ final class DebugViewWriter extends ExpressionVisitor {
             return value.toString();
         }
 
-        switch (type.getElementType().getKind()) {
+        switch (type.getKind()) {
             case BOOLEAN:
                 return Arrays.toString((boolean[]) value);
             case BYTE:
@@ -1096,8 +1096,6 @@ final class DebugViewWriter extends ExpressionVisitor {
             case IsFalse:
             case IsTrue:
             case OnesComplement:
-            case Increment:
-            case Decrement:
             case ArrayLength:
             case IsNull:
             case IsNotNull:
@@ -1152,7 +1150,7 @@ final class DebugViewWriter extends ExpressionVisitor {
         visit(node.getOperand());
         out(" ");
         out(node.getNodeType() == ExpressionType.InstanceOf ? " .InstanceOf " : " .TypeEqual ");
-        out(node.getTypeOperand().toString());
+        out(node.getType().toString());
         return node;
     }
 

@@ -35,7 +35,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
-import java.lang.annotation.Inherited;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -52,7 +51,6 @@ public final class TypeBuilder<T> extends Type<T> {
         return generated.PackageAccess.defaultPackage();
     }
 
-    private static final int ACC_ANNOTATION = 0x2000;
     private static final String DumpGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.DumpGeneratedClasses";
     private static final String GeneratedClassOutputPathProperty = "com.strobel.reflection.emit.TypeBuilder.GeneratedClassOutputPath";
     private static final String VerifyGeneratedClassesProperty = "com.strobel.reflection.emit.TypeBuilder.VerifyGeneratedClasses";
@@ -291,7 +289,7 @@ public final class TypeBuilder<T> extends Type<T> {
         _declaringType = declaringType;
 
         if (Modifier.isInterface(modifiers)) {
-            _modifiers = modifiers & (Modifier.interfaceModifiers() | Modifier.INTERFACE | ACC_ANNOTATION) | Modifier.ABSTRACT;
+            _modifiers = modifiers & (Modifier.interfaceModifiers() | Modifier.INTERFACE) | Modifier.ABSTRACT;
         }
         else {
             _modifiers = modifiers & Modifier.classModifiers();
@@ -787,18 +785,10 @@ public final class TypeBuilder<T> extends Type<T> {
             return _generatedType.getAnnotation(annotationClass);
         }
         else {
-            if (_annotationMap != null) {
-                final AnnotationBuilder<A> annotation = (AnnotationBuilder<A>) _annotationMap.get(annotationClass);
+            final AnnotationBuilder<A> annotation = (AnnotationBuilder<A>) _annotationMap.get(annotationClass);
 
-                if (annotation != null) {
-                    return annotation.getAnnotation();
-                }
-            }
-
-            final Type<? super T> baseType = getBaseType();
-
-            if (baseType != null && annotationClass.isAnnotationPresent(Inherited.class)) {
-                return baseType.getAnnotation(annotationClass);
+            if (annotation != null) {
+                return annotation.getAnnotation();
             }
 
             return null;
@@ -836,8 +826,7 @@ public final class TypeBuilder<T> extends Type<T> {
             }
 
             for (final Annotation annotation : ancestorAnnotations) {
-                if (annotation.annotationType().isAnnotationPresent(Inherited.class) &&
-                    annotationTypes.add(annotation.annotationType())) {
+                if (annotationTypes.add(annotation.annotationType())) {
                     annotations.add(annotation);
                 }
             }

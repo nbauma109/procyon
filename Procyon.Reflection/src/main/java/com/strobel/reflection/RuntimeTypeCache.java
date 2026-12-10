@@ -22,6 +22,7 @@ import com.strobel.core.StringUtilities;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
 
+import javax.lang.model.type.TypeKind;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -49,7 +50,6 @@ final class RuntimeTypeCache<T> {
     static final String BINDING_FLAGS_ARGUMENT_NAME = "bindingFlags";
     static final String PARAMETERS_ARGUMENT_NAME = "parameters";
     static final String DECLARING_TYPE_ARGUMENT_NAME = "declaringType";
-    static final String THROWN_TYPES_PARAMETER = "thrownTypes";
 
     private enum WhatsCached {
         Nothing,
@@ -70,6 +70,7 @@ final class RuntimeTypeCache<T> {
     private Class<T> _erasedClass;
     private final Type<T> _runtimeType;
     private Type<?> _enclosingType;
+    private final TypeKind _typeKind;
     private String _name;
     private String _fullName;
     private String _internalName;
@@ -109,6 +110,7 @@ final class RuntimeTypeCache<T> {
 //    private static HashMap<RuntimeMethodInfo, RuntimeMethodInfo> _methodInstantiations;
 
     RuntimeTypeCache(final Type<T> runtimeType) {
+        _typeKind = TypeKind.DECLARED;
         _runtimeType = runtimeType;
     }
 
@@ -141,6 +143,10 @@ final class RuntimeTypeCache<T> {
             }
         }
         return _package;
+    }
+
+    TypeKind getTypeKind() {
+        return _typeKind;
     }
 
     String getName() {
@@ -474,8 +480,7 @@ final class RuntimeTypeCache<T> {
                             _typeCache,
                             modifiers,
                             bindingFlags,
-                            method.getParameters(),
-                            method.getThrownTypes()
+                            method.getParameters()
                         )
                     );
                     list = (ArrayList<T>) constructorList;
@@ -727,8 +732,7 @@ final class RuntimeTypeCache<T> {
                     _typeCache,
                     modifiers,
                     bindingFlags,
-                    constructor.getParameters(),
-                    constructor.getThrownTypes()
+                    constructor.getParameters()
                 );
 
                 list.add(runtimeConstructorInfo);
@@ -831,7 +835,6 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
     private final Set<BindingFlags> _bindingFlags;
     private final int _modifiers;
     private final ParameterList _parameters;
-    private final TypeList declaredThrownTypes;
     private final SignatureType _signatureType;
 
     RuntimeConstructorInfo(
@@ -839,15 +842,13 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
         final RuntimeTypeCache<?> reflectedTypeCache,
         final int modifiers,
         final Set<BindingFlags> bindingFlags,
-        final ParameterList parameters,
-        final TypeList thrownTypes) {
+        final ParameterList parameters) {
 
         _rawConstructor = VerifyArgument.notNull(rawConstructor, "rawConstructor");
         _reflectedTypeCache = VerifyArgument.notNull(reflectedTypeCache, RuntimeTypeCache.REFLECTED_TYPE_CACHE_ARGUMENT_NAME);
         _bindingFlags = VerifyArgument.notNull(bindingFlags, RuntimeTypeCache.BINDING_FLAGS_ARGUMENT_NAME);
         _modifiers = modifiers;
         _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
-        declaredThrownTypes = VerifyArgument.notNull(thrownTypes, RuntimeTypeCache.THROWN_TYPES_PARAMETER);
         _signatureType = new SignatureType(PrimitiveTypes.Void, _parameters.getParameterTypes());
     }
 
@@ -863,11 +864,6 @@ final class RuntimeConstructorInfo extends ConstructorInfo {
     @Override
     public ParameterList getParameters() {
         return _parameters;
-    }
-
-    @Override
-    public TypeList getThrownTypes() {
-        return declaredThrownTypes;
     }
 
     @Override
@@ -959,7 +955,7 @@ final class RuntimeMethodInfo extends MethodInfo {
         }
 
         _signatureType = new SignatureType(actualReturnType, _parameters.getParameterTypes());
-        _thrownTypes = VerifyArgument.notNull(thrownTypes, RuntimeTypeCache.THROWN_TYPES_PARAMETER);
+        _thrownTypes = VerifyArgument.notNull(thrownTypes, "thrownTypes");
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
     }
 
@@ -1117,7 +1113,7 @@ final class ErasedMethod extends MethodInfo {
         _declaringType = VerifyArgument.notNull(declaringType, RuntimeTypeCache.DECLARING_TYPE_ARGUMENT_NAME);
         _parameters = VerifyArgument.notNull(parameters, RuntimeTypeCache.PARAMETERS_ARGUMENT_NAME);
         _signatureType = new SignatureType(VerifyArgument.notNull(returnType, "returnType"), _parameters.getParameterTypes());
-        _thrownTypes = VerifyArgument.notNull(thrownTypes, RuntimeTypeCache.THROWN_TYPES_PARAMETER);
+        _thrownTypes = VerifyArgument.notNull(thrownTypes, "thrownTypes");
         _typeBindings = VerifyArgument.notNull(typeBindings, "typeBindings");
     }
 
@@ -1256,7 +1252,7 @@ final class RuntimeFieldInfo extends FieldInfo {
 
     @Override
     public boolean isEnumConstant() {
-        return _rawField.isEnumConstant();
+        return false;
     }
 
     @Override
@@ -1347,7 +1343,7 @@ final class ErasedField extends FieldInfo {
 
     @Override
     public boolean isEnumConstant() {
-        return _baseField.isEnumConstant();
+        return false;
     }
 
     @Override
