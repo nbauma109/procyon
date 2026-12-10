@@ -263,6 +263,11 @@ final class DefaultBinder extends Binder {
             element = element.getElementType();
         }
 
+        // A wildcard has the class of its bound.
+        if (element != null && element.isWildcardType()) {
+            return isUncreated(element.getExtendsBound()) || isUncreated(element.getSuperBound());
+        }
+
         // A constructed type has the class of its generic definition.
         if (element != null && element.isGenericType() && !element.isGenericTypeDefinition()) {
             element = element.getGenericTypeDefinition();

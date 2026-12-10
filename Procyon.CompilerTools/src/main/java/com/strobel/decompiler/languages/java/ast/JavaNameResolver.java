@@ -169,7 +169,10 @@ public final class JavaNameResolver {
 
                 AstNode parent = n.getParent();
 
-                if (n instanceof MethodDeclaration || n instanceof ConstructorDeclaration) {
+                if (n instanceof MethodDeclaration ||
+                    // The parameters of a constructor are not in scope in their own annotations.
+                    n instanceof ConstructorDeclaration && isWithin(node, ((ConstructorDeclaration) n).getBody())) {
+
                     final Set<Object> methodResults = n.acceptVisitor(visitor, name);
 
                     if (!methodResults.isEmpty()) {
@@ -278,6 +281,16 @@ public final class JavaNameResolver {
             }
 
             return Collections.emptySet();
+        }
+
+        private static boolean isWithin(final AstNode node, final AstNode ancestor) {
+            for (AstNode current = node; current != null && !current.isNull(); current = current.getParent()) {
+                if (current == ancestor) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private Set<Object> searchUpScope(

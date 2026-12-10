@@ -477,6 +477,8 @@ public final class OperatorExecutionCases {
             unary("pre-decrement", a -> preDecrementAssign(a, negation), expected);
             unary("post-increment", a -> postIncrementAssign(a, negation), LEFT);
             unary("post-decrement", a -> postDecrementAssign(a, negation), LEFT);
+            unary("post-increment stores", a -> block(postIncrementAssign(a, negation), a), expected);
+            unary("post-decrement stores", a -> block(postDecrementAssign(a, negation), a), expected);
             report();
         }
 

@@ -507,7 +507,8 @@ public final class ControlFlowCases {
             final MethodInfo oneArgument = method("oneArgument", Types.String);
             final MethodInfo notABoolean = method("notABoolean", Types.String, Types.String);
 
-            assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, oneArgument, stringCase));
+            // The refusal of the factory, not the failure to read a second parameter.
+            assertThrows(IllegalStateException.class, () -> makeSwitch(text, zero, oneArgument, stringCase));
             assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, notABoolean, stringCase));
             final MethodInfo objectResult = method("objectResult", Types.String, Types.String);
 

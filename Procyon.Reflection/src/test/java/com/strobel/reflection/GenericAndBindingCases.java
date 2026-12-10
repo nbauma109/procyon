@@ -248,6 +248,17 @@ public final class GenericAndBindingCases {
         }
 
         @Test
+        public void aWildcardBoundedByATypeWhichIsStillBeingBuiltFitsTheOverloadTakingObject() {
+            final TypeBuilder<?> builder = new TypeBuilder<>(
+                "com.strobel.reflection.BuiltBound", Modifier.PUBLIC, Types.Object, TypeList.empty(), MethodHandles.lookup());
+
+            final MethodInfo picked = OVERLOADS.getMethod("pick", BindingFlags.PublicStatic, Type.makeExtendsWildcard(builder));
+
+            assertNotNull(picked);
+            assertEquals(Types.Object, picked.getParameters().get(0).getParameterType());
+        }
+
+        @Test
         public void rawElementsFitAVariableArityParameterOfParameterizedTypes() {
             final Type<?> raw = Type.of(List.class);
 
