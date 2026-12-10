@@ -95,6 +95,13 @@ public class MetadataParityTests {
     }
 
     @Test
+    public void aCommonSuperClassIsPreferredToObject() {
+        // Object would take any two classes: these have a closer class in common.
+        assertEquals("java/lang/Number", MetadataHelper.findCommonSuperType(
+            typeOf(Integer.class), typeOf(Long.class)).getInternalName());
+    }
+
+    @Test
     public void primitiveConversionsFollowTheLanguage() {
         final Class<?>[] primitives = {
             boolean.class, byte.class, short.class, char.class, int.class, long.class, float.class, double.class
