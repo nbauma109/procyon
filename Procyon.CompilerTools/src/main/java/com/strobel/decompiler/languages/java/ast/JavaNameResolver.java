@@ -879,42 +879,34 @@ public final class JavaNameResolver {
             return Collections.emptySet();
         }
 
-        @Override
-        public Set<Object> visitCompilationUnit(final CompilationUnit node, final String name) {
-            Set<Object> results = null;
+        /** The fields of a type are not in scope in the other types of the unit: only types are. */
+        private Set<Object> typesOfTheUnit(final CompilationUnit node, final String name) {
+            final Set<Object> results = new LinkedHashSet<>();
 
             for (final TypeDeclaration typeDeclaration : node.getTypes()) {
-                // The fields of a type are not in scope in the other types of the unit: only types are.
                 for (final Object result : typeDeclaration.acceptVisitor(this, name)) {
                     if (result instanceof TypeReference) {
-                        if (results == null) {
-                            results = new LinkedHashSet<>();
-                        }
-
                         results.add(result);
                     }
                 }
             }
 
+            return results;
+        }
+
+        @Override
+        public Set<Object> visitCompilationUnit(final CompilationUnit node, final String name) {
+            final Set<Object> results = typesOfTheUnit(node, name);
+
             for (final ImportDeclaration typeImport : node.getImports()) {
-                final Set<Object> importResults = typeImport.acceptVisitor(this, name);
-
-                if (importResults.isEmpty()) {
-                    continue;
-                }
-
-                if (results == null) {
-                    results = new LinkedHashSet<>();
-                }
-
-                results.addAll(importResults);
+                results.addAll(typeImport.acceptVisitor(this, name));
             }
 
-            if (results != null) {
-                return results;
+            if (results.isEmpty()) {
+                return Collections.emptySet();
             }
 
-            return Collections.emptySet();
+            return results;
         }
 
         @Override
