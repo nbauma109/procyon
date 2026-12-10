@@ -41,6 +41,7 @@ public class Key<T> {
 
     public Key(@NotNull final String name) {
         _name = VerifyArgument.notNull(name, "name");
+        _allKeys.put(_index, this);
     }
 
     @Override

@@ -146,7 +146,7 @@ public final class AnnotationBuilder<A extends Annotation> {
         }
 
         if (values != null) {
-            valueCount = VerifyArgument.noNullElements(properties, "values").size();
+            valueCount = VerifyArgument.noNullElements(values, "values").size();
         }
         else {
             valueCount = 0;

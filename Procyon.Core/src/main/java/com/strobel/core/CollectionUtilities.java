@@ -768,7 +768,7 @@ public final class CollectionUtilities {
         @Override
         public T next() {
             if (!hasNext()) {
-                throw new IllegalStateException();
+                throw new NoSuchElementException();
             }
             state = STATE_NEED_NEXT;
             return next;

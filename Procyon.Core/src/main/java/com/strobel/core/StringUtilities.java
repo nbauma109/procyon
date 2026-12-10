@@ -165,7 +165,7 @@ public final class StringUtilities {
                 continue;
             }
 
-            if (appendSeparator) {
+            if (appendSeparator && separator != null) {
                 sb.append(separator);
             }
 
@@ -709,6 +709,7 @@ public final class StringUtilities {
 
             if (sb == null) {
                 sb = new StringBuilder(value.length() * 2);
+                sb.append(value, 0, i);
             }
 
             if (valid) {
