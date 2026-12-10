@@ -448,6 +448,14 @@ public final class OperatorExecutionCases {
             check("left shift", () -> pair(BIG, (a, b) -> leftShift(a, b, combine)), expected, LEFT, RIGHT);
             check("right shift", () -> pair(BIG, (a, b) -> rightShift(a, b, combine)), expected, LEFT, RIGHT);
             check("unsigned shift", () -> pair(BIG, (a, b) -> unsignedRightShift(a, b, combine)), expected, LEFT, RIGHT);
+            report();
+        }
+
+        @Test
+        public void compoundAssignmentsCallAnExplicitMethodAndStoreTheResult() {
+            final MethodInfo combine = helper("combine");
+            final BigInteger expected = LEFT.multiply(BigInteger.valueOf(3)).add(RIGHT);
+
             check("add assign", () -> pair(BIG, (a, b) -> addAssign(a, b, combine)), expected, LEFT, RIGHT);
             check("subtract assign", () -> pair(BIG, (a, b) -> subtractAssign(a, b, combine)), expected, LEFT, RIGHT);
             check("multiply assign", () -> pair(BIG, (a, b) -> multiplyAssign(a, b, combine)), expected, LEFT, RIGHT);

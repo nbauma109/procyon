@@ -255,6 +255,16 @@ final class DefaultBinder extends Binder {
         return hasRawSupertype(type.getBaseType(), target);
     }
 
+    private static boolean hasUncreatedBound(final Type<?> intersection) {
+        for (final Type<?> bound : intersection.getExplicitInterfaces()) {
+            if (isUncreated(bound)) {
+                return true;
+            }
+        }
+
+        return isUncreated(intersection.getBaseType());
+    }
+
     private static boolean isUncreated(final Type<?> type) {
         // An array has the class of its element.
         Type<?> element = type;
@@ -265,13 +275,7 @@ final class DefaultBinder extends Binder {
 
         // An intersection has the class of its base, or of one of its interfaces.
         if (element != null && element.isCompoundType()) {
-            for (final Type<?> bound : element.getExplicitInterfaces()) {
-                if (isUncreated(bound)) {
-                    return true;
-                }
-            }
-
-            return isUncreated(element.getBaseType());
+            return hasUncreatedBound(element);
         }
 
         // A wildcard has the class of its bound.
