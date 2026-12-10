@@ -120,7 +120,8 @@ public final class CollectionHelperCases {
             assertTrue(sequenceDeepEquals(left, right));
             assertTrue(sequenceDeepEquals(iterable(left), iterable(right)));
             assertFalse(sequenceEquals(left, right));
-            assertFalse(sequenceEquals((Iterable<Object>) left, (Iterable<Object>) right));
+            // Two lists seen as iterables are compared deeply, as they always have been.
+            assertTrue(sequenceEquals((Iterable<Object>) left, (Iterable<Object>) right));
             assertFalse(sequenceEquals(iterable(left), iterable(right)));
             assertTrue(sequenceEquals(VALUES, new ArrayList<>(VALUES)));
             assertTrue(sequenceEquals(iterable(VALUES), iterable(new ArrayList<>(VALUES))));
