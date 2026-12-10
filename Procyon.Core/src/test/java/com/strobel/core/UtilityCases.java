@@ -263,8 +263,9 @@ public final class UtilityCases {
             assertEquals(operatingSystem.startsWith("os/2") || operatingSystem.startsWith("os2"), Environment.isOS2());
             assertEquals(!Environment.isWindows() && !Environment.isOS2(), Environment.isUnix());
             assertEquals(Environment.isUnix() && !Environment.isMac(), Environment.isFileSystemCaseSensitive());
-            // From the architecture of the virtual machine, not from the answer of the other method.
-            final boolean wide = System.getProperty("os.arch").contains("64");
+            // From the data model of the virtual machine, not from the answer of the other method.  The name
+            // of an architecture does not always tell: s390x is 64-bit.
+            final boolean wide = "64".equals(System.getProperty("sun.arch.data.model"));
 
             assertEquals(wide, Environment.is64Bit());
             assertEquals(!wide, Environment.is32Bit());
