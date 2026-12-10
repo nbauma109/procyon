@@ -14,6 +14,8 @@
 package com.strobel.reflection;
 
 import com.strobel.core.ArrayUtilities;
+import com.strobel.reflection.emit.GenericParameterBuilder;
+import com.strobel.reflection.emit.TypeBuilder;
 import com.strobel.util.TypeUtils;
 
 import java.util.Set;
@@ -94,45 +96,15 @@ final class DefaultBinder extends Binder {
         // Remove all of them that cannot.
         //
 
-        int stop;
         int currentIndex = 0;
 
         for (int i = 0, n = candidates.length; i < n; i++) {
-            final MethodBase candidate = candidates[i];
-            final ParameterList parameters = candidate.getParameters();
-            final int parameterCount = parameters.size();
-            final boolean isVarArgs = candidate.getCallingConvention() == CallingConvention.VarArgs;
-
-            if (parameterCount != types.length && !isVarArgs) {
-                continue;
-            }
-
-            for (stop = 0; stop < Math.min(parameterCount,  types.length); stop++) {
-                final Type<?> parameterType = parameters.get(stop).getParameterType();
-
-                if (parameterType == types[stop] || parameterType == Types.Object) {
-                    continue;
-                }
-
-                if (parameterType.isAssignableFrom(types[stop])) {
-                    continue;
-                }
-
-                if (!isVarArgs || stop != parameterCount - 1) {
-                    break;
-                }
-
-                if (!parameterType.getElementType().isAssignableFrom(types[stop])) {
-                    break;
-                }
-            }
-
-            if (stop == parameterCount ||
-                stop == parameterCount - 1 && isVarArgs) {
-
-                candidates[currentIndex++] = candidate;
+            if (isApplicable(candidates[i], types)) {
+                candidates[currentIndex++] = candidates[i];
             }
         }
+
+        currentIndex = preferFixedArity(candidates, currentIndex, types);
 
         if (currentIndex == 0) {
             return null;
@@ -201,6 +173,173 @@ final class DefaultBinder extends Binder {
         }
 
         return candidates[currentMin];
+    }
+
+    /**
+     * Keeps the candidates which take the arguments as they are, if there are any: as in Java, a
+     * method is only expanded to its variable arity when no other one applies without that.
+     */
+    private static int preferFixedArity(final MethodBase[] candidates, final int count, final Type<?>[] types) {
+        final MethodBase[] fixed = new MethodBase[count];
+        int fixedCount = 0;
+
+        for (int i = 0; i < count; i++) {
+            if (!isExpanded(candidates[i], types)) {
+                fixed[fixedCount++] = candidates[i];
+            }
+        }
+
+        if (fixedCount == 0) {
+            return count;
+        }
+
+        System.arraycopy(fixed, 0, candidates, 0, fixedCount);
+        return fixedCount;
+    }
+
+    private static boolean isExpanded(final MethodBase candidate, final Type<?>[] types) {
+        if (candidate.getCallingConvention() != CallingConvention.VarArgs) {
+            return false;
+        }
+
+        final ParameterList parameters = candidate.getParameters();
+        final int last = parameters.size() - 1;
+
+        if (types.length != parameters.size()) {
+            return true;
+        }
+
+        final Type<?> parameterType = parameters.get(last).getParameterType();
+
+        return !parameterType.isAssignableFrom(types[last]) && !acceptsRawArgument(parameterType, types[last]);
+    }
+
+    /** Tells whether a parameterized parameter takes an argument of a raw type, as an unchecked conversion. */
+    private static boolean acceptsRawArgument(final Type<?> parameterType, final Type<?> argumentType) {
+        // A type which is still being built has no class to compare yet.
+        if (isUncreated(argumentType) || isUncreated(parameterType)) {
+            return false;
+        }
+
+        Type<?> parameter = parameterType;
+        Type<?> argument = argumentType;
+
+        // Arrays convert as their elements do, and an array type does not list the interfaces of its element.
+        while (parameter.isArray() && argument.isArray()) {
+            parameter = parameter.getElementType();
+            argument = argument.getElementType();
+        }
+
+        return parameter.isGenericType() &&
+               !parameter.isGenericParameter() &&
+               parameter.getErasedClass().isAssignableFrom(argument.getErasedClass()) &&
+               (argument.isGenericTypeDefinition() || hasRawSupertype(argument, parameter.getErasedClass()));
+    }
+
+    /** Tells whether a type extends or implements the class without giving it type arguments. */
+    private static boolean hasRawSupertype(final Type<?> type, final Class<?> target) {
+        if (type == null) {
+            return false;
+        }
+
+        if (type.getErasedClass() == target) {
+            return type.isGenericTypeDefinition();
+        }
+
+        for (final Type<?> implemented : type.getExplicitInterfaces()) {
+            if (hasRawSupertype(implemented, target)) {
+                return true;
+            }
+        }
+
+        return hasRawSupertype(type.getBaseType(), target);
+    }
+
+    private static boolean hasUncreatedBound(final Type<?> intersection) {
+        for (final Type<?> bound : intersection.getExplicitInterfaces()) {
+            if (isUncreated(bound)) {
+                return true;
+            }
+        }
+
+        return isUncreated(intersection.getBaseType());
+    }
+
+    private static boolean isUncreated(final Type<?> type) {
+        // An array has the class of its element.
+        Type<?> element = type;
+
+        while (element != null && element.isArray()) {
+            element = element.getElementType();
+        }
+
+        // An intersection has the class of its base, or of one of its interfaces.
+        if (element != null && element.isCompoundType()) {
+            return hasUncreatedBound(element);
+        }
+
+        // A wildcard has the class of its bound.
+        if (element != null && element.isWildcardType()) {
+            return isUncreated(element.getExtendsBound()) || isUncreated(element.getSuperBound());
+        }
+
+        // A constructed type has the class of its generic definition.
+        if (element != null && element.isGenericType() && !element.isGenericTypeDefinition()) {
+            element = element.getGenericTypeDefinition();
+        }
+
+        // A type variable of a builder has no class of its own, and is not a raw type either.
+        return element instanceof GenericParameterBuilder<?> ||
+               element instanceof TypeBuilder<?> && !((TypeBuilder<?>) element).isCreated();
+    }
+
+    /** Tells whether the parameter types describe a call of a method. */
+    private static boolean isApplicable(final MethodBase candidate, final Type<?>[] types) {
+        final ParameterList parameters = candidate.getParameters();
+        final int parameterCount = parameters.size();
+        final boolean isVarArgs = candidate.getCallingConvention() == CallingConvention.VarArgs;
+
+        if (parameterCount != types.length && !isVarArgs ||
+            types.length > parameterCount && !acceptsTrailingArguments(parameters, types)) {
+
+            return false;
+        }
+
+        for (int i = 0, n = Math.min(parameterCount, types.length); i < n; i++) {
+            if (!acceptsArgument(parameters.get(i).getParameterType(), types[i], isVarArgs && i == parameterCount - 1)) {
+                return false;
+            }
+        }
+
+        // The variable arity parameter may be left without any argument.
+        return types.length >= (isVarArgs ? parameterCount - 1 : parameterCount);
+    }
+
+    private static boolean acceptsArgument(
+        final Type<?> parameterType,
+        final Type<?> argumentType,
+        final boolean isVariableArity) {
+
+        return parameterType == argumentType ||
+               parameterType == Types.Object ||
+               parameterType.isAssignableFrom(argumentType) ||
+               acceptsRawArgument(parameterType, argumentType) ||
+               isVariableArity && (parameterType.getElementType().isAssignableFrom(argumentType) ||
+                                   acceptsRawArgument(parameterType.getElementType(), argumentType));
+    }
+
+    /** Tells whether the arguments from the variable arity parameter onwards are all elements of it. */
+    private static boolean acceptsTrailingArguments(final ParameterList parameters, final Type<?>[] types) {
+        final int last = parameters.size() - 1;
+        final Type<?> elementType = parameters.get(last).getParameterType().getElementType();
+
+        for (int i = Math.max(last, 0); i < types.length; i++) {
+            if (!elementType.isAssignableFrom(types[i]) && !acceptsRawArgument(elementType, types[i])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int findMostSpecificMethod(

@@ -18,6 +18,7 @@ import com.strobel.core.Comparer;
 import com.strobel.core.VerifyArgument;
 import com.strobel.util.ContractUtils;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -88,14 +89,6 @@ final class Resolver {
 
         public Type<?> getResult() {
             return _type;
-        }
-
-        void pushMethod(final ReflectedMethod method) {
-            _methods.push(method);
-        }
-
-        ReflectedMethod popMethod() {
-            return _methods.pop();
         }
 
         ReflectedMethod currentMethod() {
@@ -299,6 +292,11 @@ final class Resolver {
 
                     currentFrame = currentFrame._previous;
                 }
+
+                // The model has no generic constructors: their type variables stand for their erasure.
+                if (typeVariable.getGenericDeclaration() instanceof Constructor<?>) {
+                    return resolveType(erasureOf(typeVariable));
+                }
             }
 
             if (t instanceof ParameterizedType) {
@@ -326,7 +324,10 @@ final class Resolver {
                             continue;
                         }
 
-                        if (genericDeclaration instanceof Method) {
+                        if (genericDeclaration instanceof Constructor<?>) {
+                            resolvedTypeArguments[i] = resolveType(typeVariable);
+                        }
+                        else if (genericDeclaration instanceof Method) {
                             final ReflectedType<?> declaringType = (ReflectedType<?>) resolveType(((Method) genericDeclaration).getDeclaringClass());
                             final Method method = (Method) genericDeclaration;
                             final int position = ArrayUtilities.indexOf(method.getTypeParameters(), typeVariable);
@@ -378,6 +379,22 @@ final class Resolver {
             }
 
             return null;
+        }
+
+        private Class<?> erasureOf(final java.lang.reflect.Type type) {
+            if (type instanceof java.lang.reflect.TypeVariable<?>) {
+                return erasureOf(((java.lang.reflect.TypeVariable<?>) type).getBounds()[0]);
+            }
+
+            if (type instanceof ParameterizedType) {
+                return erasureOf(((ParameterizedType) type).getRawType());
+            }
+
+            if (type instanceof GenericArrayType) {
+                return Array.newInstance(erasureOf(((GenericArrayType) type).getGenericComponentType()), 0).getClass();
+            }
+
+            return (Class<?>) type;
         }
 
         Frame findFrame(final java.lang.reflect.Type e) {
@@ -454,19 +471,17 @@ final class Resolver {
             currentType.setDeclaringType(declaringType);
 
             if (declaringMethod != null) {
-                for (final MethodInfo method : declaringType.getMethods(BindingFlags.AllDeclared)) {
-                    if (declaringMethod.equals(method.getRawMethod())) {
-                        currentType.setDeclaringMethod(method);
-                        break;
-                    }
+                final MethodBase method = findDeclaringMethod(declaringType, declaringMethod, currentFrame);
+
+                if (method != null) {
+                    currentType.setDeclaringMethod(method);
                 }
             }
             else if (declaringConstructor != null) {
-                for (final ConstructorInfo constructor : declaringType.getConstructors(BindingFlags.AllDeclared)) {
-                    if (declaringConstructor.equals(constructor.getRawConstructor())) {
-                        currentType.setDeclaringMethod(constructor);
-                        break;
-                    }
+                final MethodBase constructor = findDeclaringConstructor(declaringType, declaringConstructor, currentFrame);
+
+                if (constructor != null) {
+                    currentType.setDeclaringMethod(constructor);
                 }
             }
 
@@ -593,12 +608,17 @@ final class Resolver {
         return currentType;
     }
 
+    /** Resolves a type inside the frame of the class being resolved, or on its own when there is none. */
+    private Type<?> resolveWithin(final Frame frame, final java.lang.reflect.Type type) {
+        return frame != null ? frame.resolveType(type) : resolveExisting(null, type, true);
+    }
+
     private Type<?> visitTypeVariable(final java.lang.reflect.TypeVariable<?> type, final Frame frame) {
         return frame.findType(type);
     }
 
     private Type<?> visitGenericArrayType(final GenericArrayType type, final Frame frame) {
-        final Type<?> elementType = frame.resolveType(type.getGenericComponentType());
+        final Type<?> elementType = resolveWithin(frame, type.getGenericComponentType());
 
         if (elementType != null) {
             return elementType.makeArrayType();
@@ -616,7 +636,7 @@ final class Resolver {
         List<Type<?>> resolvedLowerBounds = null;
 
         for (final java.lang.reflect.Type lowerBound : lowerBounds) {
-            final Type<?> resolvedLowerBound = visit(lowerBound, frame);
+            final Type<?> resolvedLowerBound = resolveWithin(frame, lowerBound);
 
             if (resolvedLowerBound == null) {
                 continue;
@@ -634,7 +654,7 @@ final class Resolver {
         }
 
         for (final java.lang.reflect.Type upperBound : upperBounds) {
-            final Type<?> resolvedUpperBound = visit(upperBound, frame);
+            final Type<?> resolvedUpperBound = resolveWithin(frame, upperBound);
 
             if (resolvedUpperBound == null) {
                 continue;
@@ -676,7 +696,7 @@ final class Resolver {
     }
 
     private Type<?> visitParameterizedType(final ParameterizedType type, final Frame frame) {
-        final Type<?> rawType = frame.resolveType(type.getRawType());
+        final Type<?> rawType = resolveWithin(frame, type.getRawType());
 
         if (rawType == null) {
             return null;
@@ -686,7 +706,7 @@ final class Resolver {
         final Type<?>[] resolvedTypeArguments = new Type<?>[typeArguments.length];
 
         for (int i = 0, n = typeArguments.length; i < n; i++) {
-            resolvedTypeArguments[i] = frame.resolveType(typeArguments[i]);
+            resolvedTypeArguments[i] = resolveWithin(frame, typeArguments[i]);
 
             if (resolvedTypeArguments[i] == null) {
                 return null;
@@ -765,6 +785,55 @@ final class Resolver {
         }
 
         return type;
+    }
+
+    /**
+     * Finds the method which declares a local class.  While the members of its type are being
+     * resolved, as when the signature of a lambda body mentions the class, listing them would start
+     * over, so only that method is resolved.
+     */
+    private MethodBase findDeclaringMethod(final Type<?> declaringType, final Method rawMethod, final Frame frame) {
+        if (declaringType instanceof ReflectedType<?> && ((ReflectedType<?>) declaringType).isResolvingMembers()) {
+            final ReflectedType<?> owner = (ReflectedType<?>) declaringType;
+
+            if (owner.findMethod(rawMethod) == null) {
+                visitMethod(rawMethod, new Frame(owner, frame));
+            }
+
+            return owner.findMethod(rawMethod);
+        }
+
+        for (final MethodInfo method : declaringType.getMethods(BindingFlags.AllDeclared)) {
+            if (rawMethod.equals(method.getRawMethod())) {
+                return method;
+            }
+        }
+
+        return null;
+    }
+
+    private MethodBase findDeclaringConstructor(
+        final Type<?> declaringType,
+        final Constructor<?> rawConstructor,
+        final Frame frame) {
+
+        if (declaringType instanceof ReflectedType<?> && ((ReflectedType<?>) declaringType).isResolvingMembers()) {
+            final ReflectedType<?> owner = (ReflectedType<?>) declaringType;
+
+            if (owner.findConstructor(rawConstructor) == null) {
+                visitConstructor(rawConstructor, new Frame(owner, frame));
+            }
+
+            return owner.findConstructor(rawConstructor);
+        }
+
+        for (final ConstructorInfo constructor : declaringType.getConstructors(BindingFlags.AllDeclared)) {
+            if (rawConstructor.equals(constructor.getRawConstructor())) {
+                return constructor;
+            }
+        }
+
+        return null;
     }
 
     @SuppressWarnings("UnusedReturnValue")
@@ -1038,6 +1107,10 @@ class ReflectedType<T> extends Type<T> {
             }
         }
         return null;
+    }
+
+    boolean isResolvingMembers() {
+        return checkFlags(FLAG_RESOLVING_MEMBERS);
     }
 
     ReflectedMethod findMethod(final Method rawMethod) {

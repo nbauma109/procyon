@@ -265,10 +265,6 @@ final class Error {
         return new IllegalStateException("Generic parameters have already been defined.");
     }
 
-    public static RuntimeException methodHasOpenLocalScope() {
-        return new IllegalStateException("Method body still has an open local scope.");
-    }
-
     public static RuntimeException abstractMethodDeclaredOnNonAbstractType() {
         return new IllegalStateException("Abstract method declared on non-abstract class.");
     }

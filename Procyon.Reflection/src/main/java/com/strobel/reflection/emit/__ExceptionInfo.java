@@ -138,11 +138,6 @@ final class __ExceptionInfo {
         }
     }
 
-    void markFilterAddress(final int filterAddress) {
-        _currentState = State_Filter;
-        markHelper(filterAddress, filterAddress, null, Filter);
-    }
-
     void markTryEndAddress(final int tryEndAddress) {
         _endAddress = tryEndAddress;
     }
