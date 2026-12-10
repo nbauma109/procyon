@@ -228,9 +228,6 @@ jobs:
           path: build/reports/jacoco/jacocoRootReport/
           if-no-files-found: error
 
-      - name: Summarize uncovered source files
-        run: python3 roundtrip/coverage_summary.py build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload combined coverage to Codecov
         if: >-
           !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
