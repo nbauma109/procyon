@@ -459,6 +459,19 @@ public final class OperatorExecutionCases {
             check("left shift assign", () -> pair(BIG, (a, b) -> leftShiftAssign(a, b, combine)), expected, LEFT, RIGHT);
             check("right shift assign", () -> pair(BIG, (a, b) -> rightShiftAssign(a, b, combine)), expected, LEFT, RIGHT);
             check("unsigned assign", () -> pair(BIG, (a, b) -> unsignedRightShiftAssign(a, b, combine)), expected, LEFT, RIGHT);
+
+            // Each of them also stores its result in the left operand.
+            check("addAssign stores", () -> pair(BIG, (a, b) -> block(addAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("subtractAssign stores", () -> pair(BIG, (a, b) -> block(subtractAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("multiplyAssign stores", () -> pair(BIG, (a, b) -> block(multiplyAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("divideAssign stores", () -> pair(BIG, (a, b) -> block(divideAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("moduloAssign stores", () -> pair(BIG, (a, b) -> block(moduloAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("andAssign stores", () -> pair(BIG, (a, b) -> block(andAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("orAssign stores", () -> pair(BIG, (a, b) -> block(orAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("exclusiveOrAssign stores", () -> pair(BIG, (a, b) -> block(exclusiveOrAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("leftShiftAssign stores", () -> pair(BIG, (a, b) -> block(leftShiftAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("rightShiftAssign stores", () -> pair(BIG, (a, b) -> block(rightShiftAssign(a, b, combine), a)), expected, LEFT, RIGHT);
+            check("unsignedRightShiftAssign stores", () -> pair(BIG, (a, b) -> block(unsignedRightShiftAssign(a, b, combine), a)), expected, LEFT, RIGHT);
             report();
         }
 

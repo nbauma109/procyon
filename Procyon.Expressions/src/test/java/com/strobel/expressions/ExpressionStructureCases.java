@@ -466,6 +466,8 @@ public final class ExpressionStructureCases {
         public void foldsBooleanComparisons() throws Throwable {
             for (final boolean left : new boolean[]{false, true}) {
                 for (final boolean right : new boolean[]{false, true}) {
+                    assertTrue(Optimizer.optimize(equal(constant(left), constant(right))) instanceof ConstantExpression);
+                    assertTrue(Optimizer.optimize(notEqual(constant(left), constant(right))) instanceof ConstantExpression);
                     assertResultEquals(Optimizer.optimize(equal(constant(left), constant(right))), left == right);
                     assertResultEquals(Optimizer.optimize(notEqual(constant(left), constant(right))), left != right);
                 }
@@ -481,6 +483,7 @@ public final class ExpressionStructureCases {
                 assertBooleanComparison(value, notEqual(value, constant(literal)), !literal);
                 assertBooleanComparison(value, notEqual(constant(literal), value), !literal);
             }
+            assertSame(value, Optimizer.optimize(equal(value, constant(true))));
             assertSame(value, Optimizer.optimize(not(not(value))));
         }
 

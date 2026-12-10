@@ -82,22 +82,11 @@ public class OperatorFactoryTests extends AbstractExpressionTest {
     @Test
     public void arithmeticFactoriesRequireReadableOperands() {
         final Expression number = constant(1);
-        final Expression unreadable = new Expression() {
-            @Override
-            public Type<?> getType() {
-                return PrimitiveTypes.Integer;
-            }
-
-            @Override
-            public ExpressionType getNodeType() {
-                return ExpressionType.Extension;
-            }
-        };
 
         assertRejected(IllegalArgumentException.class, Expression::add, null, number);
         assertRejected(IllegalArgumentException.class, Expression::subtract, number, null);
-        assertRejected(IllegalArgumentException.class, Expression::multiply, null, null);
-        assertNotNull(unreadable);
+        assertRejected(IllegalArgumentException.class, Expression::multiply, null, number);
+        assertRejected(IllegalArgumentException.class, Expression::multiply, number, null);
     }
 
     @Test

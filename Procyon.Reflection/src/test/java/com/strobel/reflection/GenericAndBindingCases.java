@@ -259,6 +259,18 @@ public final class GenericAndBindingCases {
         }
 
         @Test
+        public void anIntersectionWithATypeWhichIsStillBeingBuiltFitsTheOverloadTakingObject() {
+            final TypeBuilder<?> builder = new TypeBuilder<>(
+                "com.strobel.reflection.BuiltIntersected", Modifier.PUBLIC, Types.Object, TypeList.empty(), MethodHandles.lookup());
+
+            final MethodInfo picked = OVERLOADS.getMethod(
+                "pick", BindingFlags.PublicStatic, Type.makeCompoundType(Type.list(builder, Type.of(Runnable.class))));
+
+            assertNotNull(picked);
+            assertEquals(Types.Object, picked.getParameters().get(0).getParameterType());
+        }
+
+        @Test
         public void rawElementsFitAVariableArityParameterOfParameterizedTypes() {
             final Type<?> raw = Type.of(List.class);
 

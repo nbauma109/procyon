@@ -263,6 +263,17 @@ final class DefaultBinder extends Binder {
             element = element.getElementType();
         }
 
+        // An intersection has the class of its base, or of one of its interfaces.
+        if (element != null && element.isCompoundType()) {
+            for (final Type<?> bound : element.getExplicitInterfaces()) {
+                if (isUncreated(bound)) {
+                    return true;
+                }
+            }
+
+            return isUncreated(element.getBaseType());
+        }
+
         // A wildcard has the class of its bound.
         if (element != null && element.isWildcardType()) {
             return isUncreated(element.getExtendsBound()) || isUncreated(element.getSuperBound());

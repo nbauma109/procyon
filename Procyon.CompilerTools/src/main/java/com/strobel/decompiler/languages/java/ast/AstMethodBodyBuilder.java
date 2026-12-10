@@ -3121,6 +3121,7 @@ public class AstMethodBodyBuilder {
                                           method,
                                           resolvedReceiver != null ? resolvedReceiver.getType() : null,
                                           i,
+                                          p.getPosition() - i,
                                           originals,
                                           argumentTypes,
                                           resolver
@@ -3312,17 +3313,19 @@ public class AstMethodBodyBuilder {
         final MethodReference method,
         final TypeReference receiverType,
         final int position,
+        final int offset,
         final List<Expression> arguments,
         final Map<Integer, TypeReference> argumentTypes,
         final JavaResolver resolver) {
 
+        // The arguments may not cover the leading parameters, such as the enclosing instance of an inner class.
         final Expression value = withoutCast(arguments.get(position));
 
         if (!(value instanceof InvocationExpression) || method == null) {
             return false;
         }
 
-        final TypeReference parameterType = method.getParameters().get(position).getParameterType();
+        final TypeReference parameterType = method.getParameters().get(position + offset).getParameterType();
         final MemberReference invoked = value.getUserData(Keys.MEMBER_REFERENCE);
 
         if (parameterType.isPrimitive() || parameterType.containsGenericParameters() ||
@@ -3340,13 +3343,13 @@ public class AstMethodBodyBuilder {
         return any(
             overloads(method),
             other -> {
-                final TypeReference otherType = other.getParameters().get(position).getParameterType();
+                final TypeReference otherType = other.getParameters().get(position + offset).getParameterType();
 
                 return !otherType.isPrimitive() &&
                        !MetadataHelper.isAssignableFrom(otherType, parameterType) &&
                        isAccessible(other) &&
                        isAccessibleThrough(other, receiverType) &&
-                       acceptsOtherArguments(other, method, position, arguments, argumentTypes, resolver);
+                       acceptsOtherArguments(other, method, position, offset, arguments, argumentTypes, resolver);
             }
         );
     }
@@ -3544,6 +3547,7 @@ public class AstMethodBodyBuilder {
         final MethodReference candidate,
         final MethodReference method,
         final int position,
+        final int offset,
         final List<Expression> arguments,
         final Map<Integer, TypeReference> argumentTypes,
         final JavaResolver resolver) {
@@ -3551,9 +3555,9 @@ public class AstMethodBodyBuilder {
         for (int i = 0, n = arguments.size(); i < n; i++) {
             if (i != position &&
                 !canTake(
-                    candidate.getParameters().get(i).getParameterType(),
+                    candidate.getParameters().get(i + offset).getParameterType(),
                     arguments.get(i),
-                    argumentTypes.get(method.getParameters().get(i).getPosition()),
+                    argumentTypes.get(method.getParameters().get(i + offset).getPosition()),
                     resolver
                 )) {
 

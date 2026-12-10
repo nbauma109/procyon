@@ -216,7 +216,8 @@ public final class JavaNameResolver {
 
                     lastTypeDeclaration = (TypeDeclaration) n;
                 }
-                else if (n instanceof CatchClause || n instanceof LambdaExpression) {
+                else if (n instanceof CatchClause ||
+                         n instanceof LambdaExpression && isWithin(node, ((LambdaExpression) n).getBody())) {
                     // The exception variable and the lambda parameters are visible throughout their bodies.
                     final Set<Object> scopeResults = n.acceptVisitor(visitor, name);
 

@@ -515,7 +515,7 @@ public final class ControlFlowCases {
             assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, objectResult, stringCase));
             assertThrows(RuntimeException.class, () -> makeSwitch(text, zero));
             assertThrows(RuntimeException.class, () -> makeSwitch(text, stringCase));
-            assertThrows(RuntimeException.class, () -> makeSwitch(null, zero, stringCase));
+            assertThrows(IllegalArgumentException.class, () -> makeSwitch(null, zero, stringCase));
             assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, stringCase, integerCase));
             assertEquals(PrimitiveTypes.Integer, makeSwitch(text, zero, stringCase).getType());
         }
