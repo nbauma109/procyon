@@ -243,8 +243,12 @@ class ProjectTests(unittest.TestCase):
         self.project.dependencies = ["dependency.jar"]
         commands = []
 
+        compiled = os.path.join(self.project.classes, "a", "C.class")
+
         def compile_(command, **_):
             commands.append(command)
+            if "-d" in command:
+                write(compiled, b"\xca\xfe\xba\xbe\x00\x00\x00\x31")
             return 0, ""
 
         with mock.patch.object(roundtrip, "run", compile_):
@@ -261,7 +265,8 @@ class ProjectTests(unittest.TestCase):
         self.project.dependencies = []
         with self.assertRaises(roundtrip.PipelineError):
             self.project.compile_with_ecj("3.16.0")
-        for codes in ([1], [0, 1]):
+        # A compiler which succeeds without writing a class has not compiled the project.
+        for codes in ([1], [0, 1], [0, 0]):
             write(os.path.join(self.project.classes, "A.class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
             with mock.patch.object(roundtrip, "run", lambda *_, **__: (codes.pop(0), "")):
                 with self.assertRaises(roundtrip.PipelineError):

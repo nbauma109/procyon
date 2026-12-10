@@ -220,10 +220,19 @@ final class DefaultBinder extends Binder {
             return false;
         }
 
-        return parameterType.isGenericType() &&
-               !parameterType.isGenericParameter() &&
-               parameterType.getErasedClass().isAssignableFrom(argumentType.getErasedClass()) &&
-               (argumentType.isGenericTypeDefinition() || hasRawSupertype(argumentType, parameterType.getErasedClass()));
+        Type<?> parameter = parameterType;
+        Type<?> argument = argumentType;
+
+        // Arrays convert as their elements do, and an array type does not list the interfaces of its element.
+        while (parameter.isArray() && argument.isArray()) {
+            parameter = parameter.getElementType();
+            argument = argument.getElementType();
+        }
+
+        return parameter.isGenericType() &&
+               !parameter.isGenericParameter() &&
+               parameter.getErasedClass().isAssignableFrom(argument.getErasedClass()) &&
+               (argument.isGenericTypeDefinition() || hasRawSupertype(argument, parameter.getErasedClass()));
     }
 
     /** Tells whether a type extends or implements the class without giving it type arguments. */

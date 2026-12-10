@@ -371,6 +371,8 @@ class Project:
         code, _ = run(command, log=self.log("ecj"), timeout=600)
         if code != 0:
             raise PipelineError("ECJ failed, see " + self.log("ecj"))
+        if not list_classes(self.classes):
+            raise PipelineError("ECJ compiled no classes, see " + self.log("ecj"))
 
     def fetch(self, artifact):
         """Takes the classes of a published jar, for a project which this pipeline cannot build."""

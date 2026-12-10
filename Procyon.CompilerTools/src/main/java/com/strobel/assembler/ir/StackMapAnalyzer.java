@@ -201,7 +201,9 @@ public final class StackMapAnalyzer {
                     final Instruction handlerStart = handler.getHandlerBlock().getFirstInstruction();
 
                     // The handler is entered from the state before the instruction, not from what it leaves.
-                    stackMappingVisitor.visitFrame(inputFrame.withEmptyStack());
+                    final Frame exceptional = withoutUninitialized(inputFrame);
+
+                    stackMappingVisitor.visitFrame(exceptional);
 
                     if (handler.isCatch()) {
                         stackMappingVisitor.push(handler.getCatchType());
@@ -214,7 +216,7 @@ public final class StackMapAnalyzer {
 
                     final boolean changed = updateFrame(
                         handlerStart,
-                        inputFrame.withEmptyStack(),
+                        exceptional,
                         stackMappingVisitor.buildFrame(),
                         null,
                         frames
@@ -282,6 +284,23 @@ public final class StackMapAnalyzer {
         }
 
         return false;
+    }
+
+    /**
+     * The locals a handler may see, with an empty stack. An object which is still being constructed when
+     * its constructor throws can no longer be used, and the verifier refuses a handler which names it.
+     */
+    private static Frame withoutUninitialized(final Frame frame) {
+        final List<FrameValue> locals = frame.getLocalValues();
+        final FrameValue[] usable = new FrameValue[locals.size()];
+
+        for (int i = 0; i < usable.length; i++) {
+            final FrameValue value = locals.get(i);
+
+            usable[i] = value != null && value.getType() == FrameValueType.Uninitialized ? FrameValue.TOP : value;
+        }
+
+        return new Frame(FrameType.New, usable, new FrameValue[0]);
     }
 
     private static boolean updateFrame(

@@ -241,6 +241,7 @@ public final class GenericAndBindingCases {
 
             assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, raw));
             assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, Type.of(RawList.class)));
+            assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, Type.of(RawList[].class)));
             assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, raw, raw));
             assertNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, Types.String));
         }
