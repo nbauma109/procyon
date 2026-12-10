@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Keeps the settings of the CodeRabbit UI for everything which is not set here.
+inheritance: true
+reviews:
+  profile: quiet
+  high_level_summary: false
+  auto_review:
+    # Reviews on demand only: comment "@coderabbitai review".
+    enabled: false
