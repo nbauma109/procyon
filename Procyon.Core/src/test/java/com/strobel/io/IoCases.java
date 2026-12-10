@@ -52,6 +52,8 @@ public final class IoCases {
         @Test
         public void unknownNamesAreIgnored() {
             assertEquals(";;GREEN", new Ansi("LOUD;MAUVE;GREEN").toString());
+            // An index outside the palette is refused like an unknown name.
+            assertEquals(";;GREEN", new Ansi(";256;GREEN").toString());
             assertEquals("BLINK", new Ansi("BLINK;;MAUVE").toString());
         }
 
