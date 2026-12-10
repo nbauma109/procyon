@@ -217,8 +217,18 @@ public class Ansi {
         }
 
         try {
-            return Character.isDigit(token.charAt(0)) ? new AnsiColor(Integer.parseInt(token))
-                                                      : AnsiColor.forStandardColor(Color.valueOf(token));
+            if (!Character.isDigit(token.charAt(0))) {
+                return AnsiColor.forStandardColor(Color.valueOf(token));
+            }
+
+            final int index = Integer.parseInt(token);
+
+            // The extended palette has 256 colours.
+            if (index > 255) {
+                throw new IllegalArgumentException("Not a colour index: " + token);
+            }
+
+            return new AnsiColor(index);
         }
         catch (final IllegalArgumentException e) {
             e.printStackTrace();

@@ -263,7 +263,11 @@ public final class UtilityCases {
             assertEquals(operatingSystem.startsWith("os/2") || operatingSystem.startsWith("os2"), Environment.isOS2());
             assertEquals(!Environment.isWindows() && !Environment.isOS2(), Environment.isUnix());
             assertEquals(Environment.isUnix() && !Environment.isMac(), Environment.isFileSystemCaseSensitive());
-            assertEquals(!Environment.is32Bit(), Environment.is64Bit());
+            // From the architecture of the virtual machine, not from the answer of the other method.
+            final boolean wide = System.getProperty("os.arch").contains("64");
+
+            assertEquals(wide, Environment.is64Bit());
+            assertEquals(!wide, Environment.is32Bit());
             assertEquals("amd64".equals(System.getProperty("os.arch")), Environment.isAmd64());
             assertEquals(Environment.isMac() && "x86_64".equals(System.getProperty("os.arch")), Environment.isMacX64());
             assertEquals(Runtime.getRuntime().availableProcessors(), Environment.getProcessorCount());
