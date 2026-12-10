@@ -446,11 +446,17 @@ public final class ExecutionCases {
                 makeThrow(makeNew(Types.RuntimeException.getConstructor()), PrimitiveTypes.Integer),
                 makeCatch(Types.RuntimeException, two())
             )), 42);
+            // The sum, 42, and then the variable the finally block doubled, 80.
             check("finally", x -> {
                 final ParameterExpression v = variable(PrimitiveTypes.Integer, "v");
+                final ParameterExpression sum = variable(PrimitiveTypes.Integer, "sum");
 
-                return block(new ParameterExpression[] { v }, assign(v, x), add(v, tryFinally(two(), addAssign(v, v))));
-            }, 42);
+                return block(
+                    new ParameterExpression[] { v, sum },
+                    assign(v, x),
+                    assign(sum, add(v, tryFinally(two(), addAssign(v, v)))),
+                    add(multiply(sum, constant(1000)), v));
+            }, 42080);
             report();
         }
 

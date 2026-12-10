@@ -94,7 +94,9 @@ public class BytecodeReplayTests {
     private static void replayArchiveClass(final JarTypeLoader loader, final String entry,
                                            final ReplayReport report) throws ReflectiveOperationException {
         final MetadataSystem metadata = new MetadataSystem(loader);
-        final TypeDefinition type = metadata.lookupType(entry.substring(0, entry.length() - 6)).resolve();
+        final String name = entry.substring(0, entry.length() - 6);
+        // A name of one letter would be read as a primitive.
+        final TypeDefinition type = metadata.lookupType(name.length() == 1 ? 'L' + name + ';' : name).resolve();
         replayClass(type, null, report);
     }
 

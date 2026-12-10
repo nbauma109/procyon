@@ -169,11 +169,8 @@ public final class JavaNameResolver {
 
                 AstNode parent = n.getParent();
 
-                if (n instanceof MethodDeclaration ||
-                    // The parameters of a constructor are not in scope in their own annotations.
-                    n instanceof ConstructorDeclaration && isWithin(node, ((ConstructorDeclaration) n).getBody())) {
-
-                    final Set<Object> methodResults = n.acceptVisitor(visitor, name);
+                if (n instanceof MethodDeclaration || n instanceof ConstructorDeclaration) {
+                    final Set<Object> methodResults = parametersInScope(n, node, n.acceptVisitor(visitor, name));
 
                     if (!methodResults.isEmpty()) {
                         if (results == null) {
@@ -281,6 +278,26 @@ public final class JavaNameResolver {
             }
 
             return Collections.emptySet();
+        }
+
+        /** The parameters of a method or constructor are in scope in its body, not in the annotations around it. */
+        private static Set<Object> parametersInScope(final AstNode declaration, final AstNode location, final Set<Object> found) {
+            final AstNode body = declaration instanceof MethodDeclaration ? ((MethodDeclaration) declaration).getBody()
+                                                                          : ((ConstructorDeclaration) declaration).getBody();
+
+            if (isWithin(location, body)) {
+                return found;
+            }
+
+            final Set<Object> outside = new LinkedHashSet<>();
+
+            for (final Object result : found) {
+                if (!(result instanceof ParameterDefinition)) {
+                    outside.add(result);
+                }
+            }
+
+            return outside;
         }
 
         private static boolean isWithin(final AstNode node, final AstNode ancestor) {
@@ -867,17 +884,16 @@ public final class JavaNameResolver {
             Set<Object> results = null;
 
             for (final TypeDeclaration typeDeclaration : node.getTypes()) {
-                final Set<Object> typeResults = typeDeclaration.acceptVisitor(this, name);
+                // The fields of a type are not in scope in the other types of the unit: only types are.
+                for (final Object result : typeDeclaration.acceptVisitor(this, name)) {
+                    if (result instanceof TypeReference) {
+                        if (results == null) {
+                            results = new LinkedHashSet<>();
+                        }
 
-                if (typeResults.isEmpty()) {
-                    continue;
+                        results.add(result);
+                    }
                 }
-
-                if (results == null) {
-                    results = new LinkedHashSet<>();
-                }
-
-                results.addAll(typeResults);
             }
 
             for (final ImportDeclaration typeImport : node.getImports()) {
