@@ -561,6 +561,30 @@ public final class AstCases {
         }
 
         @Test
+        public void aConstructorParameterHidesTheParameterOfTheLambdaAroundItsClass() {
+            final ParameterDefinition definition = new ParameterDefinition(0, "x", BuiltinTypes.Integer);
+            final ParameterDeclaration declaration = new ParameterDeclaration("x", new SimpleType("int"));
+            final ParameterDeclaration outer = new ParameterDeclaration("x", new SimpleType("int"));
+            final IdentifierExpression use = new IdentifierExpression("x");
+            final ConstructorDeclaration constructor = new ConstructorDeclaration();
+            final TypeDeclaration type = new TypeDeclaration();
+            final LambdaExpression lambda = new LambdaExpression(Expression.MYSTERY_OFFSET);
+
+            declaration.putUserData(Keys.PARAMETER_DEFINITION, definition);
+            outer.putUserData(Keys.PARAMETER_DEFINITION, new ParameterDefinition(0, "x", BuiltinTypes.Integer));
+            constructor.getParameters().add(declaration);
+            constructor.setBody(new BlockStatement(new ExpressionStatement(use)));
+            type.getMembers().add(constructor);
+            lambda.getParameters().add(outer);
+            lambda.setBody(new BlockStatement(new LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, type)));
+
+            final NameResolveResult found = JavaNameResolver.resolve("x", use);
+
+            assertFalse(found.isAmbiguous());
+            assertSame(definition, found.getCandidates().get(0));
+        }
+
+        @Test
         public void aFieldWinsOverATypeParameterOfTheMethodWhichHasTheSameName() {
             final FieldDefinition field = new FieldDefinition(BuiltinTypes.Integer) {};
             final FieldDeclaration fieldDeclaration = new FieldDeclaration();

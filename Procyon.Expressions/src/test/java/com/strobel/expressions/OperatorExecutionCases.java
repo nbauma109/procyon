@@ -246,7 +246,8 @@ public final class OperatorExecutionCases {
             final MethodHandle handle = lambda(add(first, guarded), values, divisor).compileHandle();
 
             final int[] successful = {0};
-            assertEquals(2, (int) handle.invokeExact(successful, 2));
+            // 1 + 2 / 3: with the operands evaluated the other way round it would be 2 + 1 / 3.
+            assertEquals(1, (int) handle.invokeExact(successful, 3));
             assertEquals(2, successful[0]);
 
             final int[] exceptional = {0};
@@ -432,31 +433,32 @@ public final class OperatorExecutionCases {
 
         @Test
         public void operatorsCallAnExplicitMethod() {
-            final MethodInfo larger = helper("larger");
-            final BigInteger expected = LEFT.max(RIGHT);
+            // Neither operand and not the same with the operands exchanged.
+            final MethodInfo combine = helper("combine");
+            final BigInteger expected = LEFT.multiply(BigInteger.valueOf(3)).add(RIGHT);
 
-            check("add", () -> pair(BIG, (a, b) -> add(a, b, larger)), expected, LEFT, RIGHT);
-            check("subtract", () -> pair(BIG, (a, b) -> subtract(a, b, larger)), expected, LEFT, RIGHT);
-            check("multiply", () -> pair(BIG, (a, b) -> multiply(a, b, larger)), expected, LEFT, RIGHT);
-            check("divide", () -> pair(BIG, (a, b) -> divide(a, b, larger)), expected, LEFT, RIGHT);
-            check("modulo", () -> pair(BIG, (a, b) -> modulo(a, b, larger)), expected, LEFT, RIGHT);
-            check("and", () -> pair(BIG, (a, b) -> and(a, b, larger)), expected, LEFT, RIGHT);
-            check("or", () -> pair(BIG, (a, b) -> or(a, b, larger)), expected, LEFT, RIGHT);
-            check("exclusive or", () -> pair(BIG, (a, b) -> exclusiveOr(a, b, larger)), expected, LEFT, RIGHT);
-            check("left shift", () -> pair(BIG, (a, b) -> leftShift(a, b, larger)), expected, LEFT, RIGHT);
-            check("right shift", () -> pair(BIG, (a, b) -> rightShift(a, b, larger)), expected, LEFT, RIGHT);
-            check("unsigned shift", () -> pair(BIG, (a, b) -> unsignedRightShift(a, b, larger)), expected, LEFT, RIGHT);
-            check("add assign", () -> pair(BIG, (a, b) -> addAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("subtract assign", () -> pair(BIG, (a, b) -> subtractAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("multiply assign", () -> pair(BIG, (a, b) -> multiplyAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("divide assign", () -> pair(BIG, (a, b) -> divideAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("modulo assign", () -> pair(BIG, (a, b) -> moduloAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("and assign", () -> pair(BIG, (a, b) -> andAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("or assign", () -> pair(BIG, (a, b) -> orAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("xor assign", () -> pair(BIG, (a, b) -> exclusiveOrAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("left shift assign", () -> pair(BIG, (a, b) -> leftShiftAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("right shift assign", () -> pair(BIG, (a, b) -> rightShiftAssign(a, b, larger)), expected, LEFT, RIGHT);
-            check("unsigned assign", () -> pair(BIG, (a, b) -> unsignedRightShiftAssign(a, b, larger)), expected, LEFT, RIGHT);
+            check("add", () -> pair(BIG, (a, b) -> add(a, b, combine)), expected, LEFT, RIGHT);
+            check("subtract", () -> pair(BIG, (a, b) -> subtract(a, b, combine)), expected, LEFT, RIGHT);
+            check("multiply", () -> pair(BIG, (a, b) -> multiply(a, b, combine)), expected, LEFT, RIGHT);
+            check("divide", () -> pair(BIG, (a, b) -> divide(a, b, combine)), expected, LEFT, RIGHT);
+            check("modulo", () -> pair(BIG, (a, b) -> modulo(a, b, combine)), expected, LEFT, RIGHT);
+            check("and", () -> pair(BIG, (a, b) -> and(a, b, combine)), expected, LEFT, RIGHT);
+            check("or", () -> pair(BIG, (a, b) -> or(a, b, combine)), expected, LEFT, RIGHT);
+            check("exclusive or", () -> pair(BIG, (a, b) -> exclusiveOr(a, b, combine)), expected, LEFT, RIGHT);
+            check("left shift", () -> pair(BIG, (a, b) -> leftShift(a, b, combine)), expected, LEFT, RIGHT);
+            check("right shift", () -> pair(BIG, (a, b) -> rightShift(a, b, combine)), expected, LEFT, RIGHT);
+            check("unsigned shift", () -> pair(BIG, (a, b) -> unsignedRightShift(a, b, combine)), expected, LEFT, RIGHT);
+            check("add assign", () -> pair(BIG, (a, b) -> addAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("subtract assign", () -> pair(BIG, (a, b) -> subtractAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("multiply assign", () -> pair(BIG, (a, b) -> multiplyAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("divide assign", () -> pair(BIG, (a, b) -> divideAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("modulo assign", () -> pair(BIG, (a, b) -> moduloAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("and assign", () -> pair(BIG, (a, b) -> andAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("or assign", () -> pair(BIG, (a, b) -> orAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("xor assign", () -> pair(BIG, (a, b) -> exclusiveOrAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("left shift assign", () -> pair(BIG, (a, b) -> leftShiftAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("right shift assign", () -> pair(BIG, (a, b) -> rightShiftAssign(a, b, combine)), expected, LEFT, RIGHT);
+            check("unsigned assign", () -> pair(BIG, (a, b) -> unsignedRightShiftAssign(a, b, combine)), expected, LEFT, RIGHT);
             report();
         }
 
@@ -506,8 +508,8 @@ public final class OperatorExecutionCases {
             report();
         }
 
-        public static BigInteger larger(final BigInteger left, final BigInteger right) {
-            return left.max(right);
+        public static BigInteger combine(final BigInteger left, final BigInteger right) {
+            return left.multiply(BigInteger.valueOf(3)).add(right);
         }
 
         public static BigInteger doubled(final BigInteger value) {

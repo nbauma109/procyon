@@ -169,7 +169,7 @@ public final class JavaNameResolver {
 
                 AstNode parent = n.getParent();
 
-                if (n instanceof MethodDeclaration) {
+                if (n instanceof MethodDeclaration || n instanceof ConstructorDeclaration) {
                     final Set<Object> methodResults = n.acceptVisitor(visitor, name);
 
                     if (!methodResults.isEmpty()) {
@@ -697,7 +697,21 @@ public final class JavaNameResolver {
 
         @Override
         public Set<Object> visitConstructorDeclaration(final ConstructorDeclaration node, final String name) {
-            return Collections.emptySet();
+            if (_mode != NameResolveMode.EXPRESSION) {
+                return Collections.emptySet();
+            }
+
+            final Set<Object> results = new LinkedHashSet<>();
+
+            for (final ParameterDeclaration p : node.getParameters()) {
+                final ParameterDefinition definition = p.getUserData(Keys.PARAMETER_DEFINITION);
+
+                if (definition != null && StringUtilities.equals(p.getName(), name)) {
+                    results.add(definition);
+                }
+            }
+
+            return results;
         }
 
         @Override

@@ -481,7 +481,7 @@ public final class ControlFlowCases {
         }
 
         @Test
-        public void testValuesOnlyNeedToFitTheComparisonsSecondParameter() {
+        public void testValuesOnlyNeedToFitTheComparisonsSecondParameter() throws Throwable {
             final ParameterExpression text = parameter(Types.String, "text");
             final MethodInfo comparison = method("sameLengthObjects", Types.String, Types.Object);
 
@@ -489,7 +489,12 @@ public final class ControlFlowCases {
             final MethodInfo strict = method("sameLength", Types.String, Types.String);
             final SwitchCase integerCase = switchCase(constant(1), constant(1));
 
-            assertEquals(comparison, makeSwitch(text, zero, comparison, switchCase(constant(5), constant(12345))).getComparison());
+            final SwitchExpression mixed = makeSwitch(text, zero, comparison, switchCase(constant(5), constant(12345)));
+            final MethodHandle handle = lambda(mixed, text).compileHandle();
+
+            assertEquals(comparison, mixed.getComparison());
+            assertEquals(5, handle.invokeWithArguments("abcde"));
+            assertEquals(0, handle.invokeWithArguments("abc"));
             assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, strict, integerCase));
         }
 
