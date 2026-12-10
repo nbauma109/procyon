@@ -201,7 +201,7 @@ public final class StackMapAnalyzer {
                     final Instruction handlerStart = handler.getHandlerBlock().getFirstInstruction();
 
                     // The handler is entered from the state before the instruction, not from what it leaves.
-                    final Frame exceptional = withoutUninitialized(inputFrame);
+                    final Frame exceptional = withoutConstructed(inputFrame, outputFrame);
 
                     stackMappingVisitor.visitFrame(exceptional);
 
@@ -287,17 +287,22 @@ public final class StackMapAnalyzer {
     }
 
     /**
-     * The locals a handler may see, with an empty stack. An object which is still being constructed when
-     * its constructor throws can no longer be used, and the verifier refuses a handler which names it.
+     * The locals a handler may see, with an empty stack. The aliases of an object which the instruction
+     * constructs can no longer be used when it throws, and the verifier refuses a handler which names them.
+     * Other objects which are still to be constructed are left as they are.
      */
-    private static Frame withoutUninitialized(final Frame frame) {
-        final List<FrameValue> locals = frame.getLocalValues();
+    private static Frame withoutConstructed(final Frame input, final Frame output) {
+        final List<FrameValue> locals = input.getLocalValues();
+        final List<FrameValue> after = output.getLocalValues();
         final FrameValue[] usable = new FrameValue[locals.size()];
 
         for (int i = 0; i < usable.length; i++) {
             final FrameValue value = locals.get(i);
+            final boolean constructed = value != null && value.getType() == FrameValueType.Uninitialized &&
+                                        i < after.size() && after.get(i) != null &&
+                                        after.get(i).getType() == FrameValueType.Reference;
 
-            usable[i] = value != null && value.getType() == FrameValueType.Uninitialized ? FrameValue.TOP : value;
+            usable[i] = constructed ? FrameValue.TOP : value;
         }
 
         return new Frame(FrameType.New, usable, new FrameValue[0]);

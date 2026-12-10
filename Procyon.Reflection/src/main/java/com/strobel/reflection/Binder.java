@@ -14,6 +14,7 @@
 package com.strobel.reflection;
 
 import com.strobel.core.ArrayUtilities;
+import com.strobel.reflection.emit.GenericParameterBuilder;
 import com.strobel.reflection.emit.TypeBuilder;
 import com.strobel.util.TypeUtils;
 
@@ -267,7 +268,9 @@ final class DefaultBinder extends Binder {
             element = element.getGenericTypeDefinition();
         }
 
-        return element instanceof TypeBuilder<?> && !((TypeBuilder<?>) element).isCreated();
+        // A type variable of a builder has no class of its own, and is not a raw type either.
+        return element instanceof GenericParameterBuilder<?> ||
+               element instanceof TypeBuilder<?> && !((TypeBuilder<?>) element).isCreated();
     }
 
     /** Tells whether the parameter types describe a call of a method. */

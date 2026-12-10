@@ -188,9 +188,13 @@ public class MetadataParityTests {
 
         assertTrue(iterable.getSignature(), iterable.getSignature().contains("java/lang/String"));
 
+        boolean found = false;
+
         for (final MethodReference method : MetadataHelper.findMethods(typeOf(ArrayList.class))) {
             if (method.getName().equals("get") && !method.resolve().isSynthetic() &&
                 method.getDeclaringType().getName().equals("ArrayList")) {
+
+                found = true;
 
                 final MethodReference member = MetadataHelper.asMemberOf(method, list);
 
@@ -209,5 +213,7 @@ public class MetadataParityTests {
             typeOf(List.class).makeGenericType(typeOf(Integer.class)),
             list
         ));
+
+        assertTrue("ArrayList.get was not found", found);
     }
 }

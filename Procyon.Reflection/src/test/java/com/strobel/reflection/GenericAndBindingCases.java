@@ -236,6 +236,18 @@ public final class GenericAndBindingCases {
         }
 
         @Test
+        public void aTypeVariableOfABuilderFitsTheOverloadTakingObject() {
+            final TypeBuilder<?> builder = new TypeBuilder<>(
+                "com.strobel.reflection.BuiltVariable", Modifier.PUBLIC, Types.Object, TypeList.empty(), MethodHandles.lookup());
+
+            final MethodInfo picked = OVERLOADS.getMethod(
+                "pick", BindingFlags.PublicStatic, builder.defineGenericParameters("T")[0]);
+
+            assertNotNull(picked);
+            assertEquals(Types.Object, picked.getParameters().get(0).getParameterType());
+        }
+
+        @Test
         public void rawElementsFitAVariableArityParameterOfParameterizedTypes() {
             final Type<?> raw = Type.of(List.class);
 

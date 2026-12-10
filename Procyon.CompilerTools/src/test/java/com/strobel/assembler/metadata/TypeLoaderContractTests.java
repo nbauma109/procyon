@@ -81,6 +81,8 @@ public class TypeLoaderContractTests {
         final Buffer buffer = new Buffer();
         assertTrue(loader.tryLoadType("java/lang/Object", buffer));
         final byte[] expected = Arrays.copyOf(buffer.array(), buffer.size());
+        // Spoil the contents: a loader which only rewinds must not pass.
+        buffer.array()[0] = 0;
         buffer.position(4);
         assertTrue(loader.tryLoadType("java/lang/Object", buffer));
         assertClassBytes(expected, buffer);
