@@ -273,7 +273,8 @@ public final class UtilityCases {
             assertEquals(Runtime.getRuntime().availableProcessors(), Environment.getProcessorCount());
             assertEquals(Environment.getProcessorCount() == 1, Environment.isSingleProcessor());
             assertEquals("", Environment.getVariable(null));
-            final String absent = "PROCYON_TEST_ABSENT_VARIABLE_8E2D12";
+            // A new name on each run, which no environment can have defined.
+            final String absent = "PROCYON_TEST_ABSENT_" + java.util.UUID.randomUUID().toString().replace("-", "");
             assertNull(System.getenv(absent));
             assertEquals("", Environment.getVariable(absent));
             assertEquals("prefix::suffix", Environment.expandVariables("prefix:$" + absent + ":suffix"));
