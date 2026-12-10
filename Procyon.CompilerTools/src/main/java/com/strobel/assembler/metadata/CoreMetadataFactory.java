@@ -404,6 +404,8 @@ public class CoreMetadataFactory implements MetadataFactory {
                 final TypeReference parameterType = parameterTypes.get(i);
 
                 parameters[i] = new ParameterDefinition(slot, parameterType);
+                // A signature does not go through a parameter collection, which assigns the positions.
+                parameters[i].setPosition(i);
 
                 if (parameterType.getSimpleType().isDoubleWord()) {
                     slot++;

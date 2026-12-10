@@ -466,6 +466,9 @@ public enum OpCode {
             case FALOAD:
             case DALOAD:
             case AALOAD:
+            case BALOAD:
+            case CALOAD:
+            case SALOAD:
                 return true;
 
             default:
@@ -480,6 +483,9 @@ public enum OpCode {
             case FASTORE:
             case DASTORE:
             case AASTORE:
+            case BASTORE:
+            case CASTORE:
+            case SASTORE:
                 return true;
 
             default:

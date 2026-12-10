@@ -457,8 +457,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             }
         }
 
-        abstract void fixupKey(final Key key);
-
         public abstract Tag getTag();
 
         /**
@@ -786,7 +784,7 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         @Override
         public void visitMethodHandle(final MethodHandleEntry info) {
             codeStream.writeByte(info.getTag().value);
-            codeStream.writeShort(info.referenceKind.ordinal());
+            codeStream.writeByte(info.referenceKind.tag);
             codeStream.writeShort(info.referenceIndex);
         }
 
@@ -846,11 +844,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.TypeInfo, nameIndex);
-        }
-
-        @Override
         public Tag getTag() {
             return Tag.TypeInfo;
         }
@@ -884,11 +877,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
 
         public String getType() {
             return ((Utf8StringConstantEntry) owner.get(descriptorIndex, Tag.Utf8StringConstant)).value;
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.MethodType, descriptorIndex);
         }
 
         @Override
@@ -965,11 +953,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.FieldReference, typeInfoIndex, nameAndTypeDescriptorIndex);
-        }
-
-        @Override
         public void accept(final Visitor visitor) {
             visitor.visitFieldReference(this);
         }
@@ -981,11 +964,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.MethodReference, typeInfoIndex, nameAndTypeDescriptorIndex);
-        }
-
-        @Override
         public void accept(final Visitor visitor) {
             visitor.visitMethodReference(this);
         }
@@ -994,11 +972,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
     public static final class InterfaceMethodReferenceEntry extends ReferenceEntry {
         public InterfaceMethodReferenceEntry(final ConstantPool owner, final int typeIndex, final int nameAndTypeDescriptorIndex) {
             super(owner, Tag.InterfaceMethodReference, typeIndex, nameAndTypeDescriptorIndex);
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.InterfaceMethodReference, typeInfoIndex, nameAndTypeDescriptorIndex);
         }
 
         @Override
@@ -1036,11 +1009,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.MethodHandle, referenceIndex, referenceKind);
-        }
-
-        @Override
         public Tag getTag() {
             return Tag.MethodHandle;
         }
@@ -1067,11 +1035,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.set(getTag(), nameIndex, typeDescriptorIndex);
             owner._entryMap.put(owner._newKey.clone(), this);
             owner._newKey.clear();
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.NameAndTypeDescriptor, nameIndex, typeDescriptorIndex);
         }
 
         public Tag getTag() {
@@ -1118,11 +1081,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.clear();
         }
 
-        @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.InvokeDynamicInfo, bootstrapMethodAttributeIndex, nameAndTypeDescriptorIndex);
-        }
-
         public Tag getTag() {
             return Tag.InvokeDynamicInfo;
         }
@@ -1160,11 +1118,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.set(getTag(), nameIndex);
             owner._entryMap.put(owner._newKey.clone(), this);
             owner._newKey.clear();
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.Module, nameIndex);
         }
 
         public Tag getTag() {
@@ -1207,11 +1160,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.clear();
         }
 
-        @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.Package, nameIndex);
-        }
-
         public Tag getTag() {
             return Tag.Package;
         }
@@ -1248,11 +1196,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.set(value);
             owner._entryMap.put(owner._newKey.clone(), this);
             owner._newKey.clear();
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(value);
         }
 
         @Override
@@ -1298,11 +1241,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(value);
-        }
-
-        @Override
         public Tag getTag() {
             return Tag.FloatConstant;
         }
@@ -1340,11 +1278,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(value);
-        }
-
-        @Override
         public Tag getTag() {
             return Tag.IntegerConstant;
         }
@@ -1379,11 +1312,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.set(value);
             owner._entryMap.put(owner._newKey.clone(), this);
             owner._newKey.clear();
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(value);
         }
 
         @Override
@@ -1433,11 +1361,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         }
 
         @Override
-        void fixupKey(final Key key) {
-            key.set(Tag.StringConstant, stringIndex);
-        }
-
-        @Override
         public Tag getTag() {
             return Tag.StringConstant;
         }
@@ -1472,11 +1395,6 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
             owner._newKey.set(getTag(), value);
             owner._entryMap.put(owner._newKey.clone(), this);
             owner._newKey.clear();
-        }
-
-        @Override
-        void fixupKey(final Key key) {
-            key.set(value);
         }
 
         @Override

@@ -3,5 +3,17 @@ compileTestJava.options.encoding = 'UTF-8'
 dependencies {
     api project(':Procyon.Core')
     testImplementation project(':Procyon.Reflection')
+    testImplementation project(':Procyon.Expressions')
     testImplementation files('src/test/resources')
+}
+
+test {
+    jvmArgs '-Xverify:all'
+
+    // The classes of the archives to replay have to be loadable to emit references to them.
+    def replayArchives = System.getenv('PROCYON_REPLAY_JARS')
+
+    if (replayArchives) {
+        classpath += files(replayArchives.split(File.pathSeparator))
+    }
 }

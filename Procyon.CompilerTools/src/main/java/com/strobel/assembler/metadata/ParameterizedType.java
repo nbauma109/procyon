@@ -16,6 +16,8 @@
 
 package com.strobel.assembler.metadata;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -36,7 +38,7 @@ final class ParameterizedType extends TypeReference implements IGenericInstance 
         final TypeReference parameterizedOwner) {
 
         _genericDefinition = genericDefinition;
-        _typeParameters = typeParameters;
+        _typeParameters = Collections.unmodifiableList(new ArrayList<>(typeParameters));
         _parameterizedOwner = parameterizedOwner;
     }
 

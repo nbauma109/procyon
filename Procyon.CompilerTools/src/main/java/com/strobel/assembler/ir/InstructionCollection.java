@@ -80,9 +80,21 @@ public final class InstructionCollection extends Collection<Instruction> {
     @Override
     protected void beforeSet(final int index, final Instruction item) {
         final Instruction current = get(index);
+        if (current == item) {
+            return;
+        }
 
-        item.setPrevious(current.getPrevious());
-        item.setNext(current.getNext());
+        final Instruction previous = current.getPrevious();
+        final Instruction next = current.getNext();
+        item.setPrevious(previous);
+        item.setNext(next);
+
+        if (previous != null) {
+            previous.setNext(item);
+        }
+        if (next != null) {
+            next.setPrevious(item);
+        }
 
         current.setPrevious(null);
         current.setNext(null);

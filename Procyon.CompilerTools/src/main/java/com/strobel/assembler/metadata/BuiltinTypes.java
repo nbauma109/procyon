@@ -47,6 +47,9 @@ public final class BuiltinTypes {
         Float = new PrimitiveType(JvmType.Float);
         Double = new PrimitiveType(JvmType.Double);
         Void = new PrimitiveType(JvmType.Void);
+
+        // This class may have been initialized first, before the metadata system could find the primitives.
+        MetadataSystem.registerPrimitives();
         Bottom = BottomType.INSTANCE;
         Null = NullType.INSTANCE;
 

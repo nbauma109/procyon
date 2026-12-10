@@ -27,13 +27,10 @@ import com.strobel.assembler.metadata.MethodBody;
 import com.strobel.assembler.metadata.SwitchInfo;
 import com.strobel.core.Comparer;
 import com.strobel.core.VerifyArgument;
-import com.strobel.util.ContractUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 import static com.strobel.core.CollectionUtilities.*;
 
@@ -69,7 +66,6 @@ public final class ControlFlowGraphBuilder {
     private final ControlFlowNode _exceptionalExit;
 
     private int _nextBlockId;
-    boolean copyFinallyBlocks = false;
 
     private ControlFlowGraphBuilder(final List<Instruction> instructions, final List<ExceptionHandler> exceptionHandlers) {
         _instructions = VerifyArgument.notNull(instructions, "instructions");
@@ -97,12 +93,7 @@ public final class ControlFlowGraphBuilder {
         createRegularControlFlow();
         createExceptionalControlFlow();
 
-        if (copyFinallyBlocks) {
-            copyFinallyBlocksIntoLeaveEdges();
-        }
-        else {
-            transformLeaveEdges();
-        }
+        transformLeaveEdges();
 
         return new ControlFlowGraph(_nodes.toArray(new ControlFlowNode[_nodes.size()]));
     }
@@ -609,43 +600,6 @@ public final class ControlFlowGraphBuilder {
         }
     }
 
-    private void copyFinallyBlocksIntoLeaveEdges() {
-        //
-        // Step 5b: Copy finally blocks into the LeaveTry edges.
-        //
-
-        for (int n = _nodes.size(), i = n - 1; i >= 0; i--) {
-            final ControlFlowNode node = _nodes.get(i);
-            final Instruction end = node.getEnd();
-
-            if (end != null &&
-                node.getOutgoing().size() == 1 &&
-                node.getOutgoing().get(0).getType() == JumpType.LeaveTry) {
-
-                assert end.getOpCode() == OpCode.GOTO ||
-                       end.getOpCode() == OpCode.GOTO_W;
-
-                final ControlFlowEdge edge = node.getOutgoing().get(0);
-                final ControlFlowNode target = edge.getTarget();
-
-                target.getIncoming().remove(edge);
-                node.getOutgoing().clear();
-
-                final ControlFlowNode handler = findInnermostExceptionHandlerNode(end.getEndOffset());
-
-                assert handler.getNodeType() == ControlFlowNodeType.FinallyHandler;
-
-                final ControlFlowNode copy = copyFinallySubGraph(handler, handler.getEndFinallyNode(), target);
-
-                createEdge(node, copy, JumpType.Normal);
-            }
-        }
-    }
-
-    private ControlFlowNode copyFinallySubGraph(final ControlFlowNode start, final ControlFlowNode end, final ControlFlowNode newEnd) {
-        return new CopyFinallySubGraphLogic(start, end, newEnd).copyFinallySubGraph();
-    }
-
     private static boolean isNarrower(final ExceptionHandler handler, final ExceptionHandler anchor) {
         if (handler == null || anchor == null) {
             return false;
@@ -889,82 +843,5 @@ public final class ControlFlowGraphBuilder {
         toNode.getIncoming().add(edge);
 
         return edge;
-    }
-
-    private final class CopyFinallySubGraphLogic {
-        final Map<ControlFlowNode, ControlFlowNode> oldToNew = new IdentityHashMap<>();
-        final ControlFlowNode start;
-        final ControlFlowNode end;
-        final ControlFlowNode newEnd;
-
-        CopyFinallySubGraphLogic(final ControlFlowNode start, final ControlFlowNode end, final ControlFlowNode newEnd) {
-            this.start = start;
-            this.end = end;
-            this.newEnd = newEnd;
-        }
-
-        final ControlFlowNode copyFinallySubGraph() {
-            for (final ControlFlowNode node : end.getPredecessors()) {
-                collectNodes(node);
-            }
-
-            for (final ControlFlowNode old : oldToNew.keySet()) {
-                reconstructEdges(old, oldToNew.get(old));
-            }
-
-            return getNew(start);
-        }
-
-        private void collectNodes(final ControlFlowNode node) {
-            if (node == end || node == newEnd) {
-                throw new IllegalStateException("Unexpected cycle involving finally constructs!");
-            }
-
-            if (oldToNew.containsKey(node)) {
-                return;
-            }
-
-            final int newBlockIndex = _nodes.size();
-            final ControlFlowNode copy;
-
-            switch (node.getNodeType()) {
-                case Normal:
-                    copy = new ControlFlowNode(newBlockIndex, node.getStart(), node.getEnd());
-                    break;
-
-                case FinallyHandler:
-                    copy = new ControlFlowNode(newBlockIndex, node.getExceptionHandler(), node.getEndFinallyNode());
-                    break;
-
-                default:
-                    throw ContractUtils.unsupported();
-            }
-
-            copy.setCopyFrom(node);
-            _nodes.add(copy);
-            oldToNew.put(node, copy);
-
-            if (node != start) {
-                for (final ControlFlowNode predecessor : node.getPredecessors()) {
-                    collectNodes(predecessor);
-                }
-            }
-        }
-
-        private void reconstructEdges(final ControlFlowNode oldNode, final ControlFlowNode newNode) {
-            for (final ControlFlowEdge oldEdge : oldNode.getOutgoing()) {
-                createEdge(newNode, getNew(oldEdge.getTarget()), oldEdge.getType());
-            }
-        }
-
-        private ControlFlowNode getNew(final ControlFlowNode oldNode) {
-            if (oldNode == end) {
-                return newEnd;
-            }
-
-            final ControlFlowNode newNode = oldToNew.get(oldNode);
-
-            return newNode != null ? newNode : oldNode;
-        }
     }
 }

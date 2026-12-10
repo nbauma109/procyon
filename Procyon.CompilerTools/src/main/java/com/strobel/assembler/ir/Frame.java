@@ -54,17 +54,37 @@ public final class Frame {
     private final FrameType _frameType;
     private final List<FrameValue> _localValues;
     private final List<FrameValue> _stackValues;
+    private final boolean _localsUnknown;
+
+    /**
+     * Makes the frame at the start of an exception handler before any instruction it covers has been
+     * seen: the locals it has are those of the first of them, and then only the ones all of them share.
+     */
+    static Frame forHandler(final FrameValue[] stackValues) {
+        return new Frame(
+            FrameType.New,
+            Collections.<FrameValue>emptyList(),
+            ArrayUtilities.asUnmodifiableList(VerifyArgument.notNull(stackValues, "stackValues").clone()),
+            true
+        );
+    }
 
     public Frame(final FrameType frameType, final FrameValue[] localValues, final FrameValue[] stackValues) {
         _frameType = VerifyArgument.notNull(frameType, "frameType");
         _localValues = ArrayUtilities.asUnmodifiableList(VerifyArgument.notNull(localValues, "localValues").clone());
         _stackValues = ArrayUtilities.asUnmodifiableList(VerifyArgument.notNull(stackValues, "stackValues").clone());
+        _localsUnknown = false;
     }
 
     private Frame(final FrameType frameType, final List<FrameValue> localValues, final List<FrameValue> stackValues) {
+        this(frameType, localValues, stackValues, false);
+    }
+
+    private Frame(final FrameType frameType, final List<FrameValue> localValues, final List<FrameValue> stackValues, final boolean localsUnknown) {
         _frameType = frameType;
         _localValues = localValues;
         _stackValues = stackValues;
+        _localsUnknown = localsUnknown;
     }
 
     public final FrameType getFrameType() {
@@ -84,7 +104,7 @@ public final class Frame {
             throw new IllegalStateException("Can only call withEmptyStack() on New frames.");
         }
 
-        return new Frame(_frameType, _localValues, Collections.<FrameValue>emptyList());
+        return new Frame(_frameType, _localValues, Collections.<FrameValue>emptyList(), _localsUnknown);
     }
 
     @Override
@@ -232,14 +252,20 @@ public final class Frame {
         final int inputLocalCount = inputLocals.size();
         final int outputLocalCount = outputLocals.size();
         final int nextLocalCount = next._localValues.size();
-        final int tempLocalCount = Math.max(nextLocalCount, inputLocalCount);
+        // The locals a path leaves are those after its instruction: a store may have created some.
+        final int outgoingLocalCount = Math.max(inputLocalCount, outputLocalCount);
+        final int tempLocalCount = Math.max(nextLocalCount, outgoingLocalCount);
 
         final FrameValue[] nextLocals = next._localValues.toArray(new FrameValue[tempLocalCount]);
+
+        // The slots the merged frame drops cannot make it differ from the one it replaces.
+        final boolean firstMerge = next._localsUnknown;
+        final int newLocalCount = mergedLocalCount(firstMerge, outgoingLocalCount, nextLocalCount);
 
         FrameValue t;
         boolean changed = false;
 
-        for (int i = 0; i < inputLocalCount; i++) {
+        for (int i = 0; i < newLocalCount; i++) {
             if (i < outputLocalCount) {
                 t = outputLocals.get(i);
             }
@@ -247,9 +273,7 @@ public final class Frame {
                 t = inputLocals.get(i);
             }
 
-            if (initializations != null) {
-                t = initialize(initializations, t);
-            }
+            t = initialize(initializations, t);
 
             changed |= merge(t, nextLocals, i);
         }
@@ -266,9 +290,7 @@ public final class Frame {
         for (int i = 0, max = Math.min(nextStackSize, inputStackSize); i < max; i++) {
             t = inputStack.get(i);
 
-            if (initializations != null) {
-                t = initialize(initializations, t);
-            }
+            t = initialize(initializations, t);
 
             changed |= merge(t, nextStack, i);
         }
@@ -276,18 +298,15 @@ public final class Frame {
         for (int i = inputStackSize, max = Math.min(nextStackSize, outputStackSize); i < max; i++) {
             t = outputStack.get(i);
 
-            if (initializations != null) {
-                t = initialize(initializations, t);
-            }
+            t = initialize(initializations, t);
 
             changed |= merge(t, nextStack, i);
         }
 
-        if (!changed) {
+        if (!changed && !firstMerge && newLocalCount == nextLocalCount) {
             return next;
         }
 
-        int newLocalCount = nextLocalCount;
 /*
         int newStackSize;
 
@@ -314,8 +333,17 @@ public final class Frame {
         );
     }
 
+    /**
+     * The locals of the first instruction a handler covers are all it has so far; those of the others
+     * can only take some of them away, as the locals of a frame are the ones all the paths to it share.
+     */
+    private static int mergedLocalCount(final boolean firstMerge, final int outgoingLocalCount, final int nextLocalCount) {
+        return firstMerge ? outgoingLocalCount : Math.min(outgoingLocalCount, nextLocalCount);
+    }
+
     private static FrameValue initialize(final Map<Instruction, TypeReference> initializations, FrameValue t) {
-        if (t == null) {
+        // Without initializations, or without a value, there is nothing to replace.
+        if (t == null || initializations == null) {
             return t;
         }
 
@@ -330,6 +358,37 @@ public final class Frame {
         }
 
         return t;
+    }
+
+    private static FrameValue mergedValue(
+        final FrameValue t,
+        final FrameValueType tType,
+        final FrameValue u,
+        final FrameValueType uType) {
+
+        if (uType == FrameValueType.Reference) {
+            if (t == FrameValue.NULL) {
+                // Null is compatible with any reference, so the existing value stays.
+                return u;
+            }
+
+            if (tType == FrameValueType.Reference) {
+                return FrameValue.makeReference(
+                    MetadataHelper.findCommonSuperType(
+                        (TypeReference) t.getParameter(),
+                        (TypeReference) u.getParameter()
+                    )
+                );
+            }
+
+            return FrameValue.TOP;
+        }
+
+        if (u == FrameValue.NULL && tType == FrameValueType.Reference) {
+            return t;
+        }
+
+        return FrameValue.TOP;
     }
 
     private static boolean merge(final FrameValue t, final FrameValue[] values, final int index) {
@@ -347,7 +406,7 @@ public final class Frame {
             return false;
         }
 
-        if (u == FrameValue.EMPTY) {
+        if (u == null || u == FrameValue.EMPTY) {
             values[index] = t;
             return true;
         }
@@ -355,31 +414,7 @@ public final class Frame {
         final FrameValueType tType = t.getType();
         final FrameValueType uType = u.getType();
 
-        final FrameValue v;
-
-        if (uType == FrameValueType.Reference) {
-            if (t == FrameValue.NULL) {
-                return false;
-            }
-
-            if (tType == FrameValueType.Reference) {
-                v = FrameValue.makeReference(
-                    MetadataHelper.findCommonSuperType(
-                        (TypeReference) t.getParameter(),
-                        (TypeReference) u.getParameter()
-                    )
-                );
-            }
-            else {
-                v = FrameValue.TOP;
-            }
-        }
-        else if (u == FrameValue.NULL && tType == FrameValueType.Reference) {
-            v = t;
-        }
-        else {
-            v = FrameValue.TOP;
-        }
+        final FrameValue v = mergedValue(t, tType, u, uType);
 
         if (!u.equals(v)) {
             values[index] = v;

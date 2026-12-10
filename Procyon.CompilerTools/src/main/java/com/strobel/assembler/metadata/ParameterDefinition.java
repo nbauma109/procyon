@@ -137,9 +137,5 @@ public final class ParameterDefinition extends ParameterReference implements IAn
 
     // <editor-fold defaultstate="collapsed" desc="Metadata Loading">
 
-    private List<CustomAnnotation> populateCustomAnnotations() {
-        return Collections.emptyList();
-    }
-
     // </editor-fold>
 }

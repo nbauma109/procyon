@@ -3,6 +3,8 @@ package com.strobel.assembler.metadata;
 import com.strobel.annotations.Nullable;
 import com.strobel.core.VerifyArgument;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.strobel.assembler.metadata.CompoundTypeReference.append0;
@@ -22,7 +24,7 @@ public final class CompoundTypeDefinition extends TypeDefinition implements ICom
         getExplicitInterfacesInternal().addAll(interfaces);
 
         _baseType = baseType;
-        _interfaces = interfaces;
+        _interfaces = Collections.unmodifiableList(new ArrayList<>(interfaces));
         _underlyingType = baseType != null ? baseType : interfaces.get(0);
     }
 
