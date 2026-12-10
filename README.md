@@ -1,7 +1,7 @@
 [![](https://jitpack.io/v/nbauma109/procyon.svg)](https://jitpack.io/#nbauma109/procyon)
 [![Coverage Status](https://codecov.io/gh/nbauma109/procyon/branch/master/graph/badge.svg)](https://app.codecov.io/gh/nbauma109/procyon)
 
-### Why a fork ?
+### Why a fork?
 
   * I haven't been able to get my multiple pull requests merged for years ([#52](https://github.com/mstrobel/procyon/pull/52), [#53](https://github.com/mstrobel/procyon/pull/53), [#55](https://github.com/mstrobel/procyon/pull/55), [#59](https://github.com/mstrobel/procyon/pull/59), [#60](https://github.com/mstrobel/procyon/pull/60))
   * Original project hasn't been maintained for years
