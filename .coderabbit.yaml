@@ -3,7 +3,48 @@
 inheritance: true
 reviews:
   profile: quiet
-  high_level_summary: false
   auto_review:
     # Reviews on demand only: comment "@coderabbitai review".
+    enabled: false
+  # Only reviews: no summaries, status messages or other extras.
+  high_level_summary: false
+  review_status: false
+  review_info: false
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  assess_linked_issues: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  poem: false
+  enable_prompt_for_ai_agents: false
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+chat:
+  art: false
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+  planning:
     enabled: false
