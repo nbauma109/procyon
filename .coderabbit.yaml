@@ -21,7 +21,7 @@ reviews:
   review_status: false
   # Post review information such as the configuration used, reviewed commits, and skipped files.
   # Default: true
-  review_info: false
+  review_info: true
   # Include a summary of the changed files in the walkthrough.
   # Default: true
   changed_files_summary: false
