@@ -383,7 +383,7 @@ class Project:
         shutil.rmtree(directory, ignore_errors=True)
         os.makedirs(downloads)
         code, output = self.maven(["dependency:copy", "-Dartifact=" + artifact,
-                                   "-DoutputDirectory=" + downloads], "fetch", cwd=directory)
+                                   "-DoutputDirectory=" + downloads], "fetch", timeout=600, cwd=directory)
         jars = glob.glob(os.path.join(downloads, "*.jar"))
         if code != 0 or not jars:
             raise PipelineError("could not get %s, see %s\n%s" % (artifact, self.log("fetch"), failure_lines(output)))
@@ -403,7 +403,7 @@ class Project:
                 "<version>%s</version></dependency></dependencies></project>" % (group, name, version))
         classpath_file = os.path.join(directory, "classpath.txt")
         code, output = self.maven(["dependency:build-classpath", "-Dmdep.outputFile=" + classpath_file],
-                                  "fetch-classpath", cwd=directory)
+                                  "fetch-classpath", timeout=600, cwd=directory)
         if code != 0:
             raise PipelineError("could not get the dependencies of %s, see %s\n%s"
                                 % (artifact, self.log("fetch-classpath"), failure_lines(output)))

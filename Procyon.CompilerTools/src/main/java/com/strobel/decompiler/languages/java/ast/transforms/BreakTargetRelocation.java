@@ -197,6 +197,13 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             return !canCompleteNormally((SwitchStatement) statement);
         }
 
+        if (statement instanceof IfElseStatement) {
+            final IfElseStatement condition = (IfElseStatement) statement;
+
+            // Without an else branch, the statement completes when the condition is false.
+            return isAbrupt(condition.getTrueStatement()) && isAbrupt(condition.getFalseStatement());
+        }
+
         return statement instanceof ReturnStatement ||
                statement instanceof ThrowStatement ||
                statement instanceof ContinueStatement ||
