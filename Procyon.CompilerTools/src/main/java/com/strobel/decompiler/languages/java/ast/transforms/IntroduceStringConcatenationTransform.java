@@ -123,9 +123,22 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
      * Writes constants as the call site takes them: the bytecode does not tell a character or a
      * boolean constant from a number, and they do not concatenate alike.
      */
+    /** A character constant passed as an int concatenates as a number. */
+    private static void numberCharacterLiteral(final PrimitiveExpression literal, final ParameterDefinition parameter) {
+        final JvmType taken = parameter.getParameterType().getSimpleType();
+
+        if (literal.getValue() instanceof Character && taken != JvmType.Character && isIntegral(taken)) {
+            literal.setValue((int) (Character) literal.getValue());
+        }
+    }
+
     private static void typeLiterals(final List<Expression> operands, final List<ParameterDefinition> parameters) {
         for (int i = 0, n = Math.min(operands.size(), parameters.size()); i < n; i++) {
             final Expression operand = operands.get(i);
+
+            if (operand instanceof PrimitiveExpression) {
+                numberCharacterLiteral((PrimitiveExpression) operand, parameters.get(i));
+            }
 
             if (!(operand instanceof PrimitiveExpression) ||
                 !(((PrimitiveExpression) operand).getValue() instanceof Number)) {

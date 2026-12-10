@@ -134,7 +134,8 @@ public class OperatorMatrixTests {
     }
 
     @Test
-    public void unaryOperatorsMatchJava() {
+    public void unaryOperatorsKeepTheTypeOfTheirOperand() {
+        // Java would promote byte and short operands to int: Procyon keeps their type, and only the values match.
         forEachType((type, primitive) -> {
             for (final long value : new long[] { 41, -7, 0 }) {
                 final Object operand = number(primitive, value);

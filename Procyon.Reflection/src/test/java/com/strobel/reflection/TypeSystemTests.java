@@ -209,7 +209,7 @@ public class TypeSystemTests {
         assertTrue(Helper.isReifiable(Type.of(List.class)));
         assertTrue(Helper.isReifiable(Types.String.makeArrayType()));
 
-        // Parameterized types are reified by this library, so only unbounded arguments prevent instantiation.
+        // This records what the predicate answers, not that such a type can be instantiated.
         assertTrue(Helper.isReifiable(listOf(Types.String)));
         assertTrue(Helper.isReifiable(listOf(Types.String).makeArrayType()));
         assertTrue(Helper.isReifiable(listOf(Type.makeExtendsWildcard(Types.Number))));

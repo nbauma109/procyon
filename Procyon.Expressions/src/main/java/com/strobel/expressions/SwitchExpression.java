@@ -24,6 +24,7 @@ import com.strobel.reflection.PrimitiveTypes;
 import com.strobel.reflection.Type;
 import com.strobel.reflection.Types;
 import com.strobel.reflection.emit.SwitchOptions;
+import com.strobel.util.TypeUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -116,6 +117,13 @@ public final class SwitchExpression extends Expression {
     private boolean hasCustomComparison() {
         if (_comparison == null) {
             return false;
+        }
+
+        // Only integers, strings and enumerations have a switch of their own.
+        final Type<?> type = _switchValue.getType();
+
+        if (type != Types.String && !type.isEnum() && !TypeUtils.isIntegral(type)) {
+            return true;
         }
 
         // Hashing needs the strings themselves: other values can only be tested by the comparison.

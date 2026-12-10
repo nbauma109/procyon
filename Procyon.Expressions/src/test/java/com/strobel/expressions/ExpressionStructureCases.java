@@ -332,9 +332,18 @@ public final class ExpressionStructureCases {
             assertThrows(NoSuchElementException.class, iterator::previous);
             assertThrows(NoSuchElementException.class, list.iterator(3)::next);
             // The library reports changes to its unmodifiable collections as illegal states.
-            assertThrows(IllegalStateException.class, iterator::remove);
-            assertThrows(IllegalStateException.class, () -> iterator.add(D));
-            assertThrows(IllegalStateException.class, () -> iterator.set(D));
+            // Each is tried with a current element, so the refusal is not for the lack of one.
+            final ListIterator<Expression> removing = list.iterator();
+            final ListIterator<Expression> adding = list.iterator();
+            final ListIterator<Expression> setting = list.iterator();
+
+            removing.next();
+            adding.next();
+            setting.next();
+
+            assertThrows(IllegalStateException.class, removing::remove);
+            assertThrows(IllegalStateException.class, () -> adding.add(D));
+            assertThrows(IllegalStateException.class, () -> setting.set(D));
         }
 
         @Test

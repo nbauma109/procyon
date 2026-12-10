@@ -220,10 +220,29 @@ final class DefaultBinder extends Binder {
             return false;
         }
 
-        return argumentType.isGenericTypeDefinition() &&
-               parameterType.isGenericType() &&
+        return parameterType.isGenericType() &&
                !parameterType.isGenericParameter() &&
-               parameterType.getErasedClass().isAssignableFrom(argumentType.getErasedClass());
+               parameterType.getErasedClass().isAssignableFrom(argumentType.getErasedClass()) &&
+               (argumentType.isGenericTypeDefinition() || hasRawSupertype(argumentType, parameterType.getErasedClass()));
+    }
+
+    /** Tells whether a type extends or implements the class without giving it type arguments. */
+    private static boolean hasRawSupertype(final Type<?> type, final Class<?> target) {
+        if (type == null) {
+            return false;
+        }
+
+        if (type.getErasedClass() == target) {
+            return type.isGenericTypeDefinition();
+        }
+
+        for (final Type<?> implemented : type.getExplicitInterfaces()) {
+            if (hasRawSupertype(implemented, target)) {
+                return true;
+            }
+        }
+
+        return hasRawSupertype(type.getBaseType(), target);
     }
 
     private static boolean isUncreated(final Type<?> type) {

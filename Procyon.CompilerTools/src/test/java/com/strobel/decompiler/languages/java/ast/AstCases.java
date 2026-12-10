@@ -255,6 +255,14 @@ public final class AstCases {
     public static class JavaResolverTypingTests {
         private final JavaResolver resolver = new JavaResolver(new DecompilerContext());
 
+        @Test
+        public void anIntegralRemainderByZeroIsNotAConstant() {
+            final ResolveResult result = resolver.apply(new BinaryOperatorExpression(
+                new PrimitiveExpression(1), BinaryOperatorType.MODULUS, new PrimitiveExpression(0)));
+
+            assertTrue(result == null || result.getConstantValue() == null);
+        }
+
         private static Expression value(final Object value) {
             return new PrimitiveExpression(Expression.MYSTERY_OFFSET, value);
         }

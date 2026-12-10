@@ -86,8 +86,11 @@ public class MethodDefinitionTests {
         assertFalse(method.isAbstract());
         assertEquals(Modifier.PUBLIC | Modifier.STATIC | Modifier.FINAL,
                      method.getModifiers() & (Modifier.PUBLIC | Modifier.STATIC | Modifier.FINAL));
-        assertSame(method.getBody(), method.getBody());
+        // The body is cached softly: holding it keeps the second look from reading it again.
+        final MethodBody body = method.getBody();
+        assertNotNull(body);
         assertTrue(method.hasBody());
+        assertSame(body, method.getBody());
     }
 
     @Test
@@ -138,7 +141,18 @@ public class MethodDefinitionTests {
     @Test
     public void comparesMethodDefinitions() {
         final MethodDefinition first = method("choose");
-        final MethodDefinition equivalent = method("choose");
+        MethodDefinition equivalent = null;
+
+        // Another metadata system gives another instance of the same method.
+        for (final MethodDefinition candidate : new MetadataSystem()
+            .lookupType(Fixture.class.getName().replace('.', '/')).resolve().getDeclaredMethods()) {
+
+            if ("choose".equals(candidate.getName())) {
+                equivalent = candidate;
+            }
+        }
+
+        assertNotSame(first, equivalent);
         final MethodDefinition different = method("count");
         assertEquals(first, equivalent);
         assertEquals(first.hashCode(), equivalent.hashCode());

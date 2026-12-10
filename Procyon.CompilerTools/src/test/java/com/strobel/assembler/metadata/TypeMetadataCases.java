@@ -212,6 +212,9 @@ public final class TypeMetadataCases {
             assertNotEquals(ConversionType.EXPLICIT, MetadataHelper.getConversionType(type(Serializable.class), both));
             assertEquals(ConversionType.IDENTITY, MetadataHelper.getConversionType(type(Number.class), type(Number.class)));
             assertNotEquals(ConversionType.EXPLICIT, MetadataHelper.getConversionType(both, type(Integer.class)));
+            assertNotEquals(ConversionType.NONE, MetadataHelper.getConversionType(type(Number.class), both));
+            assertNotEquals(ConversionType.NONE, MetadataHelper.getConversionType(type(Serializable.class), both));
+            assertNotEquals(ConversionType.NONE, MetadataHelper.getConversionType(both, type(Integer.class)));
         }
 
         @Test

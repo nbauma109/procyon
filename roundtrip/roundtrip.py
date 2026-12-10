@@ -408,8 +408,8 @@ class Project:
         with open(classpath_file, encoding="utf-8") as stream:
             entries = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
         # The artifact itself is what gets decompiled, not something it is compiled against.
-        own = name + "-" + version
-        return [entry for entry in entries if not os.path.basename(entry).startswith(own)]
+        own = os.sep + os.path.join(*(group.split(".") + [name, version, name + "-" + version + ".jar"]))
+        return [entry for entry in entries if not os.path.normpath(entry).endswith(own)]
 
     def install_classes(self, directory):
         shutil.rmtree(self.classes)

@@ -175,6 +175,9 @@ public final class GenericAndBindingCases {
     }
 
     public static class BinderRawArgumentTests {
+        public interface RawList extends List {
+        }
+
         public static class Overloads {
             public static String pick(final Object value) {
                 return "object " + value;
@@ -237,6 +240,7 @@ public final class GenericAndBindingCases {
             final Type<?> raw = Type.of(List.class);
 
             assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, raw));
+            assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, Type.of(RawList.class)));
             assertNotNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, raw, raw));
             assertNull(OVERLOADS.getMethod("many", BindingFlags.PublicStatic, Types.String));
         }

@@ -56,7 +56,11 @@ public class TypeLoaderContractTests {
             buffer.writeInt(123);
             return false;
         };
-        final ITypeLoader successful = new ArrayTypeLoader(bytes);
+        final ITypeLoader delegate = new ArrayTypeLoader(bytes);
+        final ITypeLoader successful = (name, buffer) -> {
+            assertEquals("The buffer is reset before the next loader starts.", 0, buffer.position());
+            return delegate.tryLoadType(name, buffer);
+        };
         final ITypeLoader unexpected = (name, buffer) -> {
             fail("A successful loader must terminate the search.");
             return false;
