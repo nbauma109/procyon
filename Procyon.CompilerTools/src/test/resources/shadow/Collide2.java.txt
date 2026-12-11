@@ -1,0 +1,43 @@
+import java.util.function.IntUnaryOperator;
+
+public class Collide2 {
+    public static String run() {
+        return new Object() {
+            int value = 7;
+
+            public String toString() {
+                return new Object() {
+                    int viaLocal(int x) {
+                        int valuf = x + 1;
+                        return value + valuf;
+                    }
+
+                    int viaLambda(int x) {
+                        IntUnaryOperator op = valuf -> value + valuf;
+                        return op.applyAsInt(x);
+                    }
+
+                    int viaTwo(int valug) {
+                        int valuf = valug * 2;
+                        return value + valuf + valug;
+                    }
+
+                    int viaTaken(int valuf) {
+                        int value2 = 5;
+                        return value + valuf + value2;
+                    }
+
+                    public String toString() {
+                        return "" + viaLocal(1) + "," + viaLambda(2) + "," + viaTwo(3) + "," + viaTaken(4);
+                    }
+                }.toString();
+            }
+        }.toString();
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(run());
+    }
+}
+// The class files are compiled with `javac --release 8 -g` and then patched: the names "valuf" and "valug" are
+// replaced by "value" in every class file, which is a name of the same length.

@@ -60,6 +60,31 @@ public final class ModernBytecodeCases {
         }
 
         @Test
+        public void concatenatedConstantsAndNarrowTypesKeepTheirTypeOfTheCallSite() throws Exception {
+            final JavaSamples java = new JavaSamples(folder);
+            final String source = decompile("modern/concat/MixedConcat.class", new DecompilerSettings());
+            final File recompiled = java.compile("MixedConcat", source, "-g");
+
+            assertEquals(
+                source,
+                "aA23true6641.52.5otx21.52.5nullAz65B66667AtrueytrueqB66B\n12ctrue34Cfalse",
+                java.run(recompiled, "MixedConcat").trim().replace("\r\n", "\n")
+            );
+        }
+
+        @Test
+        public void variablesAndLambdaParametersNamedLikeAFieldAreRenamed() throws Exception {
+            // In Collide2$1$1 a local variable, a lambda parameter, a parameter and a local variable together, and
+            // a parameter beside a taken replacement name are all named "value", like the field of the class around
+            // it (the class file was patched to give them that name: see the sources next to it).
+            final JavaSamples java = new JavaSamples(folder);
+            final String source = decompile("shadow/Collide2.class", new DecompilerSettings());
+            final File recompiled = java.compile("Collide2", source, "-g");
+
+            assertEquals(source, "9,9,16,16", java.run(recompiled, "Collide2").trim());
+        }
+
+        @Test
         public void aParameterNamedLikeAFieldOfTheEnclosingClassDoesNotCaptureIt() throws Exception {
             // In Collide$1$1 a parameter is named "value", like the field of the anonymous class around it
             // which the method reads (the class file was patched to give it that name).
