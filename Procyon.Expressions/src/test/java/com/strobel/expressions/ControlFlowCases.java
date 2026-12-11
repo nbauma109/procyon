@@ -397,6 +397,10 @@ public final class ControlFlowCases {
                 return left.length() == right.length();
             }
 
+            public boolean sameLengthOnAnInstance(final String left, final String right) {
+                return left.length() == right.length();
+            }
+
             public static boolean sameLengthObjects(final String left, final Object right) {
                 return left.length() == right.toString().length();
             }
@@ -496,6 +500,19 @@ public final class ControlFlowCases {
             assertEquals(5, handle.invokeWithArguments("abcde"));
             assertEquals(0, handle.invokeWithArguments("abc"));
             assertThrows(RuntimeException.class, () -> makeSwitch(text, zero, strict, integerCase));
+        }
+
+        @Test
+        public void rejectsComparisonsWhichCannotBeCalledWithTheSwitchValue() {
+            final ParameterExpression text = parameter(Types.String, "text");
+            final ParameterExpression number = parameter(PrimitiveTypes.Integer, "number");
+            final Expression zero = constant(0);
+            final SwitchCase textCase = switchCase(constant(1), constant("a"));
+
+            assertThrows(IllegalStateException.class,
+                         () -> makeSwitch(text, zero, method("sameLengthOnAnInstance", Types.String, Types.String), textCase));
+            assertThrows(IllegalStateException.class,
+                         () -> makeSwitch(number, zero, method("sameLength", Types.String, Types.String), textCase));
         }
 
         @Test
