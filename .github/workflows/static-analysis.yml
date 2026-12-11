@@ -28,7 +28,7 @@ jobs:
         with:
           gradle-version: '9.9.2'
       - name: Publish the pinned Gradle adapter locally
-        run: gradle -p static-analysis-plugin/gradle-plugin publishToMavenLocal
+        run: gradle --init-script "$GITHUB_WORKSPACE/gradle/maven-mirror.gradle" -p static-analysis-plugin/gradle-plugin publishToMavenLocal
       - name: Analyze production and test sources with the Procyon wrapper
         run: |
           ./gradlew --no-daemon --max-workers=2 --no-parallel \
@@ -63,7 +63,7 @@ jobs:
         with:
           gradle-version: '9.9.2'
       - name: Publish the pinned Gradle adapter locally
-        run: gradle -p static-analysis-plugin/gradle-plugin publishToMavenLocal
+        run: gradle --init-script "$GITHUB_WORKSPACE/gradle/maven-mirror.gradle" -p static-analysis-plugin/gradle-plugin publishToMavenLocal
       - name: Analyze unchanged master and pull request with the local plugin
         continue-on-error: true
         run: |
