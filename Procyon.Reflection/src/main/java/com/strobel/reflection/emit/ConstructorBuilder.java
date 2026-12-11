@@ -97,7 +97,7 @@ public final class ConstructorBuilder extends ConstructorInfo {
 
     @Override
     public StringBuilder appendSimpleDescription(final StringBuilder sb) {
-        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(getModifiers())) {
+        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(MemberType.Constructor, getModifiers())) {
             sb.append(modifier.toString());
             sb.append(' ');
         }
