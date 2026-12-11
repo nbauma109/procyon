@@ -18,7 +18,6 @@ import com.strobel.annotations.Nullable;
 import com.strobel.concurrent.StripedReentrantLock;
 import com.strobel.core.VerifyArgument;
 
-import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.Iterator;
 
@@ -46,14 +45,14 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
 
     private static final StripedReentrantLock STRIPED_REENTRANT_LOCK = StripedReentrantLock.instance();
 
-    private final byte _lockIndex = (byte)STRIPED_REENTRANT_LOCK.allocateLockIndex();
+    private final int lockIndex = STRIPED_REENTRANT_LOCK.allocateLockIndex();
 
     private void lock() {
-        STRIPED_REENTRANT_LOCK.lock(_lockIndex);
+        STRIPED_REENTRANT_LOCK.lock(lockIndex);
     }
 
     private void unlock() {
-        STRIPED_REENTRANT_LOCK.unlock(_lockIndex);
+        STRIPED_REENTRANT_LOCK.unlock(lockIndex);
     }
 
     // </editor-fold>
@@ -232,9 +231,9 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
                 if (value == null || value.equals(oldValue)) {
                     ++modCount;
 
-                    IntHashEntry<V> newFirst = t[index];
+                    IntHashEntry<V> newFirst = entry.next;
 
-                    for (IntHashEntry<V> p = newFirst; p != entry; p = p.next) {
+                    for (IntHashEntry<V> p = t[index]; p != entry; p = p.next) {
                         newFirst = new IntHashEntry<>(p.key, newFirst, p.value);
                     }
 
@@ -378,24 +377,23 @@ public class ConcurrentIntObjectHashMap<V> implements ConcurrentIntObjectMap<V> 
     @NotNull
     @Override
     public int[] keys() {
-        final IntHashEntry<?>[] t = table;
-        final int c = Math.min(count, t.length);
+        lock();
 
-        int[] keys = new int[c];
-        int k = 0;
+        try {
+            final int[] keys = new int[count];
+            int index = 0;
 
-        for (int i = 0; i < t.length; i++, k++) {
-            if (k >= keys.length) {
-                keys = Arrays.copyOf(keys, keys.length * 2);
+            for (final IntHashEntry<V> first : table) {
+                for (IntHashEntry<V> entry = first; entry != null; entry = entry.next) {
+                    keys[index++] = entry.key;
+                }
             }
-            keys[k] = t[i].key;
-        }
 
-        if (k < keys.length) {
-            return Arrays.copyOfRange(keys, 0, k);
+            return keys;
         }
-
-        return keys;
+        finally {
+            unlock();
+        }
     }
 
     @NotNull
