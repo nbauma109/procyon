@@ -101,6 +101,7 @@ final class BytecodeReplay {
             case I2:
             case Local:
             case LocalI1:
+            case LocalI2:
             case BranchTarget:
             case BranchTargetWide:
             case PrimitiveTypeCode:
@@ -372,7 +373,7 @@ final class BytecodeReplay {
     }
 
     private static void emitLocal(final Instruction instruction, final CodeGenerator code, final LocalBuilder local) {
-        if (instruction.getOpCode() == OpCode.IINC) {
+        if (instruction.getOpCode() == OpCode.IINC || instruction.getOpCode() == OpCode.IINC_W) {
             code.increment(local, ((Number) instruction.getOperand(1)).intValue());
         }
         else if (OpCodeHelpers.isLocalLoad(instruction.getOpCode())) {
@@ -426,6 +427,12 @@ final class BytecodeReplay {
                 final int slot = ((VariableReference) instruction.getOperand(0)).getSlot();
                 final int delta = ((Number) instruction.getOperand(1)).intValue();
                 code.emit(opcode, (short) ((slot << 8) | (delta & 0xff)));
+                break;
+            case LocalI2:
+                // The wide increment takes a slot and an amount of two bytes each.
+                final int wideSlot = ((VariableReference) instruction.getOperand(0)).getSlot();
+                final int wideDelta = ((Number) instruction.getOperand(1)).intValue();
+                code.emit(opcode, (wideSlot << 16) | (wideDelta & 0xffff));
                 break;
             case BranchTarget:
             case BranchTargetWide:
@@ -548,7 +555,10 @@ final class BytecodeReplay {
             case BIPUSH: case SIPUSH:
                 return ((Number) instruction.getOperand(0)).intValue();
             case LDC: case LDC_W: case LDC2_W:
-                return describe(instruction.getOperand(0));
+                // A class constant must not pass for the string with the same text.
+                return instruction.getOperand(0) instanceof TypeReference
+                       ? Arrays.asList("class", describe(instruction.getOperand(0)))
+                       : describe(instruction.getOperand(0));
             default:
                 return null;
         }
