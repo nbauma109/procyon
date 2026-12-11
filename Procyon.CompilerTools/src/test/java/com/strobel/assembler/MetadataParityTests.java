@@ -96,9 +96,19 @@ public class MetadataParityTests {
 
     @Test
     public void aCommonSuperClassIsPreferredToObject() {
-        // Object would take any two classes: these have a closer class in common.
-        assertEquals("java/lang/Number", MetadataHelper.findCommonSuperType(
-            typeOf(Integer.class), typeOf(Long.class)).getInternalName());
+        // Object would take any two classes: these have a closer class in common. Newer JDKs give Integer
+        // and Long shared interfaces, so the classes here are ones of this test.
+        assertEquals(Animal.class.getName().replace('.', '/'), MetadataHelper.findCommonSuperType(
+            typeOf(Dog.class), typeOf(Cat.class)).getInternalName());
+    }
+
+    public static class Animal {
+    }
+
+    public static class Dog extends Animal {
+    }
+
+    public static class Cat extends Animal {
     }
 
     @Test
