@@ -2,6 +2,7 @@ package com.strobel.assembler.replay;
 
 import com.strobel.assembler.ir.Instruction;
 import com.strobel.assembler.ir.OperandType;
+import com.strobel.assembler.metadata.ITypeLoader;
 import com.strobel.assembler.metadata.JarTypeLoader;
 import com.strobel.assembler.metadata.MetadataSystem;
 import com.strobel.assembler.metadata.MethodDefinition;
@@ -93,10 +94,8 @@ public class BytecodeReplayTests {
 
     private static void replayArchiveClass(final JarTypeLoader loader, final String entry,
                                            final ReplayReport report) throws ReflectiveOperationException {
-        final MetadataSystem metadata = new MetadataSystem(loader);
-        final String name = entry.substring(0, entry.length() - 6);
-        // A name of one letter would be read as a primitive.
-        final TypeDefinition type = metadata.lookupType(name.length() == 1 ? 'L' + name + ';' : name).resolve();
+        // A name of one letter, such as I, must not be read as a primitive.
+        final TypeDefinition type = new ClassOnlyMetadataSystem(loader).lookupClass(entry.substring(0, entry.length() - 6));
         replayClass(type, null, report);
     }
 
@@ -233,6 +232,16 @@ public class BytecodeReplayTests {
             return (float) value;
         }
         return (double) value;
+    }
+
+    private static final class ClassOnlyMetadataSystem extends MetadataSystem {
+        private ClassOnlyMetadataSystem(final ITypeLoader loader) {
+            super(loader);
+        }
+
+        private TypeDefinition lookupClass(final String internalName) {
+            return resolveType(internalName, false);
+        }
     }
 
     private static final class ReplayReport {
