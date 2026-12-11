@@ -87,6 +87,7 @@ public class JarTypeLoader implements ITypeLoader {
         final long magic = b.readInt() & 0xFFFFFFFFL;
 
         if (magic != 0xCAFEBABEL) {
+            b.position(0);
             return null;
         }
 

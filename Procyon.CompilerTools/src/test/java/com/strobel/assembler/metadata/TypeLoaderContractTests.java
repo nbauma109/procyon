@@ -109,6 +109,22 @@ public class TypeLoaderContractTests {
         }
     }
 
+    @Test
+    public void archiveLoaderRewindsABufferWhichIsNotAClassFile() throws IOException {
+        final File archive = temporaryFolder.newFile("broken.jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(archive.toPath()))) {
+            output.putNextEntry(new JarEntry(INTERNAL_NAME + ".class"));
+            output.write(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+            output.closeEntry();
+        }
+        try (JarFile file = new JarFile(archive)) {
+            final Buffer buffer = new Buffer();
+
+            assertTrue(new JarTypeLoader(file).tryLoadType(INTERNAL_NAME, buffer));
+            assertEquals(0, buffer.position());
+        }
+    }
+
     private static byte[] classBytes() throws IOException {
         try (InputStream input = TypeLoaderContractTests.class.getResourceAsStream("/" + INTERNAL_NAME + ".class");
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
