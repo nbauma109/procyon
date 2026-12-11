@@ -359,24 +359,27 @@ public final class OperatorExecutionCases {
     public static class IncrementAssignmentTests {
         @Test
         public void incrementsAndDecrementsALocalInPlace() throws Throwable {
-            final ParameterExpression value = parameter(PrimitiveTypes.Integer, "value");
-            final MethodHandle up = lambda(block(assign(value, increment(value)), value), value).compileHandle();
-            final MethodHandle down = lambda(block(assign(value, decrement(value)), value), value).compileHandle();
+            // A block variable has local storage, which a lambda parameter does not.
+            final ParameterExpression value = variable(PrimitiveTypes.Integer, "value");
+            final MethodHandle up = lambda(
+                block(variables(value), assign(value, constant(10)), assign(value, increment(value)), value)).compileHandle();
+            final MethodHandle down = lambda(
+                block(variables(value), assign(value, constant(10)), assign(value, decrement(value)), value)).compileHandle();
 
-            assertEquals(11, up.invokeWithArguments(10));
-            assertEquals(9, down.invokeWithArguments(10));
+            assertEquals(11, up.invokeWithArguments());
+            assertEquals(9, down.invokeWithArguments());
         }
 
         @Test
         public void storesTheResultOfAnotherOperandNotAnIncrementOfTheVariable() throws Throwable {
-            final ParameterExpression value = parameter(PrimitiveTypes.Integer, "value");
+            final ParameterExpression value = variable(PrimitiveTypes.Integer, "value");
             final MethodHandle decrementOther = lambda(
-                block(assign(value, decrement(constant(5))), value), value).compileHandle();
+                block(variables(value), assign(value, constant(10)), assign(value, decrement(constant(5))), value)).compileHandle();
             final MethodHandle incrementOther = lambda(
-                block(assign(value, increment(constant(5))), value), value).compileHandle();
+                block(variables(value), assign(value, constant(10)), assign(value, increment(constant(5))), value)).compileHandle();
 
-            assertEquals(4, decrementOther.invokeWithArguments(10));
-            assertEquals(6, incrementOther.invokeWithArguments(10));
+            assertEquals(4, decrementOther.invokeWithArguments());
+            assertEquals(6, incrementOther.invokeWithArguments());
         }
     }
 

@@ -140,6 +140,29 @@ public class OperatorFactoryTests extends AbstractExpressionTest {
     }
 
     @Test
+    public void shiftsHaveTheTypeOfTheirLeftOperandWhateverTheCount() throws Throwable {
+        final Expression boxed = constant(-1, Types.Integer);
+        final Expression longCount = constant(1L);
+        final Expression boxedCount = constant(1L, Types.Long);
+        final ParameterExpression integer = variable(PrimitiveTypes.Integer, "integer");
+
+        assertEquals(PrimitiveTypes.Integer, leftShift(constant(-1), longCount).getType());
+        assertEquals(PrimitiveTypes.Integer, rightShift(constant(-1), longCount).getType());
+        assertEquals(PrimitiveTypes.Integer, unsignedRightShift(constant(-1), longCount).getType());
+        assertEquals(PrimitiveTypes.Integer, unsignedRightShift(boxed, boxedCount).getType());
+        assertEquals(PrimitiveTypes.Long, unsignedRightShift(constant(-1L), constant(1)).getType());
+
+        assertResultEquals(unsignedRightShift(constant(-1), longCount), Integer.MAX_VALUE);
+        assertResultEquals(unsignedRightShift(boxed, boxedCount), Integer.MAX_VALUE);
+        assertResultEquals(leftShift(constant(1), constant(33L)), 2);
+        assertResultEquals(rightShift(constant(-8), longCount), -4);
+        assertResultEquals(
+            block(variables(integer), assign(integer, constant(3)), leftShiftAssign(integer, constant(2L))),
+            12
+        );
+    }
+
+    @Test
     public void shiftAssignmentsKeepTheTypeOfTheShiftedVariable() throws Throwable {
         final ParameterExpression integer = variable(PrimitiveTypes.Integer, "integer");
         final ParameterExpression wide = variable(PrimitiveTypes.Long, "wide");
@@ -148,9 +171,11 @@ public class OperatorFactoryTests extends AbstractExpressionTest {
         assertEquals(PrimitiveTypes.Integer, leftShiftAssign(integer, constant((short) 4)).getType());
         assertResultEquals(block(variables(integer), assign(integer, constant(3)), leftShiftAssign(integer, constant((short) 4))), 48);
         assertResultEquals(block(variables(wide), assign(wide, constant(3L)), rightShiftAssign(wide, constant(1))), 1L);
-        assertRejected(IllegalStateException.class, Expression::leftShiftAssign, integer, constant(4L));
-        assertRejected(IllegalStateException.class, Expression::rightShiftAssign, integer, constant(4L));
-        assertRejected(IllegalStateException.class, Expression::unsignedRightShiftAssign, integer, constant(4L));
+        // A count wider than the variable does not widen the result.
+        assertEquals(PrimitiveTypes.Integer, leftShiftAssign(integer, constant(4L)).getType());
+        assertEquals(PrimitiveTypes.Integer, rightShiftAssign(integer, constant(4L)).getType());
+        assertEquals(PrimitiveTypes.Integer, unsignedRightShiftAssign(integer, constant(4L)).getType());
+        assertRejected(IllegalStateException.class, Expression::leftShiftAssign, variable(PrimitiveTypes.Short, "short"), constant(4));
     }
 
     @Test
@@ -164,7 +189,7 @@ public class OperatorFactoryTests extends AbstractExpressionTest {
         assertRejected(
             IllegalStateException.class,
             Expression::leftShiftAssign,
-            variable(Types.Integer, "narrow"),
+            variable(Types.Short, "narrow"),
             constant(2L)
         );
     }
