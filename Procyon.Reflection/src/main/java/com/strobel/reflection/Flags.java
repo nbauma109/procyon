@@ -356,8 +356,9 @@ public class Flags {
 
     public static Set<Modifier> asModifierSet(final MemberType memberType, final long flags) {
         long cacheKey = flags;
-        if ((flags & TRANSIENT) != 0 && (memberType.mask & MemberType.Field.mask) == 0) {
-            cacheKey &= ~TRANSIENT;
+        // Methods use these two bits for varargs and bridge.
+        if ((memberType.mask & MemberType.Field.mask) == 0) {
+            cacheKey &= ~(TRANSIENT | VOLATILE);
         }
 
         Set<Modifier> modifiers = modifierSets.get(cacheKey);
@@ -386,7 +387,7 @@ public class Flags {
             if (0 != (flags & TRANSIENT) && (memberType.mask & MemberType.Field.mask) != 0) {
                 modifiers.add(Modifier.TRANSIENT);
             }
-            if (0 != (flags & VOLATILE)) {
+            if (0 != (flags & VOLATILE) && (memberType.mask & MemberType.Field.mask) != 0) {
                 modifiers.add(Modifier.VOLATILE);
             }
             if (0 != (flags & SYNCHRONIZED)) {
