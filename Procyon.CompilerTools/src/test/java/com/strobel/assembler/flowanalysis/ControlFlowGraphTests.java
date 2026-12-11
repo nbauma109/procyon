@@ -95,7 +95,9 @@ public class ControlFlowGraphTests {
         final Diamond diamond = new Diamond();
         diamond.graph.computeDominance();
 
-        assertThrows(CancellationException.class, () -> diamond.graph.computeDominance(new BooleanBox(true)));
+        final BooleanBox cancelled = new BooleanBox(true);
+
+        assertThrows(CancellationException.class, () -> diamond.graph.computeDominance(cancelled));
 
         assertSame(diamond.entry, diamond.left.getImmediateDominator());
         assertTrue(diamond.entry.getDominatorTreeChildren().contains(diamond.left));
