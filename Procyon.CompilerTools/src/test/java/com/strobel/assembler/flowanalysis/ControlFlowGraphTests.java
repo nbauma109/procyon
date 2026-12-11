@@ -75,6 +75,33 @@ public class ControlFlowGraphTests {
     }
 
     @Test
+    public void aNodeWhichIsNoLongerReachedLosesItsFrontierOnRecomputation() {
+        final Diamond diamond = new Diamond();
+        diamond.graph.computeDominance();
+        diamond.graph.computeDominanceFrontier();
+        assertFalse(diamond.left.getDominanceFrontier().isEmpty());
+
+        // Without its edge from the entry, the left node can no longer be reached.
+        diamond.entry.getOutgoing().removeIf(edge -> edge.getTarget() == diamond.left);
+        diamond.left.getIncoming().clear();
+        diamond.graph.computeDominance();
+        diamond.graph.computeDominanceFrontier();
+
+        assertTrue(diamond.left.getDominanceFrontier().isEmpty());
+    }
+
+    @Test
+    public void aCancelledRecomputationKeepsTheEarlierResults() {
+        final Diamond diamond = new Diamond();
+        diamond.graph.computeDominance();
+
+        assertThrows(CancellationException.class, () -> diamond.graph.computeDominance(new BooleanBox(true)));
+
+        assertSame(diamond.entry, diamond.left.getImmediateDominator());
+        assertTrue(diamond.entry.getDominatorTreeChildren().contains(diamond.left));
+    }
+
+    @Test
     public void computesLoopDominanceAndTraversalWithoutRevisitingNodes() {
         final Diamond diamond = new Diamond();
         connect(diamond.join, diamond.left, JumpType.Normal);

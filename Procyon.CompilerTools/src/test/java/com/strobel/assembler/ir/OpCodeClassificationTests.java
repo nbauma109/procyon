@@ -39,6 +39,8 @@ public class OpCodeClassificationTests {
             assertEquals(name, matches("GOTO(_W)?|JSR(_W)?|RET(_W)?|[ILFDA]?RETURN|ATHROW", name),
                          code.endsUnconditionalJumpBlock());
             assertTrue(name, !code.isUnconditionalBranch() || code.isBranch());
+            assertEquals(name, matches("GOTO(_W)?|JSR(_W)?|RET(_W)?|[ILFDA]?RETURN|ATHROW|TABLESWITCH|LOOKUPSWITCH", name),
+                         code.isUnconditionalBranch());
         }
     }
 

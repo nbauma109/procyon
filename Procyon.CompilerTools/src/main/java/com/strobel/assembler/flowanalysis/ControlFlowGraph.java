@@ -73,6 +73,11 @@ public final class ControlFlowGraph {
     public final void computeDominance(final BooleanBox cancelled) {
         final ControlFlowNode entryPoint = getEntryPoint();
 
+        // A cancelled computation leaves the earlier results as they were.
+        if (cancelled.get()) {
+            throw new CancellationException();
+        }
+
         // A node which an earlier computation reached may not be reached now, so it must not keep its dominator.
         for (final ControlFlowNode node : _nodes) {
             node.setImmediateDominator(null);
@@ -141,6 +146,11 @@ public final class ControlFlowGraph {
 
     public final void computeDominanceFrontier() {
         resetVisited();
+
+        // Nodes which the entry no longer reaches are not traversed, and must not keep an earlier frontier.
+        for (final ControlFlowNode node : _nodes) {
+            node.getDominanceFrontier().clear();
+        }
 
         getEntryPoint().traversePostOrder(
             ControlFlowNode::getDominatorTreeChildren,
