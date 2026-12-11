@@ -231,6 +231,23 @@ public final class TypeMetadataCases {
             assertEquals(String.class.getName(), name(MetadataHelper.getElementType(array)));
         }
 
+        public static class Pair<T, U> {
+        }
+
+        public static class Twin<A, B> extends Pair<A, A> {
+        }
+
+        @Test
+        public void substitutesTheSuperclassOfATypeWhichPassesOneParameterTwice() {
+            final TypeReference twin = type(Twin.class).makeGenericType(type(String.class), type(Integer.class));
+            final TypeReference base = MetadataHelper.getBaseType(twin);
+            final List<TypeReference> arguments = ((IGenericInstance) base).getTypeArguments();
+
+            assertEquals(Pair.class.getName(), name(base).replace(".TypeOperationTests.", "$TypeOperationTests$"));
+            assertEquals(String.class.getName(), name(arguments.get(0)));
+            assertEquals(String.class.getName(), name(arguments.get(1)));
+        }
+
         @Test
         public void substitutesTheArgumentsOfTheOwnerOfAMethod() {
             final TypeReference instance = type(Map.class).makeGenericType(type(String.class), type(Integer.class));

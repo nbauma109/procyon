@@ -370,7 +370,7 @@ public final class ExecutionCases {
                   "text");
             check("array elements", x -> arrayIndex(newArrayInit(PrimitiveTypes.Integer, x, two()), constant(1)), 2);
             check("array length", x -> add(x, arrayLength(newArrayBounds(PrimitiveTypes.Integer, two()))), 42);
-            check("array index", x -> arrayIndex(newArrayInit(PrimitiveTypes.Integer, x, x, x), two()), 40);
+            check("array index", x -> arrayIndex(newArrayInit(PrimitiveTypes.Integer, constant(7), constant(8), x), two()), 40);
             check("type test", x -> condition(typeEqual(text(), Types.String), x, two()), 40);
             check("instance test", x -> condition(instanceOf(text(), Types.String), x, two()), 40);
             check("invocation", x -> {

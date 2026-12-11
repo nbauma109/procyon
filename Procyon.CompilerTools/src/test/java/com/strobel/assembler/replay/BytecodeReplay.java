@@ -92,7 +92,8 @@ final class BytecodeReplay {
         if (!OPCODES.containsKey(opcode)) {
             return "unmapped opcode " + opcode;
         }
-        if (opcode == OpCode.JSR || opcode == OpCode.JSR_W || opcode == OpCode.RET) {
+        if (opcode == OpCode.JSR || opcode == OpCode.JSR_W || opcode == OpCode.RET ||
+            opcode == OpCode.RET_W) {
             return "legacy subroutine";
         }
         switch (opcode.getOperandType()) {

@@ -645,6 +645,28 @@ final class Error {
         );
     }
 
+    public static IllegalStateException comparisonMethodMustBeStatic(final MethodBase method) {
+        return new IllegalStateException(
+            format(
+                "The comparison method '%s' must be static, as a switch supplies no target for it.",
+                method.getName()
+            )
+        );
+    }
+
+    public static IllegalStateException switchValueTypeDoesNotMatchComparisonMethodParameter(
+        final Type<?> switchValueType,
+        final Type<?> parameterType) {
+
+        return new IllegalStateException(
+            format(
+                "Switch value of type '%s' cannot be used for the comparison method parameter of type '%s'.",
+                switchValueType.getBriefDescription(),
+                parameterType.getBriefDescription()
+            )
+        );
+    }
+
     public static IllegalStateException equalityMustReturnBoolean(final MethodBase method) {
         return new IllegalStateException(
             format(

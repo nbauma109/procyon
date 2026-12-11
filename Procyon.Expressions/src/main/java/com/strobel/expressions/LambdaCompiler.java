@@ -1423,12 +1423,17 @@ final class LambdaCompiler {
         generator.emitConversion(sourceType, resultType);
     }
 
+    private static boolean isShift(final ExpressionType op) {
+        return op == ExpressionType.LeftShift || op == ExpressionType.RightShift || op == ExpressionType.UnsignedRightShift;
+    }
+
     private Type<?> emitPrimitiveBinaryOp(final ExpressionType op, final Type<?> leftType, final Type<?> rightType) {
         final Type<?> operandType;
 
         if (TypeUtils.isArithmetic(leftType)) {
+            // A shift has the promoted type of its left operand: the count is converted to an int below.
             operandType = TypeUtils.isArithmetic(rightType)
-                          ? Expression.performBinaryNumericPromotion(leftType, rightType)
+                          ? Expression.performBinaryNumericPromotion(leftType, isShift(op) ? leftType : rightType)
                           : leftType;
         }
         else {
