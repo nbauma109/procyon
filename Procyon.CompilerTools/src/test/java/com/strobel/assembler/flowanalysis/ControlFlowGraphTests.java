@@ -60,6 +60,21 @@ public class ControlFlowGraphTests {
     }
 
     @Test
+    public void aNodeWhichIsNoLongerReachedLosesItsDominatorOnRecomputation() {
+        final Diamond diamond = new Diamond();
+        diamond.graph.computeDominance();
+        assertTrue(diamond.exit.isReachable());
+
+        diamond.join.getOutgoing().clear();
+        diamond.exit.getIncoming().clear();
+        diamond.graph.computeDominance();
+
+        assertFalse(diamond.exit.isReachable());
+        assertNull(diamond.exit.getImmediateDominator());
+        assertEquals(Collections.emptyList(), diamond.join.getDominatorTreeChildren());
+    }
+
+    @Test
     public void computesLoopDominanceAndTraversalWithoutRevisitingNodes() {
         final Diamond diamond = new Diamond();
         connect(diamond.join, diamond.left, JumpType.Normal);
