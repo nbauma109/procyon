@@ -73,6 +73,11 @@ public final class ControlFlowGraph {
     public final void computeDominance(final BooleanBox cancelled) {
         final ControlFlowNode entryPoint = getEntryPoint();
 
+        // A node which an earlier computation reached may not be reached now, so it must not keep its dominator.
+        for (final ControlFlowNode node : _nodes) {
+            node.setImmediateDominator(null);
+        }
+
         entryPoint.setImmediateDominator(entryPoint);
 
         final BooleanBox changed = new BooleanBox(true);
