@@ -206,16 +206,17 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
      * The {@code extends} and {@code implements} clauses of a type do not see the members it
      * inherits, so the names they use have to resolve from outside of its declaration.
      */
-    private static AstNode resolutionScope(final AstNode location) {
-        final AstNode parent = location.getParent();
-
-        if (parent instanceof TypeDeclaration &&
-            (location.getRole() == Roles.BASE_TYPE || location.getRole() == Roles.IMPLEMENTED_INTERFACE)) {
-
-            return parent.getParent();
+    private static TypeDeclaration declarationWithSupertype(final AstNode location) {
+        // The name may be anywhere in the clause, such as in a type argument.
+        for (AstNode current = location; current != null && !current.isNull(); current = current.getParent()) {
+            if (current.getParent() instanceof TypeDeclaration) {
+                return current.getRole() == Roles.BASE_TYPE || current.getRole() == Roles.IMPLEMENTED_INTERFACE
+                       ? (TypeDeclaration) current.getParent()
+                       : null;
+            }
         }
 
-        return location;
+        return null;
     }
 
     protected Object resolveName(final AstNode location, final String name, final NameResolveMode mode) {
@@ -223,11 +224,12 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        final AstNode scope = resolutionScope(location);
+        final TypeDeclaration declaring = declarationWithSupertype(location);
+        final AstNode scope = declaring != null ? declaring.getParent() : location;
 
-        if (scope != location) {
+        if (declaring != null) {
             // The type parameters of a type, unlike its members, are in scope in its supertype clauses.
-            for (final TypeParameterDeclaration parameter : ((TypeDeclaration) location.getParent()).getTypeParameters()) {
+            for (final TypeParameterDeclaration parameter : declaring.getTypeParameters()) {
                 if (parameter.getName().equals(name)) {
                     return parameter;
                 }

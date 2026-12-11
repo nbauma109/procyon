@@ -216,7 +216,7 @@ public final class JavaNameResolver {
 
                     lastTypeDeclaration = (TypeDeclaration) n;
                 }
-                else if (n instanceof CatchClause ||
+                else if (n instanceof CatchClause && isWithin(node, ((CatchClause) n).getBody()) ||
                          n instanceof LambdaExpression && isWithin(node, ((LambdaExpression) n).getBody())) {
                     // The exception variable and the lambda parameters are visible throughout their bodies.
                     final Set<Object> scopeResults = n.acceptVisitor(visitor, name);
@@ -286,7 +286,8 @@ public final class JavaNameResolver {
             final AstNode body = declaration instanceof MethodDeclaration ? ((MethodDeclaration) declaration).getBody()
                                                                           : ((ConstructorDeclaration) declaration).getBody();
 
-            if (isWithin(location, body)) {
+            // A local class which is not yet placed in the body hangs from the declaration itself.
+            if (isWithin(location, body) || isInLocalType(location, declaration)) {
                 return found;
             }
 
@@ -299,6 +300,16 @@ public final class JavaNameResolver {
             }
 
             return outside;
+        }
+
+        private static boolean isInLocalType(final AstNode location, final AstNode declaration) {
+            for (AstNode current = location; current != null && !current.isNull(); current = current.getParent()) {
+                if (current instanceof TypeDeclaration && current.getParent() == declaration) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static boolean isWithin(final AstNode node, final AstNode ancestor) {
@@ -880,19 +891,35 @@ public final class JavaNameResolver {
             return Collections.emptySet();
         }
 
-        /** The fields of a type are not in scope in the other types of the unit: only types are. */
+        /**
+         * The unit declares the names of its top-level types only: their members, inherited or not, are not in
+         * its scope.  A member type which is written on its own still sees the types of those around it.
+         */
         private Set<Object> typesOfTheUnit(final CompilationUnit node, final String name) {
             final Set<Object> results = new LinkedHashSet<>();
 
             for (final TypeDeclaration typeDeclaration : node.getTypes()) {
-                for (final Object result : typeDeclaration.acceptVisitor(this, name)) {
-                    if (result instanceof TypeReference) {
-                        results.add(result);
+                final TypeDefinition definition = typeDeclaration.getUserData(Keys.TYPE_DEFINITION);
+
+                if (definition != null && definition.getDeclaringType() == null) {
+                    if (StringUtilities.equals(typeDeclaration.getName(), name)) {
+                        results.add(definition);
                     }
+                }
+                else {
+                    addTypes(typeDeclaration.acceptVisitor(this, name), results);
                 }
             }
 
             return results;
+        }
+
+        private static void addTypes(final Set<Object> found, final Set<Object> types) {
+            for (final Object result : found) {
+                if (result instanceof TypeReference) {
+                    types.add(result);
+                }
+            }
         }
 
         @Override

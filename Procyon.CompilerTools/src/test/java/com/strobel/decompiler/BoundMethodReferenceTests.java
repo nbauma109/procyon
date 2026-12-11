@@ -470,7 +470,9 @@ public class BoundMethodReferenceTests extends DecompilerTest {
 
         final ByteArrayOutputStream errors = new ByteArrayOutputStream();
 
-        assertEquals(text + new String(errors.toByteArray(), StandardCharsets.UTF_8), 0,
-                     ToolProvider.getSystemJavaCompiler().run(null, null, errors, "-d", directory.getPath(), source.getPath()));
+        // Compile first: the message has to hold what the compiler then said.
+        final int status = ToolProvider.getSystemJavaCompiler().run(null, null, errors, "-d", directory.getPath(), source.getPath());
+
+        assertEquals(text + new String(errors.toByteArray(), StandardCharsets.UTF_8), 0, status);
     }
 }
