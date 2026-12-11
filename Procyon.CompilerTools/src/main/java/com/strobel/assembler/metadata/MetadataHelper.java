@@ -1125,14 +1125,15 @@ public final class MetadataHelper {
             return inputType;
         }
 
-        final Map<TypeReference, TypeReference> mappings;
+        Map<TypeReference, TypeReference> mappings;
 
         try {
             mappings = adapt(inputType, substitutionsProvider);
         }
         catch (final AdaptFailure ignored) {
-            // The provider binds a parameter in two incompatible ways, so it cannot say what to substitute.
-            return inputType;
+            // Matching the input against the provider found two bindings for one parameter, as when a class
+            // passes one of its parameters twice to its superclass. The provider's own arguments say what to use.
+            mappings = adaptSelf(substitutionsProvider);
         }
 
         return substituteGenericArguments(inputType, mappings);
