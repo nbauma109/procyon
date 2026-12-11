@@ -509,10 +509,11 @@ public final class ControlFlowCases {
             final Expression zero = constant(0);
             final SwitchCase textCase = switchCase(constant(1), constant("a"));
 
-            assertThrows(IllegalStateException.class,
-                         () -> makeSwitch(text, zero, method("sameLengthOnAnInstance", Types.String, Types.String), textCase));
-            assertThrows(IllegalStateException.class,
-                         () -> makeSwitch(number, zero, method("sameLength", Types.String, Types.String), textCase));
+            final MethodInfo onAnInstance = method("sameLengthOnAnInstance", Types.String, Types.String);
+            final MethodInfo onStrings = method("sameLength", Types.String, Types.String);
+
+            assertThrows(IllegalStateException.class, () -> makeSwitch(text, zero, onAnInstance, textCase));
+            assertThrows(IllegalStateException.class, () -> makeSwitch(number, zero, onStrings, textCase));
         }
 
         @Test
