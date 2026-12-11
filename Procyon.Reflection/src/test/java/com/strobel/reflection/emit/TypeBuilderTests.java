@@ -213,6 +213,24 @@ public final class TypeBuilderTests {
     }
 
     @Test
+    public void describesVarargsBuildersWithoutFieldModifiers() {
+        final TypeBuilder<Object> builder = new TypeBuilder<>(
+            "TestVarargsDescriptions",
+            Modifier.PUBLIC,
+            MethodHandles.lookup()
+        );
+        final TypeList parameters = Type.list(Types.String.makeArrayType());
+        final int varargs = Modifier.PUBLIC | 0x0080; // ACC_VARARGS, which is also Modifier.TRANSIENT
+
+        final MethodBuilder method = builder.defineMethod("join", varargs, PrimitiveTypes.Void, parameters);
+        final ConstructorBuilder constructor = builder.defineConstructor(varargs, parameters);
+
+        assertFalse(method.appendSimpleDescription(new StringBuilder()).toString().contains("transient"));
+        assertFalse(method.appendDescription(new StringBuilder()).toString().contains("transient"));
+        assertFalse(constructor.appendSimpleDescription(new StringBuilder()).toString().contains("transient"));
+    }
+
+    @Test
     public void testIsBridgeMethodNecessaryWhenImplementingParameterizedType() {
         final Type<Comparator> openComparator = Type.of(Comparator.class);
         final Type<Comparator<String>> boundComparator = openComparator.makeGenericType(Types.String);
