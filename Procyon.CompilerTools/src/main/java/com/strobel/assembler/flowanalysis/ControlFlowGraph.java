@@ -74,7 +74,7 @@ public final class ControlFlowGraph {
         final ControlFlowNode entryPoint = getEntryPoint();
 
         // A cancelled computation leaves the earlier results as they were.
-        if (cancelled.get()) {
+        if (cancelled.get().booleanValue()) {
             throw new CancellationException();
         }
 
