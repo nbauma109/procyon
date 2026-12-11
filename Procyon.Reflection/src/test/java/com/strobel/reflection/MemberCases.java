@@ -362,8 +362,8 @@ public final class MemberCases {
             assertEquals(1, swap.getSignatureType().getParameterTypes().size());
             assertTrue(swap.getDescription(), swap.getDescription().contains("swap"));
             assertSame(List.class, all.getReturnType().getErasedClass());
-            assertFalse(all.getReturnType().isGenericType() && !all.getReturnType().getTypeArguments().isEmpty()
-                        && all.getReturnType().getTypeArguments().get(0).isGenericParameter());
+            assertTrue(all.getReturnType().getDescription(),
+                       !all.getReturnType().isGenericType() || all.getReturnType().getTypeArguments().isEmpty());
 
         }
 

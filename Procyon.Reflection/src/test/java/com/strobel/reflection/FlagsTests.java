@@ -75,6 +75,12 @@ public class FlagsTests {
             Flags.asModifierSet(MemberType.Field, methodFirst));
         assertEquals(Flags.asModifierSet(MemberType.Field, methodFirst),
             Flags.asModifierSet(methodFirst));
+
+        // A bridge method has the bit which marks a field volatile.
+        final long bridge = Flags.PUBLIC | Flags.BRIDGE | Flags.VOLATILE;
+        assertEquals(EnumSet.of(Modifier.PUBLIC), Flags.asModifierSet(MemberType.Method, bridge));
+        assertEquals(EnumSet.of(Modifier.PUBLIC, Modifier.VOLATILE),
+            Flags.asModifierSet(MemberType.Field, bridge));
     }
 
     @Test
