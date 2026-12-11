@@ -2,10 +2,13 @@ package com.strobel.assembler.ir;
 
 import com.strobel.assembler.metadata.MetadataSystem;
 import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.SwitchInfo;
 import com.strobel.assembler.metadata.TypeDefinition;
 import org.junit.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.*;
 
@@ -124,6 +127,30 @@ public class StackMapAnalyzerTests {
             assertTrue(definition.getBody().getInstructions().contains(instruction));
             assertTrue(instruction.getOffset() > previous);
             previous = instruction.getOffset();
+        }
+
+        // Every branch or switch target, and every handler, starts a frame.
+        final Set<Instruction> starts = new HashSet<>();
+
+        for (final StackMapFrame frame : frames) {
+            starts.add(frame.getStartInstruction());
+        }
+
+        for (final Instruction instruction : definition.getBody().getInstructions()) {
+            final OperandType operandType = instruction.getOpCode().getOperandType();
+
+            if (operandType == OperandType.BranchTarget || operandType == OperandType.BranchTargetWide) {
+                assertTrue(name + " lacks a frame at a branch target", starts.contains(instruction.<Instruction>getOperand(0)));
+            }
+            else if (operandType == OperandType.Switch) {
+                final SwitchInfo info = instruction.getOperand(0);
+
+                assertTrue(name + " lacks a frame at the default target", starts.contains(info.getDefaultTarget()));
+
+                for (final Instruction target : info.getTargets()) {
+                    assertTrue(name + " lacks a frame at a switch target", starts.contains(target));
+                }
+            }
         }
     }
 
