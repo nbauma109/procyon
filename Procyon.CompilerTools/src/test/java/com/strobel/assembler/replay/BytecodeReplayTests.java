@@ -63,7 +63,10 @@ public class BytecodeReplayTests {
     public void regeneratesConfiguredArchiveMethods() throws IOException, ReflectiveOperationException {
         final String archives = System.getenv("PROCYON_REPLAY_JARS");
         assumeTrue("No additional replay archives configured", archives != null && !archives.trim().isEmpty());
-        for (final String archive : archives.split(Pattern.quote(File.pathSeparator))) {
+        final String[] paths = archives.split(Pattern.quote(File.pathSeparator));
+        // A list made of separators only names nothing, and must not pass for a replay.
+        assertTrue("No archive path in " + archives, paths.length > 0);
+        for (final String archive : paths) {
             final ReplayReport report = replayArchive(new File(archive), CONFIGURED_LIMIT);
             assertTrue("No eligible methods in " + archive, report.count > 0);
         }
