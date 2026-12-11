@@ -495,7 +495,7 @@ final class BytecodeReplay {
         final OpCode opcode = instruction.getOpCode();
         final Object constant = numericConstant(instruction);
         if (constant != null) {
-            return Arrays.asList("constant", constant);
+            return Arrays.asList("constant", exact(constant));
         }
         final int local = OpCodeHelpers.getLoadStoreMacroArgumentIndex(opcode);
         if (local >= 0) {
@@ -536,6 +536,17 @@ final class BytecodeReplay {
             return ((TypeReference) operand).getErasedSignature();
         }
         return operand;
+    }
+
+    /** Floating point constants are compared bit by bit: equality would take any NaN for another. */
+    private static Object exact(final Object constant) {
+        if (constant instanceof Float) {
+            return Arrays.asList("float", Float.floatToRawIntBits((Float) constant));
+        }
+        if (constant instanceof Double) {
+            return Arrays.asList("double", Double.doubleToRawLongBits((Double) constant));
+        }
+        return constant;
     }
 
     private static Object numericConstant(final Instruction instruction) {
