@@ -1,0 +1,8 @@
+// Maven Central answers HTTP 429 to GitHub runners: ask the Google mirror first.  For the builds of
+// other checkouts, such as the static analysis plugin, whose own scripts only name Maven Central.
+allprojects {
+    repositories {
+        maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        mavenCentral()
+    }
+}
