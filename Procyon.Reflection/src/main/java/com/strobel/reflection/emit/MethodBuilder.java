@@ -310,7 +310,7 @@ public final class MethodBuilder extends MethodInfo {
     public StringBuilder appendDescription(final StringBuilder sb) {
         StringBuilder s = new StringBuilder();
 
-        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(getModifiers())) {
+        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(MemberType.Method, getModifiers())) {
             s.append(modifier.toString());
             s.append(' ');
         }
@@ -391,7 +391,7 @@ public final class MethodBuilder extends MethodInfo {
     public StringBuilder appendSimpleDescription(final StringBuilder sb) {
         StringBuilder s = new StringBuilder();
 
-        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(getModifiers())) {
+        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(MemberType.Method, getModifiers())) {
             s.append(modifier.toString());
             s.append(' ');
         }

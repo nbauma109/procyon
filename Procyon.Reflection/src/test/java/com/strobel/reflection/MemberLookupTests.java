@@ -214,7 +214,8 @@ public class MemberLookupTests {
         assertSame(Types.Number, Type.makeExtendsWildcard(Types.Number).getExtendsBound());
         assertTrue(Type.makeExtendsWildcard(Types.Number).isBoundedType());
         assertTrue(Type.makeSuperWildcard(Types.Integer).isBoundedType());
-        assertFalse(Type.makeWildcard().isBoundedType() && Type.makeWildcard().hasSuperBound());
+        assertTrue(Type.makeWildcard().isUnbounded());
+        assertFalse(Type.makeWildcard().hasSuperBound());
         assertSame(Types.Integer, Type.makeSuperWildcard(Types.Integer).getSuperBound());
         assertSame(Type.of(List.class), Type.of(List.class).makeGenericType(Types.String).getGenericTypeDefinition());
         assertTrue(Type.of(java.util.concurrent.TimeUnit.class).implementsInterface(Type.of(java.io.Serializable.class)));
