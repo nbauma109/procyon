@@ -194,6 +194,10 @@ public class ControlFlowGraphTests {
         final Iterator<ControlFlowNode> successors = diamond.entry.getSuccessors().iterator();
         assertSame(diamond.left, predecessors.next());
         assertSame(diamond.left, successors.next());
+        assertSame(diamond.right, predecessors.next());
+        assertSame(diamond.right, successors.next());
+        assertFalse(predecessors.hasNext());
+        assertFalse(successors.hasNext());
         assertThrows(UnsupportedOperationException.class, predecessors::remove);
         assertThrows(UnsupportedOperationException.class, successors::remove);
     }
