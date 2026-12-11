@@ -1432,8 +1432,10 @@ final class LambdaCompiler {
 
         if (TypeUtils.isArithmetic(leftType)) {
             // A shift has the promoted type of its left operand: the count is converted to an int below.
+            final Type<?> otherType = isShift(op) ? leftType : rightType;
+
             operandType = TypeUtils.isArithmetic(rightType)
-                          ? Expression.performBinaryNumericPromotion(leftType, isShift(op) ? leftType : rightType)
+                          ? Expression.performBinaryNumericPromotion(leftType, otherType)
                           : leftType;
         }
         else {
