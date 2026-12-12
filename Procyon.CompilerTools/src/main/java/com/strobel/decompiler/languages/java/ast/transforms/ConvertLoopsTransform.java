@@ -1122,6 +1122,15 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                MetadataHelper.isAssignableFrom(itemType, bound);
     }
 
+    private boolean yieldsItems(final Expression collection, final AstType itemType) {
+        final ResolveResult resolved = new JavaResolver(context).apply(collection);
+        final TypeReference type = resolved != null ? resolved.getType() : null;
+        final TypeReference item = itemType.toTypeReference();
+
+        return type == null || item == null || BuiltinTypes.Object.isEquivalentTo(item) ||
+               !type.isGenericDefinition() && !MetadataHelper.isRawType(type);
+    }
+
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
         final Match m1 = GET_ITERATOR_PATTERN.match(node);
 
@@ -1249,6 +1258,11 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
         // The collection itself only yields items of the widened type.
         if (erasedResult && !acceptsWidenedItems(itemType, m1.<Expression>get(COLLECTION_NAME).iterator().next())) {
+            return null;
+        }
+
+        // A raw collection only yields objects, whatever the loop casts them to.
+        if (!yieldsItems(m1.<Expression>get(COLLECTION_NAME).iterator().next(), itemType)) {
             return null;
         }
 

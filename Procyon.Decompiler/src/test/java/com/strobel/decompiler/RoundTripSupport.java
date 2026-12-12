@@ -73,6 +73,9 @@ abstract class RoundTripSupport {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
 
+    /** Options of the compiler besides the debug level, such as the release of the samples. */
+    final List<String> compilerOptions = new ArrayList<>();
+
     final String assertRoundTrips(final String debug, final String... options) throws Exception {
         return assertRoundTripsOf(SOURCE, debug, options);
     }
@@ -114,8 +117,12 @@ abstract class RoundTripSupport {
         Files.write(source.toPath(), code.getBytes(StandardCharsets.UTF_8));
 
         final ByteArrayOutputStream errors = new ByteArrayOutputStream();
+        final List<String> arguments = new ArrayList<>(compilerOptions);
+
+        arguments.addAll(Arrays.asList(debug, "-nowarn", "-d", classes.getPath(), source.getPath()));
+
         final int status = ToolProvider.getSystemJavaCompiler().run(
-            null, null, errors, debug, "-nowarn", "-d", classes.getPath(), source.getPath()
+            null, null, errors, arguments.toArray(new String[0])
         );
 
         assertEquals(errors.toString() + code, 0, status);

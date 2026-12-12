@@ -16,6 +16,7 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.CompilerTarget;
 import com.strobel.assembler.metadata.ConversionType;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MetadataHelper;
@@ -225,7 +226,17 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
 //            return;
 //        }
 
-        performUnboxingRemoval(e, (MemberReferenceExpression) e.getTarget());
+        final MemberReferenceExpression target = (MemberReferenceExpression) e.getTarget();
+
+        // Before Java 7, javac does not cast a reference to a primitive type: the value cast to the wrapper keeps
+        // its call, as removing it would leave the two casts to be merged into one.
+        if (target.getTarget() instanceof CastExpression &&
+            context.getCurrentType().getCompilerTarget().majorVersion < CompilerTarget.JDK1_7.majorVersion) {
+
+            return;
+        }
+
+        performUnboxingRemoval(e, target);
     }
 
 //    private void removeUnboxingForCondition(
