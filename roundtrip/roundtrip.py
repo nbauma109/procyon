@@ -523,6 +523,13 @@ class Project:
         }
         self.step("%d/%d units recompiled" % (len(compiled), len(units)))
 
+        # To compare two decompilers, swap in only what both of them could recompile.
+        report["compiled"] = sorted(compiled)
+        only = os.environ.get("ONLY_UNITS")
+        if only:
+            with open(only, encoding="utf-8") as stream:
+                wanted = set(json.load(stream))
+            compiled = {unit: directory for unit, directory in compiled.items() if unit in wanted}
         if baseline:
             self.verify(units, compiled, baseline, report)
         return report
