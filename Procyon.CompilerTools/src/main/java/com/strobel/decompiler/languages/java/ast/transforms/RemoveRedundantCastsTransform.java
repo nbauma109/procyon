@@ -16,6 +16,19 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.LambdaExpression;
+import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
+import com.strobel.assembler.metadata.MemberReference;
+import com.strobel.assembler.metadata.MetadataHelper;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.TypeReference;
+import com.strobel.decompiler.languages.java.ast.Expression;
+import com.strobel.decompiler.languages.java.ast.InvocationExpression;
+import com.strobel.decompiler.languages.java.ast.Keys;
+import com.strobel.decompiler.languages.java.ast.MemberReferenceExpression;
+import com.strobel.decompiler.semantics.ResolveResult;
 import com.strobel.annotations.Nullable;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.AstNode;
@@ -52,11 +65,75 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
             skipParenthesesUp(node.getParent())
         );
 
-        if (redundantCasts.contains(node)) {
+        if (redundantCasts.contains(node) && !isResultOfRawReceiver(node.getExpression())) {
             RedundantCastUtility.removeCast(node);
         }
 
         return null;
+    }
+
+    /**
+     * Whether an expression is what a member of a raw receiver returns where it declares a type variable of its
+     * class.  javac only sees the erasure there, although the types of the call may have been inferred from
+     * the cast itself: {@code (String) iterator.next()} on a raw {@code Iterator}.
+     */
+    private boolean isResultOfRawReceiver(final Expression expression) {
+        Expression value = expression;
+
+        while (value instanceof ParenthesizedExpression) {
+            value = ((ParenthesizedExpression) value).getExpression();
+        }
+
+        if (!(value instanceof InvocationExpression) ||
+            !(((InvocationExpression) value).getTarget() instanceof MemberReferenceExpression)) {
+
+            return false;
+        }
+
+        final MemberReferenceExpression target = (MemberReferenceExpression) ((InvocationExpression) value).getTarget();
+        MemberReference reference = value.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (reference == null) {
+            reference = target.getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        // javac types an implicit lambda parameter from the target of the lambda, not as it was inferred here.
+        if (isLambdaParameter(target.getTarget())) {
+            return false;
+        }
+
+        final ResolveResult receiver = _resolver.apply(target.getTarget());
+        final MethodDefinition method = reference instanceof MethodReference ? ((MethodReference) reference).resolve() : null;
+
+        if (receiver == null || receiver.getType() == null || method == null || method.isStatic() ||
+            !method.getReturnType().containsGenericParameters()) {
+
+            return false;
+        }
+
+        final TypeReference type = receiver.getType();
+
+        return type.isGenericDefinition() || MetadataHelper.isRawType(type);
+    }
+
+    private static boolean isLambdaParameter(final Expression expression) {
+        if (!(expression instanceof IdentifierExpression)) {
+            return false;
+        }
+
+        final String name = ((IdentifierExpression) expression).getIdentifier();
+
+        for (AstNode node = expression.getParent(); node != null; node = node.getParent()) {
+            if (node instanceof LambdaExpression) {
+                for (final ParameterDeclaration parameter : ((LambdaExpression) node).getParameters()) {
+                    if (parameter.getName().equals(name)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     @Nullable

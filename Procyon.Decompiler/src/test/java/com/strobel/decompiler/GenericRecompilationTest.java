@@ -3,6 +3,8 @@ package com.strobel.decompiler;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
+
 import org.junit.Test;
 
 public class GenericRecompilationTest extends RoundTripSupport {
@@ -77,5 +79,49 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "-g");
 
         assertFalse(code, code.contains("(E)"));
+    }
+
+    /** javac only sees the erasure of a member of a raw receiver, whatever the cast of its result suggests. */
+    @Test
+    public void keepsTheCastsOfWhatRawReceiversReturn() throws Exception {
+        for (final String release : new String[] { "1.6", "1.8" }) {
+            compilerOptions.clear();
+            compilerOptions.addAll(Arrays.asList("-source", release, "-target", release));
+            assertRoundTripsOf(
+                "import java.util.*;\n" +
+                "public class Sample {\n" +
+                "    static final Map values = new HashMap();\n" +
+                "    static String names(Set set) {\n" +
+                "        String result = \"\";\n" +
+                "        for (Iterator it = set.iterator(); it.hasNext();) {\n" +
+                "            final String name = (String) it.next();\n" +
+                "            result += name.length();\n" +
+                "        }\n" +
+                "        final Class type = (Class) values.get(\"x\");\n" +
+                "        return result + type;\n" +
+                "    }\n" +
+                "    public static String run() {\n" +
+                "        values.put(\"x\", String.class);\n" +
+                "        return names(Collections.singleton(\"abc\"));\n" +
+                "    }\n" +
+                "}\n",
+                "-g");
+        }
+    }
+
+    /** Before Java 7, javac does not cast a reference to a primitive type. */
+    @Test
+    public void unboxesAnObjectForOldClassFiles() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int number(Object value) { return ((Integer) value).intValue(); }\n" +
+            "    static boolean flag(Object value) { return ((Boolean) value).booleanValue(); }\n" +
+            "    public static String run() { return \"\" + number(Integer.valueOf(3)) + flag(Boolean.TRUE); }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("intValue()") && code.contains("booleanValue()"));
     }
 }
