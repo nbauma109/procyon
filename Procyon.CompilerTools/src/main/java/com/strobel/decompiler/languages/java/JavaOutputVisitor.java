@@ -2187,6 +2187,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     @Override
     public Void visitPackageDeclaration(final PackageDeclaration node, final Void ignored) {
         startNode(node);
+
+        for (final com.strobel.decompiler.languages.java.ast.Annotation annotation : node.getAnnotations()) {
+            annotation.acceptVisitor(this, ignored);
+            newLine();
+        }
+
         writeKeyword(Roles.PACKAGE_KEYWORD);
         writeQualifiedIdentifier(node.getIdentifiers());
         semicolon();
