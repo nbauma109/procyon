@@ -1,5 +1,6 @@
 package com.strobel.decompiler;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -51,6 +52,41 @@ public class PackageInfoTest {
 
         assertTrue(new File(recompiled, "a/package-info.class").isFile());
         assertTrue(new File(recompiled, "b/package-info.class").isFile());
+    }
+
+    @Test
+    public void decompilesPackageInfoAskedForByItsClassFile() throws Exception {
+        final File sources = folder.newFolder("sources");
+        final File classes = compile("classes", null, write(sources, "a/package-info.java", "@Deprecated\npackage a;\n"));
+        final File output = folder.newFolder("output");
+
+        DecompilerDriver.main(new File(classes, "a/package-info.class").getPath(), "--suppress-banner", "-o", output.getPath());
+
+        final String code = FileUtils.readFileToString(new File(output, "a/package-info.java"), UTF_8);
+
+        assertTrue(code, code.contains("@Deprecated") && code.contains("package a;") && !code.contains("interface"));
+    }
+
+    /** javac writes no class for a package-info of the default package, but other tools can. */
+    @Test
+    public void writesNoDeclarationForTheDefaultPackage() throws Exception {
+        final File sources = folder.newFolder("sources");
+        final File classes = compile("classes", null, write(sources, "a/package-info.java", "@Deprecated\npackage a;\n"));
+        final File unnamed = folder.newFile("package-info.class");
+
+        // The same class, renamed: constant pool strings are preceded by their length.
+        final String code = new String(FileUtils.readFileToByteArray(new File(classes, "a/package-info.class")), ISO_8859_1)
+            .replace("\u0000\u000ea/package-info", "\u0000\u000cpackage-info");
+
+        FileUtils.writeByteArrayToFile(unnamed, code.getBytes(ISO_8859_1));
+
+        final File output = folder.newFolder("output");
+
+        DecompilerDriver.main(unnamed.getPath(), "--suppress-banner", "-o", output.getPath());
+
+        final String written = FileUtils.readFileToString(new File(output, "package-info.java"), UTF_8);
+
+        assertEquals("", written.trim());
     }
 
     private static File write(final File root, final String path, final String code) throws Exception {
