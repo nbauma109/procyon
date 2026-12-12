@@ -620,19 +620,18 @@ def test_errors(report):
 def diff_issues(base, report):
     """Compares the errors of a run with those of the base branch, both given as reports.
 
-    Returns (new, fixed, revealed) Counters of errors: revealed ones are those which the base
-    run could not see, as it failed before it got that far; they do not count against the change.
+    Returns (new, fixed) Counters of errors. Whatever the run has and the base run did not
+    have is new, also when a fix only let it come to light.
     """
     before, after = errors_of(base), errors_of(report)
-    new, fixed, revealed = after - before, before - after, collections.Counter()
-    if base.get("tests") and report.get("tests"):
-        new += test_errors(report) - test_errors(base)
-        fixed += test_errors(base) - test_errors(report)
-    elif report.get("tests"):
-        revealed += test_errors(report)
-    elif base.get("tests"):
+    if report.get("tests"):
+        after += test_errors(report)
+    if base.get("tests"):
+        before += test_errors(base)
+    new, fixed = after - before, before - after
+    if base.get("tests") and not report.get("tests"):
         new["the test suite no longer runs"] += 1
-    return new, fixed, revealed
+    return new, fixed
 
 
 def issue_counts(report):
@@ -678,23 +677,22 @@ def differential_report(current, base, expected, known_projects, base_commit, li
                 ":x:" if missing else ":warning:", key, units, count(tests),
                 "no base result" if missing else "no baseline"))
             continue
-        new, fixed, revealed = diff_issues(before, report)
+        new, fixed = diff_issues(before, report)
         before_units, before_tests = issue_counts(before)
         totals["base"] += before_units + (before_tests or 0)
         added = sum(new.values())
         totals["new"] += added
         totals["fixed"] += sum(fixed.values())
         passed = passed and not new
-        mark = ":x:" if new else ":warning:" if revealed else ":white_check_mark:"
+        mark = ":x:" if new else ":white_check_mark:"
         rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
             mark, key, before_units, units, count(before_tests), count(tests), added, sum(fixed.values())))
-        for title, items in (("new", new), ("revealed", revealed)):
-            if items:
-                details += ["", "<details><summary>%s: %d %s</summary>" % (key, sum(items.values()), title), ""]
-                details += ["- `%s`: %d" % (item, number) for item, number in sorted(items.items())[:limit]]
-                if len(items) > limit:
-                    details.append("- and %d more" % (len(items) - limit))
-                details += ["", "</details>"]
+        if new:
+            details += ["", "<details><summary>%s: %d new</summary>" % (key, added), ""]
+            details += ["- `%s`: %d" % (item, number) for item, number in sorted(new.items())[:limit]]
+            if len(new) > limit:
+                details.append("- and %d more" % (len(new) - limit))
+            details += ["", "</details>"]
     lines = ["<!-- roundtrip-differential -->",
              "## %s Decompiler round trip" % (":white_check_mark:" if passed else ":x:"), ""]
     if base is None:
@@ -704,7 +702,7 @@ def differential_report(current, base, expected, known_projects, base_commit, li
             totals["new"], totals["fixed"], base_commit[:8], totals["base"], totals["head"]))
     lines += ["", "| | Project | Compile errors | Tests not passing | New | Fixed |",
               "|---|---|--:|--:|--:|--:|"] + rows
-    lines += ["", ":x: adds errors. :warning: has errors which the base run could not see, or nothing to compare with."]
+    lines += ["", ":x: adds errors, or cannot be compared. :warning: nothing to compare with yet."]
     return passed, "\n".join(lines + details) + "\n"
 
 

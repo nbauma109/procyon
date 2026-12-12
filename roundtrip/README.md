@@ -56,11 +56,13 @@ and fails if the pull request adds any, also to a class which already fails. A j
 (clone, build or baseline tests).
 
 - Tests which fail only on the pull request are run again: those which then pass are flaky.
-- No test runs until every class compiles. The failures of a suite which runs for the first
-  time are reported as revealed and do not count against the pull request.
-- `javac` is told to keep checking types and control flow after errors, a syntax error in
-  another file included. It still reports nothing that follows from an unresolved symbol, so
-  fixing one can uncover further errors, which count as new.
+- Whatever a pull request shows and its base branch did not is new, also when a fix only
+  let it come to light: errors behind an unresolved symbol, and the failures of a test
+  suite which runs for the first time. A pull request which fixes something has to fix what
+  that uncovers too.
+- `javac` is told to keep checking types and control flow after errors, so that as many
+  as possible are reported at once. It still reports nothing that follows from an
+  unresolved symbol.
 - A missing result, on either side, fails the report.
 
 The last step of each job lists its issues, and `python3 roundtrip/roundtrip.py --check
