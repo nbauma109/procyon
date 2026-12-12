@@ -3111,7 +3111,7 @@ public class AstMethodBodyBuilder {
         // The accessor of a private member only has a descriptor: the types it names say nothing of the
         // source, and the accessor itself is replaced by the access it makes.
         final MethodDefinition definition = method.resolve();
-        final boolean takesDescriptorTypes = definition != null && definition.isSynthetic() && !definition.isBridgeMethod();
+        final boolean takesDescriptorTypes = definition != null && definition.isSynthetic() && definition.isStatic();
 
         options.setAllowWildcards(false);
 
