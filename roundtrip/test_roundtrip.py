@@ -179,8 +179,11 @@ class ProjectTests(unittest.TestCase):
         self.config["ref"] = "0123456789" * 4
         with mock.patch.object(roundtrip, "run", git):
             self.project.checkout()
-        self.assertEqual(["init", "fetch", "checkout"],
-                         [next(word for word in command if word in ("init", "fetch", "checkout")) for command in commands])
+        source = self.project.source
+        self.assertEqual([["git", "init", "--quiet", source],
+                          ["git", "-C", source, "fetch", "--quiet", "--depth", "1", self.config["repo"], self.config["ref"]],
+                          ["git", "-C", source, "checkout", "--quiet", "FETCH_HEAD"]],
+                         commands)
 
     def test_uses_the_configured_jdk_for_maven_and_javac(self):
         decompiler = self.project.options.java

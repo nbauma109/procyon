@@ -73,15 +73,24 @@ public final class ModernBytecodeCases {
         }
 
         @Test
+        public void charactersKeepTheirTypeOfTheCallSiteInRecipes() throws Exception {
+            final JavaSamples java = new JavaSamples(folder);
+            final String source = decompile("modern/concat/RecipeConcat.class", new DecompilerSettings());
+            final File recompiled = java.compile("RecipeConcat", source, "-g");
+
+            assertEquals(source, "65|B|C67", java.run(recompiled, "RecipeConcat").trim());
+        }
+
+        @Test
         public void variablesAndLambdaParametersNamedLikeAFieldAreRenamed() throws Exception {
             // In Collide2$1$1 a local variable, a lambda parameter, a parameter and a local variable together, and
-            // a parameter beside a taken replacement name are all named "value", like the field of the class around
+            // a parameter beside a taken replacement name, and a catch parameter are all named "value", like the field of the class around
             // it (the class file was patched to give them that name: see the sources next to it).
             final JavaSamples java = new JavaSamples(folder);
             final String source = decompile("shadow/Collide2.class", new DecompilerSettings());
             final File recompiled = java.compile("Collide2", source, "-g");
 
-            assertEquals(source, "9,9,16,16", java.run(recompiled, "Collide2").trim());
+            assertEquals(source, "9,9,16,16,8", java.run(recompiled, "Collide2").trim());
         }
 
         @Test

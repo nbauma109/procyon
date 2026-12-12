@@ -292,7 +292,7 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         final List<AstNode> bound = new ArrayList<>();
 
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
-            if ((descendant instanceof ParameterDeclaration || descendant instanceof VariableInitializer || descendant instanceof IdentifierExpression) &&
+            if ((declaredName(descendant) != null || descendant instanceof IdentifierExpression) &&
                 isBoundTo(descendant, shadowing) &&
                 (!(descendant instanceof IdentifierExpression) || name.equals(((IdentifierExpression) descendant).getIdentifier()))) {
 
@@ -309,6 +309,12 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         }
         else if (declarationOrUse instanceof VariableInitializer) {
             ((VariableInitializer) declarationOrUse).setName(replacement);
+        }
+        else if (declarationOrUse instanceof CatchClause) {
+            ((CatchClause) declarationOrUse).setVariableName(replacement);
+        }
+        else if (declarationOrUse instanceof ForEachStatement) {
+            ((ForEachStatement) declarationOrUse).setVariableName(replacement);
         }
         else {
             ((IdentifierExpression) declarationOrUse).setIdentifier(replacement);
@@ -345,9 +351,7 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
 
     private static boolean declaresVariable(final AstNode scope, final String name, final Object variable) {
         for (final AstNode descendant : scope.getDescendantsAndSelf()) {
-            if ((descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName()) ||
-                 descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) &&
-                isBoundTo(descendant, variable)) {
+            if (name.equals(declaredName(descendant)) && isBoundTo(descendant, variable)) {
 
                 return true;
             }

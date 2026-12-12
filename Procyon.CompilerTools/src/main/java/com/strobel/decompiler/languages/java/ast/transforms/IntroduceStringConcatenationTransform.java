@@ -213,11 +213,21 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
                                                final DynamicCallSite callSite,
                                                final AstNodeCollection<Expression> arguments) {
         final ArrayDeque<Object> constants = new ArrayDeque<>(callSite.getBootstrapArguments());
-        final ArrayDeque<Expression> formalArguments = new ArrayDeque<>(arguments != null ? arguments : Collections.<Expression>emptyList());
+        final List<Expression> typedArguments = new ArrayList<>(arguments != null ? arguments : Collections.<Expression>emptyList());
 
         if (!(constants.peekFirst() instanceof String)) {
             return;
         }
+
+        // The operands concatenate as the call site takes them, as they do without a recipe.
+        final List<ParameterDefinition> parameters = callSite.getMethodType().getParameters();
+
+        if (typedArguments.size() == parameters.size()) {
+            typeLiterals(typedArguments, parameters);
+            convertOperands(typedArguments, parameters);
+        }
+
+        final ArrayDeque<Expression> formalArguments = new ArrayDeque<>(typedArguments);
 
         final List<Expression> operands = new ArrayList<>(Math.max(16, constants.size() + formalArguments.size()));
 

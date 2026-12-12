@@ -331,6 +331,11 @@ public final class AstCases {
             assertFolds(-256, SHIFT_RIGHT, 4L, -256 >> 4L);
             assertFolds(-256, UNSIGNED_SHIFT_RIGHT, 4L, -256 >>> 4L);
             assertFolds(1L, SHIFT_LEFT, 40, 1L << 40);
+
+            // A shift promotes a narrow left operand to an int.
+            for (final TypeReference narrow : new TypeReference[] { BuiltinTypes.Byte, BuiltinTypes.Short, BuiltinTypes.Character }) {
+                assertType(BuiltinTypes.Integer, new BinaryOperatorExpression(variable(narrow), SHIFT_LEFT, value(1)));
+            }
         }
 
         @Test

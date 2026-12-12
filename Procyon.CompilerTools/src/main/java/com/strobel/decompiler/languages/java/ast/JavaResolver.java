@@ -442,6 +442,18 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
             return new ResolveResult(BuiltinTypes.Null);
         }
 
+        private static TypeReference promoteNarrowOperand(final TypeReference type) {
+            switch (type.getSimpleType()) {
+                case Byte:
+                case Short:
+                case Character:
+                    return BuiltinTypes.Integer;
+
+                default:
+                    return type;
+            }
+        }
+
         @Override
         public ResolveResult visitBinaryOperatorExpression(final BinaryOperatorExpression node, final Void data) {
             final ResolveResult leftResult = node.getLeft().acceptVisitor(this, data);
@@ -464,8 +476,8 @@ public class JavaResolver implements Function<AstNode, ResolveResult> {
                 case SHIFT_LEFT:
                 case SHIFT_RIGHT:
                 case UNSIGNED_SHIFT_RIGHT:
-                    // The type of a shift comes from its left operand alone.
-                    operandType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(leftType);
+                    // The type of a shift comes from its left operand alone, after unary numeric promotion.
+                    operandType = promoteNarrowOperand(MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(leftType));
                     break;
 
                 default:

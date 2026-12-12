@@ -27,8 +27,17 @@ public class Collide2 {
                         return value + valuf + value2;
                     }
 
+                    int viaCatch(String text) {
+                        try {
+                            return Integer.parseInt(text);
+                        } catch (NumberFormatException valuh) {
+                            return value + (valuh.getMessage() != null ? 1 : 0);
+                        }
+                    }
+
                     public String toString() {
-                        return "" + viaLocal(1) + "," + viaLambda(2) + "," + viaTwo(3) + "," + viaTaken(4);
+                        return "" + viaLocal(1) + "," + viaLambda(2) + "," + viaTwo(3) + "," + viaTaken(4) + ","
+                               + viaCatch("x");
                     }
                 }.toString();
             }
@@ -39,5 +48,5 @@ public class Collide2 {
         System.out.println(run());
     }
 }
-// The class files are compiled with `javac --release 8 -g` and then patched: the names "valuf" and "valug" are
-// replaced by "value" in every class file, which is a name of the same length.
+// The class files are compiled with `javac --release 8 -g` and then patched: the names "valuf", "valug" and
+// "valuh" are replaced by "value" in every class file, which is a name of the same length.
