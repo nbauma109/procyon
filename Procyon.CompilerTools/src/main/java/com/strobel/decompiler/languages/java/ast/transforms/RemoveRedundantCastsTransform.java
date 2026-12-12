@@ -77,13 +77,8 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
      * class.  javac only sees the erasure there, although the types of the call may have been inferred from
      * the cast itself: {@code (String) iterator.next()} on a raw {@code Iterator}.
      */
-    private boolean isResultOfRawReceiver(final Expression expression) {
-        Expression value = expression;
-
-        while (value instanceof ParenthesizedExpression) {
-            value = ((ParenthesizedExpression) value).getExpression();
-        }
-
+    private boolean isResultOfRawReceiver(final Expression value) {
+        // There are no parentheses yet: they are inserted after the transformations.
         if (!(value instanceof InvocationExpression) ||
             !(((InvocationExpression) value).getTarget() instanceof MemberReferenceExpression)) {
 
@@ -91,11 +86,7 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
         }
 
         final MemberReferenceExpression target = (MemberReferenceExpression) ((InvocationExpression) value).getTarget();
-        MemberReference reference = value.getUserData(Keys.MEMBER_REFERENCE);
-
-        if (reference == null) {
-            reference = target.getUserData(Keys.MEMBER_REFERENCE);
-        }
+        final MemberReference reference = value.getUserData(Keys.MEMBER_REFERENCE);
 
         // javac types an implicit lambda parameter from the target of the lambda, not as it was inferred here.
         if (isLambdaParameter(target.getTarget())) {

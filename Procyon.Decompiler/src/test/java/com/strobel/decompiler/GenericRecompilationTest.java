@@ -124,4 +124,26 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("intValue()") && code.contains("booleanValue()"));
     }
+
+    /** Where the types are known, the casts stay away and the loops are written as such. */
+    @Test
+    public void addsNoCastWhereTheTypesAreKnown() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static <T> T first(List<T> list) { return list.get(0); }\n" +
+            "    public static String run() {\n" +
+            "        List<String> list = new ArrayList<String>(Arrays.asList(\"ab\", \"c\"));\n" +
+            "        String result = first(list) + list.get(1) + first(list).length();\n" +
+            "        for (String name : list) { result += name.length(); }\n" +
+            "        Set raw = Collections.singleton(\"d\");\n" +
+            "        for (Object item : raw) { result += item.hashCode(); }\n" +
+            "        return result;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(String)"));
+        assertTrue(code, code.contains("for (final String name : list)") && code.contains("for (final Object item : raw)"));
+    }
 }
