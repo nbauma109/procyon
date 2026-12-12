@@ -121,12 +121,11 @@ jobs:
           test -f "$agent"
           # Maven Central may answer "429 Too Many Requests" to the parallel jobs: try again later.
           for attempt in 1 2 3; do
-            # Bisection takes hours on projects with many regressions: run it locally.
             # Each attempt writes its own execution data: a failed one must not add to the file which is uploaded.
             attempt_data="$PWD/roundtrip-attempt-${attempt}.exec"
             rm -f "$attempt_data"
             # A decompiler which timed out can leave no execution data: that attempt does not count.
-            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --coverage-agent "$agent" --coverage-data "$attempt_data" --no-bisect --test-timeout 900 ${DECOMPILER_OPTIONS} && test -s "$attempt_data"; then
+            if python3 roundtrip/roundtrip.py "${PROJECT}" --jar "${jar}" --coverage-agent "$agent" --coverage-data "$attempt_data" --test-timeout 900 ${DECOMPILER_OPTIONS} && test -s "$attempt_data"; then
               mv "$attempt_data" "$PWD/roundtrip.exec"
               exit 0
             fi

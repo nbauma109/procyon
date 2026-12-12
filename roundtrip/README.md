@@ -7,14 +7,16 @@ For each project of [`projects.json`](projects.json), the pipeline:
 
 1. clones the release tag, builds it with Maven and runs its tests (the baseline);
 2. decompiles every top-level class of `target/classes` with Procyon;
-3. recompiles each decompiled source on its own against the original classes,
-   targeting the class file version of the original;
-4. replaces the original classes with the recompiled ones and runs the tests again;
-5. bisects the tests which no longer pass down to the responsible compilation units.
+3. recompiles all the decompiled sources together, against the dependencies only,
+   targeting the newest class file version of the originals;
+4. replaces the original classes with the recompiled ones, builds the tests again
+   against them and runs the whole suite.
 
-A compilation unit which does not recompile (or which has a method that could not be
-decompiled) is a *syntactic* failure. A test which passed on the original classes and
-no longer does is a *semantic* failure: the code compiles but behaves differently.
+**Nothing is tolerated.** No class is left out, no original class stands in for a
+decompiled one, and no test is left out: a test which fails, is skipped or does not run
+counts, whether or not it passes on the original classes. A project without a test
+suite in the pipeline fails too. `javac` may report only the first kind of error of a
+build (syntax errors hide type errors), so fixing failures can reveal further ones.
 
 ## Running
 
@@ -30,7 +32,7 @@ python3 roundtrip/roundtrip.py commons-codec jsoup  # some of them
 The test runs following the baseline time out after three times its duration plus two
 minutes (at most `--test-timeout`), as a decompiler bug can make a test loop forever.
 
-Useful options: `--skip-tests` (stop after recompilation), `--no-bisect`, `--jobs`,
+Useful options: `--skip-tests` (stop after recompilation),
 `--jar` (decompile with another Procyon build), `--decompiler-option` (pass an option on to
 the decompiler, e.g. `--decompiler-option=--merge-variables`; repeatable); see `--help`.
 
@@ -42,14 +44,15 @@ and `logs/`.
 
 The `Decompiler round trip` workflow runs on every push to `master`, and on every pull request
 into it as part of the `Pull request` workflow. It
-builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel
-and without bisection: one with the default settings and one with `--merge-variables`,
+builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel:
+one with the default settings and one with `--merge-variables`,
 `--simplify-member-references`, `--stretch-lines` and `--compiler-target 1.7`. Each job publishes its report in the job summary and as an artifact.
 A job fails when its pipeline cannot complete (clone, build or baseline tests), and
-on any failure of the decompiler: a compilation unit which does not recompile or has a
-method which could not be decompiled, or a test which no longer passes. There is no
-list of tolerated failures. The last step of the job prints each of them, with the
-`javac` message of a unit and the start of one failure of a test class.
+on anything short of the above: a compilation unit which does not recompile or has a
+method which could not be decompiled, a test which does not pass, or a test suite which
+was not run. There is no list of tolerated failures. The last step of the job prints
+each of them, with the `javac` message of a unit and the start of one failure of a test
+class.
 
 After a run, `python3 roundtrip/roundtrip.py --check [projects]` does the same check
 locally.
@@ -66,8 +69,8 @@ the JDK which builds, tests and recompiles a project needing more than Java 8, r
 17 and 21.
 
 For a project which cannot be built this way, such as a Gradle one, `artifact` (Maven
-coordinates) replaces `repo` and `ref`: the published jar is decompiled and recompiled, and no
-tests are run.
+coordinates) replaces `repo` and `ref`: the published jar is decompiled and recompiled. No
+tests are run, so such a job fails until the pipeline can run the project's suite.
 
 `ecj` is a version of the Eclipse compiler (`org.eclipse.jdt:ecj`): the classes of `src/main/java`
 are compiled again with it after the Maven build, and the baseline runs on those.
