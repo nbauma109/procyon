@@ -63,6 +63,8 @@ public class AstMethodBodyBuilder {
     private final DecompilerContext _context;
     private final ReceiverSpecialization _receiverSpecialization;
     private final Set<Variable> _localVariablesToDefine = new LinkedHashSet<>();
+    // The exception types of the handlers around the statements being transformed.
+    private final Deque<List<TypeReference>> _handledTypes = new ArrayDeque<>();
     private final Set<Variable> _widenedVariables = new HashSet<>();
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
@@ -676,7 +678,15 @@ public class AstMethodBodyBuilder {
 
             final TryCatchStatement tryCatch = new TryCatchStatement( Expression.MYSTERY_OFFSET);
 
+            final List<TypeReference> handledTypes = new ArrayList<>();
+
+            for (final CatchBlock catchBlock : catchBlocks) {
+                handledTypes.addAll(catchBlock.getCaughtTypes());
+            }
+
+            _handledTypes.push(handledTypes);
             tryCatch.setTryBlock(transformBlock(tryCatchNode.getTryBlock()));
+            _handledTypes.pop();
 
             for (final CatchBlock catchBlock : catchBlocks) {
                 final CatchClause catchClause = new CatchClause(transformBlock(catchBlock));
@@ -3055,8 +3065,12 @@ public class AstMethodBodyBuilder {
         final TypeReference type = result != null ? result.getType() : null;
         final MethodDefinition method = _context.getCurrentMethod();
 
+        // A handler around the statement which may take the value needs it as it is: after the cast, javac
+        // would find that the handler is never reached.
         if (type == null || method == null || type.isGenericParameter() || !isCheckedException(type) ||
-            any(method.getThrownTypes(), t -> !t.isGenericParameter() && MetadataHelper.isAssignableFrom(t, type))) {
+            any(method.getThrownTypes(), t -> !t.isGenericParameter() && MetadataHelper.isAssignableFrom(t, type)) ||
+            any(_handledTypes, handled -> any(handled, t -> MetadataHelper.isAssignableFrom(t, type) ||
+                                                            MetadataHelper.isAssignableFrom(type, t)))) {
 
             return thrown;
         }
