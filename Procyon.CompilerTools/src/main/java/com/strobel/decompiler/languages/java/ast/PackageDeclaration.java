@@ -34,6 +34,11 @@ public class PackageDeclaration extends AstNode {
         return NodeType.UNKNOWN;
     }
 
+    /** The annotations of the package, which only a {@code package-info} unit declares. */
+    public final AstNodeCollection<Annotation> getAnnotations() {
+        return getChildrenByRole(Roles.ANNOTATION);
+    }
+
     public final JavaTokenNode getPackageToken() {
         return getChildByRole(Roles.PACKAGE_KEYWORD);
     }

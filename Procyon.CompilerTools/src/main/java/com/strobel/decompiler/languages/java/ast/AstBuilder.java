@@ -129,6 +129,11 @@ public final class AstBuilder {
             }
         }
 
+        if ("package-info".equals(type.getSimpleName())) {
+            addPackage(type);
+            return;
+        }
+
         final EntityDeclaration astType = createType(type);
         final String packageName = type.getPackageName();
 
@@ -142,6 +147,36 @@ public final class AstBuilder {
         }
 
         _compileUnit.addChild(astType, CompilationUnit.TYPE_ROLE);
+    }
+
+    /** A {@code package-info} class declares no type, only its package and the annotations of the package. */
+    private void addPackage(final TypeDefinition type) {
+        final String packageName = type.getPackageName();
+
+        if (StringUtilities.isNullOrWhitespace(packageName)) {
+            return;
+        }
+
+        final TypeDefinition oldCurrentType = _context.getCurrentType();
+
+        _context.setCurrentType(type);
+
+        try {
+            final PackageDeclaration declaration = new PackageDeclaration(packageName);
+
+            declaration.putUserData(Keys.PACKAGE_REFERENCE, PackageReference.parse(packageName));
+
+            // Before its annotations, so that the imports which they need are added after it.
+            _compileUnit.insertChildBefore(_packagePlaceholder, declaration, Roles.PACKAGE);
+            _packagePlaceholder.remove();
+
+            for (final CustomAnnotation annotation : type.getAnnotations()) {
+                declaration.getAnnotations().add(createAnnotation(annotation));
+            }
+        }
+        finally {
+            _context.setCurrentType(oldCurrentType);
+        }
     }
 
     public final TypeDeclaration createType(final TypeDefinition type) {
