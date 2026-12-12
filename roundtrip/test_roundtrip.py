@@ -384,6 +384,68 @@ class GateTests(unittest.TestCase):
                              roundtrip.failure_samples(directory, ["a.T#bad"]))
 
 
+def report_of(failures=(), not_passing=None, **extra):
+    result = {"failures": {unit: {} for unit in failures}, "incomplete": []}
+    if not_passing is not None:
+        result["tests"] = {"completed": True, "not_passing": list(not_passing)}
+    result.update(extra)
+    return result
+
+
+class DifferentialTests(unittest.TestCase):
+    def test_counts_only_what_the_change_adds_as_new(self):
+        new, fixed, revealed = roundtrip.diff_issues(report_of(["a/B", "a/C"]), report_of(["a/C", "a/D"]))
+        self.assertEqual((["class a/D"], ["class a/B"], []), (new, fixed, revealed))
+        base = report_of(not_passing=["T#a"])
+        self.assertEqual(["test T#b"], roundtrip.diff_issues(base, report_of(not_passing=["T#a", "T#b"]))[0])
+
+    def test_does_not_blame_the_change_for_what_the_base_could_not_see(self):
+        self.assertEqual(([], [], ["class a/D"]),
+                         roundtrip.diff_issues(report_of(partial=True), report_of(["a/D"])))
+        new, fixed, revealed = roundtrip.diff_issues(report_of(["a/B"]), report_of(not_passing=["T#a"]))
+        self.assertEqual(([], ["class a/B"], ["test T#a"]), (new, fixed, revealed))
+
+    def test_fails_when_the_tests_no_longer_run(self):
+        self.assertIn("the test suite no longer runs",
+                      roundtrip.diff_issues(report_of(not_passing=[]), report_of(["a/B"]))[0])
+
+    def test_marks_each_job_and_the_whole(self):
+        current = {"p (default)": report_of(["a/B"]), "p (options)": report_of()}
+        base = {"p (default)": report_of(), "p (options)": report_of()}
+        expected = ["p (default)", "p (options)"]
+        passed, markdown = roundtrip.differential_report(current, base, expected, {"p"}, "0123456789")
+        self.assertFalse(passed)
+        self.assertIn("## :x: Decompiler round trip", markdown)
+        self.assertIn("**1 new issues**, 0 fixed, compared with `01234567`. Issues: 0 → **1**, target 0.", markdown)
+        self.assertIn("| :x: | p (default) | 0 → 1 | not run → not run | 1 | 0 |", markdown)
+        self.assertIn("| :white_check_mark: | p (options) |", markdown)
+        self.assertTrue(roundtrip.differential_report(base, current, expected, {"p"}, "x")[0])
+
+    def test_needs_every_result(self):
+        head = {"p (default)": report_of()}
+        expected = ["p (default)"]
+        self.assertFalse(roundtrip.differential_report({}, {}, expected, {"p"}, "x")[0])
+        self.assertFalse(roundtrip.differential_report(head, {}, expected, {"p"}, "x")[0])
+        # A new project has nothing to compare with, and neither has a base branch without results.
+        self.assertTrue(roundtrip.differential_report(head, {}, expected, set(), "x")[0])
+        self.assertTrue(roundtrip.differential_report(head, None, expected, {"p"}, "")[0])
+
+    def test_reads_the_reports_of_the_jobs_and_writes_the_comment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for variant in ("default", "options"):
+                write(os.path.join(directory, "head", "roundtrip-issues-p-%s" % variant, "report.json"),
+                      json.dumps(report_of()).encode())
+            config = os.path.join(directory, "projects.json")
+            write(config, b'{"p": {}}')
+            markdown = os.path.join(directory, "diff.md")
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = roundtrip.main(["--config", config, "--diff", os.path.join(directory, "head"),
+                                       "--markdown", markdown])
+            self.assertEqual(0, code)
+            with open(markdown, encoding="utf-8") as stream:
+                self.assertTrue(stream.read().startswith("<!-- roundtrip-differential -->"))
+
+
 class ReportingTests(unittest.TestCase):
     def test_renders_results_and_errors(self):
         markdown = roundtrip.render_markdown([

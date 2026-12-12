@@ -21,6 +21,10 @@ jobs:
 
   round-trip:
     if: github.base_ref == 'master'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
     uses: ./.github/workflows/roundtrip.yml
 
   static-analysis:

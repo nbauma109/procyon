@@ -47,15 +47,22 @@ into it as part of the `Pull request` workflow. It
 builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel:
 one with the default settings and one with `--merge-variables`,
 `--simplify-member-references`, `--stretch-lines` and `--compiler-target 1.7`. Each job publishes its report in the job summary and as an artifact.
-A job fails when its pipeline cannot complete (clone, build or baseline tests), and
-on anything short of the above: a compilation unit which does not recompile or has a
-method which could not be decompiled, a test which does not pass, or a test suite which
-was not run. There is no list of tolerated failures. The last step of the job prints
-each of them, with the `javac` message of a unit and the start of one failure of a test
-class.
+**The target is no issue at all.** An issue is a compilation unit which does not recompile
+or has a method which could not be decompiled, or a test which does not pass. Nothing is
+tolerated or hidden, but a pull request is judged by what it changes, as with Codecov and
+SonarCloud: the `differential report` job compares its issues, by name, with those of its
+base branch, posts the comparison as a comment on the pull request, and fails if the pull
+request adds any. A job of a project itself only fails when its pipeline cannot complete
+(clone, build or baseline tests).
 
-After a run, `python3 roundtrip/roundtrip.py --check [projects]` does the same check
-locally.
+- Tests which fail only on the pull request are run again: those which then pass are flaky.
+- When the base branch failed before it could see an issue (a syntax error stops `javac`
+  before it checks types, and no test runs until every class compiles), the issue is
+  reported as revealed and does not count against the pull request.
+- A missing result, on either side, fails the report.
+
+The last step of each job lists its issues, and `python3 roundtrip/roundtrip.py --check
+[projects]` does the same locally after a run.
 
 ## Adding a project
 

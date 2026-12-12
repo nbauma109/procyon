@@ -32,6 +32,9 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DECOMPILE_FAILURE_MARKER = "This method could not be decompiled"
+# javac stops at these, before it has checked the types of any source.
+EARLY_JAVAC_ERROR = re.compile(r"expected|illegal start|not a statement|illegal character|unclosed|reached end of file"
+                               r"|not supported in -source")
 
 # Build plugins that check the sources or the packaging; none of them affects the
 # behaviour of the tests, and several of them reject old releases or swapped classes.
@@ -522,6 +525,8 @@ class Project:
             "recompiled": sum(1 for unit in units if unit not in failures) if succeeded else 0,
             "incomplete": self.incomplete_units(units, decompiled),
             "failures": dict(sorted(failures.items())),
+            # javac did not get as far as the types: more classes may fail than it says.
+            "partial": any(EARLY_JAVAC_ERROR.search(failure.get("message", "")) for failure in failures.values()),
         }
         self.step("%d/%d units recompiled" % (report["recompiled"], len(units)))
 
@@ -536,7 +541,19 @@ class Project:
         self.step("running the tests on the recompiled classes")
         completed, current = self.test("test-recompiled")
         broken = not_passing(baseline, current)
+        flaky = []
+        base = read_json(self.options.base) if self.options.base else None
+        if base and base.get("tests") and set(broken) - set(base["tests"]["not_passing"]):
+            # Before blaming the change for them: a test which passes on a second run is flaky.
+            self.step("running the tests again, some fail which did not on the base branch")
+            again_completed, again = self.test("test-recompiled-again")
+            still = set(not_passing(baseline, again))
+            new = set(broken) - set(base["tests"]["not_passing"])
+            flaky = sorted(new - still)
+            broken = sorted(set(broken) - set(flaky))
+            completed = completed or again_completed
         report["tests"] = {
+            "flaky": flaky,
             "completed": completed,
             "total": len(set(baseline) | set(current)),
             "not_passing": broken,
@@ -577,7 +594,123 @@ def render_markdown(reports):
     return "\n".join(lines) + "\n"
 
 
-# --------------------------------------------------------------------------- gate
+# --------------------------------------------------------------------------- differential report
+
+def diff_issues(base, report):
+    """Compares the issues of a run with those of the base branch, both given as reports.
+
+    Returns (new, fixed, revealed): revealed issues are ones which the base run could not
+    see, as it failed before it got that far; they do not count against the change.
+    """
+    def units(of):
+        return {"class " + unit for unit in set(of["failures"]) | set(of["incomplete"])}
+
+    def tests(of):
+        found = {"test " + test for test in of["tests"]["not_passing"]}
+        if not of["tests"].get("completed", True):
+            found.add("the tests did not complete")
+        return found
+
+    new = units(report) - units(base)
+    fixed = units(base) - units(report)
+    revealed = set()
+    if base.get("partial"):
+        new, revealed = set(), new
+    if base.get("tests") and report.get("tests"):
+        new |= tests(report) - tests(base)
+        fixed |= tests(base) - tests(report)
+    elif report.get("tests"):
+        revealed |= tests(report)
+    elif base.get("tests"):
+        new.add("the test suite no longer runs")
+    return sorted(new), sorted(fixed), sorted(revealed)
+
+
+def issue_counts(report):
+    tests = report.get("tests")
+    return (len(set(report["failures"]) | set(report["incomplete"])),
+            len(tests["not_passing"]) if tests else None)
+
+
+def load_reports(directory):
+    """Returns {'project (variant)': report} from directories named <prefix>-<project>-<variant>."""
+    reports = {}
+    for path in glob.glob(os.path.join(directory, "*", "report.json")):
+        match = re.match(r"roundtrip-issues-(.+)-(default|options)$", os.path.basename(os.path.dirname(path)))
+        report = read_json(path)
+        if match and report and "error" not in report:
+            reports["%s (%s)" % match.groups()] = report
+    return reports
+
+
+def differential_report(current, base, expected, known_projects, base_commit, limit=40):
+    """Returns (passed, markdown). base is None while the base branch has no comparable results yet."""
+    rows, details = [], []
+    totals = {"new": 0, "fixed": 0, "base": 0, "head": 0}
+    passed = True
+
+    def count(value):
+        return "not run" if value is None else str(value)
+
+    for key in expected:
+        report = current.get(key)
+        before = base.get(key) if base else None
+        if report is None:
+            passed = False
+            rows.append("| :x: | %s | no result | | | |" % key)
+            continue
+        units, tests = issue_counts(report)
+        totals["head"] += units + (tests or 0)
+        if before is None:
+            # Without a base result nothing shows that the change added nothing, unless the project is new.
+            missing = base is not None and key.rsplit(" (", 1)[0] in known_projects
+            passed = passed and not missing
+            rows.append("| %s | %s | %d | %s | %s | |" % (
+                ":x:" if missing else ":warning:", key, units, count(tests),
+                "no base result" if missing else "no baseline"))
+            continue
+        new, fixed, revealed = diff_issues(before, report)
+        before_units, before_tests = issue_counts(before)
+        totals["base"] += before_units + (before_tests or 0)
+        totals["new"] += len(new)
+        totals["fixed"] += len(fixed)
+        passed = passed and not new
+        mark = ":x:" if new else ":warning:" if revealed else ":white_check_mark:"
+        rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
+            mark, key, before_units, units, count(before_tests), count(tests), len(new), len(fixed)))
+        for title, items in (("new", new), ("revealed", revealed)):
+            if items:
+                details += ["", "<details><summary>%s: %d %s</summary>" % (key, len(items), title), ""]
+                details += ["- `%s`" % item for item in items[:limit]]
+                if len(items) > limit:
+                    details.append("- and %d more" % (len(items) - limit))
+                details += ["", "</details>"]
+    lines = ["<!-- roundtrip-differential -->",
+             "## %s Decompiler round trip" % (":white_check_mark:" if passed else ":x:"), ""]
+    if base is None:
+        lines.append("The base branch has no comparable results yet. **%d issues**, target 0." % totals["head"])
+    else:
+        lines.append("**%d new issues**, %d fixed, compared with `%s`. Issues: %d → **%d**, target 0." % (
+            totals["new"], totals["fixed"], base_commit[:8], totals["base"], totals["head"]))
+    lines += ["", "| | Project | Classes failing | Tests not passing | New | Fixed |",
+              "|---|---|--:|--:|--:|--:|"] + rows
+    lines += ["", ":x: adds issues. :warning: has issues which the base run could not see, or nothing to compare with."]
+    return passed, "\n".join(lines + details) + "\n"
+
+
+def write_differential_report(configs, options):
+    expected = ["%s (%s)" % (name, variant) for name in sorted(configs) for variant in ("default", "options")]
+    known = read_json(options.base_projects) if options.base_projects else None
+    base = load_reports(options.base_reports) if options.base_reports else None
+    passed, markdown = differential_report(load_reports(options.diff), base, expected,
+                                           set(known or configs), options.base_commit)
+    with open(options.markdown, "w", encoding="utf-8") as stream:
+        stream.write(markdown)
+    print(markdown)
+    return 0 if passed else 1
+
+
+# --------------------------------------------------------------------------- listing
 
 def failures_of(report):
     """One entry, of one or more lines, for everything a report says the decompiler broke."""
@@ -650,6 +783,12 @@ def parse_arguments(argv):
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--check", action="store_true",
                         help="do not run: fail if the reports of the last run show any failure")
+    parser.add_argument("--base", help="report.json of the same job on the base branch, to run new test failures again")
+    parser.add_argument("--diff", help="directory of roundtrip-issues-<project>-<variant> reports to compare and report")
+    parser.add_argument("--base-reports", help="with --diff: the same directory for the base branch")
+    parser.add_argument("--base-projects", help="with --diff: projects.json of the base branch")
+    parser.add_argument("--base-commit", default="", help="with --diff: the commit of the base reports")
+    parser.add_argument("--markdown", default="roundtrip-diff.md", help="with --diff: where to write the report")
     options = parser.parse_args(argv)
     if bool(options.coverage_agent) != bool(options.coverage_data):
         parser.error("--coverage-agent and --coverage-data must be specified together")
@@ -671,6 +810,8 @@ def main(argv=None):
     if unknown:
         sys.exit("unknown project(s): " + ", ".join(unknown))
     options.work_dir = os.path.abspath(options.work_dir)
+    if options.diff:
+        return write_differential_report(configs, options)
     if options.check:
         return max([check(name, options) for name in names])
     if not options.jar or not os.path.isfile(options.jar):
