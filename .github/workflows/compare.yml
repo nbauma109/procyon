@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(needs.build.outputs.projects) }}
+        project: [ commons-math3, jsoup ]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v6
@@ -82,35 +82,13 @@ jobs:
               sleep $(( attempt * 120 ))
             done
           }
-          for version in old new; do run "$version" --skip-tests; done
-          python3 -c 'import json,os; n=os.environ["PROJECT"]; a,b=(set(json.load(open("build/%s/%s/report.json"%(v,n)))["compiled"]) for v in ("old","new")); json.dump(sorted(a&b),open("common.json","w")); print("common units",len(a&b))'
-          export ONLY_UNITS="$PWD/common.json"
-          # Twice each: a test which does not fail both times is flaky, not a difference.
+          # Which test classes start and never finish: the hang behind the time limit.
           for version in old new; do
             run "$version"
-            cp "build/${version}/${PROJECT}/report.json" "first-${version}.json"
-            run "$version"
+            log="build/${version}/${PROJECT}/logs/test-recompiled.log"
+            echo "== ${version}: started, never finished"
+            comm -23 <(sed -nE 's/.*Running ([A-Za-z0-9_.$]+).*/\1/p' "$log" | sort -u) \
+                     <(sed -nE 's/.*Tests run:.* (-|--) in ([A-Za-z0-9_.$]+).*/\2/p; s/.*Tests run:.* in ([A-Za-z0-9_.$]+)$/\1/p' "$log" | sort -u) | sed "s/^/HANG ${version} /"
+            echo "== ${version}: last lines"
+            grep -E "Running |Tests run:|timed out" "$log" | tail -8 | sed "s/^/TAIL ${version} /"
           done
-      - name: Compare by name
-        env:
-          PROJECT: ${{ matrix.project }}
-        run: |
-          python3 - <<'PY'
-          import json, os
-          name = os.environ["PROJECT"]
-          old, new = (json.load(open("build/%s/%s/report.json" % (v, name))) for v in ("old", "new"))
-          first_old, first_new = (json.load(open("first-%s.json" % v)) for v in ("old", "new"))
-          def broken(report):
-              return set(report["failures"]) | set(report["incomplete"])
-          def regressed(report):
-              return set(report.get("tests", {}).get("regressions", []))
-          for label, of in (("UNIT", broken), ("TEST", regressed)):
-              before, after = of(old), of(new)
-              if label == "TEST":
-                  before, after = before | of(first_old), after & of(first_new)
-              for item in sorted(after - before):
-                  detail = new["failures"].get(item, {}).get("message", "") if label == "UNIT" else ""
-                  print("WORSE %s %s %s %s" % (label, name, item, detail))
-              print("SUMMARY %s %s old=%d new=%d worse=%d better=%d" % (
-                  label, name, len(before), len(after), len(after - before), len(before - after)))
-          PY
