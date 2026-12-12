@@ -331,6 +331,7 @@ class ProjectTests(unittest.TestCase):
         self.assertFalse(succeeded)
         self.assertEqual(["a/B"], list(failures))
         self.assertEqual("B.java:3: cannot find symbol", failures["a/B"]["message"])
+        self.assertEqual(2, failures["a/B"]["errors"])
         with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "javac: bad flag")):
             self.assertEqual(["(javac)"], list(self.project.recompile({"a/B": []}, decompiled)[1]))
 
@@ -354,7 +355,7 @@ class GateTests(unittest.TestCase):
     def test_fails_on_any_broken_unit(self):
         code, output = self.check(failures={"a/B": {"status": "failed", "message": "B.java:1: oops"}})
         self.assertEqual(1, code)
-        self.assertIn("unit a/B failed: B.java:1: oops", output)
+        self.assertIn("unit a/B failed, 1 errors: B.java:1: oops", output)
         self.assertEqual(1, self.check(incomplete=["a/C"])[0])
 
     def test_fails_on_any_test_not_passing_and_shows_why(self):
@@ -385,7 +386,8 @@ class GateTests(unittest.TestCase):
 
 
 def report_of(failures=(), not_passing=None, **extra):
-    result = {"failures": {unit: {} for unit in failures}, "incomplete": []}
+    units = failures if isinstance(failures, dict) else {unit: {} for unit in failures}
+    result = {"failures": units, "incomplete": []}
     if not_passing is not None:
         result["tests"] = {"completed": True, "not_passing": list(not_passing)}
     result.update(extra)
@@ -395,15 +397,23 @@ def report_of(failures=(), not_passing=None, **extra):
 class DifferentialTests(unittest.TestCase):
     def test_counts_only_what_the_change_adds_as_new(self):
         new, fixed, revealed = roundtrip.diff_issues(report_of(["a/B", "a/C"]), report_of(["a/C", "a/D"]))
-        self.assertEqual((["class a/D"], ["class a/B"], []), (new, fixed, revealed))
+        self.assertEqual(({"class a/D": 1}, {"class a/B": 1}, {}), (new, fixed, revealed))
         base = report_of(not_passing=["T#a"])
-        self.assertEqual(["test T#b"], roundtrip.diff_issues(base, report_of(not_passing=["T#a", "T#b"]))[0])
+        self.assertEqual({"test T#b": 1}, roundtrip.diff_issues(base, report_of(not_passing=["T#a", "T#b"]))[0])
+
+    def test_counts_every_error_not_the_classes(self):
+        base = report_of(failures={"a/B": {"errors": 5}})
+        head = report_of(failures={"a/B": {"errors": 7}}, incomplete=["a/C"], markers={"a/C": 2})
+        new, fixed, _ = roundtrip.diff_issues(base, head)
+        self.assertEqual(({"class a/B": 2, "class a/C": 2}, {}), (new, fixed))
+        self.assertEqual((9, None), roundtrip.issue_counts(head))
+        self.assertEqual({"class a/B": 4}, roundtrip.diff_issues(base, report_of(failures={"a/B": {"errors": 1}}))[1])
 
     def test_does_not_blame_the_change_for_what_the_base_could_not_see(self):
-        self.assertEqual(([], [], ["class a/D"]),
+        self.assertEqual(({}, {}, {"class a/D": 1}),
                          roundtrip.diff_issues(report_of(partial=True), report_of(["a/D"])))
         new, fixed, revealed = roundtrip.diff_issues(report_of(["a/B"]), report_of(not_passing=["T#a"]))
-        self.assertEqual(([], ["class a/B"], ["test T#a"]), (new, fixed, revealed))
+        self.assertEqual(({}, {"class a/B": 1}, {"test T#a": 1}), (new, fixed, revealed))
 
     def test_fails_when_the_tests_no_longer_run(self):
         self.assertIn("the test suite no longer runs",
@@ -416,7 +426,7 @@ class DifferentialTests(unittest.TestCase):
         passed, markdown = roundtrip.differential_report(current, base, expected, {"p"}, "0123456789")
         self.assertFalse(passed)
         self.assertIn("## :x: Decompiler round trip", markdown)
-        self.assertIn("**1 new issues**, 0 fixed, compared with `01234567`. Issues: 0 → **1**, target 0.", markdown)
+        self.assertIn("**1 new errors**, 0 fixed, compared with `01234567`. Errors: 0 → **1**, target 0.", markdown)
         self.assertIn("| :x: | p (default) | 0 → 1 | not run → not run | 1 | 0 |", markdown)
         self.assertIn("| :white_check_mark: | p (options) |", markdown)
         self.assertTrue(roundtrip.differential_report(base, current, expected, {"p"}, "x")[0])

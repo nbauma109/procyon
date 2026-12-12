@@ -16,6 +16,7 @@ Only the Python standard library is used.
 """
 
 import argparse
+import collections
 import concurrent.futures
 import glob
 import json
@@ -470,7 +471,9 @@ class Project:
         with open(arguments, "w", encoding="utf-8") as stream:
             stream.write("".join('"%s"\n' % source.replace("\\", "/") for source in sorted(sources)))
         command = [self.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
-                   "-Xmaxerrs", "100000", "-Xpkginfo:always", "-source", release, "-target", release,
+                   "-Xmaxerrs", "100000", "-Xpkginfo:always",
+                   # Report all errors: by default javac skips the flow checks once types are wrong.
+                   "-XDshouldStopPolicy=FLOW", "-XDshould-stop.at=FLOW", "-source", release, "-target", release,
                    "-sourcepath", "", "-d", destination]
         if self.dependencies:
             command += ["-cp", os.pathsep.join(self.dependencies)]
@@ -478,9 +481,12 @@ class Project:
         if code != 0:
             for match in JAVAC_ERROR.finditer(output):
                 unit = sources.get(os.path.normpath(match.group("file")))
-                if unit and unit not in failures:
+                if not unit:
+                    continue
+                if unit not in failures:
                     message, category = classify_javac_output(match.group(0))
-                    failures[unit] = {"status": "compile-error", "message": message, "category": category}
+                    failures[unit] = {"status": "compile-error", "message": message, "category": category, "errors": 0}
+                failures[unit]["errors"] += 1
             if not any(failure["status"] == "compile-error" for failure in failures.values()):
                 message, category = classify_javac_output(output)
                 failures["(javac)"] = {"status": "compile-error", "message": message, "category": category}
@@ -492,14 +498,15 @@ class Project:
         return code == 0, failures
 
     def incomplete_units(self, units, decompiled):
-        """The units with a method which the decompiler gave up on."""
-        found = []
+        """The units with methods which the decompiler gave up on, and how many."""
+        found = {}
         for unit in sorted(units):
             source = os.path.join(decompiled, unit + ".java")
             if os.path.isfile(source):
                 with open(source, encoding="utf-8", errors="replace") as stream:
-                    if DECOMPILE_FAILURE_MARKER in stream.read():
-                        found.append(unit)
+                    markers = stream.read().count(DECOMPILE_FAILURE_MARKER)
+                    if markers:
+                        found[unit] = markers
         return found
 
     def run(self):
@@ -517,13 +524,15 @@ class Project:
 
         decompiled = self.decompile(units)
         succeeded, failures = self.recompile(units, decompiled)
+        incomplete = self.incomplete_units(units, decompiled)
         report = {
             "project": self.name,
             "ref": artifact or self.config["ref"],
             "units": len(units),
             # javac writes nothing usable when any source fails.
             "recompiled": sum(1 for unit in units if unit not in failures) if succeeded else 0,
-            "incomplete": self.incomplete_units(units, decompiled),
+            "incomplete": sorted(incomplete),
+            "markers": incomplete,
             "failures": dict(sorted(failures.items())),
             # javac did not get as far as the types: more classes may fail than it says.
             "partial": any(EARLY_JAVAC_ERROR.search(failure.get("message", "")) for failure in failures.values()),
@@ -596,40 +605,47 @@ def render_markdown(reports):
 
 # --------------------------------------------------------------------------- differential report
 
+def errors_of(report):
+    """Returns {issue: number of errors}: compile errors and methods given up on by class, and tests."""
+    found = collections.Counter()
+    for unit, failure in report["failures"].items():
+        found["class " + unit] += failure.get("errors", 1)
+    for unit in report["incomplete"]:
+        found["class " + unit] += report.get("markers", {}).get(unit, 1)
+    return found
+
+
+def test_errors(report):
+    found = collections.Counter("test " + test for test in report["tests"]["not_passing"])
+    if not report["tests"].get("completed", True):
+        found["the tests did not complete"] = 1
+    return found
+
+
 def diff_issues(base, report):
-    """Compares the issues of a run with those of the base branch, both given as reports.
+    """Compares the errors of a run with those of the base branch, both given as reports.
 
-    Returns (new, fixed, revealed): revealed issues are ones which the base run could not
-    see, as it failed before it got that far; they do not count against the change.
+    Returns (new, fixed, revealed) Counters of errors: revealed ones are those which the base
+    run could not see, as it failed before it got that far; they do not count against the change.
     """
-    def units(of):
-        return {"class " + unit for unit in set(of["failures"]) | set(of["incomplete"])}
-
-    def tests(of):
-        found = {"test " + test for test in of["tests"]["not_passing"]}
-        if not of["tests"].get("completed", True):
-            found.add("the tests did not complete")
-        return found
-
-    new = units(report) - units(base)
-    fixed = units(base) - units(report)
-    revealed = set()
+    before, after = errors_of(base), errors_of(report)
+    new, fixed, revealed = after - before, before - after, collections.Counter()
     if base.get("partial"):
-        new, revealed = set(), new
+        new, revealed = revealed, new
     if base.get("tests") and report.get("tests"):
-        new |= tests(report) - tests(base)
-        fixed |= tests(base) - tests(report)
+        new += test_errors(report) - test_errors(base)
+        fixed += test_errors(base) - test_errors(report)
     elif report.get("tests"):
-        revealed |= tests(report)
+        revealed += test_errors(report)
     elif base.get("tests"):
-        new.add("the test suite no longer runs")
-    return sorted(new), sorted(fixed), sorted(revealed)
+        new["the test suite no longer runs"] += 1
+    return new, fixed, revealed
 
 
 def issue_counts(report):
+    """(errors of the classes, tests not passing or None if the tests did not run)"""
     tests = report.get("tests")
-    return (len(set(report["failures"]) | set(report["incomplete"])),
-            len(tests["not_passing"]) if tests else None)
+    return sum(errors_of(report).values()), sum(test_errors(report).values()) if tests else None
 
 
 def load_reports(directory):
@@ -672,29 +688,30 @@ def differential_report(current, base, expected, known_projects, base_commit, li
         new, fixed, revealed = diff_issues(before, report)
         before_units, before_tests = issue_counts(before)
         totals["base"] += before_units + (before_tests or 0)
-        totals["new"] += len(new)
-        totals["fixed"] += len(fixed)
+        added = sum(new.values())
+        totals["new"] += added
+        totals["fixed"] += sum(fixed.values())
         passed = passed and not new
         mark = ":x:" if new else ":warning:" if revealed else ":white_check_mark:"
         rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
-            mark, key, before_units, units, count(before_tests), count(tests), len(new), len(fixed)))
+            mark, key, before_units, units, count(before_tests), count(tests), added, sum(fixed.values())))
         for title, items in (("new", new), ("revealed", revealed)):
             if items:
-                details += ["", "<details><summary>%s: %d %s</summary>" % (key, len(items), title), ""]
-                details += ["- `%s`" % item for item in items[:limit]]
+                details += ["", "<details><summary>%s: %d %s</summary>" % (key, sum(items.values()), title), ""]
+                details += ["- `%s`: %d" % (item, number) for item, number in sorted(items.items())[:limit]]
                 if len(items) > limit:
                     details.append("- and %d more" % (len(items) - limit))
                 details += ["", "</details>"]
     lines = ["<!-- roundtrip-differential -->",
              "## %s Decompiler round trip" % (":white_check_mark:" if passed else ":x:"), ""]
     if base is None:
-        lines.append("The base branch has no comparable results yet. **%d issues**, target 0." % totals["head"])
+        lines.append("The base branch has no comparable results yet. **%d errors**, target 0." % totals["head"])
     else:
-        lines.append("**%d new issues**, %d fixed, compared with `%s`. Issues: %d → **%d**, target 0." % (
+        lines.append("**%d new errors**, %d fixed, compared with `%s`. Errors: %d → **%d**, target 0." % (
             totals["new"], totals["fixed"], base_commit[:8], totals["base"], totals["head"]))
-    lines += ["", "| | Project | Classes failing | Tests not passing | New | Fixed |",
+    lines += ["", "| | Project | Compile errors | Tests not passing | New | Fixed |",
               "|---|---|--:|--:|--:|--:|"] + rows
-    lines += ["", ":x: adds issues. :warning: has issues which the base run could not see, or nothing to compare with."]
+    lines += ["", ":x: adds errors. :warning: has errors which the base run could not see, or nothing to compare with."]
     return passed, "\n".join(lines + details) + "\n"
 
 
@@ -716,7 +733,8 @@ def failures_of(report):
     """One entry, of one or more lines, for everything a report says the decompiler broke."""
     found = []
     for unit, failure in sorted(report["failures"].items()):
-        found.append("unit %s %s: %s" % (unit, failure.get("status"), failure.get("message")))
+        found.append("unit %s %s, %d errors: %s" % (unit, failure.get("status"), failure.get("errors", 1),
+                                                   failure.get("message")))
     for unit in report["incomplete"]:
         found.append("unit %s has methods which could not be decompiled" % unit)
     tests = report.get("tests")

@@ -47,12 +47,12 @@ into it as part of the `Pull request` workflow. It
 builds the decompiler once, then runs two jobs per project of `projects.json`, in parallel:
 one with the default settings and one with `--merge-variables`,
 `--simplify-member-references`, `--stretch-lines` and `--compiler-target 1.7`. Each job publishes its report in the job summary and as an artifact.
-**The target is no issue at all.** An issue is a compilation unit which does not recompile
-or has a method which could not be decompiled, or a test which does not pass. Nothing is
+**The target is no error at all.** Errors are counted one by one: each `javac` error, each
+method which could not be decompiled, and each test which does not pass. Nothing is
 tolerated or hidden, but a pull request is judged by what it changes, as with Codecov and
-SonarCloud: the `differential report` job compares its issues, by name, with those of its
-base branch, posts the comparison as a comment on the pull request, and fails if the pull
-request adds any. A job of a project itself only fails when its pipeline cannot complete
+SonarCloud: the `differential report` job compares the errors of each class and each
+test with those of its base branch, posts the comparison as a comment on the pull request,
+and fails if the pull request adds any, also to a class which already fails. A job of a project itself only fails when its pipeline cannot complete
 (clone, build or baseline tests).
 
 - Tests which fail only on the pull request are run again: those which then pass are flaky.
