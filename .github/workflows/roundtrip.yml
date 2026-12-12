@@ -173,11 +173,10 @@ jobs:
           if-no-files-found: error
 
       # Last, so that the reports and the execution data are uploaded whatever it says.
-      - name: Fail on new recompilation failures and test regressions
+      - name: Fail on recompilation failures and test regressions
         env:
           PROJECT: ${{ matrix.project }}
-          DECOMPILER_OPTIONS: ${{ matrix.decompiler-options }}
-        run: python3 roundtrip/roundtrip.py "${PROJECT}" --check ${DECOMPILER_OPTIONS}
+        run: python3 roundtrip/roundtrip.py "${PROJECT}" --check
 
   aggregate-coverage:
     needs: [prepare, decompiler, round-trip]

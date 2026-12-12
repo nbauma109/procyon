@@ -326,45 +326,47 @@ class ProjectTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
-    REPORT = {"failures": {"a/B": {}}, "incomplete": ["a/C"],
-              "tests": {"regressions": ["a.BTest#one", "a.BTest#two"]}}
+    CLEAN = {"failures": {}, "incomplete": [], "tests": {"completed": True, "regressions": []}}
 
-    def check(self, known=None, report=None, *arguments):
+    def check(self, **changes):
         with tempfile.TemporaryDirectory() as directory:
-            write(os.path.join(directory, "work", "p", "report.json"),
-                  json.dumps(report or self.REPORT).encode())
-            if known is not None:
-                write(os.path.join(directory, "known", "p.json"), json.dumps(known).encode())
+            write(os.path.join(directory, "p", "report.json"), json.dumps(dict(self.CLEAN, **changes)).encode())
             config = os.path.join(directory, "projects.json")
             write(config, b'{"p": {}}')
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
-                code = roundtrip.main(["p", "--check", "--config", config,
-                                       "--work-dir", os.path.join(directory, "work"),
-                                       "--known-failures", os.path.join(directory, "known")] + list(arguments))
+                code = roundtrip.main(["p", "--check", "--config", config, "--work-dir", directory])
             return code, output.getvalue()
 
-    def test_fails_on_any_failure_of_a_project_without_known_ones(self):
-        code, output = self.check()
+    def test_passes_when_nothing_is_broken(self):
+        self.assertEqual(0, self.check()[0])
+
+    def test_fails_on_any_broken_unit(self):
+        code, output = self.check(failures={"a/B": {"status": "failed", "message": "B.java:1: oops"}})
         self.assertEqual(1, code)
-        self.assertIn('KNOWN-FAILURES p default {"tests":{"a.BTest":2},"units":["a/B","a/C"]}', output)
+        self.assertIn("unit a/B failed: B.java:1: oops", output)
+        self.assertEqual(1, self.check(incomplete=["a/C"])[0])
 
-    def test_passes_on_known_failures_and_reports_the_fixed_ones(self):
-        code, output = self.check({"default": {"units": ["a/B", "a/C", "a/D"], "tests": {"a.BTest": 3}}})
-        self.assertEqual(0, code)
-        self.assertIn("unit a/D", output)
-        self.assertIn("a.BTest: 2 test regressions, 3 known", output)
+    def test_fails_on_any_regression_and_shows_why(self):
+        code, output = self.check(tests={"regressions": ["a.BTest#one", "a.BTest#two", "a.CTest#one"],
+                                         "samples": {"a.BTest": ["java.lang.VerifyError", "at a.B.run"]}})
+        self.assertEqual(1, code)
+        self.assertIn("a.BTest: 2 test regressions\n    java.lang.VerifyError\n    at a.B.run", output)
+        self.assertIn("a.CTest: 1 test regressions\n    (these tests did not run)", output)
 
-    def test_fails_on_one_more_unit_or_regression(self):
-        self.assertEqual(1, self.check({"default": {"units": ["a/B"], "tests": {"a.BTest": 2}}})[0])
-        self.assertEqual(1, self.check({"default": {"units": ["a/B", "a/C"], "tests": {"a.BTest": 1}}})[0])
-
-    def test_keeps_the_variants_apart(self):
-        known = {"default": {"units": ["a/B", "a/C"], "tests": {"a.BTest": 2}}}
-        self.assertEqual(1, self.check(known, None, "--decompiler-option=--merge-variables")[0])
+    def test_fails_when_the_tests_did_not_complete(self):
+        self.assertEqual(1, self.check(tests={"completed": False, "regressions": []})[0])
 
     def test_fails_on_a_pipeline_error(self):
-        self.assertEqual(1, self.check({}, {"error": "clone failed"})[0])
+        self.assertEqual(1, self.check(error="clone failed")[0])
+
+    def test_samples_one_failure_of_each_regressed_class(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write(os.path.join(directory, "TEST-a.xml"),
+                  b'<testsuite><testcase classname="a.T" name="old"><failure>old</failure></testcase>'
+                  b'<testcase classname="a.T" name="bad"><error>boom\nat a.T</error></testcase></testsuite>')
+            self.assertEqual({"a.T": ["boom", "at a.T"]},
+                             roundtrip.failure_samples(directory, ["a.T#bad"]))
 
 
 class ReportingTests(unittest.TestCase):

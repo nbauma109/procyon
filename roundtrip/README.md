@@ -46,21 +46,13 @@ builds the decompiler once, then runs two jobs per project of `projects.json`, i
 and without bisection: one with the default settings and one with `--merge-variables`,
 `--simplify-member-references`, `--stretch-lines` and `--compiler-target 1.7`. Each job publishes its report in the job summary and as an artifact.
 A job fails when its pipeline cannot complete (clone, build or baseline tests), and
-when its project has a failure which is not known: a compilation unit which does not
-recompile or has a method which could not be decompiled, or more regressions in a test
-class than before.
-
-## Known failures
-
-`known-failures/<project>.json` lists, for the `default` and the `options` job, the
-`units` which fail and the number of `tests` regressions of each test class. They are
-bugs still to fix, not accepted behaviour: the lists are meant to shrink until they are
-gone. Do not add to them to make a change pass. A job reports the entries which no
-longer fail, to be removed; a job which fails prints its current state on a
-`KNOWN-FAILURES` line.
+on any failure of the decompiler: a compilation unit which does not recompile or has a
+method which could not be decompiled, or a test which no longer passes. There is no
+list of tolerated failures. The last step of the job prints each of them, with the
+`javac` message of a unit and the start of one failure of a test class.
 
 After a run, `python3 roundtrip/roundtrip.py --check [projects]` does the same check
-locally (repeat the `--decompiler-option`s of the run, if any).
+locally.
 
 ## Adding a project
 

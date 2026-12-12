@@ -219,6 +219,25 @@ def parse_surefire_reports(directory):
     return results
 
 
+def failure_samples(directory, tests, lines=8):
+    """Returns {'pkg.Class': the start of one failure} for the classes of the given tests which failed."""
+    wanted = set(tests)
+    samples = {}
+    for path in sorted(glob.glob(os.path.join(directory, "TEST-*.xml"))):
+        try:
+            tree = ElementTree.parse(path)
+        except ElementTree.ParseError:
+            continue
+        for case in tree.getroot().iter("testcase"):
+            name = case.get("classname", "")
+            failure = case.find("failure") if case.find("failure") is not None else case.find("error")
+            if failure is None or name in samples or "%s#%s" % (name, case.get("name", "")) not in wanted:
+                continue
+            text = (failure.text or failure.get("message") or failure.get("type") or "").strip()
+            samples[name] = text.splitlines()[:lines]
+    return samples
+
+
 def regressions(baseline, current):
     """Tests which passed on the original classes but did not pass (or did not run) now."""
     return sorted(test for test, status in baseline.items()
@@ -543,6 +562,7 @@ class Project:
                 "completed": completed,
                 "baseline_passed": sum(1 for status in baseline.values() if status == "passed"),
                 "regressions": broken,
+                "samples": failure_samples(self.reports, broken),
             }
             self.step("%d test regressions" % len(broken))
             if broken and self.options.bisect:
@@ -594,58 +614,37 @@ def render_markdown(reports):
 # --------------------------------------------------------------------------- gate
 
 def failures_of(report):
-    """What a report says is broken: the units, and the number of regressions of each test class."""
-    tests = {}
-    for test in report.get("tests", {}).get("regressions", []):
+    """One entry, of one or more lines, for everything a report says the decompiler broke."""
+    found = []
+    for unit, failure in sorted(report["failures"].items()):
+        found.append("unit %s %s: %s" % (unit, failure.get("status"), failure.get("message")))
+    for unit in report["incomplete"]:
+        found.append("unit %s has methods which could not be decompiled" % unit)
+    tests = report.get("tests", {})
+    if not tests.get("completed", True):
+        found.append("the tests of the recompiled classes did not complete")
+    counts = {}
+    for test in tests.get("regressions", []):
         name = test.split("#", 1)[0]
-        tests[name] = tests.get(name, 0) + 1
-    return {"units": sorted(set(report["failures"]) | set(report["incomplete"])), "tests": tests}
-
-
-def new_failures(current, known):
-    """One line for each failure of current which the known failures do not allow."""
-    known_units = set(known.get("units", []))
-    known_tests = known.get("tests", {})
-    lines = ["unit %s" % unit for unit in current["units"] if unit not in known_units]
-    lines += ["%s: %d test regressions, %d known" % (name, count, known_tests.get(name, 0))
-              for name, count in sorted(current["tests"].items()) if count > known_tests.get(name, 0)]
-    return lines
-
-
-def fixed_failures(current, known):
-    """One line for each known failure which current no longer has, or has less often."""
-    units = set(current["units"])
-    lines = ["unit %s" % unit for unit in known.get("units", []) if unit not in units]
-    lines += ["%s: %d test regressions, %d known" % (name, current["tests"].get(name, 0), count)
-              for name, count in sorted(known.get("tests", {}).items()) if current["tests"].get(name, 0) < count]
-    return lines
+        counts[name] = counts.get(name, 0) + 1
+    for name, count in sorted(counts.items()):
+        sample = tests.get("samples", {}).get(name, ["(these tests did not run)"])
+        found.append("\n    ".join(["%s: %d test regressions" % (name, count)] + sample))
+    return found
 
 
 def check(name, options):
-    """Returns 0 if the last run of a project broke nothing beyond its known failures, 1 otherwise."""
-    variant = "options" if options.decompiler_options else "default"
+    """Returns 0 if the decompiler broke nothing in the last run of a project, 1 otherwise."""
     with open(os.path.join(options.work_dir, name, "report.json"), encoding="utf-8") as stream:
         report = json.load(stream)
     if "error" in report:
         print("[%s] pipeline error: %s" % (name, report["error"]))
         return 1
-    known = {}
-    path = os.path.join(options.known_failures, name + ".json")
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as stream:
-            known = json.load(stream).get(variant, {})
-    current = failures_of(report)
-    for line in fixed_failures(current, known):
-        print("[%s] no longer failing, remove from %s.json: %s" % (name, name, line))
-    broken = new_failures(current, known)
-    if not broken:
-        print("[%s] no new failure" % name)
-        return 0
-    for line in broken:
-        print("[%s] new failure: %s" % (name, line))
-    # One line, so that the known failures can be rebuilt from the log of the job.
-    print("KNOWN-FAILURES %s %s %s" % (name, variant, json.dumps(current, sort_keys=True, separators=(",", ":"))))
-    return 1
+    found = failures_of(report)
+    for failure in found:
+        print("[%s] %s" % (name, failure))
+    print("[%s] %d failures" % (name, len(found)))
+    return 1 if found else 0
 
 
 def find_decompiler_jar():
@@ -678,8 +677,7 @@ def parse_arguments(argv):
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--no-bisect", dest="bisect", action="store_false")
     parser.add_argument("--check", action="store_true",
-                        help="do not run: fail if the reports of the last run show a failure which is not known")
-    parser.add_argument("--known-failures", default=os.path.join(HERE, "known-failures"))
+                        help="do not run: fail if the reports of the last run show any failure")
     options = parser.parse_args(argv)
     if bool(options.coverage_agent) != bool(options.coverage_data):
         parser.error("--coverage-agent and --coverage-data must be specified together")
