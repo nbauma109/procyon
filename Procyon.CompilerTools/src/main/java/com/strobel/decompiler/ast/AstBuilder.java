@@ -4024,7 +4024,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="StackSlot Class">
 
-    private static final class StackSlot {
+    static final class StackSlot {
         final FrameValue value;
         final ByteCode[] definitions;
         final Variable loadFrom;
@@ -4078,7 +4078,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="VariableSlot Class">
 
-    private static final class VariableSlot {
+    static final class VariableSlot {
         static final VariableSlot UNKNOWN_INSTANCE = new VariableSlot(FrameValue.EMPTY, EMPTY_DEFINITIONS);
 
         final ByteCode[] definitions;
@@ -4118,7 +4118,7 @@ public final class AstBuilder {
 
     // <editor-fold defaultstate="collapsed" desc="ByteCode Class">
 
-    private static final class ByteCode {
+    static final class ByteCode {
         Label label;
         Instruction instruction;
         String name;

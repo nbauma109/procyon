@@ -5,6 +5,9 @@ dependencies {
     testImplementation project(':Procyon.Reflection')
     testImplementation project(':Procyon.Expressions')
     testImplementation files('src/test/resources')
+
+    // Published classes which the tests decompile, for exception handler shapes that real compilers emitted.
+    testRuntimeOnly('org.apache.maven.resolver:maven-resolver-impl:1.0.3') { transitive = false }
 }
 
 test {
