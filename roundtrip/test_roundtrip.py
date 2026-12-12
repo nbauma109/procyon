@@ -410,8 +410,6 @@ class DifferentialTests(unittest.TestCase):
         self.assertEqual({"class a/B": 4}, roundtrip.diff_issues(base, report_of(failures={"a/B": {"errors": 1}}))[1])
 
     def test_does_not_blame_the_change_for_what_the_base_could_not_see(self):
-        self.assertEqual(({}, {}, {"class a/D": 1}),
-                         roundtrip.diff_issues(report_of(partial=True), report_of(["a/D"])))
         new, fixed, revealed = roundtrip.diff_issues(report_of(["a/B"]), report_of(not_passing=["T#a"]))
         self.assertEqual(({}, {"class a/B": 1}, {"test T#a": 1}), (new, fixed, revealed))
 

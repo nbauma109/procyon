@@ -33,9 +33,6 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DECOMPILE_FAILURE_MARKER = "This method could not be decompiled"
-# javac stops at these, before it has checked the types of any source.
-EARLY_JAVAC_ERROR = re.compile(r"expected|illegal start|not a statement|illegal character|unclosed|reached end of file"
-                               r"|not supported in -source")
 
 # Build plugins that check the sources or the packaging; none of them affects the
 # behaviour of the tests, and several of them reject old releases or swapped classes.
@@ -534,8 +531,6 @@ class Project:
             "incomplete": sorted(incomplete),
             "markers": incomplete,
             "failures": dict(sorted(failures.items())),
-            # javac did not get as far as the types: more classes may fail than it says.
-            "partial": any(EARLY_JAVAC_ERROR.search(failure.get("message", "")) for failure in failures.values()),
         }
         self.step("%d/%d units recompiled" % (report["recompiled"], len(units)))
 
@@ -630,8 +625,6 @@ def diff_issues(base, report):
     """
     before, after = errors_of(base), errors_of(report)
     new, fixed, revealed = after - before, before - after, collections.Counter()
-    if base.get("partial"):
-        new, revealed = revealed, new
     if base.get("tests") and report.get("tests"):
         new += test_errors(report) - test_errors(base)
         fixed += test_errors(base) - test_errors(report)
