@@ -79,10 +79,6 @@ final class LabelInfo {
         return _canReturn;
     }
 
-    final boolean canBranch() {
-        return _opCode != OpCode.RETURN;
-    }
-
     final void reference(final LabelScopeInfo block) {
         references.add(block);
         if (!definitions.isEmpty()) {
