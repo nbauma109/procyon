@@ -1,0 +1,103 @@
+name: Compare decompiler versions
+
+# Temporary: does today's decompiler fail on anything which the one from before
+# the round-trip pipeline handled? Each class and test is compared by name.
+on:
+  push:
+    branches: [ "compare/**" ]
+
+permissions:
+  contents: read
+
+env:
+  OLD_COMMIT: d9041262f94ad96a0941ce522c8c8b2db1f8959d
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      projects: ${{ steps.projects.outputs.names }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "8"
+      - id: projects
+        run: echo "names=$(jq -c 'keys' roundtrip/projects.json)" >> "${GITHUB_OUTPUT}"
+      - name: Build both decompilers
+        run: |
+          mkdir jars
+          build() {
+            (cd "$1" && chmod +x gradlew && ./gradlew --no-daemon :Procyon.Decompiler:jar)
+            cp "$(find "$1/build/Procyon.Decompiler/libs" -name 'procyon-decompiler-*.jar' | grep -vE 'sources|javadoc' | head -n 1)" "jars/$2.jar"
+          }
+          build . new
+          git worktree add "${RUNNER_TEMP}/old" "${OLD_COMMIT}"
+          build "${RUNNER_TEMP}/old" old
+      - uses: actions/upload-artifact@v7
+        with:
+          name: decompilers
+          path: jars/
+          if-no-files-found: error
+
+  compare:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.build.outputs.projects) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            8
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: roundtrip-m2-${{ matrix.project }}-${{ hashFiles('roundtrip/projects.json') }}
+          restore-keys: roundtrip-m2-${{ matrix.project }}-
+      - uses: actions/download-artifact@v8
+        with:
+          name: decompilers
+          path: jars
+      - name: Run both
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: |
+          for version in old new; do
+            for attempt in 1 2 3; do
+              python3 roundtrip/roundtrip.py "${PROJECT}" --jar "jars/${version}.jar" --work-dir "build/${version}" --no-bisect --test-timeout 900 && break
+              if (( attempt == 3 )); then exit 1; fi
+              find ~/.m2/repository -name '*.lastUpdated' -delete 2>/dev/null || true
+              sleep $(( attempt * 120 ))
+            done
+          done
+      - name: Compare by name
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          name = os.environ["PROJECT"]
+          old, new = (json.load(open("build/%s/%s/report.json" % (v, name))) for v in ("old", "new"))
+          def broken(report):
+              return set(report["failures"]) | set(report["incomplete"])
+          def regressed(report):
+              return set(report.get("tests", {}).get("regressions", []))
+          for label, of in (("UNIT", broken), ("TEST", regressed)):
+              before, after = of(old), of(new)
+              for item in sorted(after - before):
+                  detail = new["failures"].get(item, {}).get("message", "") if label == "UNIT" else ""
+                  print("WORSE %s %s %s %s" % (label, name, item, detail))
+              print("SUMMARY %s %s old=%d new=%d worse=%d better=%d" % (
+                  label, name, len(before), len(after), len(after - before), len(before - after)))
+          PY
