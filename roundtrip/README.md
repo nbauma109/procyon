@@ -12,10 +12,17 @@ For each project of [`projects.json`](projects.json), the pipeline:
 4. replaces the original classes with the recompiled ones, builds the tests again
    against them and runs the whole suite.
 
-**Nothing is tolerated.** No class is left out, no original class stands in for a
-decompiled one, and no test is left out: a test which fails, is skipped or does not run
-counts, whether or not it passes on the original classes. A project without a test
-suite in the pipeline fails too. `javac` may report only the first kind of error of a
+**Nothing is tolerated.** No class is left out and no original class stands in for a
+decompiled one. Every test which passes on the original classes has to pass: while a
+project does not compile, none of them does. There are two exceptions: a test which fails
+or is skipped on the original classes is skipped here too, and a flaky test may be listed
+in [`flaky-tests.json`](flaky-tests.json) with the upstream pull request which fixes it,
+until that is merged:
+
+```json
+{"commons-csv": {"org.apache.commons.csv.SomeTest#flaky": "https://github.com/apache/commons-csv/pull/1"}}
+```
+ `javac` may report only the first kind of error of a
 build (syntax errors hide type errors), so fixing failures can reveal further ones.
 
 ## Running
@@ -55,11 +62,9 @@ test with those of its base branch, posts the comparison as a comment on the pul
 and fails if the pull request adds any, also to a class which already fails. A job of a project itself only fails when its pipeline cannot complete
 (clone, build or baseline tests).
 
-- Tests which fail only on the pull request are run again: those which then pass are flaky.
 - Whatever a pull request shows and its base branch did not is new, also when a fix only
-  let it come to light: errors behind an unresolved symbol, and the failures of a test
-  suite which runs for the first time. A pull request which fixes something has to fix what
-  that uncovers too.
+  let it come to light, such as errors behind an unresolved symbol. A suite which runs for
+  the first time adds nothing: its tests did not pass before either.
 - `javac` is told to keep checking types and control flow after errors, so that as many
   as possible are reported at once. It still reports nothing that follows from an
   unresolved symbol.

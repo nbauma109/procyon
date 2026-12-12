@@ -235,8 +235,24 @@ def failure_samples(directory, tests, lines=8):
 
 
 def not_passing(baseline, current):
-    """Every test of either run which did not pass on the decompiled code: failed, skipped or missing."""
-    return sorted(test for test in set(baseline) | set(current) if current.get(test) != "passed")
+    """The tests which pass on the original classes and do not on the decompiled code: failed, skipped or not run.
+
+    A test which fails or is skipped on the original classes is skipped here too.
+    """
+    return sorted(test for test, status in baseline.items()
+                  if status == "passed" and current.get(test) != "passed")
+
+
+def flaky_tests(path, name, config):
+    """The tests of a project which are excused until its upstream merges the pull request fixing their flakiness.
+
+    The file maps each project to {'pkg.Class#method': URL of that pull request}.
+    """
+    listed = (read_json(path) or {}).get(name, {})
+    for test, url in listed.items():
+        if not re.fullmatch(re.escape(config.get("repo", "-")) + r"/pull/\d+", str(url)):
+            raise PipelineError("flaky test %s needs a pull request of %s, not %r" % (test, config.get("repo"), url))
+    return set(listed)
 
 
 def adapted_timeout(baseline_seconds, limit):
@@ -534,8 +550,21 @@ class Project:
         }
         self.step("%d/%d units recompiled" % (report["recompiled"], len(units)))
 
-        if baseline and succeeded:
-            self.verify(baseline, report)
+        if baseline:
+            excused = flaky_tests(self.options.flaky_tests, self.name, self.config)
+            baseline = {test: status for test, status in baseline.items() if test not in excused}
+            report["tests"] = {
+                "ran": succeeded,
+                "completed": True,
+                # Those which pass on the original classes; until they run, none of them passes.
+                "total": sum(1 for status in baseline.values() if status == "passed"),
+                "flaky": sorted(excused),
+                "not_passing": not_passing(baseline, {}),
+                "samples": {},
+            }
+            if succeeded:
+                self.verify(baseline, report)
+            self.step("%d tests not passing" % len(report["tests"]["not_passing"]))
         return report
 
     def verify(self, baseline, report):
@@ -545,26 +574,8 @@ class Project:
         self.step("running the tests on the recompiled classes")
         completed, current = self.test("test-recompiled")
         broken = not_passing(baseline, current)
-        flaky = []
-        base = read_json(self.options.base) if self.options.base else None
-        if base and base.get("tests") and set(broken) - set(base["tests"]["not_passing"]):
-            # Before blaming the change for them: a test which passes on a second run is flaky.
-            self.step("running the tests again, some fail which did not on the base branch")
-            again_completed, again = self.test("test-recompiled-again")
-            still = set(not_passing(baseline, again))
-            new = set(broken) - set(base["tests"]["not_passing"])
-            flaky = sorted(new - still)
-            broken = sorted(set(broken) - set(flaky))
-            completed = completed or again_completed
-        report["tests"] = {
-            "flaky": flaky,
-            "completed": completed,
-            "total": len(set(baseline) | set(current)),
-            "not_passing": broken,
-            "original_not_passing": sorted(test for test in broken if baseline.get(test, "passed") != "passed"),
-            "samples": failure_samples(self.reports, broken),
-        }
-        self.step("%d tests not passing" % len(broken))
+        report["tests"].update(completed=completed, not_passing=broken,
+                               samples=failure_samples(self.reports, broken))
 
 
 # --------------------------------------------------------------------------- reporting
@@ -629,8 +640,6 @@ def diff_issues(base, report):
     if base.get("tests"):
         before += test_errors(base)
     new, fixed = after - before, before - after
-    if base.get("tests") and not report.get("tests"):
-        new["the test suite no longer runs"] += 1
     return new, fixed
 
 
@@ -657,8 +666,10 @@ def differential_report(current, base, expected, known_projects, base_commit, li
     totals = {"new": 0, "fixed": 0, "base": 0, "head": 0}
     passed = True
 
-    def count(value):
-        return "not run" if value is None else str(value)
+    def count(value, report):
+        if value is None:
+            return "no suite"
+        return str(value) if report["tests"].get("ran", True) else "%d (not run)" % value
 
     for key in expected:
         report = current.get(key)
@@ -674,7 +685,7 @@ def differential_report(current, base, expected, known_projects, base_commit, li
             missing = base is not None and key.rsplit(" (", 1)[0] in known_projects
             passed = passed and not missing
             rows.append("| %s | %s | %d | %s | %s | |" % (
-                ":x:" if missing else ":warning:", key, units, count(tests),
+                ":x:" if missing else ":warning:", key, units, count(tests, report),
                 "no base result" if missing else "no baseline"))
             continue
         new, fixed = diff_issues(before, report)
@@ -686,7 +697,8 @@ def differential_report(current, base, expected, known_projects, base_commit, li
         passed = passed and not new
         mark = ":x:" if new else ":white_check_mark:"
         rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
-            mark, key, before_units, units, count(before_tests), count(tests), added, sum(fixed.values())))
+            mark, key, before_units, units, count(before_tests, before), count(tests, report), added,
+            sum(fixed.values())))
         if new:
             details += ["", "<details><summary>%s: %d new</summary>" % (key, added), ""]
             details += ["- `%s`: %d" % (item, number) for item, number in sorted(new.items())[:limit]]
@@ -730,7 +742,10 @@ def failures_of(report):
         found.append("unit %s has methods which could not be decompiled" % unit)
     tests = report.get("tests")
     if not tests:
-        found.append("the test suite was not run on the decompiled code")
+        found.append("no test suite of this project is run")
+        return found
+    if not tests.get("ran", True):
+        found.append("%d tests not passing: not run, as the classes do not compile" % len(tests["not_passing"]))
         return found
     if not tests.get("completed", True):
         found.append("the tests of the recompiled classes did not complete")
@@ -738,13 +753,9 @@ def failures_of(report):
     for test in tests.get("not_passing", []):
         name = test.split("#", 1)[0]
         counts[name] = counts.get(name, 0) + 1
-    original = [test.split("#", 1)[0] for test in tests.get("original_not_passing", [])]
     for name, count in sorted(counts.items()):
-        title = "%s: %d tests not passing" % (name, count)
-        if name in original:
-            title += ", %d of them not passing on the original classes either" % original.count(name)
         sample = tests.get("samples", {}).get(name, ["(skipped or not run)"])
-        found.append("\n    ".join([title] + sample))
+        found.append("\n    ".join(["%s: %d tests not passing" % (name, count)] + sample))
     return found
 
 
@@ -792,7 +803,8 @@ def parse_arguments(argv):
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--check", action="store_true",
                         help="do not run: fail if the reports of the last run show any failure")
-    parser.add_argument("--base", help="report.json of the same job on the base branch, to run new test failures again")
+    parser.add_argument("--flaky-tests", default=os.path.join(HERE, "flaky-tests.json"),
+                        help="tests excused until an upstream pull request fixes their flakiness")
     parser.add_argument("--diff", help="directory of roundtrip-issues-<project>-<variant> reports to compare and report")
     parser.add_argument("--base-reports", help="with --diff: the same directory for the base branch")
     parser.add_argument("--base-projects", help="with --diff: projects.json of the base branch")

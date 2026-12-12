@@ -102,10 +102,23 @@ class TimeoutTests(unittest.TestCase):
 
 
 class SuiteTests(unittest.TestCase):
-    def test_counts_every_test_which_does_not_pass(self):
+    def test_counts_the_tests_which_the_decompiled_code_breaks(self):
         baseline = {"a": "passed", "b": "passed", "c": "failed", "d": "skipped", "e": "passed"}
         current = {"a": "passed", "b": "failed", "c": "failed", "d": "skipped", "f": "skipped"}
-        self.assertEqual(["b", "c", "d", "e", "f"], roundtrip.not_passing(baseline, current))
+        self.assertEqual(["b", "e"], roundtrip.not_passing(baseline, current))
+        self.assertEqual(["a", "b", "e"], roundtrip.not_passing(baseline, {}))
+
+    def test_excuses_a_flaky_test_only_with_an_upstream_pull_request(self):
+        config = {"repo": "https://github.com/o/p"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "flaky.json")
+            self.assertEqual(set(), roundtrip.flaky_tests(path, "p", config))
+            write(path, json.dumps({"p": {"T#a": "https://github.com/o/p/pull/7"}}).encode())
+            self.assertEqual({"T#a"}, roundtrip.flaky_tests(path, "p", config))
+            for url in ("", "https://github.com/o/p/issues/7", "https://github.com/x/p/pull/7"):
+                write(path, json.dumps({"p": {"T#a": url}}).encode())
+                with self.assertRaises(roundtrip.PipelineError):
+                    roundtrip.flaky_tests(path, "p", config)
 
 
 class ProcessTests(unittest.TestCase):
@@ -297,6 +310,17 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 roundtrip.parse_arguments([argument, "coverage"])
 
+    def test_counts_every_passing_test_while_the_classes_do_not_compile(self):
+        baseline = {"T#a": "passed", "T#b": "passed", "T#skipped": "skipped"}
+        with mock.patch.multiple(self.project, checkout=mock.DEFAULT, build=mock.DEFAULT, decompile=mock.DEFAULT,
+                                 baseline=mock.Mock(return_value=baseline), verify=mock.DEFAULT,
+                                 recompile=mock.Mock(return_value=(False, {})),
+                                 incomplete_units=mock.Mock(return_value={})) as mocks:
+            write(os.path.join(self.project.original, "a/B.class"))
+            tests = self.project.run()["tests"]
+        mocks["verify"].assert_not_called()
+        self.assertEqual((False, 2, ["T#a", "T#b"]), (tests["ran"], tests["total"], tests["not_passing"]))
+
     def prepare_units(self, *names):
         decompiled = os.path.join(self.directory, "decompiled")
         for name in names:
@@ -360,15 +384,12 @@ class GateTests(unittest.TestCase):
 
     def test_fails_on_any_test_not_passing_and_shows_why(self):
         code, output = self.check(tests={"not_passing": ["a.BTest#one", "a.BTest#two", "a.CTest#one"],
-                                         "original_not_passing": ["a.CTest#one"],
                                          "samples": {"a.BTest": ["java.lang.VerifyError", "at a.B.run"]}})
         self.assertEqual(1, code)
         self.assertIn("a.BTest: 2 tests not passing\n    java.lang.VerifyError\n    at a.B.run", output)
-        self.assertIn("a.CTest: 1 tests not passing, 1 of them not passing on the original classes either"
-                      "\n    (skipped or not run)", output)
-
-    def test_fails_when_the_suite_was_not_run(self):
-        self.assertEqual(1, self.check(tests=None)[0])
+        self.assertIn("a.CTest: 1 tests not passing\n    (skipped or not run)", output)
+        code, output = self.check(tests={"ran": False, "not_passing": ["a.BTest#one"]})
+        self.assertIn("1 tests not passing: not run", output)
 
     def test_fails_when_the_tests_did_not_complete(self):
         self.assertEqual(1, self.check(tests={"completed": False, "not_passing": []})[0])
@@ -410,13 +431,17 @@ class DifferentialTests(unittest.TestCase):
         self.assertEqual({"class a/B": 4}, roundtrip.diff_issues(base, report_of(failures={"a/B": {"errors": 1}}))[1])
 
     def test_counts_what_a_fix_uncovers_as_new(self):
-        # The base did not compile, so its tests never ran.
-        new, fixed = roundtrip.diff_issues(report_of(["a/B"]), report_of(not_passing=["T#a"]))
-        self.assertEqual(({"test T#a": 1}, {"class a/B": 1}), (new, fixed))
+        new, fixed = roundtrip.diff_issues(report_of(["a/B"]), report_of(["a/C"]))
+        self.assertEqual(({"class a/C": 1}, {"class a/B": 1}), (new, fixed))
 
-    def test_fails_when_the_tests_no_longer_run(self):
-        self.assertIn("the test suite no longer runs",
-                      roundtrip.diff_issues(report_of(not_passing=[]), report_of(["a/B"]))[0])
+    def test_adds_nothing_when_a_suite_runs_for_the_first_time(self):
+        # While the base did not compile, none of its tests passed.
+        base = report_of(["a/B"], not_passing=["T#a", "T#b", "T#c"])
+        new, fixed = roundtrip.diff_issues(base, report_of(not_passing=["T#b"]))
+        self.assertEqual(({}, {"class a/B": 1, "test T#a": 1, "test T#c": 1}), (new, fixed))
+        # And a suite which stops running adds every test which passed.
+        self.assertEqual({"class a/B": 1, "test T#a": 1, "test T#c": 1}, roundtrip.diff_issues(report_of(
+            not_passing=["T#b"]), base)[0])
 
     def test_marks_each_job_and_the_whole(self):
         current = {"p (default)": report_of(["a/B"]), "p (options)": report_of()}
@@ -426,7 +451,7 @@ class DifferentialTests(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("## :x: Decompiler round trip", markdown)
         self.assertIn("**1 new errors**, 0 fixed, compared with `01234567`. Errors: 0 → **1**, target 0.", markdown)
-        self.assertIn("| :x: | p (default) | 0 → 1 | not run → not run | 1 | 0 |", markdown)
+        self.assertIn("| :x: | p (default) | 0 → 1 | no suite → no suite | 1 | 0 |", markdown)
         self.assertIn("| :white_check_mark: | p (options) |", markdown)
         self.assertTrue(roundtrip.differential_report(base, current, expected, {"p"}, "x")[0])
 
