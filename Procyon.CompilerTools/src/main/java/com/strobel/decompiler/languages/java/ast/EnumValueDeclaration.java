@@ -49,14 +49,14 @@ public class EnumValueDeclaration extends EntityDeclaration {
 
     @Override
     public boolean matches(final INode other, final Match match) {
-        if (other instanceof FieldDeclaration) {
-            final FieldDeclaration otherDeclaration = (FieldDeclaration) other;
+        if (other instanceof EnumValueDeclaration) {
+            final EnumValueDeclaration otherDeclaration = (EnumValueDeclaration) other;
 
             return !otherDeclaration.isNull() &&
                    matchString(getName(), otherDeclaration.getName()) &&
                    matchAnnotationsAndModifiers(otherDeclaration, match) &&
-                   getReturnType().matches(otherDeclaration.getReturnType(), match) &&
-                   getMembers().matches(getMembers(), match);
+                   getArguments().matches(otherDeclaration.getArguments(), match) &&
+                   getMembers().matches(otherDeclaration.getMembers(), match);
         }
 
         return false;

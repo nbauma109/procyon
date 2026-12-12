@@ -1,0 +1,219 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+public class GenericSamples {
+    private static final StringBuilder LOG = new StringBuilder();
+
+    static class Node<K extends Comparable<K>, V> {
+        final K key;
+        V value;
+        Node<K, V> left, right;
+
+        Node(final K key, final V value) {
+            this.key = key;
+            this.value = value;
+        }
+
+        V find(final K wanted) {
+            final int order = wanted.compareTo(key);
+            if (order == 0) {
+                return value;
+            }
+            final Node<K, V> next = order < 0 ? left : right;
+            return next == null ? null : next.find(wanted);
+        }
+
+        void add(final Node<K, V> node) {
+            if (node.key.compareTo(key) < 0) {
+                if (left == null) {
+                    left = node;
+                }
+                else {
+                    left.add(node);
+                }
+            }
+            else if (right == null) {
+                right = node;
+            }
+            else {
+                right.add(node);
+            }
+        }
+    }
+
+    abstract static class Shape<S extends Shape<S>> implements Comparable<S> {
+        abstract int size();
+
+        @Override
+        public int compareTo(final S other) {
+            return Integer.compare(size(), other.size());
+        }
+    }
+
+    static final class Square extends Shape<Square> {
+        private final int side;
+
+        Square(final int side) {
+            this.side = side;
+        }
+
+        @Override
+        int size() {
+            return side * side;
+        }
+
+        @Override
+        public String toString() {
+            return "Square" + side;
+        }
+    }
+
+    interface Producer<T> {
+        T produce();
+    }
+
+    static class Numbers implements Producer<Integer> {
+        private int next;
+
+        @Override
+        public Integer produce() {
+            return ++next;
+        }
+    }
+
+    static <T> void fill(final Collection<? super T> target, final T[] values) {
+        for (final T value : values) {
+            target.add(value);
+        }
+    }
+
+    static double total(final Collection<? extends Number> numbers) {
+        double sum = 0;
+        for (final Number number : numbers) {
+            sum += number.doubleValue();
+        }
+        return sum;
+    }
+
+    static <T extends Number & Comparable<T>> T highest(final List<T> values) {
+        T best = values.get(0);
+        for (final T value : values) {
+            if (value.compareTo(best) > 0) {
+                best = value;
+            }
+        }
+        return best;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T[] twice(final T... values) {
+        final T[] result = Arrays.copyOf(values, values.length * 2);
+        System.arraycopy(values, 0, result, values.length, values.length);
+        return result;
+    }
+
+    static <T> T first(final Supplier<? extends T> supplier, final Function<? super T, ? extends T> adjust) {
+        return adjust.apply(supplier.get());
+    }
+
+    static <K, V extends Comparable<? super V>> List<K> byValue(final Map<K, V> map) {
+        final List<Map.Entry<K, V>> entries = new ArrayList<Map.Entry<K, V>>(map.entrySet());
+        Collections.sort(entries, new Comparator<Map.Entry<K, V>>() {
+            @Override
+            public int compare(final Map.Entry<K, V> a, final Map.Entry<K, V> b) {
+                return a.getValue().compareTo(b.getValue());
+            }
+        });
+        final List<K> keys = new ArrayList<K>();
+        for (final Map.Entry<K, V> entry : entries) {
+            keys.add(entry.getKey());
+        }
+        return keys;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    static int raw(final List list) {
+        list.add("raw");
+        list.add(Integer.valueOf(3));
+        int length = 0;
+        for (final Object item : list) {
+            length += item.toString().length();
+        }
+        return length;
+    }
+
+    static void swap(final List<?> list) {
+        swapCaptured(list);
+    }
+
+    private static <T> void swapCaptured(final List<T> list) {
+        final T head = list.get(0);
+        list.set(0, list.get(list.size() - 1));
+        list.set(list.size() - 1, head);
+    }
+
+    public static void main(final String[] args) {
+        final Node<String, Integer> root = new Node<String, Integer>("m", 1);
+        root.add(new Node<String, Integer>("a", 2));
+        root.add(new Node<String, Integer>("z", 3));
+        final int found = root.find("a") + root.find("z");
+        LOG.append(found).append(root.find("q")).append(';');
+
+        final List<Square> squares = new ArrayList<Square>();
+        fill(squares, new Square[] { new Square(3), new Square(1), new Square(2) });
+        Collections.sort(squares);
+        LOG.append(squares).append(Collections.max(squares)).append(';');
+
+        final List<Object> objects = new ArrayList<Object>();
+        fill(objects, new String[] { "x", "y" });
+        LOG.append(objects).append(';');
+
+        LOG.append(total(Arrays.asList(1, 2.5, 3L))).append(';');
+        LOG.append(highest(Arrays.asList(4, 9, 2)).intValue() + 1).append(';');
+        LOG.append(Arrays.toString(twice("p", "q"))).append(twice(1, 2)[3] + 10).append(';');
+
+        final String trimmed = first(() -> "  spaced ", String::trim);
+        LOG.append(trimmed.length()).append(';');
+
+        final Map<String, Integer> ages = new LinkedHashMap<String, Integer>();
+        ages.put("c", 30);
+        ages.put("a", 10);
+        ages.put("b", 20);
+        LOG.append(byValue(ages)).append(';');
+        LOG.append(raw(new ArrayList<Integer>())).append(';');
+
+        final List<Integer> numbers = new ArrayList<Integer>(Arrays.asList(1, 2, 3));
+        swap(numbers);
+        LOG.append(numbers).append(';');
+
+        final Producer<?> producer = new Numbers();
+        producer.produce();
+        LOG.append(producer.produce()).append(';');
+        final Producer<Integer> typed = new Numbers();
+        final int sum = typed.produce() + typed.produce();
+        LOG.append(sum).append(';');
+
+        final TreeMap<Integer, List<String>> grouped = Arrays.asList("bb", "a", "ccc", "dd").stream()
+            .collect(Collectors.groupingBy(String::length, TreeMap::new, Collectors.toList()));
+        LOG.append(grouped).append(';');
+        final BiFunction<Integer, Integer, Integer> add = Integer::sum;
+        LOG.append(add.andThen(x -> x * 2).apply(3, 4)).append(';');
+        final Comparator<String> order = Comparator.<String, Integer>comparing(String::length).thenComparing(x -> x);
+        final List<String> words = new ArrayList<String>(Arrays.asList("pear", "fig", "apple", "kiwi"));
+        Collections.sort(words, order.reversed());
+        LOG.append(words).append(';');
+        LOG.append(words.isEmpty() ? Collections.<String>emptyList() : words.subList(0, 2));
+        System.out.println(LOG);
+    }
+}

@@ -63,14 +63,15 @@ public class ConstructorDeclaration extends EntityDeclaration {
 
     @Override
     public boolean matches(final INode other, final Match match) {
-        if (other instanceof MethodDeclaration) {
-            final MethodDeclaration otherDeclaration = (MethodDeclaration) other;
+        if (other instanceof ConstructorDeclaration) {
+            final ConstructorDeclaration otherDeclaration = (ConstructorDeclaration) other;
 
             return !otherDeclaration.isNull() &&
                    matchString(getName(), otherDeclaration.getName()) &&
                    matchAnnotationsAndModifiers(otherDeclaration, match) &&
                    getTypeParameters().matches(otherDeclaration.getTypeParameters(), match) &&
                    getParameters().matches(otherDeclaration.getParameters(), match) &&
+                   getThrownTypes().matches(otherDeclaration.getThrownTypes(), match) &&
                    getBody().matches(otherDeclaration.getBody(), match);
         }
 

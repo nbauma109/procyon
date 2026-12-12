@@ -1,0 +1,113 @@
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.StringReader;
+
+public class Java11Resources {
+    private int opened;
+    private static final StringBuilder LOG = new StringBuilder();
+
+    static final class Resource implements AutoCloseable {
+        private final String name;
+        private final boolean fails;
+
+        Resource(final String name, final boolean fails) {
+            this.name = name;
+            this.fails = fails;
+            LOG.append("open ").append(name).append(';');
+        }
+
+        String read() {
+            return "read " + name;
+        }
+
+        @Override
+        public void close() {
+            LOG.append("close " + name + ';');
+
+            if (fails) {
+                throw new IllegalStateException("closing " + name);
+            }
+        }
+    }
+
+    static void single() {
+        try (final Resource first = new Resource("a", false)) {
+            LOG.append(first.read()).append(';');
+        }
+    }
+
+    static void several() {
+        try (final Resource first = new Resource("b", false);
+             final Resource second = new Resource("c", false)) {
+            LOG.append(first.read() + second.read() + ';');
+        }
+    }
+
+    static String returning(final String text) throws IOException {
+        try (final BufferedReader reader = new BufferedReader(new StringReader(text))) {
+            return reader.readLine();
+        }
+    }
+
+    static void handled(final boolean fails) {
+        try (final Resource resource = new Resource("d", fails)) {
+            LOG.append(resource.read()).append(';');
+            if (fails) {
+                throw new UnsupportedOperationException("body");
+            }
+        }
+        catch (final UnsupportedOperationException e) {
+            LOG.append("caught " + e.getMessage() + " suppressed " + e.getSuppressed().length + ';');
+        }
+        finally {
+            LOG.append("finally;");
+        }
+    }
+
+    static void nullResource() {
+        try (final Resource missing = null) {
+            LOG.append("nothing;");
+        }
+    }
+
+    static void nested(final int count) {
+        try (final Resource outer = new Resource("e", false)) {
+            for (int i = 0; i < count; i++) {
+                try (final Resource inner = new Resource("f" + i, false)) {
+                    if (i == 1) {
+                        continue;
+                    }
+                    LOG.append(inner.read() + ';');
+                }
+            }
+        }
+    }
+
+    static String concatenate(final int number, final char letter, final long big, final Object missing) {
+        return "n=" + number + " c=" + letter + " l=" + big + " o=" + missing + " d=" + (number / 2.0) + '.';
+    }
+
+    final class Opener {
+        String open() {
+            opened++;
+            return "opened " + opened;
+        }
+    }
+
+    public static void main(final String[] args) throws IOException {
+        single();
+        several();
+        LOG.append(returning("line one\nline two")).append(';');
+        handled(false);
+        handled(true);
+        nullResource();
+        nested(3);
+
+        final Java11Resources outer = new Java11Resources();
+        final Opener opener = outer.new Opener();
+
+        LOG.append(opener.open()).append(';').append(opener.open()).append(';').append(outer.opened).append(';');
+        LOG.append(concatenate(7, 'x', 1L << 40, null));
+        System.out.println(LOG);
+    }
+}

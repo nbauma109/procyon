@@ -202,18 +202,52 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
         return super.visitMemberReferenceExpression(node, data);
     }
 
+    /**
+     * The {@code extends} and {@code implements} clauses of a type do not see the members it
+     * inherits, so the names they use have to resolve from outside of its declaration.
+     */
+    private static TypeDeclaration declarationWithSupertype(final AstNode location) {
+        // The name may be anywhere in the clause, such as in a type argument.
+        for (AstNode current = location; current != null && !current.isNull(); current = current.getParent()) {
+            if (current.getParent() instanceof TypeDeclaration) {
+                return current.getRole() == Roles.BASE_TYPE || current.getRole() == Roles.IMPLEMENTED_INTERFACE
+                       ? (TypeDeclaration) current.getParent()
+                       : null;
+            }
+        }
+
+        return null;
+    }
+
     protected Object resolveName(final AstNode location, final String name, final NameResolveMode mode) {
         if (location == null || location.isNull() || name == null) {
+            return null;
+        }
+
+        final TypeDeclaration declaring = declarationWithSupertype(location);
+        final AstNode scope = declaring != null ? declaring.getParent() : location;
+
+        if (declaring != null) {
+            // The type parameters of a type, unlike its members, are in scope in its supertype clauses.
+            for (final TypeParameterDeclaration parameter : declaring.getTypeParameters()) {
+                if (parameter.getName().equals(name)) {
+                    return parameter;
+                }
+            }
+        }
+
+        // A declaration which is not in a tree has nothing around it in which a name could be found.
+        if (scope == null || scope.isNull()) {
             return null;
         }
 
         final NameResolveResult result;
 
         if (mode == NameResolveMode.TYPE) {
-            result = JavaNameResolver.resolveAsType(name, location);
+            result = JavaNameResolver.resolveAsType(name, scope);
         }
         else {
-            result = JavaNameResolver.resolve(name, location);
+            result = JavaNameResolver.resolve(name, scope);
         }
 
         if (result.hasMatch() && !result.isAmbiguous()) {

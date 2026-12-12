@@ -27,9 +27,7 @@ import com.strobel.assembler.ir.*;
 import com.strobel.assembler.metadata.*;
 import com.strobel.core.*;
 import com.strobel.decompiler.DecompilerContext;
-import com.strobel.decompiler.ITextOutput;
 import com.strobel.decompiler.InstructionHelper;
-import com.strobel.decompiler.PlainTextOutput;
 import com.strobel.functions.Function;
 
 import java.util.*;
@@ -4408,41 +4406,49 @@ public final class AstBuilder {
                 _handlerMap.put(handler, handlerInfo);
 
                 if (handler.isFinally()) {
-                    _allFinallyNodes.addAll(handlerNodes);
+                    addFinallyNodes(handlerNodes, handler, handlers);
                 }
 
 //                dumpHandlerNodes(handler, tryNodes, handlerNodes);
             }
         }
 
-        @SuppressWarnings("UnusedDeclaration")
-        private static void dumpHandlerNodes(
-            final ExceptionHandler handler,
-            final List<ControlFlowNode> tryNodes,
-            final List<ControlFlowNode> handlerNodes) {
-
-            final ITextOutput output = new PlainTextOutput();
-
-            output.writeLine(handler.toString());
-            output.writeLine("Try Nodes:");
-            output.indent();
-
-            for (final ControlFlowNode node : tryNodes) {
-                output.writeLine(node.toString());
-            }
-
-            output.unindent();
-            output.writeLine("Handler Nodes:");
-            output.indent();
+        private void addFinallyNodes(
+            final List<ControlFlowNode> handlerNodes,
+            final ExceptionHandler finallyHandler,
+            final List<ExceptionHandler> handlers) {
 
             for (final ControlFlowNode node : handlerNodes) {
-                output.writeLine(node.toString());
+                if (!isInCatchAround(node, finallyHandler, handlers)) {
+                    _allFinallyNodes.add(node);
+                }
+            }
+        }
+
+        /**
+         * Tells whether a node belongs to a catch clause around a {@code finally} block: it receives
+         * what the block throws again, so the block dominates it without containing it.  The copies
+         * of an outer {@code finally} block found there have to be removed as everywhere else.
+         */
+        private static boolean isInCatchAround(
+            final ControlFlowNode node,
+            final ExceptionHandler finallyHandler,
+            final List<ExceptionHandler> handlers) {
+
+            final Instruction start = node.getStart();
+            final InstructionBlock finallyBlock = finallyHandler.getHandlerBlock();
+
+            for (final ExceptionHandler handler : handlers) {
+                if (handler.isCatch() &&
+                    handler.getHandlerBlock().contains(start) &&
+                    !finallyBlock.contains(handler.getHandlerBlock()) &&
+                    !handler.getHandlerBlock().contains(finallyBlock)) {
+
+                    return true;
+                }
             }
 
-            output.unindent();
-            output.writeLine();
-
-            System.out.println(output);
+            return false;
         }
 
         static void run(

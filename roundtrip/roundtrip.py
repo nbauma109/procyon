@@ -53,14 +53,14 @@ class PipelineError(Exception):
     pass
 
 
-def run(command, cwd=None, log=None, timeout=None):
+def run(command, cwd=None, log=None, timeout=None, env=None):
     """Runs a command, returning (exit code, combined output). A timeout yields code -1.
 
     The command gets its own process group so that a timeout also stops the processes
     it forked, such as the test JVM started by Maven.
     """
     process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               start_new_session=True)
+                               start_new_session=True, env=env)
     try:
         output = process.communicate(timeout=timeout)[0]
         code = process.returncode
@@ -76,6 +76,21 @@ def run(command, cwd=None, log=None, timeout=None):
         with open(log, "w", encoding="utf-8") as stream:
             stream.write(" ".join(command) + "\n" + output)
     return code, output
+
+
+def failure_lines(output, limit=40):
+    """The lines of a Maven log which tell why it failed, for the log of a CI job."""
+    lines = output.splitlines()
+    errors = [line for line in lines if line.startswith("[ERROR]")]
+    return "\n".join(errors[:limit] if errors else lines[-limit:])
+
+
+def jdk_home(version):
+    """The JDK of the given version, as named by the environment of GitHub's setup-java action."""
+    for name in ("JAVA_HOME_%s_X64" % version, "JAVA_HOME_%s" % version):
+        if os.environ.get(name):
+            return os.environ[name]
+    raise PipelineError("set JAVA_HOME_%s to a JDK %s" % (version, version))
 
 
 def read_json(path):
@@ -266,6 +281,17 @@ class Project:
         self.original = os.path.join(self.work, "original-classes")
         self.reports = os.path.join(self.module, "target", "surefire-reports")
         self.timeout = options.test_timeout
+        self.javac = options.javac
+        self.build_java = options.java  # runs ECJ: the JDK of the project, unlike the decompiler's
+        self.environment = None  # of Maven, when the project needs another JDK
+
+    def use_configured_jdk(self):
+        """Builds, tests and recompiles with the project's JDK; the decompiler keeps its own."""
+        if "java" in self.config:
+            home = jdk_home(self.config["java"])
+            self.javac = os.path.join(home, "bin", "javac")
+            self.build_java = os.path.join(home, "bin", "java")
+            self.environment = dict(os.environ, JAVA_HOME=home)
 
     def log(self, name):
         return os.path.join(self.logs, name + ".log")
@@ -273,9 +299,9 @@ class Project:
     def step(self, message):
         print("[%s] %s" % (self.name, message), flush=True)
 
-    def maven(self, goals, log, timeout=None):
+    def maven(self, goals, log, timeout=None, cwd=None):
         command = [self.options.maven, "-B", "-ntp"] + MAVEN_SKIPS + self.config.get("maven_args", []) + goals
-        return run(command, cwd=self.module, log=self.log(log), timeout=timeout)
+        return run(command, cwd=cwd or self.module, log=self.log(log), timeout=timeout, env=self.environment)
 
     def checkout(self):
         """Clones the configured revision, unless it is what a previous run already cloned."""
@@ -289,25 +315,103 @@ class Project:
         if os.path.exists(marker):
             os.remove(marker)
         self.step("cloning %s at %s" % (wanted["repo"], wanted["ref"]))
-        code, output = run(["git", "clone", "--quiet", "--depth", "1", "--branch", wanted["ref"],
-                            wanted["repo"], self.source], log=self.log("clone"))
-        if code != 0:
-            raise PipelineError("clone failed:\n" + output)
+        if re.fullmatch("[0-9a-f]{40}", wanted["ref"]):
+            # A commit of a project without releases; clone only accepts the name of a branch or tag.
+            commands = [["git", "init", "--quiet", self.source],
+                        ["git", "-C", self.source, "fetch", "--quiet", "--depth", "1", wanted["repo"], wanted["ref"]],
+                        ["git", "-C", self.source, "checkout", "--quiet", "FETCH_HEAD"]]
+        else:
+            commands = [["git", "clone", "--quiet", "--depth", "1", "--branch", wanted["ref"],
+                         wanted["repo"], self.source]]
+        for command in commands:
+            code, output = run(command, log=self.log("clone"))
+            if code != 0:
+                shutil.rmtree(self.source, ignore_errors=True)
+                raise PipelineError("clone failed:\n" + output)
         with open(marker, "w", encoding="utf-8") as stream:
             json.dump(wanted, stream)
 
     def build(self):
         self.step("building the original project")
         classpath_file = os.path.join(self.work, "classpath.txt")
-        code, _ = self.maven(["clean", "test-compile", "dependency:build-classpath",
+        code, output = self.maven(["clean", "test-compile", "dependency:build-classpath",
                               "-Dmdep.outputFile=" + classpath_file], "build")
         if code != 0 or not os.path.isdir(self.classes):
-            raise PipelineError("build failed, see " + self.log("build"))
+            raise PipelineError("build failed, see %s\n%s" % (self.log("build"), failure_lines(output)))
+        with open(classpath_file, encoding="utf-8") as stream:
+            self.dependencies = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
+        if "ecj" in self.config:
+            self.compile_with_ecj(self.config["ecj"])
         if os.path.exists(self.original):
             shutil.rmtree(self.original)
         shutil.copytree(self.classes, self.original)
+
+    def compile_with_ecj(self, version):
+        """Replaces the classes built by javac with those of the Eclipse compiler, whose bytecode differs.
+
+        Resources and the compiled tests are left as Maven built them.
+        """
+        self.step("compiling the project with ECJ " + version)
+        units = group_units(list_classes(self.classes))
+        if not units:
+            raise PipelineError("no classes to compile again, see " + self.log("build"))
+        release = release_for(max(class_major_version(os.path.join(self.classes, unit + ".class")) for unit in units))
+        tools = os.path.join(self.work, "ecj")
+        code, _ = self.maven(["dependency:copy", "-Dartifact=org.eclipse.jdt:ecj:" + version,
+                              "-DoutputDirectory=" + tools], "ecj-download")
+        if code != 0:
+            raise PipelineError("could not get ECJ, see " + self.log("ecj-download"))
+        for relative in list_classes(self.classes):
+            os.remove(os.path.join(self.classes, relative))
+        command = [self.build_java, "-jar", os.path.join(tools, "ecj-%s.jar" % version),
+                   "-source", release, "-target", release, "-g", "-nowarn", "-proc:none", "-encoding", "UTF-8"]
+        if self.dependencies:
+            command += ["-classpath", os.pathsep.join(self.dependencies)]
+        command += ["-d", self.classes, os.path.join(self.module, "src", "main", "java")]
+        code, _ = run(command, log=self.log("ecj"), timeout=600)
+        if code != 0:
+            raise PipelineError("ECJ failed, see " + self.log("ecj"))
+        if not list_classes(self.classes):
+            raise PipelineError("ECJ compiled no classes, see " + self.log("ecj"))
+
+    def fetch(self, artifact):
+        """Takes the classes of a published jar, for a project which this pipeline cannot build."""
+        self.step("fetching " + artifact)
+        # Not in the directory of a source checkout, which a project of that name once was: its pom would apply.
+        directory = os.path.join(self.work, "fetch")
+        downloads = os.path.join(directory, "jars")
+        shutil.rmtree(directory, ignore_errors=True)
+        os.makedirs(downloads)
+        code, output = self.maven(["dependency:copy", "-Dartifact=" + artifact,
+                                   "-DoutputDirectory=" + downloads], "fetch", timeout=600, cwd=directory)
+        jars = glob.glob(os.path.join(downloads, "*.jar"))
+        if code != 0 or not jars:
+            raise PipelineError("could not get %s, see %s\n%s" % (artifact, self.log("fetch"), failure_lines(output)))
+        shutil.rmtree(self.original, ignore_errors=True)
+        with zipfile.ZipFile(jars[0]) as jar:
+            jar.extractall(self.original)
+        self.dependencies = self.artifact_dependencies(artifact, directory)
+
+    def artifact_dependencies(self, artifact, directory):
+        """The jars an artifact needs, which recompiling its sources has to find."""
+        group, name, version = artifact.split(":")[:3]
+        with open(os.path.join(directory, "pom.xml"), "w", encoding="utf-8") as stream:
+            stream.write(
+                '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
+                "<groupId>roundtrip</groupId><artifactId>fetch</artifactId><version>1</version>"
+                "<dependencies><dependency><groupId>%s</groupId><artifactId>%s</artifactId>"
+                "<version>%s</version></dependency></dependencies></project>" % (group, name, version))
+        classpath_file = os.path.join(directory, "classpath.txt")
+        code, output = self.maven(["dependency:build-classpath", "-Dmdep.outputFile=" + classpath_file],
+                                  "fetch-classpath", timeout=600, cwd=directory)
+        if code != 0:
+            raise PipelineError("could not get the dependencies of %s, see %s\n%s"
+                                % (artifact, self.log("fetch-classpath"), failure_lines(output)))
         with open(classpath_file, encoding="utf-8") as stream:
-            self.dependencies = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
+            entries = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
+        # The artifact itself is what gets decompiled, not something it is compiled against.
+        own = os.sep + os.path.join(*(group.split(".") + [name, version, name + "-" + version + ".jar"]))
+        return [entry for entry in entries if not os.path.normpath(entry).endswith(own)]
 
     def install_classes(self, directory):
         shutil.rmtree(self.classes)
@@ -347,7 +451,11 @@ class Project:
             for relative in list_classes(self.original):
                 jar.write(os.path.join(self.original, relative), relative)
         classpath = os.pathsep.join([self.options.jar] + self.dependencies)
-        command = [self.options.java, "-cp", classpath, "com.strobel.decompiler.DecompilerDriver"]
+        command = [self.options.java]
+        if self.options.coverage_agent:
+            command.append("-javaagent:%s=destfile=%s,append=true,includes=com.strobel.*" %
+                           (self.options.coverage_agent, self.options.coverage_data))
+        command.extend(["-cp", classpath, "com.strobel.decompiler.DecompilerDriver"])
         command.extend(self.options.decompiler_options)
         command.extend(["-jar", archive, "-o", output])
         code, _ = run(command, log=self.log("decompile"), timeout=self.options.decompile_timeout)
@@ -365,7 +473,7 @@ class Project:
         destination = os.path.join(self.work, "recompiled", unit.replace("/", "."))
         os.makedirs(destination, exist_ok=True)
         release = release_for(class_major_version(os.path.join(self.original, unit + ".class")))
-        command = [self.options.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
+        command = [self.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
                    "-source", release, "-target", release, "-sourcepath", "",
                    "-cp", os.pathsep.join([self.original] + self.dependencies), "-d", destination, source]
         code, output = run(command, timeout=300)
@@ -390,18 +498,23 @@ class Project:
 
     def run(self):
         os.makedirs(self.logs, exist_ok=True)
-        self.checkout()
-        self.build()
+        self.use_configured_jdk()
+        artifact = self.config.get("artifact")
+        if artifact:
+            self.fetch(artifact)
+        else:
+            self.checkout()
+            self.build()
         units = group_units(list_classes(self.original))
 
-        baseline = {} if self.options.skip_tests else self.baseline()
+        baseline = {} if artifact or self.options.skip_tests else self.baseline()
 
         results = self.recompile(units, self.decompile(units))
         compiled = {unit: result["directory"] for unit, result in results.items()
                     if result["status"] == "recompiled" and not result.get("incomplete")}
         report = {
             "project": self.name,
-            "ref": self.config["ref"],
+            "ref": artifact or self.config["ref"],
             "units": len(units),
             "recompiled": len(compiled),
             "incomplete": sorted(unit for unit, result in results.items() if result.get("incomplete")),
@@ -498,6 +611,8 @@ def parse_arguments(argv):
     parser.add_argument("--java", default=java_tool("java"))
     parser.add_argument("--decompiler-option", dest="decompiler_options", action="append", default=[],
                         help="option passed on to the decompiler, e.g. --decompiler-option=--stretch-lines (repeatable)")
+    parser.add_argument("--coverage-agent", help="path to the JaCoCo runtime agent")
+    parser.add_argument("--coverage-data", help="JaCoCo execution data output file")
     parser.add_argument("--javac", default=java_tool("javac"))
     parser.add_argument("--maven", default="mvn")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
@@ -505,7 +620,16 @@ def parse_arguments(argv):
     parser.add_argument("--decompile-timeout", type=int, default=1200, help="seconds")
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--no-bisect", dest="bisect", action="store_false")
-    return parser.parse_args(argv)
+    options = parser.parse_args(argv)
+    if bool(options.coverage_agent) != bool(options.coverage_data):
+        parser.error("--coverage-agent and --coverage-data must be specified together")
+    if options.coverage_agent:
+        options.coverage_agent = os.path.abspath(options.coverage_agent)
+        options.coverage_data = os.path.abspath(options.coverage_data)
+        if not os.path.isfile(options.coverage_agent):
+            parser.error("coverage agent not found: " + options.coverage_agent)
+        os.makedirs(os.path.dirname(options.coverage_data), exist_ok=True)
+    return options
 
 
 def main(argv=None):

@@ -1,0 +1,24 @@
+public class MixedConcat {
+    static String mix(char c, byte b, short s, boolean f, int i, long l, float x, double d, Object o, String t) {
+        String r = "a" + c + b + s + f + i + l + x + d + o + t + 'x' + 2L + 1.5f + 2.5 + null;
+        r += c;
+        r += 'z';
+        r += (int) c;
+        r += (char) i;
+        r += (byte) i;
+        r += (short) i;
+        r += 7;
+        r += (char) 65;
+        r += f;
+        return r + (i > 0 ? 'y' : 'n') + (c > 5) + 'q' + (char) 66 + (c + 1) + (char) (c + 1);
+    }
+
+    static String small(byte b, short s, char c, boolean f) {
+        return "" + b + s + c + f + (byte) 3 + (short) 4 + (char) 67 + false;
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(mix('A', (byte) 2, (short) 3, true, 66, 4L, 1.5f, 2.5, "o", "t"));
+        System.out.println(small((byte) 1, (short) 2, 'c', true));
+    }
+}

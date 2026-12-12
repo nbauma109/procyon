@@ -57,6 +57,13 @@ jobs:
           overwrite: true
 
 
+      - name: Archive unit-test JaCoCo report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-unit-report
+          path: build/reports/jacoco/jacocoRootReport/
+          if-no-files-found: error
+
       - name: Upload coverage to Codecov
         # Codecov reports nothing on Dependabot pull requests and branches.
         if: >-

@@ -153,6 +153,10 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         final TypeDefinition resolvedOuterType = outerTypeReference.resolve();
 
         if (resolvedOuterType != null && resolvedOuterType.isAnonymous()) {
+            if (tryReferenceBySimpleName(node.getParent(), resolvedOuterType)) {
+                return true;
+            }
+
             if (resolvedOuterType.getExplicitInterfaces().isEmpty()) {
                 outerType = new SimpleType(resolvedOuterType.getBaseType().getSimpleName());
                 outerType.putUserData(Keys.ANONYMOUS_BASE_TYPE_REFERENCE, resolvedOuterType.getBaseType());
@@ -181,6 +185,206 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         node.replaceWith(replacement);
 
         return true;
+    }
+
+    /**
+     * An anonymous class has no name with which {@code this} could be qualified, so the members it
+     * declares can only be referred to by their simple names from the classes it encloses.
+     */
+    private static boolean tryReferenceBySimpleName(final AstNode node, final TypeDefinition anonymousType) {
+        if (!(node instanceof MemberReferenceExpression)) {
+            return false;
+        }
+
+        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null || !MetadataResolver.areEquivalent(anonymousType, member.getDeclaringType())) {
+            return false;
+        }
+
+        final String name = ((MemberReferenceExpression) node).getMemberName();
+
+        // Variables of the same name in scope would capture the simple name: they have to be renamed first,
+        // the nearest one at a time, as each hides the next.
+        for (int shadowed = 0; shadowed < MAX_SHADOWING_VARIABLES; shadowed++) {
+            final Object shadowing = shadowingVariable(node, name);
+
+            if (shadowing == null) {
+                break;
+            }
+
+            if (!renameShadowing(node, name, shadowing)) {
+                return false;
+            }
+        }
+
+        if (shadowingVariable(node, name) != null) {
+            return false;
+        }
+
+        final IdentifierExpression identifier = new IdentifierExpression(
+            ((MemberReferenceExpression) node).getOffset(),
+            name
+        );
+
+        identifier.putUserData(Keys.MEMBER_REFERENCE, member);
+        node.replaceWith(identifier);
+
+        return true;
+    }
+
+    private static final int MAX_SHADOWING_VARIABLES = 8;
+
+    private static Object shadowingVariable(final AstNode node, final String name) {
+        final NameResolveResult existing = JavaNameResolver.resolve(name, node);
+
+        return existing.hasMatch() ? firstOrDefault(
+            existing.getCandidates(),
+            candidate -> candidate instanceof Variable || candidate instanceof ParameterDefinition
+        ) : null;
+    }
+
+    /**
+     * Renames the variable which declares a name, and its uses, in the method or lambda which declares it.
+     * Returns {@code false} when no such scope is found.
+     */
+    private static boolean renameShadowing(final AstNode node, final String name, final Object shadowing) {
+        final AstNode scope = declaringScope(node, name, shadowing);
+
+        if (scope == null) {
+            return false;
+        }
+
+        final List<AstNode> bound = boundTo(scope, name, shadowing);
+
+        String replacement = name + "2";
+
+        for (int i = 3; !isFree(replacement, node, scope, bound); i++) {
+            replacement = name + i;
+        }
+
+        for (final AstNode declaration : bound) {
+            rename(declaration, replacement);
+        }
+
+        if (shadowing instanceof Variable) {
+            ((Variable) shadowing).setName(replacement);
+        }
+
+        return true;
+    }
+
+    /** The nearest method or lambda around a node which declares the variable itself, not another of the same name. */
+    private static AstNode declaringScope(final AstNode node, final String name, final Object shadowing) {
+        for (AstNode ancestor = node.getParent(); ancestor != null && !ancestor.isNull(); ancestor = ancestor.getParent()) {
+            if ((ancestor instanceof MethodDeclaration || ancestor instanceof ConstructorDeclaration || ancestor instanceof LambdaExpression) &&
+                declaresVariable(ancestor, name, shadowing)) {
+
+                return ancestor;
+            }
+        }
+
+        return null;
+    }
+
+    /** The declaration of a variable and its uses in a scope. */
+    private static List<AstNode> boundTo(final AstNode scope, final String name, final Object shadowing) {
+        final List<AstNode> bound = new ArrayList<>();
+
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if ((declaredName(descendant) != null || descendant instanceof IdentifierExpression) &&
+                isBoundTo(descendant, shadowing) &&
+                (!(descendant instanceof IdentifierExpression) || name.equals(((IdentifierExpression) descendant).getIdentifier()))) {
+
+                bound.add(descendant);
+            }
+        }
+
+        return bound;
+    }
+
+    private static void rename(final AstNode declarationOrUse, final String replacement) {
+        if (declarationOrUse instanceof ParameterDeclaration) {
+            ((ParameterDeclaration) declarationOrUse).setName(replacement);
+        }
+        else if (declarationOrUse instanceof VariableInitializer) {
+            ((VariableInitializer) declarationOrUse).setName(replacement);
+        }
+        else if (declarationOrUse instanceof CatchClause) {
+            ((CatchClause) declarationOrUse).setVariableName(replacement);
+        }
+        else if (declarationOrUse instanceof ForEachStatement) {
+            ((ForEachStatement) declarationOrUse).setVariableName(replacement);
+        }
+        else {
+            ((IdentifierExpression) declarationOrUse).setIdentifier(replacement);
+        }
+    }
+
+    /** Tells whether a name can replace another without being declared nearby or captured by something at a use. */
+    private static boolean isFree(final String name, final AstNode node, final AstNode scope, final List<AstNode> bound) {
+        if (declares(scope, name) || JavaNameResolver.resolve(name, node).hasMatch()) {
+            return false;
+        }
+
+        for (final AstNode use : bound) {
+            if (use instanceof IdentifierExpression && JavaNameResolver.resolve(name, use).hasMatch()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Tells whether a declaration or a use is of the variable itself, not of another which has the same name. */
+    private static boolean isBoundTo(final AstNode node, final Object shadowing) {
+        final Variable variable = node.getUserData(Keys.VARIABLE);
+
+        if (variable != null && (variable == shadowing ||
+                                 variable.getOriginalParameter() != null && variable.getOriginalParameter() == shadowing)) {
+            return true;
+        }
+
+        return node instanceof ParameterDeclaration && node.getUserData(Keys.PARAMETER_DEFINITION) == shadowing ||
+               node instanceof VariableInitializer && node.getParent().getUserData(Keys.VARIABLE) == shadowing;
+    }
+
+    private static boolean declaresVariable(final AstNode scope, final String name, final Object variable) {
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if (name.equals(declaredName(descendant)) && isBoundTo(descendant, variable)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean declares(final AstNode scope, final String name) {
+        for (final AstNode descendant : scope.getDescendantsAndSelf()) {
+            if (name.equals(declaredName(descendant))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The name a node declares as a parameter, a variable, a caught exception or a loop variable. */
+    private static String declaredName(final AstNode node) {
+        if (node instanceof ParameterDeclaration) {
+            return ((ParameterDeclaration) node).getName();
+        }
+
+        if (node instanceof VariableInitializer) {
+            return ((VariableInitializer) node).getName();
+        }
+
+        if (node instanceof CatchClause) {
+            return ((CatchClause) node).getVariableName();
+        }
+
+        return node instanceof ForEachStatement ? ((ForEachStatement) node).getVariableName() : null;
     }
 
     @Override

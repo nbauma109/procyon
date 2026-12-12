@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.strobel.core.CollectionUtilities.all;
 import static com.strobel.core.CollectionUtilities.any;
 
 public final class JavaNameResolver {
@@ -89,6 +90,23 @@ public final class JavaNameResolver {
         );
     }
 
+    /** A name used as an expression is a value when there is one: a type parameter of the same name does not compete. */
+    private static Set<Object> valuesBeforeTypes(final Set<Object> results, final NameResolveMode mode) {
+        if (mode != NameResolveMode.EXPRESSION || all(results, Predicates.instanceOf(TypeReference.class))) {
+            return results;
+        }
+
+        final Set<Object> values = new LinkedHashSet<>();
+
+        for (final Object result : results) {
+            if (!(result instanceof TypeReference)) {
+                values.add(result);
+            }
+        }
+
+        return values;
+    }
+
     private static List<Object> resolveCore(
         final AstNode location,
         final String name,
@@ -100,7 +118,7 @@ public final class JavaNameResolver {
             return ReadOnlyList.emptyList();
         }
 
-        return new ReadOnlyList<>(Object.class, results);
+        return new ReadOnlyList<>(Object.class, valuesBeforeTypes(results, mode));
     }
 
     private static final class FindDeclarationVisitor implements IAstVisitor<String, Set<Object>> {
@@ -120,7 +138,8 @@ public final class JavaNameResolver {
             AstNode n = node;
             Set<Object> results = null;
 
-            while (n instanceof Expression) {
+            // A lambda is an expression, but also the scope of its parameters, whatever its body is.
+            while (n instanceof Expression && !(n instanceof LambdaExpression)) {
                 n = n.getParent();
             }
 
@@ -129,6 +148,9 @@ public final class JavaNameResolver {
             }
 
             TypeDeclaration lastTypeDeclaration = null;
+
+            // Whether n is a statement before the location, not one around it: a loop which is over declares nothing.
+            boolean precedesLocation = false;
 
             final FindDeclarationVisitor visitor = new FindDeclarationVisitor(mode, isStaticContext(node));
 
@@ -147,14 +169,19 @@ public final class JavaNameResolver {
 
                 AstNode parent = n.getParent();
 
-                if (n instanceof MethodDeclaration) {
-                    final Set<Object> methodResults = n.acceptVisitor(visitor, name);
+                if (n instanceof MethodDeclaration || n instanceof ConstructorDeclaration) {
+                    final Set<Object> methodResults = parametersInScope(n, node, n.acceptVisitor(visitor, name));
 
                     if (!methodResults.isEmpty()) {
                         if (results == null) {
                             results = new LinkedHashSet<>();
                         }
                         results.addAll(methodResults);
+
+                        // The parameters of a method hide those of the lambda around its class: a type parameter does not.
+                        if (mode == NameResolveMode.EXPRESSION && any(methodResults, Predicates.instanceOf(ParameterDefinition.class))) {
+                            return results;
+                        }
                     }
 
                     final MethodDefinition method = n.getUserData(Keys.METHOD_DEFINITION);
@@ -189,9 +216,27 @@ public final class JavaNameResolver {
 
                     lastTypeDeclaration = (TypeDeclaration) n;
                 }
+                else if (n instanceof CatchClause && isWithin(node, ((CatchClause) n).getBody()) ||
+                         n instanceof LambdaExpression && isWithin(node, ((LambdaExpression) n).getBody())) {
+                    // The exception variable and the lambda parameters are visible throughout their bodies.
+                    final Set<Object> scopeResults = n.acceptVisitor(visitor, name);
+
+                    if (!scopeResults.isEmpty()) {
+                        if (results == null) {
+                            results = new LinkedHashSet<>();
+                        }
+
+                        results.addAll(scopeResults);
+
+                        if (mode == NameResolveMode.EXPRESSION) {
+                            return results;
+                        }
+                    }
+                }
                 else if (n instanceof Statement) {
                     final Statement s = (Statement) n;
-                    final Set<Object> statementResults = s.acceptVisitor(visitor, name);
+                    final boolean scoped = precedesLocation && (s instanceof ForStatement || s instanceof ForEachStatement);
+                    final Set<Object> statementResults = scoped ? Collections.<Object>emptySet() : s.acceptVisitor(visitor, name);
 
                     if (!statementResults.isEmpty()) {
                         if (results == null) {
@@ -211,11 +256,13 @@ public final class JavaNameResolver {
 
                     if (previousStatement != null) {
                         n = previousStatement;
+                        precedesLocation = true;
                         continue;
                     }
                 }
 
                 n = parent;
+                precedesLocation = false;
             }
 
             if (results != null) {
@@ -232,6 +279,47 @@ public final class JavaNameResolver {
             }
 
             return Collections.emptySet();
+        }
+
+        /** The parameters of a method or constructor are in scope in its body, not in the annotations around it. */
+        private static Set<Object> parametersInScope(final AstNode declaration, final AstNode location, final Set<Object> found) {
+            final AstNode body = declaration instanceof MethodDeclaration ? ((MethodDeclaration) declaration).getBody()
+                                                                          : ((ConstructorDeclaration) declaration).getBody();
+
+            // A local class which is not yet placed in the body hangs from the declaration itself.
+            if (isWithin(location, body) || isInLocalType(location, declaration)) {
+                return found;
+            }
+
+            final Set<Object> outside = new LinkedHashSet<>();
+
+            for (final Object result : found) {
+                if (!(result instanceof ParameterDefinition)) {
+                    outside.add(result);
+                }
+            }
+
+            return outside;
+        }
+
+        private static boolean isInLocalType(final AstNode location, final AstNode declaration) {
+            for (AstNode current = location; current != null && !current.isNull(); current = current.getParent()) {
+                if (current instanceof TypeDeclaration && current.getParent() == declaration) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static boolean isWithin(final AstNode node, final AstNode ancestor) {
+            for (AstNode current = node; current != null && !current.isNull(); current = current.getParent()) {
+                if (current == ancestor) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private Set<Object> searchUpScope(
@@ -547,8 +635,13 @@ public final class JavaNameResolver {
             if (_mode == NameResolveMode.EXPRESSION) {
                 final VariableInitializer v = node.getVariable(name);
 
-                if (v != null) {
-                    final Variable variable = v.getUserData(Keys.VARIABLE);
+                if (v != null && !v.isNull()) {
+                    // The declaration carries the variable it was made for; its initializer may not.
+                    Variable variable = v.getUserData(Keys.VARIABLE);
+
+                    if (variable == null) {
+                        variable = node.getUserData(Keys.VARIABLE);
+                    }
 
                     if (variable != null) {
                         return Collections.<Object>singleton(variable);
@@ -646,7 +739,21 @@ public final class JavaNameResolver {
 
         @Override
         public Set<Object> visitConstructorDeclaration(final ConstructorDeclaration node, final String name) {
-            return Collections.emptySet();
+            if (_mode != NameResolveMode.EXPRESSION) {
+                return Collections.emptySet();
+            }
+
+            final Set<Object> results = new LinkedHashSet<>();
+
+            for (final ParameterDeclaration p : node.getParameters()) {
+                final ParameterDefinition definition = p.getUserData(Keys.PARAMETER_DEFINITION);
+
+                if (definition != null && StringUtilities.equals(p.getName(), name)) {
+                    results.add(definition);
+                }
+            }
+
+            return results;
         }
 
         @Override
@@ -784,43 +891,50 @@ public final class JavaNameResolver {
             return Collections.emptySet();
         }
 
-        @Override
-        public Set<Object> visitCompilationUnit(final CompilationUnit node, final String name) {
-            Set<Object> results = null;
+        /**
+         * The unit declares the names of its top-level types only: their members, inherited or not, are not in
+         * its scope.  A member type which is written on its own still sees the types of those around it.
+         */
+        private Set<Object> typesOfTheUnit(final CompilationUnit node, final String name) {
+            final Set<Object> results = new LinkedHashSet<>();
 
             for (final TypeDeclaration typeDeclaration : node.getTypes()) {
-                final Set<Object> typeResults = typeDeclaration.acceptVisitor(this, name);
+                final TypeDefinition definition = typeDeclaration.getUserData(Keys.TYPE_DEFINITION);
 
-                if (typeResults.isEmpty()) {
-                    continue;
+                if (definition != null && definition.getDeclaringType() == null) {
+                    if (StringUtilities.equals(typeDeclaration.getName(), name)) {
+                        results.add(definition);
+                    }
                 }
-
-                if (results == null) {
-                    results = new LinkedHashSet<>();
+                else {
+                    addTypes(typeDeclaration.acceptVisitor(this, name), results);
                 }
-
-                results.addAll(typeResults);
             }
+
+            return results;
+        }
+
+        private static void addTypes(final Set<Object> found, final Set<Object> types) {
+            for (final Object result : found) {
+                if (result instanceof TypeReference) {
+                    types.add(result);
+                }
+            }
+        }
+
+        @Override
+        public Set<Object> visitCompilationUnit(final CompilationUnit node, final String name) {
+            final Set<Object> results = typesOfTheUnit(node, name);
 
             for (final ImportDeclaration typeImport : node.getImports()) {
-                final Set<Object> importResults = typeImport.acceptVisitor(this, name);
-
-                if (importResults.isEmpty()) {
-                    continue;
-                }
-
-                if (results == null) {
-                    results = new LinkedHashSet<>();
-                }
-
-                results.addAll(importResults);
+                results.addAll(typeImport.acceptVisitor(this, name));
             }
 
-            if (results != null) {
-                return results;
+            if (results.isEmpty()) {
+                return Collections.emptySet();
             }
 
-            return Collections.emptySet();
+            return results;
         }
 
         @Override
@@ -918,7 +1032,7 @@ public final class JavaNameResolver {
                 for (final Statement initializer : node.getInitializers()) {
                     final Set<Object> initializerResults = initializer.acceptVisitor(this, name);
 
-                    if (node.getInitializers().isEmpty()) {
+                    if (initializerResults.isEmpty()) {
                         continue;
                     }
 
@@ -927,6 +1041,10 @@ public final class JavaNameResolver {
                     }
 
                     results.addAll(initializerResults);
+                }
+
+                if (results != null) {
+                    return results;
                 }
             }
 
@@ -999,12 +1117,13 @@ public final class JavaNameResolver {
                 for (final ParameterDeclaration pd : node.getParameters()) {
                     if (StringUtilities.equals(pd.getName(), name)) {
                         final ParameterDefinition p = pd.getUserData(Keys.PARAMETER_DEFINITION);
+                        final Object parameter = p != null ? p : pd.getUserData(Keys.VARIABLE);
 
-                        if (p != null) {
+                        if (parameter != null) {
                             if (results == null) {
                                 results = new LinkedHashSet<>();
                             }
-                            results.add(p);
+                            results.add(parameter);
                         }
                     }
                 }

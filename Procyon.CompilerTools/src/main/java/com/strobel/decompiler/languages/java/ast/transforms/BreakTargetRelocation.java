@@ -103,6 +103,111 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         for (final LabelInfo labelInfo : labels.values()) {
             run(labelInfo);
         }
+
+        removeUnreachableBreaks(node);
+    }
+
+    /**
+     * Removes a {@code break} following a switch which cannot complete normally, as happens when
+     * all of its sections jump beyond an enclosing statement.  Java rejects unreachable statements.
+     */
+    private static void removeUnreachableBreaks(final AstNode method) {
+        final List<AstNode> nodes = new ArrayList<>();
+
+        for (final AstNode node : method.getDescendantsAndSelf()) {
+            nodes.add(node);
+        }
+
+        // Inner statements first, as removing a break can stop an enclosing switch from completing normally.
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            final AstNode node = nodes.get(i);
+
+            if (node instanceof SwitchStatement &&
+                node.getNextSibling() instanceof BreakStatement &&
+                // The branches of an if statement are siblings too, but they are not one after the other.
+                node.getRole() == node.getNextSibling().getRole() &&
+                !canCompleteNormally((SwitchStatement) node)) {
+
+                node.getNextSibling().remove();
+            }
+        }
+    }
+
+    private static boolean canCompleteNormally(final SwitchStatement statement) {
+        final SwitchSection last = statement.getSwitchSections().lastOrNullObject();
+
+        return last == null ||
+               last.isNull() ||
+               !hasDefaultLabel(statement) ||
+               isTargetOfBreak(statement) ||
+               !isAbrupt(last.getStatements().lastOrNullObject());
+    }
+
+    private static boolean hasDefaultLabel(final SwitchStatement statement) {
+        for (final SwitchSection section : statement.getSwitchSections()) {
+            for (final CaseLabel label : section.getCaseLabels()) {
+                if (label.getExpression().isNull()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isTargetOfBreak(final SwitchStatement statement) {
+        final String label = statement.getParent() instanceof LabeledStatement
+                             ? ((LabeledStatement) statement.getParent()).getLabel()
+                             : null;
+
+        for (final AstNode node : statement.getDescendantsAndSelf()) {
+            if (!(node instanceof BreakStatement)) {
+                continue;
+            }
+
+            final String target = ((BreakStatement) node).getLabel();
+
+            if (StringUtilities.isNullOrEmpty(target) ? innermostBreakable(node) == statement
+                                                      : target.equals(label)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static AstNode innermostBreakable(final AstNode node) {
+        AstNode current = node.getParent();
+
+        while (current != null && !(current instanceof SwitchStatement) && !AstNode.isLoop(current)) {
+            current = current.getParent();
+        }
+
+        return current;
+    }
+
+    /** Tells whether a statement certainly transfers control elsewhere. */
+    private static boolean isAbrupt(final Statement statement) {
+        if (statement instanceof BlockStatement) {
+            return isAbrupt(((BlockStatement) statement).getStatements().lastOrNullObject());
+        }
+
+        if (statement instanceof SwitchStatement) {
+            return !canCompleteNormally((SwitchStatement) statement);
+        }
+
+        if (statement instanceof IfElseStatement) {
+            final IfElseStatement condition = (IfElseStatement) statement;
+
+            // Without an else branch, the statement completes when the condition is false.
+            return isAbrupt(condition.getTrueStatement()) && isAbrupt(condition.getFalseStatement());
+        }
+
+        return statement instanceof ReturnStatement ||
+               statement instanceof ThrowStatement ||
+               statement instanceof ContinueStatement ||
+               statement instanceof BreakStatement;
     }
 
     @SuppressWarnings("ConstantConditions")

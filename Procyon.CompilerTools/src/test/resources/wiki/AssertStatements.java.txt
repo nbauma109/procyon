@@ -1,0 +1,18 @@
+public class AssertStatements {
+    static void check(final int i) {
+        assert i != 0;
+        assert i > 0 : "value must be a positive number";
+    }
+
+    public static void main(final String[] args) {
+        for (final int i : new int[] { 1, 0, -1 }) {
+            try {
+                check(i);
+                System.out.println("passed " + i);
+            }
+            catch (final AssertionError e) {
+                System.out.println("failed " + i + " " + e.getMessage());
+            }
+        }
+    }
+}

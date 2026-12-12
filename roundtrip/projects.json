@@ -43,5 +43,67 @@
   "junit4": {
     "repo": "https://github.com/junit-team/junit4",
     "ref": "r4.13.2"
+  },
+  "commons-lang2": {
+    "repo": "https://github.com/apache/commons-lang",
+    "ref": "LANG_2_6"
+  },
+  "joda-time-nodebug": {
+    "repo": "https://github.com/JodaOrg/joda-time",
+    "ref": "v2.12.7",
+    "maven_args": ["-Dmaven.compiler.debug=false"]
+  },
+  "commons-compress-nodebug": {
+    "repo": "https://github.com/apache/commons-compress",
+    "ref": "rel/commons-compress-1.26.2",
+    "maven_args": ["-Dmaven.compiler.debug=false"]
+  },
+  "joda-time-ecj": {
+    "repo": "https://github.com/JodaOrg/joda-time",
+    "ref": "v2.12.7",
+    "ecj": "3.16.0"
+  },
+  "commons-codec-ecj": {
+    "repo": "https://github.com/apache/commons-codec",
+    "ref": "rel/commons-codec-1.17.1",
+    "ecj": "3.16.0"
+  },
+  "commons-collections-ecj": {
+    "repo": "https://github.com/apache/commons-collections",
+    "ref": "commons-commons-collections-4.4",
+    "ecj": "3.16.0"
+  },
+  "commons-math3": {
+    "repo": "https://github.com/apache/commons-math",
+    "ref": "MATH_3_6_1"
+  },
+  "commons-geometry-euclidean": {
+    "repo": "https://github.com/apache/commons-geometry",
+    "ref": "rel/commons-geometry-1.0",
+    "module": "commons-geometry-euclidean"
+  },
+  "commons-statistics-distribution": {
+    "repo": "https://github.com/apache/commons-statistics",
+    "ref": "rel/commons-statistics-1.1",
+    "module": "commons-statistics-distribution"
+  },
+  "commons-rng-sampling": {
+    "repo": "https://github.com/apache/commons-rng",
+    "ref": "rel/commons-rng-1.6",
+    "module": "commons-rng-sampling"
+  },
+  "commonmark": {
+    "repo": "https://github.com/commonmark/commonmark-java",
+    "ref": "commonmark-parent-0.33.0",
+    "module": "commonmark",
+    "java": "17"
+  },
+  "thealgorithms": {
+    "repo": "https://github.com/TheAlgorithms/Java",
+    "ref": "b595fda309b6b2ad5b7f3f4d3be28fa1824f0a07",
+    "java": "21"
+  },
+  "rsyntaxtextarea": {
+    "artifact": "com.fifesoft:rsyntaxtextarea:3.6.3"
   }
 }

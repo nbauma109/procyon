@@ -1,0 +1,17 @@
+public class LambdaNameSample {
+    interface Operation {
+        int apply(int value);
+    }
+
+    public static void main(final String[] args) {
+        int sum = 0;
+        for (final int value : new int[] { 1, 2 }) {
+            sum += value;
+        }
+        for (final int value : new int[] { 3, 4 }) {
+            sum += value;
+        }
+        final Operation twice = value -> value * 2;
+        System.out.println(twice.apply(sum));
+    }
+}

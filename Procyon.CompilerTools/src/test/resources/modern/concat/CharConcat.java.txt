@@ -1,0 +1,17 @@
+public class CharConcat {
+    static String number(final char c) {
+        return "" + (int) c;
+    }
+
+    static String letter(final int i) {
+        return "" + (char) i;
+    }
+
+    static String both(final char c) {
+        return "" + c + (int) c;
+    }
+
+    public static void main(final String[] args) {
+        System.out.println(number('A') + "|" + letter(66) + "|" + both('C'));
+    }
+}

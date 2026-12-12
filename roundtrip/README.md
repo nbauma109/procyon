@@ -18,7 +18,7 @@ no longer does is a *semantic* failure: the code compiles but behaves differentl
 
 ## Running
 
-Requirements: Python 3.8+, Git, Maven and a JDK 8 (`JAVA_HOME`). The pipeline builds and
+Requirements: Python 3.8+, Git, Maven and a JDK 8 (`JAVA_HOME`), plus the JDKs which projects name. The pipeline builds and
 runs third-party code, and needs network access to GitHub and Maven Central.
 
 ```sh
@@ -51,11 +51,56 @@ recompilation failures and test regressions are reported without failing it.
 ## Adding a project
 
 Add an entry to `projects.json` with `repo`, `ref` (a tag or branch), and optionally
-`module` (sub-directory of a multi-module build) and `maven_args`. The project must
+`module` (sub-directory of a multi-module build), `maven_args`, `java` and `ecj`. The project must
 build with Maven and run its tests with Surefire.
+
+`ref` may also be a full commit hash, for a project without releases. `java` is the version of
+the JDK which builds, tests and recompiles a project needing more than Java 8, read from
+`JAVA_HOME_<version>`; the decompiler itself still runs on `JAVA_HOME`. The workflow installs
+17 and 21.
+
+For a project which cannot be built this way, such as a Gradle one, `artifact` (Maven
+coordinates) replaces `repo` and `ref`: the published jar is decompiled and recompiled, and no
+tests are run.
+
+`ecj` is a version of the Eclipse compiler (`org.eclipse.jdt:ecj`): the classes of `src/main/java`
+are compiled again with it after the Maven build, and the baseline runs on those.
+
+Several entries exist to give the decompiler bytecode which a current `javac` does not produce by
+default: a release targeting Java 1.3 (`commons-lang2`), classes
+without debug information (`-nodebug`) and classes compiled by ECJ (`-ecj`).
 
 ## Testing the pipeline itself
 
 ```sh
 python3 -m unittest discover -s roundtrip
 ```
+
+### Bytecode emitter replay
+
+The CompilerTools unit suite also regenerates eligible methods from the Java 8
+runtime archive and a small set of standard-library classes with Procyon's
+Reflection emitter. It reparses the generated class bytes, compares method
+descriptors and normalized instructions (including symbolic branch targets),
+and loads the classes with JVM verification enabled. Selected trusted
+standard-library methods are also compared on deterministic input values.
+
+The current replay subset supports static methods with primitive signatures,
+numeric constants, local variables, arithmetic and branches. Unsupported
+signatures, operands and exception handlers are counted by reason; a verification
+failure or mismatch in an eligible method fails the test.
+
+To scan additional archives without running their methods or test suites:
+
+```sh
+PROCYON_REPLAY_JARS=/absolute/path/to/library.jar ./gradlew :Procyon.CompilerTools:test --tests '*BytecodeReplayTests'
+```
+
+On CI, the job aggregating the coverage replays methods of the round-trip projects this way.
+
+Multiple archives can be separated by the platform path separator. Generated
+class bytes are kept in memory. Only the fixed standard-library subset is
+invoked for behavioral comparisons; the methods of additional archives are never
+invoked, but their classes are loadable: the archives are on the class path of the
+tests, which resolve the receivers of instance methods through it, so they must be
+loadable by the JVM running the tests.

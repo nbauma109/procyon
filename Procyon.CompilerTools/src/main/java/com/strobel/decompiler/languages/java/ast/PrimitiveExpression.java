@@ -80,7 +80,7 @@ public class PrimitiveExpression extends Expression {
             if (_literalValue == null) {
                 return startLocation;
             }
-            _endLocation = new TextLocation(_startLocation.line(), _startLocation.column() + _literalValue.length());
+            _endLocation = new TextLocation(startLocation.line(), startLocation.column() + _literalValue.length());
         }
         return _endLocation;
     }

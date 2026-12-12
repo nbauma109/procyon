@@ -1,0 +1,60 @@
+package com.strobel.decompiler.languages.java.ast.transforms;
+
+import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.languages.java.ast.BlockStatement;
+import com.strobel.decompiler.languages.java.ast.BreakStatement;
+import com.strobel.decompiler.languages.java.ast.SwitchSection;
+import com.strobel.decompiler.languages.java.ast.ReturnStatement;
+import com.strobel.decompiler.languages.java.ast.IfElseStatement;
+import com.strobel.decompiler.languages.java.ast.CaseLabel;
+import com.strobel.decompiler.languages.java.ast.Expression;
+import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
+import com.strobel.decompiler.languages.java.ast.PrimitiveExpression;
+import com.strobel.decompiler.languages.java.ast.SwitchStatement;
+import com.strobel.decompiler.languages.java.ast.WhileStatement;
+import org.junit.Test;
+
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+
+public class BreakTargetRelocationTests {
+    @Test
+    public void keepsTheBreakAfterASwitchWithoutSections() {
+        final SwitchStatement emptySwitch = new SwitchStatement(new IdentifierExpression("value"));
+        final BreakStatement breakStatement = new BreakStatement(Expression.MYSTERY_OFFSET);
+        final WhileStatement loop = new WhileStatement(new PrimitiveExpression(true));
+        final MethodDeclaration method = new MethodDeclaration();
+
+        loop.setEmbeddedStatement(new BlockStatement(emptySwitch, breakStatement));
+        method.setBody(new BlockStatement(loop));
+
+        // An empty switch completes normally, so what follows it is reachable.
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertSame(emptySwitch.getNextSibling(), breakStatement);
+    }
+
+    @Test
+    public void removesTheBreakAfterASwitchEndingInAnIfElseWhichAlwaysLeaves() {
+        final SwitchStatement switchStatement = new SwitchStatement(new IdentifierExpression("value"));
+        final SwitchSection section = new SwitchSection();
+        final BreakStatement breakStatement = new BreakStatement(Expression.MYSTERY_OFFSET);
+        final WhileStatement loop = new WhileStatement(new PrimitiveExpression(true));
+        final MethodDeclaration method = new MethodDeclaration();
+
+        section.getCaseLabels().add(new CaseLabel());
+        section.getStatements().add(new IfElseStatement(
+            Expression.MYSTERY_OFFSET,
+            new IdentifierExpression("flag"),
+            new ReturnStatement(Expression.MYSTERY_OFFSET),
+            new ReturnStatement(Expression.MYSTERY_OFFSET)));
+        switchStatement.getSwitchSections().add(section);
+        loop.setEmbeddedStatement(new BlockStatement(switchStatement, breakStatement));
+        method.setBody(new BlockStatement(loop));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(breakStatement.getParent());
+    }
+}

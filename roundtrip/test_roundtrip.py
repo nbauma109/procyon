@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -167,6 +168,113 @@ class ProjectTests(unittest.TestCase):
                 self.project.checkout()
         self.assertIsNone(roundtrip.read_json(os.path.join(self.project.work, "checkout.json")))
 
+    def test_fetches_a_commit_given_as_the_revision(self):
+        commands = []
+
+        def git(command, **_):
+            commands.append(command)
+            os.makedirs(self.project.source, exist_ok=True)
+            return 0, ""
+
+        self.config["ref"] = "0123456789" * 4
+        with mock.patch.object(roundtrip, "run", git):
+            self.project.checkout()
+        source = self.project.source
+        self.assertEqual([["git", "init", "--quiet", source],
+                          ["git", "-C", source, "fetch", "--quiet", "--depth", "1", self.config["repo"], self.config["ref"]],
+                          ["git", "-C", source, "checkout", "--quiet", "FETCH_HEAD"]],
+                         commands)
+
+    def test_uses_the_configured_jdk_for_maven_and_javac(self):
+        decompiler = self.project.options.java
+        self.project.use_configured_jdk()
+        self.assertIsNone(self.project.environment)
+        self.config["java"] = "21"
+        with mock.patch.dict(os.environ, {"JAVA_HOME_21_X64": "/jdk21"}):
+            self.project.use_configured_jdk()
+        self.assertEqual(os.path.join("/jdk21", "bin", "javac"), self.project.javac)
+        self.assertEqual("/jdk21", self.project.environment["JAVA_HOME"])
+        # ECJ runs on the JDK of the project, which a recent one may need.
+        self.assertEqual(os.path.join("/jdk21", "bin", "java"), self.project.build_java)
+        # The decompiler keeps running on the executable it was given.
+        self.assertEqual(decompiler, self.project.options.java)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(roundtrip.PipelineError):
+                self.project.use_configured_jdk()
+
+    def test_takes_the_classes_of_a_published_jar(self):
+        working = []
+
+        def copy(command, **options):
+            working.append(options.get("cwd"))
+            output = [a for a in command if a.startswith("-DoutputDirectory=")]
+            if not output:
+                # The classpath of the artifact: itself and one dependency.
+                file = [a for a in command if a.startswith("-Dmdep.outputFile=")][0].split("=", 1)[1]
+                write(file, os.pathsep.join(["/m2/g/a/1/a-1.jar", "/m2/h/a/1/a-1.jar"]).encode())
+                return 0, ""
+            directory = output[0].split("=", 1)[1]
+            os.makedirs(directory, exist_ok=True)
+            with zipfile.ZipFile(os.path.join(directory, "a.jar"), "w") as jar:
+                jar.writestr("a/B.class", b"")
+            return 0, ""
+
+        with mock.patch.object(roundtrip, "run", copy):
+            self.project.fetch("g:a:1")
+        # Maven runs where no pom of an earlier checkout of the project is found.
+        self.assertEqual(os.path.join(self.project.work, "fetch"), working[0])
+        self.assertEqual(["a/B.class"], roundtrip.list_classes(self.project.original))
+        # A dependency of another group may have the same file name as the artifact.
+        self.assertEqual(["/m2/h/a/1/a-1.jar"], self.project.dependencies)
+        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "[ERROR] not found")):
+            with self.assertRaises(roundtrip.PipelineError):
+                self.project.fetch("g:a:2")
+
+    def test_says_why_the_build_failed(self):
+        output = "[INFO] building\n[ERROR] no such release\n[INFO] BUILD FAILURE"
+        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, output)):
+            with self.assertRaises(roundtrip.PipelineError) as raised:
+                self.project.build()
+        self.assertIn("\n[ERROR] no such release", str(raised.exception))
+        self.assertNotIn("[INFO]", str(raised.exception))
+        self.assertEqual("b\nc", roundtrip.failure_lines("a\nb\nc", 2))
+
+    def test_compiles_the_classes_again_with_ecj(self):
+        original = os.path.join(self.project.classes, "a", "B.class")
+        write(original, b"\xca\xfe\xba\xbe\x00\x00\x00\x31")
+        write(os.path.join(self.project.classes, "a", "b.properties"))
+        self.project.dependencies = ["dependency.jar"]
+        commands = []
+
+        compiled = os.path.join(self.project.classes, "a", "C.class")
+
+        def compile_(command, **_):
+            commands.append(command)
+            if "-d" in command:
+                write(compiled, b"\xca\xfe\xba\xbe\x00\x00\x00\x31")
+            return 0, ""
+
+        with mock.patch.object(roundtrip, "run", compile_):
+            self.project.compile_with_ecj("3.16.0")
+        download, ecj = commands
+        self.assertIn("-Dartifact=org.eclipse.jdt:ecj:3.16.0", download)
+        self.assertEqual(self.project.build_java, ecj[0])
+        self.assertEqual("1.5", ecj[ecj.index("-target") + 1])
+        self.assertEqual("dependency.jar", ecj[ecj.index("-classpath") + 1])
+        self.assertFalse(os.path.exists(original))
+        self.assertTrue(os.path.exists(os.path.join(self.project.classes, "a", "b.properties")))
+
+    def test_reports_an_ecj_step_which_fails(self):
+        self.project.dependencies = []
+        with self.assertRaises(roundtrip.PipelineError):
+            self.project.compile_with_ecj("3.16.0")
+        # A compiler which succeeds without writing a class has not compiled the project.
+        for codes in ([1], [0, 1], [0, 0]):
+            write(os.path.join(self.project.classes, "A.class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
+            with mock.patch.object(roundtrip, "run", lambda *_, **__: (codes.pop(0), "")):
+                with self.assertRaises(roundtrip.PipelineError):
+                    self.project.compile_with_ecj("3.16.0")
+
     def test_rejects_an_interrupted_or_empty_baseline(self):
         for outcome in ((False, {"a.T#x": "passed"}), (True, {})):
             with mock.patch.object(self.project, "test", lambda *_: outcome):
@@ -174,6 +282,29 @@ class ProjectTests(unittest.TestCase):
                     self.project.baseline()
         with mock.patch.object(self.project, "test", lambda *_: (True, {"a.T#x": "failed"})):
             self.assertEqual({"a.T#x": "failed"}, self.project.baseline())
+
+    def test_instruments_only_the_decompiler_process_when_requested(self):
+        agent = os.path.join(self.directory, "jacocoagent.jar")
+        data = os.path.join(self.directory, "coverage", "roundtrip.exec")
+        write(agent)
+        self.project.options = roundtrip.parse_arguments([
+            "--work-dir", self.directory, "--jar", agent,
+            "--coverage-agent", agent, "--coverage-data", data,
+        ])
+        self.project.dependencies = []
+        write(os.path.join(self.project.original, "a/B.class"))
+        with mock.patch.object(roundtrip, "run", return_value=(0, "")) as run:
+            self.project.decompile({"a/B": ["a/B.class"]})
+        command = run.call_args[0][0]
+        self.assertEqual("-javaagent:%s=destfile=%s,append=true,includes=com.strobel.*" %
+                         (agent, data), command[1])
+        self.assertEqual("-cp", command[2])
+        self.assertTrue(os.path.isdir(os.path.dirname(data)))
+
+    def test_rejects_incomplete_coverage_configuration(self):
+        for argument in ("--coverage-agent", "--coverage-data"):
+            with self.assertRaises(SystemExit):
+                roundtrip.parse_arguments([argument, "coverage"])
 
     def test_requires_the_recompiled_class_file(self):
         write(os.path.join(self.project.original, "a/B.class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")

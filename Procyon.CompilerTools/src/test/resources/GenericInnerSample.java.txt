@@ -1,0 +1,28 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public class GenericInnerSample {
+    class Owner<T> {
+        private final List<T> items = new ArrayList<T>();
+
+        Owner<T> with(final T item) {
+            items.add(item);
+            return this;
+        }
+
+        class Cursor {
+            private int position;
+
+            T next() {
+                return items.get(position++);
+            }
+        }
+    }
+
+    public static void main(final String[] args) {
+        final GenericInnerSample outer = new GenericInnerSample();
+        final GenericInnerSample.Owner<String> owner = outer.new Owner<String>().with("one").with("two");
+        final GenericInnerSample.Owner<String>.Cursor cursor = owner.new Cursor();
+        System.out.println(cursor.next().concat(cursor.next()));
+    }
+}
