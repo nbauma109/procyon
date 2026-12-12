@@ -1144,7 +1144,7 @@ public class AstMethodBodyBuilder {
                 return length;
 
             case AThrow:
-                return new ThrowStatement(arg1);
+                return new ThrowStatement(castToThrownVariable(arg1));
 
             case CheckCast:
                 return new CastExpression(operandType, arg1);
@@ -3045,6 +3045,48 @@ public class AstMethodBodyBuilder {
         return adjustArgumentsForMethodCallCore(method, receiver, method.getParameters(), arguments);
     }
 
+    /**
+     * Casts a thrown value to the type variable which the method declares for it: the cast leaves nothing in
+     * the bytecode, and without it javac reports what the value may be, such as the {@code CAP#1} which a
+     * {@code Supplier<? extends Exception>} throws, as an unreported exception.
+     */
+    private Expression castToThrownVariable(final Expression thrown) {
+        final ResolveResult result = new JavaResolver(_context).apply(thrown);
+        final TypeReference type = result != null ? result.getType() : null;
+        final MethodDefinition method = _context.getCurrentMethod();
+
+        if (type == null || method == null || type.isGenericParameter() || !isCheckedException(type) ||
+            any(method.getThrownTypes(), t -> !t.isGenericParameter() && MetadataHelper.isAssignableFrom(t, type))) {
+
+            return thrown;
+        }
+
+        final TypeReference variable = firstOrDefault(
+            method.getThrownTypes(),
+            t -> t.isGenericParameter() && MetadataHelper.isAssignableFrom(MetadataHelper.erase(t), type)
+        );
+
+        if (variable == null) {
+            return thrown;
+        }
+
+        thrown.remove();
+
+        return new CastExpression(_astBuilder.convertType(variable), thrown);
+    }
+
+    private static boolean isCheckedException(final TypeReference type) {
+        for (TypeReference current = type; current != null; current = MetadataHelper.getBaseType(current)) {
+            final String name = current.getInternalName();
+
+            if ("java/lang/RuntimeException".equals(name) || "java/lang/Error".equals(name)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private List<Expression> adjustArgumentsForMethodCallCore(
         final MethodReference method,
         final Expression receiver,
@@ -3065,6 +3107,11 @@ public class AstMethodBodyBuilder {
         }
 
         final List<Expression> originals = new ArrayList<>(arguments);
+
+        // The accessor of a private member only has a descriptor: the types it names say nothing of the
+        // source, and the accessor itself is replaced by the access it makes.
+        final MethodDefinition definition = method.resolve();
+        final boolean takesDescriptorTypes = definition != null && definition.isSynthetic() && definition.isStatic();
 
         options.setAllowWildcards(false);
 
@@ -3143,6 +3190,7 @@ public class AstMethodBodyBuilder {
                 arguments.set(i, cast);
             }
             else if (!ambiguous &&
+                     !takesDescriptorTypes &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
                      !isForeignTypeVariable(pType) &&
