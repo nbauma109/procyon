@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -194,33 +195,31 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(roundtrip.PipelineError):
                 self.project.use_configured_jdk()
 
-    def test_takes_the_classes_of_a_published_jar(self):
-        working = []
+    def test_builds_and_tests_a_gradle_project_with_its_wrapper(self):
+        options = roundtrip.parse_arguments(["--work-dir", self.directory])
+        project = roundtrip.Project("g", {"build": "gradle", "module": "lib"}, options)
+        os.makedirs(project.logs)
+        commands = []
 
-        def copy(command, **options):
-            working.append(options.get("cwd"))
-            output = [a for a in command if a.startswith("-DoutputDirectory=")]
-            if not output:
-                # The classpath of the artifact: itself and one dependency.
-                file = [a for a in command if a.startswith("-Dmdep.outputFile=")][0].split("=", 1)[1]
-                write(file, os.pathsep.join(["/m2/g/a/1/a-1.jar", "/m2/h/a/1/a-1.jar"]).encode())
-                return 0, ""
-            directory = output[0].split("=", 1)[1]
-            os.makedirs(directory, exist_ok=True)
-            with zipfile.ZipFile(os.path.join(directory, "a.jar"), "w") as jar:
-                jar.writestr("a/B.class", b"")
+        def gradle(command, **_):
+            commands.append(command)
+            classpath = [a for a in command if a.startswith("-Proundtrip.classpath=")]
+            if classpath:
+                write(classpath[0].split("=", 1)[1], b"dependency.jar")
+                write(os.path.join(project.classes, "a", "B.class"))
             return 0, ""
 
-        with mock.patch.object(roundtrip, "run", copy):
-            self.project.fetch("g:a:1")
-        # Maven runs where no pom of an earlier checkout of the project is found.
-        self.assertEqual(os.path.join(self.project.work, "fetch"), working[0])
-        self.assertEqual(["a/B.class"], roundtrip.list_classes(self.project.original))
-        # A dependency of another group may have the same file name as the artifact.
-        self.assertEqual(["/m2/h/a/1/a-1.jar"], self.project.dependencies)
-        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "[ERROR] not found")):
-            with self.assertRaises(roundtrip.PipelineError):
-                self.project.fetch("g:a:2")
+        with mock.patch.object(roundtrip, "run", gradle), mock.patch.object(shutil, "which", return_value="xvfb-run"):
+            project.build()
+            self.assertEqual((True, {}), project.test("log", "a.BTest"))
+        build, test = commands
+        self.assertEqual(["xvfb-run", "-a", "sh", "gradlew"], build[:4])
+        self.assertIn(":lib:testClasses", build)
+        self.assertEqual(["dependency.jar"], project.dependencies)
+        self.assertEqual(["a/B.class"], roundtrip.list_classes(project.original))
+        # The classes under test are not compiled again from the sources.
+        self.assertEqual([":lib:test", "--rerun", "--tests", "a.BTest", "-x", ":lib:compileJava"], test[-6:])
+        self.assertTrue(project.reports.endswith(os.path.join("lib", "build", "test-results", "test")))
 
     def test_says_why_the_build_failed(self):
         output = "[INFO] building\n[ERROR] no such release\n[INFO] BUILD FAILURE"
@@ -450,6 +449,20 @@ class DifferentialTests(unittest.TestCase):
         self.assertEqual({"class a/B": 1, "test T#a": 1, "test T#c": 1}, roundtrip.diff_issues(report_of(
             not_passing=["T#b"]), base)[0])
 
+    def test_measures_a_suite_which_the_base_did_not_run(self):
+        head = report_of(["a/B"], not_passing=["T#a"])
+        self.assertEqual(({}, {}), roundtrip.diff_issues(report_of(["a/B"]), head))
+        markdown = roundtrip.differential_report({"p (default)": head}, {"p (default)": report_of(["a/B"])},
+                                                 ["p (default)"], {"p"}, "x")[1]
+        self.assertIn("| :warning: | p (default) | 1 → 1 | not measured → 1 | 0 | 0 |", markdown)
+
+    def test_marks_even_results_as_neutral(self):
+        even = {"p (default)": report_of(["a/B"])}
+        passed, markdown = roundtrip.differential_report(even, even, ["p (default)"], {"p"}, "x")
+        self.assertTrue(passed)
+        self.assertIn("## :heavy_minus_sign: Decompiler round trip", markdown)
+        self.assertIn("| :heavy_minus_sign: | p (default) |", markdown)
+
     def test_marks_each_job_and_the_whole(self):
         current = {"p (default)": report_of(["a/B"]), "p (options)": report_of()}
         base = {"p (default)": report_of(), "p (options)": report_of()}
@@ -458,8 +471,8 @@ class DifferentialTests(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("## :x: Decompiler round trip", markdown)
         self.assertIn("**1 new errors**, 0 fixed, compared with `01234567`. Errors: 0 → **1**, target 0.", markdown)
-        self.assertIn("| :x: | p (default) | 0 → 1 | no suite → no suite | 1 | 0 |", markdown)
-        self.assertIn("| :white_check_mark: | p (options) |", markdown)
+        self.assertIn("| :x: | p (default) | 0 → 1 | not measured → not measured | 1 | 0 |", markdown)
+        self.assertIn("| :heavy_minus_sign: | p (options) |", markdown)
         self.assertTrue(roundtrip.differential_report(base, current, expected, {"p"}, "x")[0])
 
     def test_needs_every_result(self):

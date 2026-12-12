@@ -52,6 +52,24 @@ MAVEN_SKIPS = [
 ]
 
 
+# Added to the Gradle build of a project: a failing test must not fail the build, whose results
+# are what counts, and the classpath to recompile against has to be written out.
+GRADLE_INIT_SCRIPT = """
+allprojects {
+    tasks.withType(Test).configureEach { ignoreFailures = true }
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('java')) {
+            project.tasks.register('roundTripClasspath') {
+                def output = project.findProperty('roundtrip.classpath')
+                def classpath = project.sourceSets.main.compileClasspath
+                doLast { new File(output).text = classpath.asPath }
+            }
+        }
+    }
+}
+"""
+
+
 class PipelineError(Exception):
     pass
 
@@ -259,9 +277,12 @@ class Project:
         self.source = os.path.join(self.work, "src")
         self.module = os.path.join(self.source, config.get("module", ""))
         self.logs = os.path.join(self.work, "logs")
-        self.classes = os.path.join(self.module, "target", "classes")
+        self.gradle = config.get("build") == "gradle"
+        build = os.path.join(self.module, "build" if self.gradle else "target")
+        self.classes = os.path.join(build, *(("classes", "java", "main") if self.gradle else ("classes",)))
+        self.test_classes = os.path.join(build, *(("classes", "java", "test") if self.gradle else ("test-classes",)))
+        self.reports = os.path.join(build, *(("test-results", "test") if self.gradle else ("surefire-reports",)))
         self.original = os.path.join(self.work, "original-classes")
-        self.reports = os.path.join(self.module, "target", "surefire-reports")
         self.timeout = options.test_timeout
         self.javac = options.javac
         self.build_java = options.java  # runs ECJ: the JDK of the project, unlike the decompiler's
@@ -284,6 +305,23 @@ class Project:
     def maven(self, goals, log, timeout=None, cwd=None):
         command = [self.options.maven, "-B", "-ntp"] + MAVEN_SKIPS + self.config.get("maven_args", []) + goals
         return run(command, cwd=cwd or self.module, log=self.log(log), timeout=timeout, env=self.environment)
+
+    def run_gradle(self, tasks, log, timeout=None):
+        """Runs tasks of the module with the Gradle wrapper of the project.
+
+        Under a virtual display when there is one: the tests of a Swing library need it, and
+        would fail on the original classes too without it, which would leave them out.
+        """
+        script = os.path.join(self.work, "roundtrip.gradle")
+        with open(script, "w", encoding="utf-8") as stream:
+            stream.write(GRADLE_INIT_SCRIPT)
+        display = ["xvfb-run", "-a"] if shutil.which("xvfb-run") else []
+        command = display + ["sh", "gradlew", "--no-daemon", "--console=plain", "--init-script", script] + tasks
+        return run(command, cwd=self.source, log=self.log(log), timeout=timeout, env=self.environment)
+
+    def task(self, name):
+        module = self.config.get("module", "")
+        return ":%s:%s" % (module.replace("/", ":"), name) if module else ":" + name
 
     def checkout(self):
         """Clones the configured revision, unless it is what a previous run already cloned."""
@@ -316,8 +354,13 @@ class Project:
     def build(self):
         self.step("building the original project")
         classpath_file = os.path.join(self.work, "classpath.txt")
-        code, output = self.maven(["clean", "test-compile", "dependency:build-classpath",
-                              "-Dmdep.outputFile=" + classpath_file], "build")
+        if self.gradle:
+            code, output = self.run_gradle([self.task("clean"), self.task("testClasses"),
+                                            self.task("roundTripClasspath"),
+                                            "-Proundtrip.classpath=" + classpath_file], "build")
+        else:
+            code, output = self.maven(["clean", "test-compile", "dependency:build-classpath",
+                                       "-Dmdep.outputFile=" + classpath_file], "build")
         if code != 0 or not os.path.isdir(self.classes):
             raise PipelineError("build failed, see %s\n%s" % (self.log("build"), failure_lines(output)))
         with open(classpath_file, encoding="utf-8") as stream:
@@ -356,57 +399,22 @@ class Project:
         if not list_classes(self.classes):
             raise PipelineError("ECJ compiled no classes, see " + self.log("ecj"))
 
-    def fetch(self, artifact):
-        """Takes the classes of a published jar, for a project which this pipeline cannot build."""
-        self.step("fetching " + artifact)
-        # Not in the directory of a source checkout, which a project of that name once was: its pom would apply.
-        directory = os.path.join(self.work, "fetch")
-        downloads = os.path.join(directory, "jars")
-        shutil.rmtree(directory, ignore_errors=True)
-        os.makedirs(downloads)
-        code, output = self.maven(["dependency:copy", "-Dartifact=" + artifact,
-                                   "-DoutputDirectory=" + downloads], "fetch", timeout=600, cwd=directory)
-        jars = glob.glob(os.path.join(downloads, "*.jar"))
-        if code != 0 or not jars:
-            raise PipelineError("could not get %s, see %s\n%s" % (artifact, self.log("fetch"), failure_lines(output)))
-        shutil.rmtree(self.original, ignore_errors=True)
-        with zipfile.ZipFile(jars[0]) as jar:
-            jar.extractall(self.original)
-        self.dependencies = self.artifact_dependencies(artifact, directory)
-
-    def artifact_dependencies(self, artifact, directory):
-        """The jars an artifact needs, which recompiling its sources has to find."""
-        group, name, version = artifact.split(":")[:3]
-        with open(os.path.join(directory, "pom.xml"), "w", encoding="utf-8") as stream:
-            stream.write(
-                '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
-                "<groupId>roundtrip</groupId><artifactId>fetch</artifactId><version>1</version>"
-                "<dependencies><dependency><groupId>%s</groupId><artifactId>%s</artifactId>"
-                "<version>%s</version></dependency></dependencies></project>" % (group, name, version))
-        classpath_file = os.path.join(directory, "classpath.txt")
-        code, output = self.maven(["dependency:build-classpath", "-Dmdep.outputFile=" + classpath_file],
-                                  "fetch-classpath", timeout=600, cwd=directory)
-        if code != 0:
-            raise PipelineError("could not get the dependencies of %s, see %s\n%s"
-                                % (artifact, self.log("fetch-classpath"), failure_lines(output)))
-        with open(classpath_file, encoding="utf-8") as stream:
-            entries = [entry for entry in stream.read().strip().split(os.pathsep) if entry]
-        # The artifact itself is what gets decompiled, not something it is compiled against.
-        own = os.sep + os.path.join(*(group.split(".") + [name, version, name + "-" + version + ".jar"]))
-        return [entry for entry in entries if not os.path.normpath(entry).endswith(own)]
-
     def install_classes(self, directory):
         shutil.rmtree(self.classes)
         shutil.copytree(directory, self.classes)
 
     def test(self, log, only=None):
-        """Runs the tests against whatever is in target/classes, without rebuilding it.
+        """Runs the tests against whatever is in the classes directory, without compiling it again.
 
         Returns (completed, results). Test failures do not count against completion,
         but a timeout or a broken build does: its results are then partial.
         """
         if os.path.exists(self.reports):
             shutil.rmtree(self.reports)
+        if self.gradle:
+            tasks = [self.task("test"), "--rerun"] + (["--tests", only] if only else []) + ["-x", self.task("compileJava")]
+            code, _ = self.run_gradle(tasks, log, timeout=self.timeout)
+            return code == 0, parse_surefire_reports(self.reports)
         goals = ["test", "-Dmaven.main.skip=true", "-Dmaven.test.failure.ignore=true"]
         if only:
             goals += ["-Dtest=" + only, "-DfailIfZeroTests=false", "-Dsurefire.failIfNoSpecifiedTests=false"]
@@ -513,22 +521,18 @@ class Project:
     def run(self):
         os.makedirs(self.logs, exist_ok=True)
         self.use_configured_jdk()
-        artifact = self.config.get("artifact")
-        if artifact:
-            self.fetch(artifact)
-        else:
-            self.checkout()
-            self.build()
+        self.checkout()
+        self.build()
         units = group_units(list_classes(self.original))
 
-        baseline = {} if artifact or self.options.skip_tests else self.baseline()
+        baseline = {} if self.options.skip_tests else self.baseline()
 
         decompiled = self.decompile(units)
         succeeded, failures = self.recompile(units, decompiled)
         incomplete = self.incomplete_units(units, decompiled)
         report = {
             "project": self.name,
-            "ref": artifact or self.config["ref"],
+            "ref": self.config["ref"],
             "units": len(units),
             # javac writes nothing usable when any source fails.
             "recompiled": sum(1 for unit in units if unit not in failures) if succeeded else 0,
@@ -557,7 +561,7 @@ class Project:
     def verify(self, baseline, report):
         assemble(self.original, os.path.join(self.work, "recompiled"), self.classes)
         # The tests are compiled again too: they must not keep anything taken from the original classes.
-        shutil.rmtree(os.path.join(self.module, "target", "test-classes"), ignore_errors=True)
+        shutil.rmtree(self.test_classes, ignore_errors=True)
         self.step("running the tests on the recompiled classes")
         completed, current = self.test("test-recompiled")
         broken = not_passing(baseline, current)
@@ -641,6 +645,9 @@ def diff_issues(base, report):
         after += test_errors(report)
     if base.get("tests"):
         before += test_errors(base)
+    else:
+        # A suite which the base branch did not run is measured, not broken.
+        after = errors_of(report)
     new, fixed = after - before, before - after
     return new, fixed
 
@@ -667,10 +674,11 @@ def differential_report(current, base, expected, known_projects, base_commit, li
     rows, details = [], []
     totals = {"new": 0, "fixed": 0, "base": 0, "head": 0}
     passed = True
+    unknown = False
 
     def count(value, report):
         if value is None:
-            return "no suite"
+            return "not measured"
         return str(value) if report["tests"].get("ran", True) else "%d (not run)" % value
 
     for key in expected:
@@ -686,18 +694,23 @@ def differential_report(current, base, expected, known_projects, base_commit, li
             # Without a base result nothing shows that the change added nothing, unless the project is new.
             missing = base is not None and key.rsplit(" (", 1)[0] in known_projects
             passed = passed and not missing
+            unknown = True
             rows.append("| %s | %s | %d | %s | %s | |" % (
                 ":x:" if missing else ":warning:", key, units, count(tests, report),
                 "no base result" if missing else "no baseline"))
             continue
         new, fixed = diff_issues(before, report)
+        # The harness did not run the suite on the base branch: there is nothing to compare its tests with.
+        first = report.get("tests") is not None and before.get("tests") is None
+        unknown = unknown or first
         before_units, before_tests = issue_counts(before)
         totals["base"] += before_units + (before_tests or 0)
         added = sum(new.values())
         totals["new"] += added
         totals["fixed"] += sum(fixed.values())
         passed = passed and not new
-        mark = ":x:" if new else ":white_check_mark:"
+        mark = (":x:" if new else ":warning:" if first else
+                ":white_check_mark:" if fixed else ":heavy_minus_sign:")
         rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
             mark, key, before_units, units, count(before_tests, before), count(tests, report), added,
             sum(fixed.values())))
@@ -712,8 +725,9 @@ def differential_report(current, base, expected, known_projects, base_commit, li
             if len(new) > limit:
                 details.append("- and %d more" % (len(new) - limit))
             details += ["", "</details>"]
-    lines = ["<!-- roundtrip-differential -->",
-             "## %s Decompiler round trip" % (":white_check_mark:" if passed else ":x:"), ""]
+    overall = (":x:" if not passed else ":white_check_mark:" if totals["fixed"] else
+               ":warning:" if unknown else ":heavy_minus_sign:")
+    lines = ["<!-- roundtrip-differential -->", "## %s Decompiler round trip" % overall, ""]
     if base is None:
         lines.append("The base branch has no comparable results yet. **%d errors**, target 0." % totals["head"])
     else:
@@ -721,7 +735,8 @@ def differential_report(current, base, expected, known_projects, base_commit, li
             totals["new"], totals["fixed"], base_commit[:8], totals["base"], totals["head"]))
     lines += ["", "| | Project | Compile errors | Tests not passing | New | Fixed |",
               "|---|---|--:|--:|--:|--:|"] + rows
-    lines += ["", ":x: adds errors, or cannot be compared. :warning: nothing to compare with yet."]
+    lines += ["", ":x: adds errors, or cannot be compared. :white_check_mark: fixes errors and adds none. "
+              ":heavy_minus_sign: unchanged. :warning: nothing to compare with yet."]
     return passed, "\n".join(lines + details) + "\n"
 
 
@@ -749,7 +764,7 @@ def failures_of(report):
         found.append("unit %s has methods which could not be decompiled" % unit)
     tests = report.get("tests")
     if not tests:
-        found.append("no test suite of this project is run")
+        found.append("the tests were not run")
         return found
     if not tests.get("ran", True):
         found.append("%d tests not passing: not run, as the classes do not compile" % len(tests["not_passing"]))

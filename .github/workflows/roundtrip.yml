@@ -128,7 +128,10 @@ jobs:
       - name: Cache the project dependencies
         uses: actions/cache@v6
         with:
-          path: ~/.m2/repository
+          path: |
+            ~/.m2/repository
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
           key: roundtrip-m2-${{ matrix.project }}-${{ hashFiles('roundtrip/projects.json') }}
           restore-keys: roundtrip-m2-${{ matrix.project }}-
 

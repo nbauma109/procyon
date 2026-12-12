@@ -104,6 +104,10 @@
     "java": "21"
   },
   "rsyntaxtextarea": {
-    "artifact": "com.fifesoft:rsyntaxtextarea:3.6.3"
+    "repo": "https://github.com/bobbylight/RSyntaxTextArea",
+    "ref": "3.6.3",
+    "build": "gradle",
+    "module": "RSyntaxTextArea",
+    "java": "17"
   }
 }
