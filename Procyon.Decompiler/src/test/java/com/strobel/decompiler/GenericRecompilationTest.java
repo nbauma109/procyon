@@ -1,0 +1,57 @@
+package com.strobel.decompiler;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class GenericRecompilationTest extends RoundTripSupport {
+    /** javac reaches the private members of a nested class through accessors, which name raw types. */
+    @Test
+    public void addsNoCastForTheAccessorsOfPrivateMembers() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Node<K extends Comparable<K>> {\n" +
+            "        private final K key; private Node<K> next;\n" +
+            "        Node(K key) { this.key = key; }\n" +
+            "        private Node<K> getNext() { return next; }\n" +
+            "        private void setNext(Node<K> node) { next = node; }\n" +
+            "    }\n" +
+            "    static <K extends Comparable<K>> String keys(K first, K second) {\n" +
+            "        Node<K> node = new Node<K>(first);\n" +
+            "        Node<K> other = new Node<K>(second);\n" +
+            "        if (node.getNext() == null) node.setNext(other);\n" +
+            "        return \"\" + node.key + node.getNext().key;\n" +
+            "    }\n" +
+            "    public static String run() { return keys(\"a\", \"b\"); }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("<Comparable>"));
+    }
+
+    /** javac rethrows what the body can throw, here a capture, unless the value is cast as in the original. */
+    @Test
+    public void castsARethrownExceptionToTheDeclaredTypeVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Supplier<E extends Exception> { String get() throws E; }\n" +
+            "    static class Caller<E extends Exception> {\n" +
+            "        private final Supplier<? extends Exception> supplier;\n" +
+            "        Caller(Supplier<? extends Exception> supplier) { this.supplier = supplier; }\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        String call() throws E {\n" +
+            "            try { return supplier.get(); }\n" +
+            "            catch (Exception e) { throw (E) e; }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        try { return new Caller<Exception>(() -> { throw new java.io.IOException(\"x\"); }).call(); }\n" +
+            "        catch (Exception e) { return e.getMessage(); }\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("throw (E)"));
+    }
+}
