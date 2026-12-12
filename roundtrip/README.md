@@ -5,7 +5,7 @@ Exercises the Procyon decompiler on open source projects, following Harrand et a
 
 For each project of [`projects.json`](projects.json), the pipeline:
 
-1. clones the release tag, builds it with Maven and runs its tests (the baseline);
+1. clones the release tag, builds it with Maven or Gradle and runs its tests (the baseline);
 2. decompiles every top-level class of `target/classes` with Procyon;
 3. recompiles all the decompiled sources together, against the dependencies only,
    targeting the newest class file version of the originals;
@@ -80,9 +80,10 @@ the JDK which builds, tests and recompiles a project needing more than Java 8, r
 `JAVA_HOME_<version>`; the decompiler itself still runs on `JAVA_HOME`. The workflow installs
 17 and 21.
 
-For a project which cannot be built this way, such as a Gradle one, `artifact` (Maven
-coordinates) replaces `repo` and `ref`: the published jar is decompiled and recompiled. No
-tests are run, so such a job fails until the pipeline can run the project's suite.
+A project built with Gradle sets `"build": "gradle"`; its own wrapper builds and tests it,
+`module` naming the Gradle project. Its tests run under `xvfb-run` when there is one, which
+a Swing library needs. Every project has to run its test suite: a published jar alone is
+not enough.
 
 `ecj` is a version of the Eclipse compiler (`org.eclipse.jdt:ecj`): the classes of `src/main/java`
 are compiled again with it after the Maven build, and the baseline runs on those.
