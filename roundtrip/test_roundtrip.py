@@ -108,18 +108,6 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(["b", "e"], roundtrip.not_passing(baseline, current))
         self.assertEqual(["a", "b", "e"], roundtrip.not_passing(baseline, {}))
 
-    def test_excuses_a_flaky_test_only_with_an_upstream_pull_request(self):
-        config = {"repo": "https://github.com/o/p"}
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "flaky.json")
-            self.assertEqual(set(), roundtrip.flaky_tests(path, "p", config))
-            write(path, json.dumps({"p": {"T#a": "https://github.com/o/p/pull/7"}}).encode())
-            self.assertEqual({"T#a"}, roundtrip.flaky_tests(path, "p", config))
-            for url in ("", "https://github.com/o/p/issues/7", "https://github.com/x/p/pull/7"):
-                write(path, json.dumps({"p": {"T#a": url}}).encode())
-                with self.assertRaises(roundtrip.PipelineError):
-                    roundtrip.flaky_tests(path, "p", config)
-
 
 class ProcessTests(unittest.TestCase):
     def test_captures_output_and_writes_a_log(self):
@@ -310,6 +298,20 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 roundtrip.parse_arguments([argument, "coverage"])
 
+    def test_runs_the_new_failures_again_before_counting_them(self):
+        base = os.path.join(self.directory, "base.json")
+        write(base, json.dumps(report_of(not_passing=["T#known"])).encode())
+        self.project.options.base = base
+        baseline = {"T#known": "passed", "T#flaky": "passed", "T#broken": "passed"}
+        runs = [{"T#broken": "failed"}, {"T#flaky": "passed", "T#broken": "failed"}, {"T#broken": "failed"}]
+        report = {"tests": {}}
+        with mock.patch.object(self.project, "test", lambda *_: (True, runs.pop(0))), \
+                mock.patch.object(roundtrip, "assemble"):
+            self.project.verify(baseline, report)
+        self.assertEqual(["T#broken", "T#known"], report["tests"]["not_passing"])
+        self.assertEqual(["T#flaky"], report["tests"]["flaky"])
+        self.assertEqual([], runs)
+
     def test_counts_every_passing_test_while_the_classes_do_not_compile(self):
         baseline = {"T#a": "passed", "T#b": "passed", "T#skipped": "skipped"}
         with mock.patch.multiple(self.project, checkout=mock.DEFAULT, build=mock.DEFAULT, decompile=mock.DEFAULT,
@@ -319,7 +321,12 @@ class ProjectTests(unittest.TestCase):
             write(os.path.join(self.project.original, "a/B.class"))
             tests = self.project.run()["tests"]
         mocks["verify"].assert_not_called()
-        self.assertEqual((False, 2, ["T#a", "T#b"]), (tests["ran"], tests["total"], tests["not_passing"]))
+        self.assertEqual((False, False, 2, ["T#a", "T#b"]),
+                         (tests["ran"], tests["completed"], tests["total"], tests["not_passing"]))
+        # The first run of the suite adds nothing, however it goes.
+        ran = report_of(not_passing=["T#a", "T#b"])
+        ran["tests"]["completed"] = False
+        self.assertEqual({}, roundtrip.diff_issues(report_of(["a/B"], tests=tests), ran)[0])
 
     def prepare_units(self, *names):
         decompiled = os.path.join(self.directory, "decompiled")

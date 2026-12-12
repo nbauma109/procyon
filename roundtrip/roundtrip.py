@@ -243,18 +243,6 @@ def not_passing(baseline, current):
                   if status == "passed" and current.get(test) != "passed")
 
 
-def flaky_tests(path, name, config):
-    """The tests of a project which are excused until its upstream merges the pull request fixing their flakiness.
-
-    The file maps each project to {'pkg.Class#method': URL of that pull request}.
-    """
-    listed = (read_json(path) or {}).get(name, {})
-    for test, url in listed.items():
-        if not re.fullmatch(re.escape(config.get("repo", "-")) + r"/pull/\d+", str(url)):
-            raise PipelineError("flaky test %s needs a pull request of %s, not %r" % (test, config.get("repo"), url))
-    return set(listed)
-
-
 def adapted_timeout(baseline_seconds, limit):
     """Timeout of the test runs which follow a baseline of the given duration."""
     return min(limit, int(3 * baseline_seconds) + 120)
@@ -551,14 +539,13 @@ class Project:
         self.step("%d/%d units recompiled" % (report["recompiled"], len(units)))
 
         if baseline:
-            excused = flaky_tests(self.options.flaky_tests, self.name, self.config)
-            baseline = {test: status for test, status in baseline.items() if test not in excused}
             report["tests"] = {
                 "ran": succeeded,
-                "completed": True,
+                # A suite which did not run is as bad as a run can be, so that the first one adds nothing.
+                "completed": succeeded,
                 # Those which pass on the original classes; until they run, none of them passes.
                 "total": sum(1 for status in baseline.values() if status == "passed"),
-                "flaky": sorted(excused),
+                "flaky": [],
                 "not_passing": not_passing(baseline, {}),
                 "samples": {},
             }
@@ -574,7 +561,22 @@ class Project:
         self.step("running the tests on the recompiled classes")
         completed, current = self.test("test-recompiled")
         broken = not_passing(baseline, current)
-        report["tests"].update(completed=completed, not_passing=broken,
+        flaky = set()
+        base = read_json(self.options.base) if self.options.base else None
+        if base and base.get("tests"):
+            # Before blaming the change for them: a test which passes when run again is flaky.
+            suspects = set(broken) - set(base["tests"]["not_passing"])
+            for attempt in (1, 2):
+                if not suspects:
+                    break
+                self.step("running the tests again, %d fail which did not on the base branch" % len(suspects))
+                again_completed, again = self.test("test-recompiled-again-%d" % attempt)
+                still = suspects & set(not_passing(baseline, again))
+                flaky |= suspects - still
+                suspects = still
+                completed = completed or again_completed
+            broken = sorted(set(broken) - flaky)
+        report["tests"].update(completed=completed, not_passing=broken, flaky=sorted(flaky),
                                samples=failure_samples(self.reports, broken))
 
 
@@ -699,6 +701,11 @@ def differential_report(current, base, expected, known_projects, base_commit, li
         rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
             mark, key, before_units, units, count(before_tests, before), count(tests, report), added,
             sum(fixed.values())))
+        flaky = (report.get("tests") or {}).get("flaky", [])
+        if flaky:
+            details += ["", "<details><summary>%s: %d flaky, passed when run again</summary>" % (key, len(flaky)), ""]
+            details += ["- `%s`" % test for test in flaky[:limit]]
+            details += ["", "</details>"]
         if new:
             details += ["", "<details><summary>%s: %d new</summary>" % (key, added), ""]
             details += ["- `%s`: %d" % (item, number) for item, number in sorted(new.items())[:limit]]
@@ -803,8 +810,7 @@ def parse_arguments(argv):
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--check", action="store_true",
                         help="do not run: fail if the reports of the last run show any failure")
-    parser.add_argument("--flaky-tests", default=os.path.join(HERE, "flaky-tests.json"),
-                        help="tests excused until an upstream pull request fixes their flakiness")
+    parser.add_argument("--base", help="report.json of the same job on the base branch, to run new test failures again")
     parser.add_argument("--diff", help="directory of roundtrip-issues-<project>-<variant> reports to compare and report")
     parser.add_argument("--base-reports", help="with --diff: the same directory for the base branch")
     parser.add_argument("--base-projects", help="with --diff: projects.json of the base branch")

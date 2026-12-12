@@ -14,16 +14,12 @@ For each project of [`projects.json`](projects.json), the pipeline:
 
 **Nothing is tolerated.** No class is left out and no original class stands in for a
 decompiled one. Every test which passes on the original classes has to pass: while a
-project does not compile, none of them does. There are two exceptions: a test which fails
-or is skipped on the original classes is skipped here too, and a flaky test may be listed
-in [`flaky-tests.json`](flaky-tests.json) with the upstream pull request which fixes it,
-until that is merged:
+project does not compile, its suite counts as entirely failing. A test which fails or is
+skipped on the original classes is skipped here too.
 
-```json
-{"commons-csv": {"org.apache.commons.csv.SomeTest#flaky": "https://github.com/apache/commons-csv/pull/1"}}
-```
- `javac` may report only the first kind of error of a
-build (syntax errors hide type errors), so fixing failures can reveal further ones.
+A test which fails only on a pull request is run again, up to twice, and counts as flaky,
+not as failing, if it then passes. A test which is flaky too often is skipped by hand,
+with a pull request upstream to fix it.
 
 ## Running
 
