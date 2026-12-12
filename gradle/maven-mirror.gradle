@@ -5,4 +5,9 @@ allprojects {
         maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
         mavenCentral()
     }
+    // lsp4j asks for a range of gson versions, and Gradle then lists the versions in every
+    // repository, Maven Central included: ask for the one which the range resolves to.
+    configurations.configureEach {
+        resolutionStrategy.force 'com.google.code.gson:gson:2.10.1'
+    }
 }
