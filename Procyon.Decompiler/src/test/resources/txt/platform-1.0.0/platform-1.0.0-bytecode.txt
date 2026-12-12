@@ -31,6 +31,18 @@ class com.example.platform.api.ApiMarker
       Start  Length  Slot  Name  Signature
       -----  ------  ----  ----  ------------------------------------
       0      5       0     this  Lcom/example/platform/api/ApiMarker;
+interface com.example.platform.api.package-info
+  Minor version: 0
+  Major version: 65
+  Flags: ABSTRACT, INTERFACE, SYNTHETIC
+  SourceFile: package-info.java
+  Constant Pool:
+        1: Utf8StringConstant        "com/example/platform/api/package-info"
+        2: TypeInfo                  #1             //  com/example/platform/api/package-info
+        3: Utf8StringConstant        "java/lang/Object"
+        4: TypeInfo                  #3             //  java/lang/Object
+        5: Utf8StringConstant        "package-info.java"
+        6: Utf8StringConstant        "SourceFile"
 class com.example.platform.impl.ExampleSqlDriver
   Minor version: 0
   Major version: 65
@@ -215,6 +227,18 @@ class com.example.platform.internal.InternalMarker
       Start  Length  Slot  Name  Signature
       -----  ------  ----  ----  ----------------------------------------------
       0      5       0     this  Lcom/example/platform/internal/InternalMarker;
+interface com.example.platform.internal.package-info
+  Minor version: 0
+  Major version: 65
+  Flags: ABSTRACT, INTERFACE, SYNTHETIC
+  SourceFile: package-info.java
+  Constant Pool:
+        1: Utf8StringConstant        "com/example/platform/internal/package-info"
+        2: TypeInfo                  #1             //  com/example/platform/internal/package-info
+        3: Utf8StringConstant        "java/lang/Object"
+        4: TypeInfo                  #3             //  java/lang/Object
+        5: Utf8StringConstant        "package-info.java"
+        6: Utf8StringConstant        "SourceFile"
 class com.example.platform.model.ModelMarker
   Minor version: 0
   Major version: 65
@@ -248,6 +272,30 @@ class com.example.platform.model.ModelMarker
       Start  Length  Slot  Name  Signature
       -----  ------  ----  ----  ----------------------------------------
       0      5       0     this  Lcom/example/platform/model/ModelMarker;
+interface com.example.platform.model.package-info
+  Minor version: 0
+  Major version: 65
+  Flags: ABSTRACT, INTERFACE, SYNTHETIC
+  SourceFile: package-info.java
+  Constant Pool:
+        1: Utf8StringConstant        "com/example/platform/model/package-info"
+        2: TypeInfo                  #1             //  com/example/platform/model/package-info
+        3: Utf8StringConstant        "java/lang/Object"
+        4: TypeInfo                  #3             //  java/lang/Object
+        5: Utf8StringConstant        "package-info.java"
+        6: Utf8StringConstant        "SourceFile"
+interface com.example.platform.persistence.package-info
+  Minor version: 0
+  Major version: 65
+  Flags: ABSTRACT, INTERFACE, SYNTHETIC
+  SourceFile: package-info.java
+  Constant Pool:
+        1: Utf8StringConstant        "com/example/platform/persistence/package-info"
+        2: TypeInfo                  #1             //  com/example/platform/persistence/package-info
+        3: Utf8StringConstant        "java/lang/Object"
+        4: TypeInfo                  #3             //  java/lang/Object
+        5: Utf8StringConstant        "package-info.java"
+        6: Utf8StringConstant        "SourceFile"
 class com.example.platform.persistence.PersistenceMarker
   Minor version: 0
   Major version: 65

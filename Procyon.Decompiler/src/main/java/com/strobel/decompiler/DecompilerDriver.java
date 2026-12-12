@@ -327,7 +327,12 @@ public class DecompilerDriver {
 
         DeobfuscationUtilities.processType(resolvedType);
 
-        if (!includeNested && (resolvedType.isNested() || resolvedType.isAnonymous() || resolvedType.isSynthetic())) {
+        // javac marks package-info classes synthetic, but they have a source file of their own.
+        final boolean isPackageInfo = "package-info".equals(resolvedType.getSimpleName());
+
+        if (!includeNested && !isPackageInfo &&
+            (resolvedType.isNested() || resolvedType.isAnonymous() || resolvedType.isSynthetic())) {
+
             return;
         }
 
