@@ -355,7 +355,13 @@ public class Flags {
     }
 
     public static Set<Modifier> asModifierSet(final MemberType memberType, final long flags) {
-        Set<Modifier> modifiers = modifierSets.get(flags);
+        long cacheKey = flags;
+        // Methods use these two bits for varargs and bridge.
+        if ((memberType.mask & MemberType.Field.mask) == 0) {
+            cacheKey &= ~(TRANSIENT | VOLATILE);
+        }
+
+        Set<Modifier> modifiers = modifierSets.get(cacheKey);
 
         if (modifiers == null) {
             modifiers = java.util.EnumSet.noneOf(Modifier.class);
@@ -381,7 +387,7 @@ public class Flags {
             if (0 != (flags & TRANSIENT) && (memberType.mask & MemberType.Field.mask) != 0) {
                 modifiers.add(Modifier.TRANSIENT);
             }
-            if (0 != (flags & VOLATILE)) {
+            if (0 != (flags & VOLATILE) && (memberType.mask & MemberType.Field.mask) != 0) {
                 modifiers.add(Modifier.VOLATILE);
             }
             if (0 != (flags & SYNCHRONIZED)) {
@@ -395,7 +401,7 @@ public class Flags {
             }
 
             modifiers = Collections.unmodifiableSet(modifiers);
-            modifierSets.put(flags, modifiers);
+            modifierSets.put(cacheKey, modifiers);
         }
 
         return modifiers;

@@ -18,7 +18,6 @@ import com.strobel.core.ArrayUtilities;
 import com.strobel.core.ReadOnlyList;
 import com.strobel.core.VerifyArgument;
 import com.strobel.reflection.*;
-import com.strobel.util.EmptyArrayCache;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
@@ -40,8 +39,6 @@ public final class MethodBuilder extends MethodInfo {
     private boolean _isFinished;
     private ReadOnlyList<AnnotationBuilder<? extends Annotation>> _annotations;
     private byte[] _body;
-    private int _numberOfExceptions;
-    private __ExceptionInstance[] _exceptions;
     private Object _defaultValue;
 
     GenericParameterBuilder<?>[] genericParameterBuilders;
@@ -313,7 +310,7 @@ public final class MethodBuilder extends MethodInfo {
     public StringBuilder appendDescription(final StringBuilder sb) {
         StringBuilder s = new StringBuilder();
 
-        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(getModifiers())) {
+        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(MemberType.Method, getModifiers())) {
             s.append(modifier.toString());
             s.append(' ');
         }
@@ -394,7 +391,7 @@ public final class MethodBuilder extends MethodInfo {
     public StringBuilder appendSimpleDescription(final StringBuilder sb) {
         StringBuilder s = new StringBuilder();
 
-        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(getModifiers())) {
+        for (final javax.lang.model.element.Modifier modifier : Flags.asModifierSet(MemberType.Method, getModifiers())) {
             s.append(modifier.toString());
             s.append(' ');
         }
@@ -567,28 +564,8 @@ public final class MethodBuilder extends MethodInfo {
         return _body;
     }
 
-    __ExceptionInstance[] getExceptionInstances() {
-        return _exceptions;
-    }
-
-    int getNumberOfExceptions() {
-        return _numberOfExceptions;
-    }
-
     void createMethodBodyHelper(final CodeGenerator code) {
         VerifyArgument.notNull(code, "code");
-
-        final __ExceptionInfo[] exceptions;
-//        final Type<?>[] unhandledExceptions;
-        int counter = 0;
-        int[] filterAddresses;
-        int[] catchAddresses;
-        int[] catchEndAddresses;
-        Type<?>[] catchClass;
-        int[] exceptionType;
-        int numberOfCatches;
-        int startAddress;
-        int endAddress;
 
         _declaringType.verifyNotCreated();
 
@@ -600,139 +577,12 @@ public final class MethodBuilder extends MethodInfo {
             throw Error.bytecodeGeneratorNotOwnedByMethodBuilder();
         }
 
-        if (code.scopeTree._openScopeCount != 0) {
-            throw Error.methodHasOpenLocalScope();
-        }
-
         _body = code.bakeByteArray();
 
-        exceptions = code.getExceptions();
-
-        _numberOfExceptions = calculateNumberOfExceptions(exceptions);
-
-        if (_numberOfExceptions > 0) {
-            _exceptions = new __ExceptionInstance[_numberOfExceptions];
-
-            assert exceptions != null;
-
-            for (final __ExceptionInfo exception : exceptions) {
-
-                filterAddresses = exception.getFilterAddresses();
-                catchAddresses = exception.getCatchAddresses();
-                catchEndAddresses = exception.getCatchEndAddresses();
-                catchClass = exception.getCatchClass();
-
-                numberOfCatches = exception.getNumberOfCatches();
-                startAddress = exception.getStartAddress();
-                endAddress = exception.getEndAddress();
-                exceptionType = exception.getExceptionTypes();
-
-                for (int j = 0; j < numberOfCatches; j++) {
-                    int tkExceptionClass = 0;
-                    if (catchClass[j] != null) {
-                        tkExceptionClass = _declaringType.getTypeToken(catchClass[j]);
-                    }
-                    switch (exceptionType[j]) {
-                        case __ExceptionInfo.None:
-                        case __ExceptionInfo.Filter:
-                            _exceptions[counter++] = new __ExceptionInstance(
-                                startAddress,
-                                endAddress,
-                                filterAddresses[j],
-                                catchAddresses[j],
-                                catchEndAddresses[j],
-                                exceptionType[j],
-                                tkExceptionClass
-                            );
-                            break;
-
-                        case __ExceptionInfo.FINALLY:
-                            _exceptions[counter++] = new __ExceptionInstance(
-                                startAddress,
-                                exception.getEndAddress(),
-                                filterAddresses[j],
-                                catchAddresses[j],
-                                catchEndAddresses[j],
-                                exceptionType[j],
-                                tkExceptionClass
-                            );
-                            break;
-                    }
-                }
-            }
-        }
-        else {
-            _exceptions = EmptyArrayCache.fromElementType(__ExceptionInstance.class);
-        }
-
         _isFinished = true;
-    }
-
-    private static int calculateNumberOfExceptions(final __ExceptionInfo[] exceptions) {
-        int numberOfExceptions = 0;
-
-        if (exceptions == null) {
-            return 0;
-        }
-
-        for (final __ExceptionInfo exception : exceptions) {
-            numberOfExceptions += exception.getNumberOfCatches();
-        }
-
-        return numberOfExceptions;
     }
 
     void releaseBakedStructures() {
         _body = null;
     }
 }
-
-@SuppressWarnings("PackageVisibleField")
-final class __ExceptionInstance {
-    int exceptionClass;
-    int startAddress;
-    int endAddress;
-    int filterAddress;
-    int handleAddress;
-    int handleEndAddress;
-    int type;
-
-    __ExceptionInstance(
-        final int start,
-        final int end,
-        final int filterAddress,
-        final int handle,
-        final int handleEnd,
-        final int type,
-        final int exceptionClass) {
-
-        this.startAddress = start;
-        this.endAddress = end;
-        this.filterAddress = filterAddress;
-        this.handleAddress = handle;
-        this.handleEndAddress = handleEnd;
-        this.type = type;
-        this.exceptionClass = exceptionClass;
-    }
-
-    @Override
-    public boolean equals(final Object obj) {
-        if (obj instanceof __ExceptionInstance) {
-            final __ExceptionInstance that = (__ExceptionInstance) obj;
-            return that.exceptionClass == exceptionClass &&
-                   that.startAddress == startAddress &&
-                   that.endAddress == endAddress &&
-                   that.filterAddress == filterAddress &&
-                   that.handleAddress == handleAddress &&
-                   that.handleEndAddress == handleEndAddress;
-        }
-        else {
-            return false;
-        }
-    }
-
-    @Override
-    public int hashCode() {
-        return exceptionClass ^ startAddress ^ endAddress ^ filterAddress ^ handleAddress ^ handleEndAddress ^ type;
-    }
-} 

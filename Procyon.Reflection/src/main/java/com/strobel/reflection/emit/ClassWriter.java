@@ -38,6 +38,10 @@ import static com.strobel.reflection.Flags.*;
 final class ClassWriter {
     private static final int JAVA_MAGIC = 0xCAFEBABE;
 
+    /** The class files written are those of Java 5. */
+    private static final short CLASS_MAJOR_VERSION = 49;
+    private static final short CLASS_MINOR_VERSION = 0;
+
     private static final int DATA_BUFFER_SIZE = 0x0fff0;
     private static final int POOL_BUFFER_SIZE = 0x1fff0;
 
@@ -153,8 +157,8 @@ final class ClassWriter {
         attributeCount += writeInnerTypes();
 
         _poolBuffer.putInt(JAVA_MAGIC);
-        _poolBuffer.putShort(CompilationTarget.JDK1_5.minorVersion);
-        _poolBuffer.putShort(CompilationTarget.JDK1_5.majorVersion);
+        _poolBuffer.putShort(CLASS_MINOR_VERSION);
+        _poolBuffer.putShort(CLASS_MAJOR_VERSION);
 
         t.constantPool.write(_poolBuffer);
 
@@ -342,7 +346,7 @@ final class ClassWriter {
 
         if (defaultValue != null) {
             final int attributeLengthIndex = writeAttribute("AnnotationDefault");
-            writeAttributeType(body);
+            writeAttributeType(defaultValue);
             endAttribute(attributeLengthIndex);
             attributeCount++;
         }
@@ -820,10 +824,11 @@ final class ClassWriter {
                 break;
 
             case DECLARED:
-                if (valueType.isEnum()) {
+                if (value instanceof Enum<?>) {
+                    final Enum<?> constant = (Enum<?>) value;
                     _dataBuffer.putByte('e');
-                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(valueType.getSignature()));
-                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(value.toString()));
+                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(Type.of(constant.getDeclaringClass()).getSignature()));
+                    _dataBuffer.putShort(_typeBuilder.getUtf8StringToken(constant.name()));
                 }
                 else if (valueType == Types.String) {
                     _dataBuffer.putByte('s');
