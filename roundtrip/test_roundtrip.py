@@ -1,5 +1,8 @@
 """Unit tests for the round-trip pipeline: python3 -m unittest discover -s roundtrip"""
 
+import contextlib
+import io
+import json
 import os
 import sys
 import tempfile
@@ -24,7 +27,7 @@ class ClassFileTests(unittest.TestCase):
             "a/B.class", "a/B$C.class", "a/B$C$1.class", "a/$Proxy.class", "a/D$E.class",
             "module-info.class", "a/package-info.class", "META-INF/versions/9/a/B.class",
         ])
-        self.assertEqual(["a/$Proxy", "a/B", "a/D$E"], sorted(units))
+        self.assertEqual(["a/$Proxy", "a/B", "a/D$E", "a/package-info", "module-info"], sorted(units))
         self.assertEqual(["a/B.class", "a/B$C.class", "a/B$C$1.class"],
                          sorted(units["a/B"], key=len))
 
@@ -42,21 +45,22 @@ class ClassFileTests(unittest.TestCase):
             with self.assertRaises(roundtrip.PipelineError):
                 roundtrip.class_major_version(path)
 
-    def test_overlay_replaces_all_classes_of_a_unit(self):
+    def test_keeps_no_original_class(self):
         with tempfile.TemporaryDirectory() as directory:
             original = os.path.join(directory, "original")
             compiled = os.path.join(directory, "compiled")
-            mixed = os.path.join(directory, "mixed")
+            target = os.path.join(directory, "target")
             for name in ("a/B.class", "a/B$1.class", "a/C.class", "resource.txt"):
                 write(os.path.join(original, name), b"old")
             write(os.path.join(compiled, "a/B.class"), b"new")
-            units = roundtrip.group_units(roundtrip.list_classes(original))
             for _ in range(2):
-                roundtrip.overlay(original, mixed, units, {"a/B": compiled})
-            self.assertEqual(["a/B.class", "a/C.class"], roundtrip.list_classes(mixed))
-            self.assertTrue(os.path.isfile(os.path.join(mixed, "resource.txt")))
-            with open(os.path.join(mixed, "a/B.class"), "rb") as stream:
-                self.assertEqual(b"new", stream.read())
+                roundtrip.assemble(original, compiled, target)
+            self.assertEqual(["a/B.class"], roundtrip.list_classes(target))
+            self.assertTrue(os.path.isfile(os.path.join(target, "resource.txt")))
+
+    def test_counts_package_and_module_declarations_as_units(self):
+        units = roundtrip.group_units(["module-info.class", "a/package-info.class"])
+        self.assertEqual(["a/package-info", "module-info"], sorted(units))
 
 
 class JavacOutputTests(unittest.TestCase):
@@ -90,13 +94,6 @@ class TestReportTests(unittest.TestCase):
             self.assertEqual({"a.T#ok": "passed", "a.T#bad": "failed", "a.T#boom": "failed",
                               "a.T#later": "skipped"}, roundtrip.parse_surefire_reports(directory))
 
-    def test_reports_failed_and_missing_tests_as_regressions(self):
-        baseline = {"a": "passed", "b": "passed", "c": "failed", "d": "passed"}
-        self.assertEqual(["b", "d"], roundtrip.regressions(baseline, {"a": "passed", "b": "failed"}))
-
-    def test_selects_outer_test_classes(self):
-        self.assertEqual("a.T,a.U", roundtrip.test_filter(["a.U#x", "a.T$Nested#y", "a.T#z", "#init"]))
-
 
 class TimeoutTests(unittest.TestCase):
     def test_allows_a_few_times_the_baseline_duration_within_the_limit(self):
@@ -104,17 +101,12 @@ class TimeoutTests(unittest.TestCase):
         self.assertEqual(1200, roundtrip.adapted_timeout(900, 1200))
 
 
-class BisectionTests(unittest.TestCase):
-    def test_finds_every_independent_culprit(self):
-        bad = {"c", "f"}
-        self.assertEqual(["c", "f"], roundtrip.find_culprits("abcdefgh", lambda units: bool(bad & set(units))))
-
-    def test_reports_interacting_units_together(self):
-        culprits = roundtrip.find_culprits("abcd", lambda units: {"a", "d"} <= set(units))
-        self.assertEqual(["a + b + c + d"], culprits)
-
-    def test_returns_nothing_when_the_failure_does_not_reproduce(self):
-        self.assertEqual([], roundtrip.find_culprits("abcd", lambda units: False))
+class SuiteTests(unittest.TestCase):
+    def test_counts_the_tests_which_the_decompiled_code_breaks(self):
+        baseline = {"a": "passed", "b": "passed", "c": "failed", "d": "skipped", "e": "passed"}
+        current = {"a": "passed", "b": "failed", "c": "failed", "d": "skipped", "f": "skipped"}
+        self.assertEqual(["b", "e"], roundtrip.not_passing(baseline, current))
+        self.assertEqual(["a", "b", "e"], roundtrip.not_passing(baseline, {}))
 
 
 class ProcessTests(unittest.TestCase):
@@ -306,20 +298,193 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 roundtrip.parse_arguments([argument, "coverage"])
 
-    def test_requires_the_recompiled_class_file(self):
-        write(os.path.join(self.project.original, "a/B.class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
-        decompiled = os.path.join(self.directory, "decompiled")
-        write(os.path.join(decompiled, "a/B.java"))
-        self.project.dependencies = []
-        with mock.patch.object(roundtrip, "run", lambda *_, **__: (0, "")):
-            self.assertEqual("decompile-error", self.project.recompile_unit("a/B", decompiled)["status"])
+    def test_runs_the_new_failures_again_before_counting_them(self):
+        base = os.path.join(self.directory, "base.json")
+        write(base, json.dumps(report_of(not_passing=["T#known"])).encode())
+        self.project.options.base = base
+        baseline = {"T#known": "passed", "T#flaky": "passed", "T#broken": "passed"}
+        runs = [{"T#broken": "failed"}, {"T#flaky": "passed", "T#broken": "failed"}, {"T#broken": "failed"}]
+        report = {"tests": {}}
+        with mock.patch.object(self.project, "test", lambda *_: (True, runs.pop(0))), \
+                mock.patch.object(roundtrip, "assemble"):
+            self.project.verify(baseline, report)
+        self.assertEqual(["T#broken", "T#known"], report["tests"]["not_passing"])
+        self.assertEqual(["T#flaky"], report["tests"]["flaky"])
+        self.assertEqual([], runs)
 
-        def compile_class(command, **_):
+    def test_counts_every_passing_test_while_the_classes_do_not_compile(self):
+        baseline = {"T#a": "passed", "T#b": "passed", "T#skipped": "skipped"}
+        with mock.patch.multiple(self.project, checkout=mock.DEFAULT, build=mock.DEFAULT, decompile=mock.DEFAULT,
+                                 baseline=mock.Mock(return_value=baseline), verify=mock.DEFAULT,
+                                 recompile=mock.Mock(return_value=(False, {})),
+                                 incomplete_units=mock.Mock(return_value={})) as mocks:
+            write(os.path.join(self.project.original, "a/B.class"))
+            tests = self.project.run()["tests"]
+        mocks["verify"].assert_not_called()
+        self.assertEqual((False, False, 2, ["T#a", "T#b"]),
+                         (tests["ran"], tests["completed"], tests["total"], tests["not_passing"]))
+        # The first run of the suite adds nothing, however it goes.
+        ran = report_of(not_passing=["T#a", "T#b"])
+        ran["tests"]["completed"] = False
+        self.assertEqual({}, roundtrip.diff_issues(report_of(["a/B"], tests=tests), ran)[0])
+
+    def prepare_units(self, *names):
+        decompiled = os.path.join(self.directory, "decompiled")
+        for name in names:
+            write(os.path.join(self.project.original, name + ".class"), b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
+            write(os.path.join(decompiled, name + ".java"))
+        self.project.dependencies = ["dependency.jar"]
+        return decompiled
+
+    def test_recompiles_all_sources_together_without_the_original_classes(self):
+        decompiled = self.prepare_units("a/B", "a/C")
+        commands = []
+
+        def compile_(command, **_):
+            commands.append(command)
             write(os.path.join(command[command.index("-d") + 1], "a/B.class"))
             return 0, ""
 
-        with mock.patch.object(roundtrip, "run", compile_class):
-            self.assertEqual("recompiled", self.project.recompile_unit("a/B", decompiled)["status"])
+        with mock.patch.object(roundtrip, "run", compile_):
+            succeeded, failures = self.project.recompile({"a/B": [], "a/C": []}, decompiled)
+        self.assertTrue(succeeded)
+        self.assertEqual(["a/C"], list(failures))
+        self.assertEqual(1, len(commands))
+        self.assertEqual("dependency.jar", commands[0][commands[0].index("-cp") + 1])
+        self.assertNotIn(self.project.original, " ".join(commands[0]))
+
+    def test_attributes_compile_errors_to_their_units(self):
+        decompiled = self.prepare_units("a/B", "a/C")
+        source = os.path.join(decompiled, "a", "B.java")
+        output = "%s:3: error: cannot find symbol\n%s:4: error: again\n" % (source, source)
+        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, output)):
+            succeeded, failures = self.project.recompile({"a/B": [], "a/C": []}, decompiled)
+        self.assertFalse(succeeded)
+        self.assertEqual(["a/B"], list(failures))
+        self.assertEqual("B.java:3: cannot find symbol", failures["a/B"]["message"])
+        self.assertEqual(2, failures["a/B"]["errors"])
+        with mock.patch.object(roundtrip, "run", lambda *_, **__: (1, "javac: bad flag")):
+            self.assertEqual(["(javac)"], list(self.project.recompile({"a/B": []}, decompiled)[1]))
+
+
+class GateTests(unittest.TestCase):
+    CLEAN = {"failures": {}, "incomplete": [], "tests": {"completed": True, "not_passing": []}}
+
+    def check(self, **changes):
+        with tempfile.TemporaryDirectory() as directory:
+            write(os.path.join(directory, "p", "report.json"), json.dumps(dict(self.CLEAN, **changes)).encode())
+            config = os.path.join(directory, "projects.json")
+            write(config, b'{"p": {}}')
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = roundtrip.main(["p", "--check", "--config", config, "--work-dir", directory])
+            return code, output.getvalue()
+
+    def test_passes_when_nothing_is_broken(self):
+        self.assertEqual(0, self.check()[0])
+
+    def test_fails_on_any_broken_unit(self):
+        code, output = self.check(failures={"a/B": {"status": "failed", "message": "B.java:1: oops"}})
+        self.assertEqual(1, code)
+        self.assertIn("unit a/B failed, 1 errors: B.java:1: oops", output)
+        self.assertEqual(1, self.check(incomplete=["a/C"])[0])
+
+    def test_fails_on_any_test_not_passing_and_shows_why(self):
+        code, output = self.check(tests={"not_passing": ["a.BTest#one", "a.BTest#two", "a.CTest#one"],
+                                         "samples": {"a.BTest": ["java.lang.VerifyError", "at a.B.run"]}})
+        self.assertEqual(1, code)
+        self.assertIn("a.BTest: 2 tests not passing\n    java.lang.VerifyError\n    at a.B.run", output)
+        self.assertIn("a.CTest: 1 tests not passing\n    (skipped or not run)", output)
+        code, output = self.check(tests={"ran": False, "not_passing": ["a.BTest#one"]})
+        self.assertIn("1 tests not passing: not run", output)
+
+    def test_fails_when_the_tests_did_not_complete(self):
+        self.assertEqual(1, self.check(tests={"completed": False, "not_passing": []})[0])
+
+    def test_fails_on_a_pipeline_error(self):
+        self.assertEqual(1, self.check(error="clone failed")[0])
+
+    def test_samples_one_failure_of_each_regressed_class(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write(os.path.join(directory, "TEST-a.xml"),
+                  b'<testsuite><testcase classname="a.T" name="old"><failure>old</failure></testcase>'
+                  b'<testcase classname="a.T" name="bad"><error>boom\nat a.T</error></testcase></testsuite>')
+            self.assertEqual({"a.T": ["boom", "at a.T"]},
+                             roundtrip.failure_samples(directory, ["a.T#bad"]))
+
+
+def report_of(failures=(), not_passing=None, **extra):
+    units = failures if isinstance(failures, dict) else {unit: {} for unit in failures}
+    result = {"failures": units, "incomplete": []}
+    if not_passing is not None:
+        result["tests"] = {"completed": True, "not_passing": list(not_passing)}
+    result.update(extra)
+    return result
+
+
+class DifferentialTests(unittest.TestCase):
+    def test_counts_only_what_the_change_adds_as_new(self):
+        new, fixed = roundtrip.diff_issues(report_of(["a/B", "a/C"]), report_of(["a/C", "a/D"]))
+        self.assertEqual(({"class a/D": 1}, {"class a/B": 1}), (new, fixed))
+        base = report_of(not_passing=["T#a"])
+        self.assertEqual({"test T#b": 1}, roundtrip.diff_issues(base, report_of(not_passing=["T#a", "T#b"]))[0])
+
+    def test_counts_every_error_not_the_classes(self):
+        base = report_of(failures={"a/B": {"errors": 5}})
+        head = report_of(failures={"a/B": {"errors": 7}}, incomplete=["a/C"], markers={"a/C": 2})
+        new, fixed = roundtrip.diff_issues(base, head)
+        self.assertEqual(({"class a/B": 2, "class a/C": 2}, {}), (new, fixed))
+        self.assertEqual((9, None), roundtrip.issue_counts(head))
+        self.assertEqual({"class a/B": 4}, roundtrip.diff_issues(base, report_of(failures={"a/B": {"errors": 1}}))[1])
+
+    def test_counts_what_a_fix_uncovers_as_new(self):
+        new, fixed = roundtrip.diff_issues(report_of(["a/B"]), report_of(["a/C"]))
+        self.assertEqual(({"class a/C": 1}, {"class a/B": 1}), (new, fixed))
+
+    def test_adds_nothing_when_a_suite_runs_for_the_first_time(self):
+        # While the base did not compile, none of its tests passed.
+        base = report_of(["a/B"], not_passing=["T#a", "T#b", "T#c"])
+        new, fixed = roundtrip.diff_issues(base, report_of(not_passing=["T#b"]))
+        self.assertEqual(({}, {"class a/B": 1, "test T#a": 1, "test T#c": 1}), (new, fixed))
+        # And a suite which stops running adds every test which passed.
+        self.assertEqual({"class a/B": 1, "test T#a": 1, "test T#c": 1}, roundtrip.diff_issues(report_of(
+            not_passing=["T#b"]), base)[0])
+
+    def test_marks_each_job_and_the_whole(self):
+        current = {"p (default)": report_of(["a/B"]), "p (options)": report_of()}
+        base = {"p (default)": report_of(), "p (options)": report_of()}
+        expected = ["p (default)", "p (options)"]
+        passed, markdown = roundtrip.differential_report(current, base, expected, {"p"}, "0123456789")
+        self.assertFalse(passed)
+        self.assertIn("## :x: Decompiler round trip", markdown)
+        self.assertIn("**1 new errors**, 0 fixed, compared with `01234567`. Errors: 0 → **1**, target 0.", markdown)
+        self.assertIn("| :x: | p (default) | 0 → 1 | no suite → no suite | 1 | 0 |", markdown)
+        self.assertIn("| :white_check_mark: | p (options) |", markdown)
+        self.assertTrue(roundtrip.differential_report(base, current, expected, {"p"}, "x")[0])
+
+    def test_needs_every_result(self):
+        head = {"p (default)": report_of()}
+        expected = ["p (default)"]
+        self.assertFalse(roundtrip.differential_report({}, {}, expected, {"p"}, "x")[0])
+        self.assertFalse(roundtrip.differential_report(head, {}, expected, {"p"}, "x")[0])
+        # A new project has nothing to compare with, and neither has a base branch without results.
+        self.assertTrue(roundtrip.differential_report(head, {}, expected, set(), "x")[0])
+        self.assertTrue(roundtrip.differential_report(head, None, expected, {"p"}, "")[0])
+
+    def test_reads_the_reports_of_the_jobs_and_writes_the_comment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for variant in ("default", "options"):
+                write(os.path.join(directory, "head", "roundtrip-issues-p-%s" % variant, "report.json"),
+                      json.dumps(report_of()).encode())
+            config = os.path.join(directory, "projects.json")
+            write(config, b'{"p": {}}')
+            markdown = os.path.join(directory, "diff.md")
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = roundtrip.main(["--config", config, "--diff", os.path.join(directory, "head"),
+                                       "--markdown", markdown])
+            self.assertEqual(0, code)
+            with open(markdown, encoding="utf-8") as stream:
+                self.assertTrue(stream.read().startswith("<!-- roundtrip-differential -->"))
 
 
 class ReportingTests(unittest.TestCase):
@@ -327,11 +492,10 @@ class ReportingTests(unittest.TestCase):
         markdown = roundtrip.render_markdown([
             {"project": "p", "units": 3, "recompiled": 1, "incomplete": ["a/I"],
              "failures": {"a/B": {"status": "compile-error", "message": "B.java:1: oops"}},
-             "tests": {"baseline_passed": 7, "regressions": ["a.T#x"], "culprits": ["a/C"]}},
+             "tests": {"total": 7, "not_passing": ["a.T#x"]}},
             {"project": "q", "error": "clone failed"},
         ])
-        for expected in ("| p | 3 | 1 | 1 | 7 | 1 |", "B.java:1: oops", "behaviour change in `a/C`",
-                         "regression: `a.T#x`", "clone failed", "a/I"):
+        for expected in ("| p | 3 | 1 | 1 | 7 | 1 |", "B.java:1: oops", "not passing: `a.T#x`", "clone failed", "a/I"):
             self.assertIn(expected, markdown)
 
     def test_rejects_unknown_projects(self):

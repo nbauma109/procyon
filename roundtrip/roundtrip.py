@@ -6,14 +6,17 @@ of Java Bytecode Decompilers" (https://arxiv.org/abs/1908.06895):
 
   1. build a project and run its tests on the original classes (baseline);
   2. decompile every top-level class with Procyon;
-  3. recompile each decompiled source on its own against the original classes;
-  4. swap the recompiled classes into the build and run the tests again;
-  5. bisect new test failures down to the responsible class files.
+  3. recompile all the decompiled sources together, against the dependencies only;
+  4. build the tests against the recompiled classes and run the whole suite.
+
+Nothing is left out and no original class is ever used in place of a decompiled one:
+every class has to recompile and every test has to pass.
 
 Only the Python standard library is used.
 """
 
 import argparse
+import collections
 import concurrent.futures
 import glob
 import json
@@ -144,9 +147,6 @@ def group_units(class_files):
                 break
             position = name.find("$", position + 1)
         units.setdefault(owner, []).append(name + ".class")
-    for special in ("module-info", "package-info"):
-        for unit in [u for u in units if u.rsplit("/", 1)[-1] == special]:
-            del units[unit]
     return units
 
 
@@ -164,15 +164,11 @@ def release_for(major):
     return "1.%d" % version if version <= 8 else str(version)
 
 
-def overlay(original_dir, mixed_dir, units, compiled_dirs):
-    """Writes into mixed_dir a copy of original_dir with the given units replaced."""
-    if os.path.exists(mixed_dir):
-        shutil.rmtree(mixed_dir)
-    shutil.copytree(original_dir, mixed_dir)
-    for unit, source_dir in compiled_dirs.items():
-        for relative in units[unit]:
-            os.remove(os.path.join(mixed_dir, relative))
-        shutil.copytree(source_dir, mixed_dir, dirs_exist_ok=True)
+def assemble(original_dir, compiled_dir, target_dir):
+    """Writes into target_dir the recompiled classes and the resources, but no original class."""
+    shutil.rmtree(target_dir, ignore_errors=True)
+    shutil.copytree(original_dir, target_dir, ignore=shutil.ignore_patterns("*.class"))
+    shutil.copytree(compiled_dir, target_dir, dirs_exist_ok=True)
 
 
 # --------------------------------------------------------------------------- javac errors
@@ -219,51 +215,37 @@ def parse_surefire_reports(directory):
     return results
 
 
-def regressions(baseline, current):
-    """Tests which passed on the original classes but did not pass (or did not run) now."""
+def failure_samples(directory, tests, lines=8):
+    """Returns {'pkg.Class': the start of one failure} for the classes of the given tests which failed."""
+    wanted = set(tests)
+    samples = {}
+    for path in sorted(glob.glob(os.path.join(directory, "TEST-*.xml"))):
+        try:
+            tree = ElementTree.parse(path)
+        except ElementTree.ParseError:
+            continue
+        for case in tree.getroot().iter("testcase"):
+            name = case.get("classname", "")
+            failure = case.find("failure") if case.find("failure") is not None else case.find("error")
+            if failure is None or name in samples or "%s#%s" % (name, case.get("name", "")) not in wanted:
+                continue
+            text = (failure.text or failure.get("message") or failure.get("type") or "").strip()
+            samples[name] = text.splitlines()[:lines]
+    return samples
+
+
+def not_passing(baseline, current):
+    """The tests which pass on the original classes and do not on the decompiled code: failed, skipped or not run.
+
+    A test which fails or is skipped on the original classes is skipped here too.
+    """
     return sorted(test for test, status in baseline.items()
                   if status == "passed" and current.get(test) != "passed")
-
-
-def test_filter(tests):
-    """Surefire -Dtest value selecting the classes of the given tests."""
-    classes = set()
-    for test in tests:
-        name = test.split("#", 1)[0].split("$", 1)[0]
-        if name:
-            classes.add(name)
-    return ",".join(sorted(classes))
 
 
 def adapted_timeout(baseline_seconds, limit):
     """Timeout of the test runs which follow a baseline of the given duration."""
     return min(limit, int(3 * baseline_seconds) + 120)
-
-
-# --------------------------------------------------------------------------- bisection
-
-def find_culprits(candidates, fails, limit=20):
-    """Delta debugging: returns units which, when swapped in, make the tests fail.
-
-    fails(units) tells whether the failure reproduces with exactly those units replaced.
-    Culprits are removed one at a time until the failure disappears.
-    """
-    remaining = list(candidates)
-    culprits = []
-    while remaining and len(culprits) < limit and fails(remaining):
-        suspects = list(remaining)
-        while len(suspects) > 1:
-            half = suspects[:len(suspects) // 2]
-            other = suspects[len(suspects) // 2:]
-            if fails(half):
-                suspects = half
-            elif fails(other):
-                suspects = other
-            else:
-                break  # the failure needs units from both halves
-        culprits.append(suspects[0] if len(suspects) == 1 else " + ".join(suspects))
-        remaining = [unit for unit in remaining if unit not in suspects]
-    return culprits
 
 
 # --------------------------------------------------------------------------- project pipeline
@@ -463,38 +445,70 @@ class Project:
             self.step("decompiler exited with code %d, see %s" % (code, self.log("decompile")))
         return output
 
-    def recompile_unit(self, unit, decompiled):
-        """Returns a result dictionary describing one compilation unit."""
-        source = os.path.join(decompiled, unit + ".java")
-        if not os.path.isfile(source):
-            return {"status": "decompile-error", "message": "no source produced"}
-        with open(source, encoding="utf-8", errors="replace") as stream:
-            incomplete = DECOMPILE_FAILURE_MARKER in stream.read()
-        destination = os.path.join(self.work, "recompiled", unit.replace("/", "."))
-        os.makedirs(destination, exist_ok=True)
-        release = release_for(class_major_version(os.path.join(self.original, unit + ".class")))
-        command = [self.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
-                   "-source", release, "-target", release, "-sourcepath", "",
-                   "-cp", os.pathsep.join([self.original] + self.dependencies), "-d", destination, source]
-        code, output = run(command, timeout=300)
-        if code != 0:
-            message, category = classify_javac_output(output)
-            result = {"status": "compile-error", "message": message, "category": category, "output": output}
-        elif not os.path.isfile(os.path.join(destination, unit + ".class")):
-            # For instance the empty file left behind when the decompiler crashes.
-            result = {"status": "decompile-error", "message": "the source does not declare the class"}
-        else:
-            result = {"status": "recompiled", "directory": destination}
-        if incomplete:
-            result["incomplete"] = True
-        return result
-
     def recompile(self, units, decompiled):
+        """Compiles all the decompiled sources together, without the original classes.
+
+        Returns (succeeded, {unit: failure}).
+        """
         self.step("recompiling")
-        shutil.rmtree(os.path.join(self.work, "recompiled"), ignore_errors=True)
-        with concurrent.futures.ThreadPoolExecutor(self.options.jobs) as pool:
-            futures = {unit: pool.submit(self.recompile_unit, unit, decompiled) for unit in units}
-            return {unit: future.result() for unit, future in futures.items()}
+        destination = os.path.join(self.work, "recompiled")
+        shutil.rmtree(destination, ignore_errors=True)
+        os.makedirs(destination)
+        failures = {}
+        sources = {}
+        for unit in units:
+            source = os.path.join(decompiled, unit + ".java")
+            if os.path.isfile(source):
+                sources[os.path.normpath(source)] = unit
+            else:
+                failures[unit] = {"status": "decompile-error", "message": "no source produced"}
+        for relative in list_classes(self.original):
+            if relative.startswith("META-INF/"):
+                failures[relative] = {"status": "decompile-error", "message": "multi-release class not recompiled"}
+        majors = [class_major_version(os.path.join(self.original, unit + ".class"))
+                  for unit in units if unit.rsplit("/", 1)[-1] != "module-info"]
+        release = release_for(max(majors))
+        arguments = os.path.join(self.work, "sources.txt")
+        with open(arguments, "w", encoding="utf-8") as stream:
+            stream.write("".join('"%s"\n' % source.replace("\\", "/") for source in sorted(sources)))
+        command = [self.javac, "-nowarn", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8",
+                   "-Xmaxerrs", "100000", "-Xpkginfo:always",
+                   # Report all errors: by default javac skips the flow checks once types are wrong.
+                   "-XDshouldStopPolicy=FLOW", "-XDshould-stop.at=FLOW", "-source", release, "-target", release,
+                   "-sourcepath", "", "-d", destination]
+        if self.dependencies:
+            command += ["-cp", os.pathsep.join(self.dependencies)]
+        code, output = run(command + ["@" + arguments], log=self.log("recompile"), timeout=900)
+        if code != 0:
+            for match in JAVAC_ERROR.finditer(output):
+                unit = sources.get(os.path.normpath(match.group("file")))
+                if not unit:
+                    continue
+                if unit not in failures:
+                    message, category = classify_javac_output(match.group(0))
+                    failures[unit] = {"status": "compile-error", "message": message, "category": category, "errors": 0}
+                failures[unit]["errors"] += 1
+            if not any(failure["status"] == "compile-error" for failure in failures.values()):
+                message, category = classify_javac_output(output)
+                failures["(javac)"] = {"status": "compile-error", "message": message, "category": category}
+        else:
+            for unit in sources.values():
+                if not os.path.isfile(os.path.join(destination, unit + ".class")):
+                    # For instance the empty file left behind when the decompiler crashes.
+                    failures[unit] = {"status": "decompile-error", "message": "the source does not declare the class"}
+        return code == 0, failures
+
+    def incomplete_units(self, units, decompiled):
+        """The units with methods which the decompiler gave up on, and how many."""
+        found = {}
+        for unit in sorted(units):
+            source = os.path.join(decompiled, unit + ".java")
+            if os.path.isfile(source):
+                with open(source, encoding="utf-8", errors="replace") as stream:
+                    markers = stream.read().count(DECOMPILE_FAILURE_MARKER)
+                    if markers:
+                        found[unit] = markers
+        return found
 
     def run(self):
         os.makedirs(self.logs, exist_ok=True)
@@ -509,60 +523,68 @@ class Project:
 
         baseline = {} if artifact or self.options.skip_tests else self.baseline()
 
-        results = self.recompile(units, self.decompile(units))
-        compiled = {unit: result["directory"] for unit, result in results.items()
-                    if result["status"] == "recompiled" and not result.get("incomplete")}
+        decompiled = self.decompile(units)
+        succeeded, failures = self.recompile(units, decompiled)
+        incomplete = self.incomplete_units(units, decompiled)
         report = {
             "project": self.name,
             "ref": artifact or self.config["ref"],
             "units": len(units),
-            "recompiled": len(compiled),
-            "incomplete": sorted(unit for unit, result in results.items() if result.get("incomplete")),
-            "failures": {unit: {key: value for key, value in result.items() if key != "directory"}
-                         for unit, result in sorted(results.items()) if result["status"] != "recompiled"},
+            # javac writes nothing usable when any source fails.
+            "recompiled": sum(1 for unit in units if unit not in failures) if succeeded else 0,
+            "incomplete": sorted(incomplete),
+            "markers": incomplete,
+            "failures": dict(sorted(failures.items())),
         }
-        self.step("%d/%d units recompiled" % (len(compiled), len(units)))
+        self.step("%d/%d units recompiled" % (report["recompiled"], len(units)))
 
         if baseline:
-            self.verify(units, compiled, baseline, report)
+            report["tests"] = {
+                "ran": succeeded,
+                # A suite which did not run is as bad as a run can be, so that the first one adds nothing.
+                "completed": succeeded,
+                # Those which pass on the original classes; until they run, none of them passes.
+                "total": sum(1 for status in baseline.values() if status == "passed"),
+                "flaky": [],
+                "not_passing": not_passing(baseline, {}),
+                "samples": {},
+            }
+            if succeeded:
+                self.verify(baseline, report)
+            self.step("%d tests not passing" % len(report["tests"]["not_passing"]))
         return report
 
-    def verify(self, units, compiled, baseline, report):
-        mixed = os.path.join(self.work, "mixed-classes")
-
-        def tests_with(selected, log, only=None):
-            overlay(self.original, mixed, units, {unit: compiled[unit] for unit in selected})
-            self.install_classes(mixed)
-            return self.test(log, only)
-
-        try:
-            self.step("running the tests on the recompiled classes")
-            completed, current = tests_with(sorted(compiled), "test-recompiled")
-            broken = regressions(baseline, current)
-            report["tests"] = {
-                "completed": completed,
-                "baseline_passed": sum(1 for status in baseline.values() if status == "passed"),
-                "regressions": broken,
-            }
-            self.step("%d test regressions" % len(broken))
-            if broken and self.options.bisect:
-                self.step("bisecting")
-                only = test_filter(broken)
-
-                def fails(selected):
-                    outcome = tests_with(selected, "test-bisect", only)[1]
-                    return any(outcome.get(test) != "passed" for test in broken)
-
-                report["tests"]["culprits"] = find_culprits(sorted(compiled), fails)
-        finally:
-            self.install_classes(self.original)
+    def verify(self, baseline, report):
+        assemble(self.original, os.path.join(self.work, "recompiled"), self.classes)
+        # The tests are compiled again too: they must not keep anything taken from the original classes.
+        shutil.rmtree(os.path.join(self.module, "target", "test-classes"), ignore_errors=True)
+        self.step("running the tests on the recompiled classes")
+        completed, current = self.test("test-recompiled")
+        broken = not_passing(baseline, current)
+        flaky = set()
+        base = read_json(self.options.base) if self.options.base else None
+        if base and base.get("tests"):
+            # Before blaming the change for them: a test which passes when run again is flaky.
+            suspects = set(broken) - set(base["tests"]["not_passing"])
+            for attempt in (1, 2):
+                if not suspects:
+                    break
+                self.step("running the tests again, %d fail which did not on the base branch" % len(suspects))
+                again_completed, again = self.test("test-recompiled-again-%d" % attempt)
+                still = suspects & set(not_passing(baseline, again))
+                flaky |= suspects - still
+                suspects = still
+                completed = completed or again_completed
+            broken = sorted(set(broken) - flaky)
+        report["tests"].update(completed=completed, not_passing=broken, flaky=sorted(flaky),
+                               samples=failure_samples(self.reports, broken))
 
 
 # --------------------------------------------------------------------------- reporting
 
 def render_markdown(reports):
     lines = ["# Procyon round-trip report", "",
-             "| Project | Units | Recompiled | Incomplete | Baseline passing | Regressions |",
+             "| Project | Units | Recompiled | Incomplete | Tests | Not passing |",
              "|---|---|---|---|---|---|"]
     for report in reports:
         if "error" in report:
@@ -571,7 +593,7 @@ def render_markdown(reports):
         tests = report.get("tests")
         lines.append("| %s | %d | %d | %d | %s | %s |" % (
             report["project"], report["units"], report["recompiled"], len(report["incomplete"]),
-            tests["baseline_passed"] if tests else "-", len(tests["regressions"]) if tests else "-"))
+            tests["total"] if tests else "not run", len(tests["not_passing"]) if tests else "-"))
     for report in reports:
         lines += ["", "## " + report["project"], ""]
         if "error" in report:
@@ -584,11 +606,178 @@ def render_markdown(reports):
         tests = report.get("tests", {})
         if tests and not tests.get("completed", True):
             lines.append("- the tests of the recompiled classes did not complete")
-        for culprit in tests.get("culprits", []):
-            lines.append("- behaviour change in `%s`" % culprit)
-        for test in tests.get("regressions", [])[:50]:
-            lines.append("- regression: `%s`" % test)
+        for test in tests.get("not_passing", [])[:50]:
+            lines.append("- not passing: `%s`" % test)
     return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------- differential report
+
+def errors_of(report):
+    """Returns {issue: number of errors}: compile errors and methods given up on by class, and tests."""
+    found = collections.Counter()
+    for unit, failure in report["failures"].items():
+        found["class " + unit] += failure.get("errors", 1)
+    for unit in report["incomplete"]:
+        found["class " + unit] += report.get("markers", {}).get(unit, 1)
+    return found
+
+
+def test_errors(report):
+    found = collections.Counter("test " + test for test in report["tests"]["not_passing"])
+    if not report["tests"].get("completed", True):
+        found["the tests did not complete"] = 1
+    return found
+
+
+def diff_issues(base, report):
+    """Compares the errors of a run with those of the base branch, both given as reports.
+
+    Returns (new, fixed) Counters of errors. Whatever the run has and the base run did not
+    have is new, also when a fix only let it come to light.
+    """
+    before, after = errors_of(base), errors_of(report)
+    if report.get("tests"):
+        after += test_errors(report)
+    if base.get("tests"):
+        before += test_errors(base)
+    new, fixed = after - before, before - after
+    return new, fixed
+
+
+def issue_counts(report):
+    """(errors of the classes, tests not passing or None if the tests did not run)"""
+    tests = report.get("tests")
+    return sum(errors_of(report).values()), sum(test_errors(report).values()) if tests else None
+
+
+def load_reports(directory):
+    """Returns {'project (variant)': report} from directories named <prefix>-<project>-<variant>."""
+    reports = {}
+    for path in glob.glob(os.path.join(directory, "*", "report.json")):
+        match = re.match(r"roundtrip-issues-(.+)-(default|options)$", os.path.basename(os.path.dirname(path)))
+        report = read_json(path)
+        if match and report and "error" not in report:
+            reports["%s (%s)" % match.groups()] = report
+    return reports
+
+
+def differential_report(current, base, expected, known_projects, base_commit, limit=40):
+    """Returns (passed, markdown). base is None while the base branch has no comparable results yet."""
+    rows, details = [], []
+    totals = {"new": 0, "fixed": 0, "base": 0, "head": 0}
+    passed = True
+
+    def count(value, report):
+        if value is None:
+            return "no suite"
+        return str(value) if report["tests"].get("ran", True) else "%d (not run)" % value
+
+    for key in expected:
+        report = current.get(key)
+        before = base.get(key) if base else None
+        if report is None:
+            passed = False
+            rows.append("| :x: | %s | no result | | | |" % key)
+            continue
+        units, tests = issue_counts(report)
+        totals["head"] += units + (tests or 0)
+        if before is None:
+            # Without a base result nothing shows that the change added nothing, unless the project is new.
+            missing = base is not None and key.rsplit(" (", 1)[0] in known_projects
+            passed = passed and not missing
+            rows.append("| %s | %s | %d | %s | %s | |" % (
+                ":x:" if missing else ":warning:", key, units, count(tests, report),
+                "no base result" if missing else "no baseline"))
+            continue
+        new, fixed = diff_issues(before, report)
+        before_units, before_tests = issue_counts(before)
+        totals["base"] += before_units + (before_tests or 0)
+        added = sum(new.values())
+        totals["new"] += added
+        totals["fixed"] += sum(fixed.values())
+        passed = passed and not new
+        mark = ":x:" if new else ":white_check_mark:"
+        rows.append("| %s | %s | %d → %d | %s → %s | %d | %d |" % (
+            mark, key, before_units, units, count(before_tests, before), count(tests, report), added,
+            sum(fixed.values())))
+        flaky = (report.get("tests") or {}).get("flaky", [])
+        if flaky:
+            details += ["", "<details><summary>%s: %d flaky, passed when run again</summary>" % (key, len(flaky)), ""]
+            details += ["- `%s`" % test for test in flaky[:limit]]
+            details += ["", "</details>"]
+        if new:
+            details += ["", "<details><summary>%s: %d new</summary>" % (key, added), ""]
+            details += ["- `%s`: %d" % (item, number) for item, number in sorted(new.items())[:limit]]
+            if len(new) > limit:
+                details.append("- and %d more" % (len(new) - limit))
+            details += ["", "</details>"]
+    lines = ["<!-- roundtrip-differential -->",
+             "## %s Decompiler round trip" % (":white_check_mark:" if passed else ":x:"), ""]
+    if base is None:
+        lines.append("The base branch has no comparable results yet. **%d errors**, target 0." % totals["head"])
+    else:
+        lines.append("**%d new errors**, %d fixed, compared with `%s`. Errors: %d → **%d**, target 0." % (
+            totals["new"], totals["fixed"], base_commit[:8], totals["base"], totals["head"]))
+    lines += ["", "| | Project | Compile errors | Tests not passing | New | Fixed |",
+              "|---|---|--:|--:|--:|--:|"] + rows
+    lines += ["", ":x: adds errors, or cannot be compared. :warning: nothing to compare with yet."]
+    return passed, "\n".join(lines + details) + "\n"
+
+
+def write_differential_report(configs, options):
+    expected = ["%s (%s)" % (name, variant) for name in sorted(configs) for variant in ("default", "options")]
+    known = read_json(options.base_projects) if options.base_projects else None
+    base = load_reports(options.base_reports) if options.base_reports else None
+    passed, markdown = differential_report(load_reports(options.diff), base, expected,
+                                           set(known or configs), options.base_commit)
+    with open(options.markdown, "w", encoding="utf-8") as stream:
+        stream.write(markdown)
+    print(markdown)
+    return 0 if passed else 1
+
+
+# --------------------------------------------------------------------------- listing
+
+def failures_of(report):
+    """One entry, of one or more lines, for everything a report says the decompiler broke."""
+    found = []
+    for unit, failure in sorted(report["failures"].items()):
+        found.append("unit %s %s, %d errors: %s" % (unit, failure.get("status"), failure.get("errors", 1),
+                                                   failure.get("message")))
+    for unit in report["incomplete"]:
+        found.append("unit %s has methods which could not be decompiled" % unit)
+    tests = report.get("tests")
+    if not tests:
+        found.append("no test suite of this project is run")
+        return found
+    if not tests.get("ran", True):
+        found.append("%d tests not passing: not run, as the classes do not compile" % len(tests["not_passing"]))
+        return found
+    if not tests.get("completed", True):
+        found.append("the tests of the recompiled classes did not complete")
+    counts = {}
+    for test in tests.get("not_passing", []):
+        name = test.split("#", 1)[0]
+        counts[name] = counts.get(name, 0) + 1
+    for name, count in sorted(counts.items()):
+        sample = tests.get("samples", {}).get(name, ["(skipped or not run)"])
+        found.append("\n    ".join(["%s: %d tests not passing" % (name, count)] + sample))
+    return found
+
+
+def check(name, options):
+    """Returns 0 if the decompiler broke nothing in the last run of a project, 1 otherwise."""
+    with open(os.path.join(options.work_dir, name, "report.json"), encoding="utf-8") as stream:
+        report = json.load(stream)
+    if "error" in report:
+        print("[%s] pipeline error: %s" % (name, report["error"]))
+        return 1
+    found = failures_of(report)
+    for failure in found:
+        print("[%s] %s" % (name, failure))
+    print("[%s] %d failures" % (name, len(found)))
+    return 1 if found else 0
 
 
 def find_decompiler_jar():
@@ -619,7 +808,14 @@ def parse_arguments(argv):
     parser.add_argument("--test-timeout", type=int, default=1200, help="upper bound in seconds; shortened after a quick baseline")
     parser.add_argument("--decompile-timeout", type=int, default=1200, help="seconds")
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
-    parser.add_argument("--no-bisect", dest="bisect", action="store_false")
+    parser.add_argument("--check", action="store_true",
+                        help="do not run: fail if the reports of the last run show any failure")
+    parser.add_argument("--base", help="report.json of the same job on the base branch, to run new test failures again")
+    parser.add_argument("--diff", help="directory of roundtrip-issues-<project>-<variant> reports to compare and report")
+    parser.add_argument("--base-reports", help="with --diff: the same directory for the base branch")
+    parser.add_argument("--base-projects", help="with --diff: projects.json of the base branch")
+    parser.add_argument("--base-commit", default="", help="with --diff: the commit of the base reports")
+    parser.add_argument("--markdown", default="roundtrip-diff.md", help="with --diff: where to write the report")
     options = parser.parse_args(argv)
     if bool(options.coverage_agent) != bool(options.coverage_data):
         parser.error("--coverage-agent and --coverage-data must be specified together")
@@ -640,10 +836,14 @@ def main(argv=None):
     unknown = [name for name in names if name not in configs]
     if unknown:
         sys.exit("unknown project(s): " + ", ".join(unknown))
+    options.work_dir = os.path.abspath(options.work_dir)
+    if options.diff:
+        return write_differential_report(configs, options)
+    if options.check:
+        return max([check(name, options) for name in names])
     if not options.jar or not os.path.isfile(options.jar):
         sys.exit("decompiler jar not found; run ./gradlew :Procyon.Decompiler:jar or pass --jar")
     options.jar = os.path.abspath(options.jar)
-    options.work_dir = os.path.abspath(options.work_dir)
 
     reports = []
     for name in names:
