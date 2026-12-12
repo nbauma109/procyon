@@ -72,6 +72,8 @@ jobs:
       - name: Run both
         env:
           PROJECT: ${{ matrix.project }}
+          # The classes which either version was running when it timed out.
+          ONLY_TESTS: ${{ matrix.project == 'jsoup' && 'org.jsoup.parser.TokenQueueTest,org.jsoup.parser.HtmlParserTest' || 'org.apache.commons.math3.util.FastMathTest,org.apache.commons.math3.genetics.CycleCrossoverTest' }}
         run: |
           run() {
             version="$1"; shift
@@ -90,5 +92,5 @@ jobs:
             comm -23 <(sed -nE 's/.*Running ([A-Za-z0-9_.$]+).*/\1/p' "$log" | sort -u) \
                      <(sed -nE 's/.*Tests run:.* (-|--) in ([A-Za-z0-9_.$]+).*/\2/p; s/.*Tests run:.* in ([A-Za-z0-9_.$]+)$/\1/p' "$log" | sort -u) | sed "s/^/HANG ${version} /"
             echo "== ${version}: last lines"
-            grep -E "Running |Tests run:|timed out" "$log" | tail -8 | sed "s/^/TAIL ${version} /"
+            grep -E "Running |Tests run:|timed out" "$log" | tail -12 | sed "s/^/TAIL ${version} /"
           done

@@ -434,7 +434,7 @@ class Project:
     def baseline(self):
         self.step("running the baseline tests")
         started = time.monotonic()
-        completed, results = self.test("test-baseline")
+        completed, results = self.test("test-baseline", os.environ.get("ONLY_TESTS"))
         # A decompiler bug can make tests loop forever: do not wait much longer than they normally take.
         self.timeout = adapted_timeout(time.monotonic() - started, self.options.test_timeout)
         if not completed or not results:
@@ -544,7 +544,7 @@ class Project:
 
         try:
             self.step("running the tests on the recompiled classes")
-            completed, current = tests_with(sorted(compiled), "test-recompiled")
+            completed, current = tests_with(sorted(compiled), "test-recompiled", os.environ.get("ONLY_TESTS"))
             broken = regressions(baseline, current)
             report["tests"] = {
                 "completed": completed,
