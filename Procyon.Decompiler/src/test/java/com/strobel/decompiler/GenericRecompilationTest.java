@@ -54,4 +54,28 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("throw (E)"));
     }
+
+    /** A handler around the throw takes the value as it is: javac would find it unreachable after a cast. */
+    @Test
+    public void addsNoCastToAThrowWhichALocalHandlerTakes() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.io.IOException;\n" +
+            "public class Sample {\n" +
+            "    static <E extends Exception> String handle() throws E {\n" +
+            "        String result = \"\";\n" +
+            "        try { throw new IOException(\"specific\"); }\n" +
+            "        catch (IOException e) { result += e.getMessage(); }\n" +
+            "        try { throw new IOException(\" general\"); }\n" +
+            "        catch (Exception e) { result += e.getMessage(); }\n" +
+            "        return result;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        try { return Sample.<RuntimeException>handle(); }\n" +
+            "        catch (RuntimeException e) { return \"failed\"; }\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(E)"));
+    }
 }
