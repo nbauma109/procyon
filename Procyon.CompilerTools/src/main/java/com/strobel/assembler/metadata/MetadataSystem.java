@@ -139,12 +139,23 @@ public class MetadataSystem extends MetadataResolver {
 
     // <editor-fold defaultstate="collapsed" desc="Primitive Lookup">
 
-    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_NAME = new TypeDefinition['Z' - 'B' + 1];
-    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_DESCRIPTOR = new TypeDefinition[16];
+    /** Indexed by a hash of the name, as in {@code int}. */
+    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_NAME = new TypeDefinition[16];
+
+    /** Indexed by the character of the descriptor, as in {@code I}. */
+    private static final TypeDefinition[] PRIMITIVE_TYPES_BY_DESCRIPTOR = new TypeDefinition['Z' - 'B' + 1];
 
     static {
         RuntimeHelpers.ensureClassInitialized(BuiltinTypes.class);
+        registerPrimitives();
+    }
 
+    /**
+     * Makes the primitive types known by name.  Whichever of this class and {@link BuiltinTypes} is
+     * initialized first, the other is initialized while creating the first primitive, and the
+     * primitives exist only after the second one has finished, so both classes call this method.
+     */
+    static void registerPrimitives() {
         final TypeDefinition[] allPrimitives = {
             BuiltinTypes.Boolean,
             BuiltinTypes.Byte,
@@ -158,8 +169,14 @@ public class MetadataSystem extends MetadataResolver {
         };
 
         for (final TypeDefinition t : allPrimitives) {
-            PRIMITIVE_TYPES_BY_DESCRIPTOR[hashPrimitiveName(t.getName())] = t;
-            PRIMITIVE_TYPES_BY_NAME[t.getInternalName().charAt(0) - 'B'] = t;
+            if (t == null) {
+                return;
+            }
+        }
+
+        for (final TypeDefinition t : allPrimitives) {
+            PRIMITIVE_TYPES_BY_NAME[hashPrimitiveName(t.getName())] = t;
+            PRIMITIVE_TYPES_BY_DESCRIPTOR[t.getInternalName().charAt(0) - 'B'] = t;
         }
     }
 

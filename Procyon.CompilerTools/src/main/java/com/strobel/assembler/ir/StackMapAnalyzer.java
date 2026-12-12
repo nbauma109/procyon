@@ -58,9 +58,7 @@ public final class StackMapAnalyzer {
 
             frames.put(
                 handlerStart,
-                new Frame(
-                    FrameType.New,
-                    FrameValue.EMPTY_VALUES,
+                Frame.forHandler(
                     new FrameValue[] {
                         FrameValue.makeReference(
                             handler.isCatch() ? handler.getCatchType()
@@ -202,9 +200,10 @@ public final class StackMapAnalyzer {
                 if (handler != null) {
                     final Instruction handlerStart = handler.getHandlerBlock().getFirstInstruction();
 
-                    while (stackMappingVisitor.getStackSize() > 0) {
-                        stackMappingVisitor.pop();
-                    }
+                    // The handler is entered from the state before the instruction, not from what it leaves.
+                    final Frame exceptional = withoutConstructed(inputFrame, outputFrame);
+
+                    stackMappingVisitor.visitFrame(exceptional);
 
                     if (handler.isCatch()) {
                         stackMappingVisitor.push(handler.getCatchType());
@@ -217,9 +216,9 @@ public final class StackMapAnalyzer {
 
                     final boolean changed = updateFrame(
                         handlerStart,
-                        inputFrame,
+                        exceptional,
                         stackMappingVisitor.buildFrame(),
-                        stackMappingVisitor.getInitializations(),
+                        null,
                         frames
                     );
 
@@ -285,6 +284,28 @@ public final class StackMapAnalyzer {
         }
 
         return false;
+    }
+
+    /**
+     * The locals a handler may see, with an empty stack. The aliases of an object which the instruction
+     * constructs can no longer be used when it throws, and the verifier refuses a handler which names them.
+     * Other objects which are still to be constructed are left as they are.
+     */
+    private static Frame withoutConstructed(final Frame input, final Frame output) {
+        final List<FrameValue> locals = input.getLocalValues();
+        final List<FrameValue> after = output.getLocalValues();
+        final FrameValue[] usable = new FrameValue[locals.size()];
+
+        for (int i = 0; i < usable.length; i++) {
+            final FrameValue value = locals.get(i);
+            final boolean constructed = value != null && value.getType() == FrameValueType.Uninitialized &&
+                                        i < after.size() && after.get(i) != null &&
+                                        after.get(i).getType() == FrameValueType.Reference;
+
+            usable[i] = constructed ? FrameValue.TOP : value;
+        }
+
+        return new Frame(FrameType.New, usable, new FrameValue[0]);
     }
 
     private static boolean updateFrame(

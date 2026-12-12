@@ -182,16 +182,24 @@ public final class MetadataHelper {
         }
 
         if (rank1 != 0 && (elementType1.isPrimitive() || elementType2.isPrimitive())) {
-            if (elementType1.isPrimitive() && elementType2.isPrimitive()) {
-                TypeReference promotedType = doNumericPromotion(elementType1, elementType2);
+            if (elementType1.isPrimitive() && elementType2.isPrimitive() && isSameType(elementType1, elementType2)) {
+                TypeReference sameType = elementType1;
 
                 while (rank1-- > 0) {
-                    promotedType = promotedType.makeArrayType();
+                    sameType = sameType.makeArrayType();
                 }
 
-                return promotedType;
+                return sameType;
             }
-            return BuiltinTypes.Object;
+            // Arrays of different primitive types are not related, whatever their numeric promotion: all
+            // they share is Object, or an array of Object when they are arrays of arrays.
+            TypeReference shared = BuiltinTypes.Object;
+
+            for (int dimension = 1; dimension < rank1; dimension++) {
+                shared = shared.makeArrayType();
+            }
+
+            return shared;
         }
 
         while (!elementType1.isUnbounded()) {
@@ -555,10 +563,15 @@ public final class MetadataHelper {
         switch (targetJvmType) {
             case Float:
             case Double:
-                return sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
+                // Every integral type widens to either floating point type, possibly losing precision.
+                return sourceJvmType.isIntegral() || sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
 
             case Byte:
             case Short:
+                return sourceJvmType != JvmType.Character &&
+                       sourceJvmType.isIntegral() &&
+                       sourceJvmType.bitWidth() <= targetJvmType.bitWidth();
+
             case Integer:
             case Long:
                 return sourceJvmType.isIntegral() &&
@@ -1112,7 +1125,18 @@ public final class MetadataHelper {
             return inputType;
         }
 
-        return substituteGenericArguments(inputType, adapt(inputType, substitutionsProvider));
+        Map<TypeReference, TypeReference> mappings;
+
+        try {
+            mappings = adapt(inputType, substitutionsProvider);
+        }
+        catch (final AdaptFailure ignored) {
+            // Matching the input against the provider found two bindings for one parameter, as when a class
+            // passes one of its parameters twice to its superclass. The provider's own arguments say what to use.
+            mappings = adaptSelf(substitutionsProvider);
+        }
+
+        return substituteGenericArguments(inputType, mappings);
     }
 
     public static TypeReference substituteGenericArguments(
