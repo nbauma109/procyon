@@ -1,5 +1,8 @@
 """Unit tests for the round-trip pipeline: python3 -m unittest discover -s roundtrip"""
 
+import contextlib
+import io
+import json
 import os
 import sys
 import tempfile
@@ -320,6 +323,48 @@ class ProjectTests(unittest.TestCase):
 
         with mock.patch.object(roundtrip, "run", compile_class):
             self.assertEqual("recompiled", self.project.recompile_unit("a/B", decompiled)["status"])
+
+
+class GateTests(unittest.TestCase):
+    REPORT = {"failures": {"a/B": {}}, "incomplete": ["a/C"],
+              "tests": {"regressions": ["a.BTest#one", "a.BTest#two"]}}
+
+    def check(self, known=None, report=None, *arguments):
+        with tempfile.TemporaryDirectory() as directory:
+            write(os.path.join(directory, "work", "p", "report.json"),
+                  json.dumps(report or self.REPORT).encode())
+            if known is not None:
+                write(os.path.join(directory, "known", "p.json"), json.dumps(known).encode())
+            config = os.path.join(directory, "projects.json")
+            write(config, b'{"p": {}}')
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = roundtrip.main(["p", "--check", "--config", config,
+                                       "--work-dir", os.path.join(directory, "work"),
+                                       "--known-failures", os.path.join(directory, "known")] + list(arguments))
+            return code, output.getvalue()
+
+    def test_fails_on_any_failure_of_a_project_without_known_ones(self):
+        code, output = self.check()
+        self.assertEqual(1, code)
+        self.assertIn('KNOWN-FAILURES p default {"tests":{"a.BTest":2},"units":["a/B","a/C"]}', output)
+
+    def test_passes_on_known_failures_and_reports_the_fixed_ones(self):
+        code, output = self.check({"default": {"units": ["a/B", "a/C", "a/D"], "tests": {"a.BTest": 3}}})
+        self.assertEqual(0, code)
+        self.assertIn("unit a/D", output)
+        self.assertIn("a.BTest: 2 test regressions, 3 known", output)
+
+    def test_fails_on_one_more_unit_or_regression(self):
+        self.assertEqual(1, self.check({"default": {"units": ["a/B"], "tests": {"a.BTest": 2}}})[0])
+        self.assertEqual(1, self.check({"default": {"units": ["a/B", "a/C"], "tests": {"a.BTest": 1}}})[0])
+
+    def test_keeps_the_variants_apart(self):
+        known = {"default": {"units": ["a/B", "a/C"], "tests": {"a.BTest": 2}}}
+        self.assertEqual(1, self.check(known, None, "--decompiler-option=--merge-variables")[0])
+
+    def test_fails_on_a_pipeline_error(self):
+        self.assertEqual(1, self.check({}, {"error": "clone failed"})[0])
 
 
 class ReportingTests(unittest.TestCase):

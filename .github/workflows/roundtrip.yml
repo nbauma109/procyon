@@ -172,8 +172,17 @@ jobs:
           path: roundtrip.exec
           if-no-files-found: error
 
+      # Last, so that the reports and the execution data are uploaded whatever it says.
+      - name: Fail on new recompilation failures and test regressions
+        env:
+          PROJECT: ${{ matrix.project }}
+          DECOMPILER_OPTIONS: ${{ matrix.decompiler-options }}
+        run: python3 roundtrip/roundtrip.py "${PROJECT}" --check ${DECOMPILER_OPTIONS}
+
   aggregate-coverage:
     needs: [prepare, decompiler, round-trip]
+    # Also after a project failed the check: its execution data is there all the same.
+    if: ${{ !cancelled() && needs.decompiler.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

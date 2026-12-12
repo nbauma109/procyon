@@ -591,6 +591,63 @@ def render_markdown(reports):
     return "\n".join(lines) + "\n"
 
 
+# --------------------------------------------------------------------------- gate
+
+def failures_of(report):
+    """What a report says is broken: the units, and the number of regressions of each test class."""
+    tests = {}
+    for test in report.get("tests", {}).get("regressions", []):
+        name = test.split("#", 1)[0]
+        tests[name] = tests.get(name, 0) + 1
+    return {"units": sorted(set(report["failures"]) | set(report["incomplete"])), "tests": tests}
+
+
+def new_failures(current, known):
+    """One line for each failure of current which the known failures do not allow."""
+    known_units = set(known.get("units", []))
+    known_tests = known.get("tests", {})
+    lines = ["unit %s" % unit for unit in current["units"] if unit not in known_units]
+    lines += ["%s: %d test regressions, %d known" % (name, count, known_tests.get(name, 0))
+              for name, count in sorted(current["tests"].items()) if count > known_tests.get(name, 0)]
+    return lines
+
+
+def fixed_failures(current, known):
+    """One line for each known failure which current no longer has, or has less often."""
+    units = set(current["units"])
+    lines = ["unit %s" % unit for unit in known.get("units", []) if unit not in units]
+    lines += ["%s: %d test regressions, %d known" % (name, current["tests"].get(name, 0), count)
+              for name, count in sorted(known.get("tests", {}).items()) if current["tests"].get(name, 0) < count]
+    return lines
+
+
+def check(name, options):
+    """Returns 0 if the last run of a project broke nothing beyond its known failures, 1 otherwise."""
+    variant = "options" if options.decompiler_options else "default"
+    with open(os.path.join(options.work_dir, name, "report.json"), encoding="utf-8") as stream:
+        report = json.load(stream)
+    if "error" in report:
+        print("[%s] pipeline error: %s" % (name, report["error"]))
+        return 1
+    known = {}
+    path = os.path.join(options.known_failures, name + ".json")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as stream:
+            known = json.load(stream).get(variant, {})
+    current = failures_of(report)
+    for line in fixed_failures(current, known):
+        print("[%s] no longer failing, remove from %s.json: %s" % (name, name, line))
+    broken = new_failures(current, known)
+    if not broken:
+        print("[%s] no new failure" % name)
+        return 0
+    for line in broken:
+        print("[%s] new failure: %s" % (name, line))
+    # One line, so that the known failures can be rebuilt from the log of the job.
+    print("KNOWN-FAILURES %s %s %s" % (name, variant, json.dumps(current, sort_keys=True, separators=(",", ":"))))
+    return 1
+
+
 def find_decompiler_jar():
     jars = [jar for jar in glob.glob(os.path.join(ROOT, "build", "Procyon.Decompiler", "libs", "procyon-decompiler-*.jar"))
             if not jar.endswith(("-sources.jar", "-javadoc.jar"))]
@@ -620,6 +677,9 @@ def parse_arguments(argv):
     parser.add_argument("--decompile-timeout", type=int, default=1200, help="seconds")
     parser.add_argument("--skip-tests", action="store_true", help="stop after recompilation")
     parser.add_argument("--no-bisect", dest="bisect", action="store_false")
+    parser.add_argument("--check", action="store_true",
+                        help="do not run: fail if the reports of the last run show a failure which is not known")
+    parser.add_argument("--known-failures", default=os.path.join(HERE, "known-failures"))
     options = parser.parse_args(argv)
     if bool(options.coverage_agent) != bool(options.coverage_data):
         parser.error("--coverage-agent and --coverage-data must be specified together")
@@ -640,10 +700,12 @@ def main(argv=None):
     unknown = [name for name in names if name not in configs]
     if unknown:
         sys.exit("unknown project(s): " + ", ".join(unknown))
+    options.work_dir = os.path.abspath(options.work_dir)
+    if options.check:
+        return max([check(name, options) for name in names])
     if not options.jar or not os.path.isfile(options.jar):
         sys.exit("decompiler jar not found; run ./gradlew :Procyon.Decompiler:jar or pass --jar")
     options.jar = os.path.abspath(options.jar)
-    options.work_dir = os.path.abspath(options.work_dir)
 
     reports = []
     for name in names:
