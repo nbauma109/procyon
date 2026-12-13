@@ -3,7 +3,6 @@ package com.strobel.decompiler;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.io.File;
 import java.util.Arrays;
 
 import org.junit.Test;
