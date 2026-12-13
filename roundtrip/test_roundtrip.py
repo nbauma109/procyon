@@ -463,6 +463,14 @@ class DifferentialTests(unittest.TestCase):
         self.assertIn("## :heavy_minus_sign: Decompiler round trip", markdown)
         self.assertIn("| :heavy_minus_sign: | p (default) |", markdown)
 
+    def test_counts_no_test_as_new_against_a_suite_which_did_not_run(self):
+        base = report_of(["a/B"], not_passing=["T#a"])
+        base["tests"]["ran"] = base["tests"]["completed"] = False
+        # T#flaky failed on the original classes of the base run only.
+        for head in (report_of(["a/B"], not_passing=["T#a", "T#flaky"]), report_of(not_passing=["T#flaky"])):
+            self.assertEqual({}, roundtrip.diff_issues(base, head)[0])
+        self.assertEqual({"class a/C": 1}, roundtrip.diff_issues(base, report_of(["a/B", "a/C"], not_passing=["T#a"]))[0])
+
     def test_marks_each_job_and_the_whole(self):
         current = {"p (default)": report_of(["a/B"]), "p (options)": report_of()}
         base = {"p (default)": report_of(), "p (options)": report_of()}
