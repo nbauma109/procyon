@@ -17,12 +17,15 @@
 package com.strobel.decompiler;
 
 import com.beust.jcommander.IParameterValidator;
+import com.beust.jcommander.IStringConverter;
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.ParameterException;
 import com.strobel.assembler.metadata.CompilerTarget;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 public class CommandLineOptions {
     // JCommander binds positional arguments reflectively and may replace this list.
@@ -116,6 +119,28 @@ public class CommandLineOptions {
         names = { "-jar", "--jar-file" },
         description = "[DEPRECATED] Decompile all classes in the specified jar file (disables -ent and -s).")
     private String _jarFile;
+
+    @Parameter(
+        names = { "-f", "--filter" },
+        converter = ClassFilterConverter.class,
+        description = "Only decompile classes whose fully qualified binary name matches this Java regular expression (dots between packages, no .class suffix).")
+    private Pattern _classFilter;
+
+    public final Pattern getClassFilter() {
+        return _classFilter;
+    }
+
+    public static final class ClassFilterConverter implements IStringConverter<Pattern> {
+        @Override
+        public Pattern convert(final String value) {
+            try {
+                return Pattern.compile(value);
+            }
+            catch (final PatternSyntaxException e) {
+                throw new ParameterException("Invalid class filter regular expression: " + e.getMessage());
+            }
+        }
+    }
 
     @Parameter(
 	       names = { "-ln", "--with-line-numbers" },
