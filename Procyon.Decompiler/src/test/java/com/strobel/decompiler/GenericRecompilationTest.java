@@ -575,6 +575,9 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "    static int cmp(final long a, final long b) {\n" +
             "        return a < b ? -1 : (a != b ? 1 : 0);\n" +
             "    }\n" +
+            "    static int cmpTrue(final long a, final long b) {\n" +
+            "        return a < 0L ? (b > 0L ? 1 : 0) : -1;\n" +
+            "    }\n" +
             "    static int pick(final boolean cond, final boolean flag) {\n" +
             "        return cond ? (flag ? 1 : 0) : -1;\n" +
             "    }\n" +
@@ -582,7 +585,7 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "        return cond ? b : n;\n" +
             "    }\n" +
             "    public static String run() {\n" +
-            "        return cmp(1L, 2L) + \",\" + cmp(2L, 2L) + \",\" + pick(true, true) + \",\" + pick(false, false)\n" +
+            "        return cmp(1L, 2L) + \",\" + cmp(2L, 2L) + \",\" + cmpTrue(-1L, 1L) + \",\" + pick(true, true) + \",\" + pick(false, false)\n" +
             "            + \",\" + boxedPick(true, Boolean.TRUE, 42) + \",\" + boxedPick(true, null, 42);\n" +
             "    }\n" +
             "}\n",
