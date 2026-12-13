@@ -57,4 +57,28 @@ public class BreakTargetRelocationTests {
 
         assertNull(breakStatement.getParent());
     }
+
+    @Test
+    public void removesTheBreakAfterAnIfElseWhichAlwaysLeaves() {
+        final IfElseStatement ifElse = new IfElseStatement(
+            Expression.MYSTERY_OFFSET,
+            new IdentifierExpression("flag"),
+            new BlockStatement(new BreakStatement(Expression.MYSTERY_OFFSET)),
+            new BlockStatement(new BreakStatement(Expression.MYSTERY_OFFSET))
+        );
+        final BreakStatement trailingBreak = new BreakStatement(Expression.MYSTERY_OFFSET);
+        final SwitchStatement switchStatement = new SwitchStatement(new IdentifierExpression("value"));
+        final SwitchSection section = new SwitchSection();
+        final MethodDeclaration method = new MethodDeclaration();
+
+        section.getCaseLabels().add(new CaseLabel());
+        section.getStatements().add(ifElse);
+        section.getStatements().add(trailingBreak);
+        switchStatement.getSwitchSections().add(section);
+        method.setBody(new BlockStatement(switchStatement));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(trailingBreak.getParent());
+    }
 }

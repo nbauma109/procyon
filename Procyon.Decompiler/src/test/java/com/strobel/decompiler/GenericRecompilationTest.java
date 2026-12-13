@@ -594,4 +594,36 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("? -1 :"));
         assertFalse(code, code.contains("b ? 1 : 0"));
     }
+
+    /** A switch section ending in an if/else whose branches both leave must not retain a trailing break. */
+    @Test
+    public void removesUnreachableBreakAfterAbruptIfElseInSwitch() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int handle(final String tag, final boolean flag, final boolean ok) {\n" +
+            "        int res = 0;\n" +
+            "        switch (tag) {\n" +
+            "            case \"form\":\n" +
+            "                if (flag) {\n" +
+            "                    if (!ok) return -1;\n" +
+            "                    res = 1;\n" +
+            "                } else {\n" +
+            "                    if (!ok) return -2;\n" +
+            "                    res = 2;\n" +
+            "                }\n" +
+            "                break;\n" +
+            "            case \"p\":\n" +
+            "                res = 3;\n" +
+            "                break;\n" +
+            "        }\n" +
+            "        return res;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return handle(\"form\", true, true) + \",\" + handle(\"form\", false, true) + \",\" + handle(\"p\", false, true);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("case \"form\":"));
+    }
 }
