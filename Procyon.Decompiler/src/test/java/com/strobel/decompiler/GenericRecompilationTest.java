@@ -1,8 +1,14 @@
 package com.strobel.decompiler;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 
 import org.junit.Test;
@@ -388,5 +394,204 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "-g");
 
         assertTrue(code, !code.contains("Visitor<Object,"));
+    }
+
+    /** Hoisted loop variables must not be declared before a lambda whose parameter has the same name. */
+    @Test
+    public void avoidsShadowingLambdaParameterWithHoistedLoopVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final List<String> items = Arrays.asList(\"a\", \"b\");\n" +
+            "        final StringBuilder sb = new StringBuilder();\n" +
+            "        items.forEach(item -> sb.append(item));\n" +
+            "        boolean first = true;\n" +
+            "        for (final String item : items) {\n" +
+            "            if (!first) sb.append(',');\n" +
+            "            sb.append(item);\n" +
+            "            first = false;\n" +
+            "        }\n" +
+            "        return sb.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("forEach("));
+    }
+
+    /** Only synthetic Java 9/10 $closeResource helpers are rewritten to try-with-resources. */
+    @Test
+    public void decompilesCloseResourceTryWithResources() throws Exception {
+        final String source =
+            "import java.io.*;\n" +
+            "public class Sample {\n" +
+            "    private static void $closeResource(final Throwable x0, final AutoCloseable x1) {\n" +
+            "        try {\n" +
+            "            if (x0 != null) {\n" +
+            "                try { x1.close(); } catch (Throwable t) { x0.addSuppressed(t); }\n" +
+            "            } else {\n" +
+            "                x1.close();\n" +
+            "            }\n" +
+            "        } catch (Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    public static String run() throws Exception {\n" +
+            "        final StringBuilder sb = new StringBuilder();\n" +
+            "        final StringReader r = new StringReader(\"ok\");\n" +
+            "        Throwable x0 = null;\n" +
+            "        try {\n" +
+            "            sb.append((char) r.read()).append((char) r.read());\n" +
+            "        } catch (Throwable t) {\n" +
+            "            x0 = t;\n" +
+            "            throw t;\n" +
+            "        } finally {\n" +
+            "            $closeResource(x0, r);\n" +
+            "        }\n" +
+            "        return sb.toString();\n" +
+            "    }\n" +
+            "}\n";
+
+        final String preserved = assertRoundTripsOf(source, "-g");
+        assertFalse(preserved, preserved.contains("try ("));
+
+        final String name = String.valueOf(System.nanoTime());
+        final File original = compile(name + "-synthetic", "-g", source);
+        final File classFile = new File(original, "Sample.class");
+        final byte[] bytes = Files.readAllBytes(classFile.toPath());
+        markMethodSynthetic(bytes, "$closeResource");
+        Files.write(classFile.toPath(), bytes);
+
+        final File sources = folder.newFolder(name + "-synthetic-sources");
+        decompile("-o", sources.getAbsolutePath(), classFile.getAbsolutePath());
+        final String rewritten = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), StandardCharsets.UTF_8);
+        assertTrue(rewritten, rewritten.contains("try ("));
+        final File recompiled = compile(name + "-synthetic-recompiled", "-g", rewritten);
+        assertEquals("ok", run(recompiled));
+
+        final String badHelperSource =
+            "import java.io.*;\n" +
+            "public class Sample {\n" +
+            "    private static void $closeResource(final Throwable x0, final AutoCloseable x1) {\n" +
+            "        try { x1.close(); } catch (Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    public static String run() throws Exception {\n" +
+            "        final StringReader r = new StringReader(\"ok\");\n" +
+            "        Throwable x0 = null;\n" +
+            "        try {\n" +
+            "            return String.valueOf((char) r.read()) + (char) r.read();\n" +
+            "        } catch (Throwable t) {\n" +
+            "            x0 = t;\n" +
+            "            throw t;\n" +
+            "        } finally {\n" +
+            "            if (r != null) { $closeResource(x0, r); }\n" +
+            "        }\n" +
+            "    }\n" +
+            "}\n";
+        final File badDir = compile(name + "-bad-helper", "-g", badHelperSource);
+        final File badClass = new File(badDir, "Sample.class");
+        final byte[] badBytes = Files.readAllBytes(badClass.toPath());
+        markMethodSynthetic(badBytes, "$closeResource");
+        Files.write(badClass.toPath(), badBytes);
+        final File badSources = folder.newFolder(name + "-bad-helper-sources");
+        decompile("-o", badSources.getAbsolutePath(), badClass.getAbsolutePath());
+        final String badDecompiled = new String(Files.readAllBytes(new File(badSources, "Sample.java").toPath()), StandardCharsets.UTF_8);
+        assertFalse(badDecompiled, badDecompiled.contains("try ("));
+    }
+
+    private static void markMethodSynthetic(final byte[] classBytes, final String methodName) throws Exception {
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(classBytes))) {
+            in.readInt(); // magic
+            in.readUnsignedShort(); // minor
+            in.readUnsignedShort(); // major
+            final int cpCount = in.readUnsignedShort();
+            int targetCpIndex = -1;
+            for (int i = 1; i < cpCount; i++) {
+                final int tag = in.readUnsignedByte();
+                switch (tag) {
+                    case 1: { // Utf8
+                        final String s = in.readUTF();
+                        if (methodName.equals(s)) {
+                            targetCpIndex = i;
+                        }
+                        break;
+                    }
+                    case 3: case 4: case 9: case 10: case 11: case 12: case 18:
+                        in.skipBytes(4);
+                        break;
+                    case 5: case 6:
+                        in.skipBytes(8);
+                        i++;
+                        break;
+                    case 7: case 8: case 16:
+                        in.skipBytes(2);
+                        break;
+                    case 15:
+                        in.skipBytes(3);
+                        break;
+                    default:
+                        throw new IllegalStateException("Unexpected constant pool tag: " + tag);
+                }
+            }
+            in.skipBytes(6); // access_flags, this_class, super_class
+            final int interfacesCount = in.readUnsignedShort();
+            in.skipBytes(interfacesCount * 2);
+            final int fieldsCount = in.readUnsignedShort();
+            for (int i = 0; i < fieldsCount; i++) {
+                in.skipBytes(6);
+                skipAttributes(in);
+            }
+            final int methodsCount = in.readUnsignedShort();
+            for (int i = 0; i < methodsCount; i++) {
+                final int flagsOffset = classBytes.length - in.available();
+                final int flags = in.readUnsignedShort();
+                final int nameIndex = in.readUnsignedShort();
+                in.readUnsignedShort(); // descriptor_index
+                if (nameIndex == targetCpIndex) {
+                    final int updated = flags | 0x1000; // ACC_SYNTHETIC
+                    classBytes[flagsOffset] = (byte) (updated >>> 8);
+                    classBytes[flagsOffset + 1] = (byte) updated;
+                    return;
+                }
+                skipAttributes(in);
+            }
+        }
+        throw new IllegalStateException("Method not found: " + methodName);
+    }
+
+    private static void skipAttributes(final DataInputStream in) throws Exception {
+        final int count = in.readUnsignedShort();
+        for (int i = 0; i < count; i++) {
+            in.skipBytes(2);
+            final int len = in.readInt();
+            in.skipBytes(len);
+        }
+    }
+
+    /** A boolean branch in an arithmetic conditional expression must be converted to numeric (1 : 0). */
+    @Test
+    public void convertsBooleanBranchInNumericConditionalExpression() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int cmp(final long a, final long b) {\n" +
+            "        return a < b ? -1 : (a != b ? 1 : 0);\n" +
+            "    }\n" +
+            "    static int cmpTrue(final long a, final long b) {\n" +
+            "        return a < 0L ? (b > 0L ? 1 : 0) : -1;\n" +
+            "    }\n" +
+            "    static int pick(final boolean cond, final boolean flag) {\n" +
+            "        return cond ? (flag ? 1 : 0) : -1;\n" +
+            "    }\n" +
+            "    static Object boxedPick(final boolean cond, final Boolean b, final Integer n) {\n" +
+            "        return cond ? b : n;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return cmp(1L, 2L) + \",\" + cmp(2L, 2L) + \",\" + cmpTrue(-1L, 1L) + \",\" + pick(true, true) + \",\" + pick(false, false)\n" +
+            "            + \",\" + boxedPick(true, Boolean.TRUE, 42) + \",\" + boxedPick(true, null, 42);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("? -1 :"));
+        assertFalse(code, code.contains("b ? 1 : 0"));
     }
 }

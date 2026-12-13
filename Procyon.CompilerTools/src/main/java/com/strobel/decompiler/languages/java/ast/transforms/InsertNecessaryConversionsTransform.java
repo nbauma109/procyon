@@ -490,7 +490,25 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             convertNumericToBoolean(condition, conditionResult.getType());
         }
 
+        final ResolveResult trueResult = _resolver.apply(node.getTrueExpression());
+        final ResolveResult falseResult = _resolver.apply(node.getFalseExpression());
+        final TypeReference trueType = trueResult != null ? trueResult.getType() : null;
+        final TypeReference falseType = falseResult != null ? falseResult.getType() : null;
+
+        if (trueType != null && falseType != null &&
+            trueType.isPrimitive() && falseType.isPrimitive()) {
+
+            convertBooleanBranch(node.getTrueExpression(), trueType, falseType);
+            convertBooleanBranch(node.getFalseExpression(), falseType, trueType);
+        }
+
         return null;
+    }
+
+    private void convertBooleanBranch(final Expression branch, final TypeReference branchType, final TypeReference otherType) {
+        if (TypeUtilities.isBoolean(branchType) && TypeUtilities.isArithmetic(otherType)) {
+            convertBooleanToNumeric(branch);
+        }
     }
 
     private Expression convertNumericToBoolean(final Expression node, final TypeReference type) {

@@ -673,6 +673,17 @@ public class DeclareVariablesTransform implements IAstTransform {
             return false;
         }
 
+        if (node instanceof LambdaExpression) {
+            for (final ParameterDeclaration parameter : ((LambdaExpression) node).getParameters()) {
+                if (StringUtilities.equals(parameter.getName(), variableName)) {
+                    //
+                    // The lambda parameter shadows the outer variable name.
+                    //
+                    return false;
+                }
+            }
+        }
+
         for (AstNode child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (usesVariable(child, variableName)) {
                 return true;
