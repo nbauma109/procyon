@@ -133,6 +133,16 @@ The Compiler Toolset is still early in development and subject to change.
 `procyon-compilertools`.  All dependencies are embedded in the JAR for easy redistribution.
 For more information about the decompiler, see the [Java Decompiler](https://github.com/mstrobel/procyon/wiki/Java-Decompiler) wiki page.
 
+#### Filtering classes
+
+Use `-f` or `--filter` with a Java regular expression to restrict decompilation:
+
+```sh
+java -jar procyon-decompiler.jar --filter 'com\.example\.service\..*' -o output application.jar
+```
+
+The entire fully qualified binary class name (for example, `com.example.service.UserService`) must match, without the `.class` suffix. The filter also applies to explicit class inputs and the deprecated `-jar` option. Nested classes retain the usual behavior: they may appear within a matching enclosing class. Nonmatching classes remain available for dependency resolution.
+
 ## Powered by Procyon
 
 Check out these third party products based on Procyon!  Are you using Procyon in one of your projects?  Contact me ([email](mailto:mike.strobel@gmail.com) / [twitter](https://twitter.com/mstrobel)) if you would like it listed here. 

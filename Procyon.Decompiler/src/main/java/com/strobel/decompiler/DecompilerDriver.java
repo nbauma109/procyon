@@ -65,6 +65,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 public class DecompilerDriver {
     public static void main(final String... args) {
@@ -270,11 +271,11 @@ public class DecompilerDriver {
                 final JarEntry entry = entries.nextElement();
                 final String name = entry.getName();
 
-                if (!name.endsWith(".class")) {
+                final String internalName = StringUtilities.removeRight(name, ".class");
+
+                if (!name.endsWith(".class") || !matchesClassFilter(options, internalName)) {
                     continue;
                 }
-
-                final String internalName = StringUtilities.removeRight(name, ".class");
 
                 try {
                     decompileType(metadataSystem, internalName, options, decompilationOptions, false);
@@ -292,6 +293,11 @@ public class DecompilerDriver {
             settings.setShowSyntheticMembers(oldShowSyntheticMembers);
             settings.setTypeLoader(oldTypeLoader);
         }
+    }
+
+    private static boolean matchesClassFilter(final CommandLineOptions options, final String internalName) {
+        final Pattern filter = options.getClassFilter();
+        return filter == null || filter.matcher(internalName.replace('/', '.')).matches();
     }
 
     private static void decompileType(
@@ -322,6 +328,10 @@ public class DecompilerDriver {
 
         if (type == null || (resolvedType = type.resolve()) == null) {
             System.err.printf("!!! ERROR: Failed to load class %s.%n", typeName);
+            return;
+        }
+
+        if (!matchesClassFilter(commandLineOptions, resolvedType.getInternalName())) {
             return;
         }
 
