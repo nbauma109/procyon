@@ -28,6 +28,7 @@ import com.strobel.core.StrongBox;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.util.ContractUtils;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -103,10 +104,6 @@ final class Inlining {
                 );
             }
 
-            if (e.getOperand() instanceof Lambda) {
-                analyzeNode((Lambda) e.getOperand());
-            }
-
             for (final Expression argument : e.getArguments()) {
                 analyzeNode(argument);
             }
@@ -134,11 +131,29 @@ final class Inlining {
     final boolean inlineAllVariables() {
         boolean modified = false;
 
-        for (final Block block : _method.getSelfAndChildrenRecursive(Block.class)) {
+        for (final Block block : collectWithoutLambdas(_method, Block.class)) {
             modified |= inlineAllInBlock(block);
         }
 
         return modified;
+    }
+
+    private static <T extends Node> List<T> collectWithoutLambdas(final Node root, final Class<T> type) {
+        final List<T> result = new ArrayList<>();
+        collectWithoutLambdas(root, type, result);
+        return result;
+    }
+
+    private static <T extends Node> void collectWithoutLambdas(final Node node, final Class<T> type, final List<T> result) {
+        if (type.isInstance(node)) {
+            result.add(type.cast(node));
+        }
+
+        for (final Node child : node.getChildren()) {
+            if (!(child instanceof Lambda)) {
+                collectWithoutLambdas(child, type, result);
+            }
+        }
     }
 
     final boolean inlineAllInBlock(final Block block) {
@@ -657,7 +672,7 @@ final class Inlining {
 
     @SuppressWarnings("ConstantConditions")
     final void copyPropagation() {
-        for (final Block block : _method.getSelfAndChildrenRecursive(Block.class)) {
+        for (final Block block : collectWithoutLambdas(_method, Block.class)) {
             final List<Node> body = block.getBody();
 
             final StrongBox<Variable> variable = new StrongBox<>();
@@ -691,7 +706,7 @@ final class Inlining {
                     // Perform copy propagation.
                     //
 
-                    for (final Expression expression : _method.getSelfAndChildrenRecursive(Expression.class)) {
+                    for (final Expression expression : collectWithoutLambdas(_method, Expression.class)) {
                         if (expression.getCode().isLoad() &&
                             expression.getOperand() == variable.get()) {
 
