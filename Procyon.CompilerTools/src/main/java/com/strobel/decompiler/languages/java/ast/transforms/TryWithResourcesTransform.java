@@ -21,10 +21,12 @@ import com.strobel.assembler.metadata.LanguageFeature;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.AnyNode;
+import com.strobel.decompiler.patterns.Choice;
 import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.patterns.IdentifierBackReference;
 import com.strobel.decompiler.patterns.Match;
 import com.strobel.decompiler.patterns.NamedNode;
+import com.strobel.decompiler.patterns.OptionalNode;
 import com.strobel.decompiler.patterns.Pattern;
 import com.strobel.decompiler.semantics.ResolveResult;
 
@@ -132,32 +134,64 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
         disposeTry.getCatchClauses().add(disposeCatch);
 
-        tryPattern.setFinallyBlock(
+        final Expression closeResourceTarget = new Choice(
+            new IdentifierExpression(Expression.MYSTERY_OFFSET, "$closeResource"),
+            new MemberReferenceExpression(Expression.MYSTERY_OFFSET, new OptionalNode(new AnyNode()).toExpression(), "$closeResource")
+        ).toExpression();
+
+        final Statement closeResourceStatement = new ExpressionStatement(
+            new NamedNode(
+                "closeResource",
+                new InvocationExpression(
+                    Expression.MYSTERY_OFFSET,
+                    closeResourceTarget,
+                    new IdentifierBackReference(SAVED_EXCEPTION_NAME).toExpression(),
+                    new IdentifierBackReference(RESOURCE_NAME).toExpression()
+                )
+            ).toExpression()
+        );
+
+        final Statement j9FinallyStatement = new Choice(
+            closeResourceStatement,
+            new IfElseStatement(
+                Expression.MYSTERY_OFFSET,
+                new BinaryOperatorExpression(
+                    new IdentifierBackReference(RESOURCE_NAME).toExpression(),
+                    BinaryOperatorType.INEQUALITY,
+                    new NullReferenceExpression(Expression.MYSTERY_OFFSET)
+                ),
+                new BlockStatement(closeResourceStatement.clone())
+            )
+        ).toStatement();
+
+        final Statement j7FinallyStatement = new IfElseStatement( Expression.MYSTERY_OFFSET,
+            new BinaryOperatorExpression(
+                new IdentifierBackReference(RESOURCE_NAME).toExpression(),
+                BinaryOperatorType.INEQUALITY,
+                new NullReferenceExpression(Expression.MYSTERY_OFFSET)
+            ),
             new BlockStatement(
                 new IfElseStatement( Expression.MYSTERY_OFFSET,
                     new BinaryOperatorExpression(
-                        new IdentifierBackReference(RESOURCE_NAME).toExpression(),
+                        new IdentifierBackReference(SAVED_EXCEPTION_NAME).toExpression(),
                         BinaryOperatorType.INEQUALITY,
                         new NullReferenceExpression(Expression.MYSTERY_OFFSET)
                     ),
                     new BlockStatement(
-                        new IfElseStatement( Expression.MYSTERY_OFFSET,
-                            new BinaryOperatorExpression(
-                                new IdentifierBackReference(SAVED_EXCEPTION_NAME).toExpression(),
-                                BinaryOperatorType.INEQUALITY,
-                                new NullReferenceExpression(Expression.MYSTERY_OFFSET)
-                            ),
-                            new BlockStatement(
-                                disposeTry
-                            ),
-                            new BlockStatement(
-                                new ExpressionStatement(
-                                    new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke("close")
-                                )
-                            )
+                        disposeTry
+                    ),
+                    new BlockStatement(
+                        new ExpressionStatement(
+                            new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke("close")
                         )
                     )
                 )
+            )
+        );
+
+        tryPattern.setFinallyBlock(
+            new BlockStatement(
+                new Choice(j7FinallyStatement, j9FinallyStatement).toStatement()
             )
         );
 
@@ -208,16 +242,23 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             final BlockStatement tryContent = first(m.<BlockStatement>get("tryContent"));
             final Expression resourceInitializer = first(m.<Expression>get("resourceInitializer"));
             final IdentifierExpression caughtException = first(m.<IdentifierExpression>get(CAUGHT_EXCEPTION_NAME));
-            final IdentifierExpression caughtOnClose = first(m.<IdentifierExpression>get("caughtOnClose"));
+            final IdentifierExpression caughtOnClose = firstOrDefault(m.<IdentifierExpression>get("caughtOnClose"));
             final CatchClause caughtParent = first(caughtException.getAncestors(CatchClause.class));
-            final CatchClause caughtOnCloseParent = first(caughtOnClose.getAncestors(CatchClause.class));
 
             if (caughtParent == null ||
-                caughtOnCloseParent == null ||
-                !Pattern.matchString(caughtException.getIdentifier(), caughtParent.getVariableName()) ||
-                !Pattern.matchString(caughtOnClose.getIdentifier(), caughtOnCloseParent.getVariableName())) {
+                !Pattern.matchString(caughtException.getIdentifier(), caughtParent.getVariableName())) {
 
                 return null;
+            }
+
+            if (caughtOnClose != null) {
+                final CatchClause caughtOnCloseParent = first(caughtOnClose.getAncestors(CatchClause.class));
+
+                if (caughtOnCloseParent == null ||
+                    !Pattern.matchString(caughtOnClose.getIdentifier(), caughtOnCloseParent.getVariableName())) {
+
+                    return null;
+                }
             }
 
             //

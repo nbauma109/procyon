@@ -389,4 +389,98 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, !code.contains("Visitor<Object,"));
     }
+
+    /** Hoisted loop variables must not be declared before a lambda whose parameter has the same name. */
+    @Test
+    public void avoidsShadowingLambdaParameterWithHoistedLoopVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final List<String> items = Arrays.asList(\"a\", \"b\");\n" +
+            "        final StringBuilder sb = new StringBuilder();\n" +
+            "        items.forEach(item -> sb.append(item));\n" +
+            "        boolean first = true;\n" +
+            "        for (final String item : items) {\n" +
+            "            if (!first) sb.append(',');\n" +
+            "            sb.append(item);\n" +
+            "            first = false;\n" +
+            "        }\n" +
+            "        return sb.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("forEach("));
+    }
+
+    /** Java 9/10 $closeResource try-with-resources patterns must be rewritten to try-with-resources. */
+    @Test
+    public void decompilesCloseResourceTryWithResources() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "public class Sample {\n" +
+            "    private static void $closeResource(final Throwable x0, final AutoCloseable x1) {\n" +
+            "        try {\n" +
+            "            if (x0 != null) {\n" +
+            "                try { x1.close(); } catch (Throwable t) { x0.addSuppressed(t); }\n" +
+            "            } else {\n" +
+            "                x1.close();\n" +
+            "            }\n" +
+            "        } catch (Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    public static String run() throws Exception {\n" +
+            "        final StringBuilder sb = new StringBuilder();\n" +
+            "        final StringReader r = new StringReader(\"ok\");\n" +
+            "        Throwable x0 = null;\n" +
+            "        try {\n" +
+            "            sb.append((char) r.read()).append((char) r.read());\n" +
+            "        } catch (Throwable t) {\n" +
+            "            x0 = t;\n" +
+            "            throw t;\n" +
+            "        } finally {\n" +
+            "            $closeResource(x0, r);\n" +
+            "        }\n" +
+            "        return sb.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("try ("));
+    }
+
+    /** A boolean branch in an arithmetic conditional expression must be converted to numeric (1 : 0). */
+    @Test
+    public void convertsBooleanBranchInNumericConditionalExpression() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int cmp(final long a, final long b) {\n" +
+            "        return a < b ? -1 : (a != b ? 1 : 0);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return cmp(1L, 2L) + \",\" + cmp(2L, 2L) + \",\" + cmp(3L, 2L);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("? -1 :"));
+    }
+
+    /** Generic method inference must extract type arguments from wildcard bounds. */
+    @Test
+    public void infersGenericMethodArgumentFromWildcardBound() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static <T> T first(final List<? extends T> list) {\n" +
+            "        return list.get(0);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return String.valueOf(first(Arrays.asList(\"ok\")).length());\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("length()"));
+    }
 }
