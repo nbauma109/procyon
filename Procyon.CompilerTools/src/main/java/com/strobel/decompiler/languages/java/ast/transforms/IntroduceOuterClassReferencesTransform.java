@@ -512,8 +512,7 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             final ParameterDefinition parameter = declaration != null ? declaration.getUserData(Keys.PARAMETER_DEFINITION) : null;
             final Statement first = firstOrDefault(node.getBody().getStatements());
 
-            if (parameter == null || !(first instanceof ExpressionStatement) ||
-                !MetadataResolver.areEquivalent(parameter.getParameterType(), currentType.getDeclaringType())) {
+            if (parameter == null || !(first instanceof ExpressionStatement)) {
 
                 return null;
             }

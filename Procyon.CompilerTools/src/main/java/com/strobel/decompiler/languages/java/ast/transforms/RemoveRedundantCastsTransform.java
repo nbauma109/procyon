@@ -126,14 +126,11 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
 
         final TypeReference declaring = MetadataHelper.asSuper(method.getDeclaringType(), type);
 
-        if (!(declaring instanceof IGenericInstance)) {
-            return false;
-        }
-
-        final int position = ((GenericParameter) method.getReturnType()).getPosition();
-        final List<TypeReference> arguments = ((IGenericInstance) declaring).getTypeArguments();
-
-        return position < arguments.size() && "java/lang/Object".equals(arguments.get(position).getInternalName());
+        // The position is that of the variable among those of the class which declares the method.
+        return declaring instanceof IGenericInstance &&
+               "java/lang/Object".equals(((IGenericInstance) declaring).getTypeArguments()
+                                                                      .get(((GenericParameter) method.getReturnType()).getPosition())
+                                                                      .getInternalName());
     }
 
     private static boolean isLambdaParameter(final Expression expression) {
