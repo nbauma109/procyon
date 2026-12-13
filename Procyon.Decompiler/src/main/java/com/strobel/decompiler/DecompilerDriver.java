@@ -271,13 +271,9 @@ public class DecompilerDriver {
                 final JarEntry entry = entries.nextElement();
                 final String name = entry.getName();
 
-                if (!name.endsWith(".class")) {
-                    continue;
-                }
-
                 final String internalName = StringUtilities.removeRight(name, ".class");
 
-                if (!matchesClassFilter(options, internalName)) {
+                if (!name.endsWith(".class") || !matchesClassFilter(options, internalName)) {
                     continue;
                 }
 
