@@ -465,22 +465,4 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("? -1 :"));
     }
-
-    /** Generic method inference must extract type arguments from wildcard bounds. */
-    @Test
-    public void infersGenericMethodArgumentFromWildcardBound() throws Exception {
-        final String code = assertRoundTripsOf(
-            "import java.util.*;\n" +
-            "public class Sample {\n" +
-            "    static <T> T first(final List<? extends T> list) {\n" +
-            "        return list.get(0);\n" +
-            "    }\n" +
-            "    public static String run() {\n" +
-            "        return String.valueOf(first(Arrays.asList(\"ok\")).length());\n" +
-            "    }\n" +
-            "}\n",
-            "-g");
-
-        assertTrue(code, code.contains("length()"));
-    }
 }

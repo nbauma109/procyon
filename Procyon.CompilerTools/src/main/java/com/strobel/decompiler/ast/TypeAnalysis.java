@@ -3224,29 +3224,6 @@ public final class TypeAnalysis {
 
         @Override
         public Void visitWildcard(final WildcardType t, final Map<TypeReference, TypeReference> map) {
-            if (argumentType == BuiltinTypes.Null) {
-                return null;
-            }
-
-            if (t.hasExtendsBound()) {
-                if (!argumentType.isWildcardType()) {
-                    visit(t.getExtendsBound(), map);
-                }
-                else if (argumentType.hasExtendsBound()) {
-                    argumentType = argumentType.getExtendsBound();
-                    visit(t.getExtendsBound(), map);
-                }
-            }
-            else if (t.hasSuperBound()) {
-                if (!argumentType.isWildcardType()) {
-                    visit(t.getSuperBound(), map);
-                }
-                else if (argumentType.hasSuperBound()) {
-                    argumentType = argumentType.getSuperBound();
-                    visit(t.getSuperBound(), map);
-                }
-            }
-
             return null;
         }
 
