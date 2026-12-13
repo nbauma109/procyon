@@ -146,4 +146,24 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertFalse(code, code.contains("(String)"));
         assertTrue(code, code.contains("for (final String name : list)") && code.contains("for (final Object item : raw)"));
     }
+
+    /** javac rejects a cast between clashing type arguments, which the source made through the raw type. */
+    @Test
+    public void castsThroughTheRawTypeWhereTypeArgumentsClash() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    interface Factory<T> { T create(); }\n" +
+            "    static <T> Factory<T> factory(final T value) { return () -> value; }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static <O> List<O> create() {\n" +
+            "        final Factory<List<O>> factory = (Factory<List<O>>) (Factory) factory(new ArrayList<Object>());\n" +
+            "        return factory.create();\n" +
+            "    }\n" +
+            "    public static String run() { return \"\" + Sample.<String>create(); }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("(Factory<List<O>>)(Factory)"));
+    }
 }

@@ -61,6 +61,8 @@ and fails if the pull request adds any, also to a class which already fails. A j
 - Whatever a pull request shows and its base branch did not is new, also when a fix only
   let it come to light, such as errors behind an unresolved symbol. A suite which runs for
   the first time adds nothing: its tests did not pass before either.
+- A suite which did not run on the base branch is as bad as it can be, so no test counts as
+  new against it.
 - `javac` is told to keep checking types and control flow after errors, so that as many
   as possible are reported at once. It still reports nothing that follows from an
   unresolved symbol.

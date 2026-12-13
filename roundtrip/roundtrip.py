@@ -649,6 +649,11 @@ def diff_issues(base, report):
         # A suite which the base branch did not run is measured, not broken.
         after = errors_of(report)
     new, fixed = after - before, before - after
+    if base.get("tests") and not base["tests"].get("ran", True):
+        # A suite which did not run is as bad as it can be: no test can be new against it. The two
+        # lists can still differ, by a test which is flaky on the original classes.
+        for issue in test_errors(report) if report.get("tests") else []:
+            del new[issue]
     return new, fixed
 
 
