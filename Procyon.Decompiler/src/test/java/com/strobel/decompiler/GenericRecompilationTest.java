@@ -295,4 +295,29 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("Supplier<String>"));
     }
+
+    /** Try-with-resources inside a lambda wrapped by another try-catch must still decompile cleanly. */
+    @Test
+    public void decompilesTryWithResourcesInsideLambda() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final List<String> out = new ArrayList<>();\n" +
+            "        Arrays.asList(\"a\").forEach(s -> {\n" +
+            "            try {\n" +
+            "                try (Scanner sc = new Scanner(s)) {\n" +
+            "                    if (sc.hasNext()) out.add(sc.next());\n" +
+            "                }\n" +
+            "            } catch (IllegalStateException e) {\n" +
+            "                throw new IllegalStateException(e);\n" +
+            "            }\n" +
+            "        });\n" +
+            "        return \"\" + out;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("try ("));
+    }
 }

@@ -103,6 +103,10 @@ final class Inlining {
                 );
             }
 
+            if (e.getOperand() instanceof Lambda) {
+                analyzeNode((Lambda) e.getOperand());
+            }
+
             for (final Expression argument : e.getArguments()) {
                 analyzeNode(argument);
             }
