@@ -338,4 +338,55 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("arr[idx] += 4"));
     }
+
+    /** Inlining a synthetic accessor for a bounded generic method must not insert a raw-bound cast. */
+    @Test
+    public void avoidsRawBoundCastWhenInliningGenericAccessor() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    interface Item<T extends Item<T>> { T duplicate(); }\n" +
+            "    static final class ConcreteItem implements Item<ConcreteItem> {\n" +
+            "        public ConcreteItem duplicate() { return this; }\n" +
+            "        public String toString() { return \"ok\"; }\n" +
+            "    }\n" +
+            "    private static <T extends Item<T>> List<T> copy(List<T> items) {\n" +
+            "        List<T> out = new ArrayList<>();\n" +
+            "        for (T item : items) out.add(item.duplicate());\n" +
+            "        return out;\n" +
+            "    }\n" +
+            "    static final class Nested {\n" +
+            "        List<ConcreteItem> copyAll(List<ConcreteItem> items) { return copy(items); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return new Nested().copyAll(Arrays.asList(new ConcreteItem())).toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, !code.contains("(List<Item>)"));
+    }
+
+    /** Generic method inference must extract type arguments from parameterized supertypes of non-generic arguments. */
+    @Test
+    public void infersGenericMethodArgumentsFromParameterizedSupertypeOfArgument() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Visitor<R, P> { R visit(P p); }\n" +
+            "    static class BaseVisitor<R, P> implements Visitor<R, P> { public R visit(P p) { return null; } }\n" +
+            "    static final class StringVisitor extends BaseVisitor<String, Integer> {\n" +
+            "        public String visit(Integer p) { return \"v:\" + p; }\n" +
+            "    }\n" +
+            "    static <R, P> R accept(Visitor<R, P> v, P p) { return v.visit(p); }\n" +
+            "    public static String run() {\n" +
+            "        accept(new StringVisitor(), 1);\n" +
+            "        return accept(new BaseVisitor<String, Void>() {\n" +
+            "            public String visit(Void p) { return \"ok\"; }\n" +
+            "        }, null);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, !code.contains("Visitor<Object,"));
+    }
 }
