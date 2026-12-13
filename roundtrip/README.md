@@ -39,6 +39,9 @@ Useful options: `--skip-tests` (stop after recompilation),
 `--jar` (decompile with another Procyon build), `--decompiler-option` (pass an option on to
 the decompiler, e.g. `--decompiler-option=--merge-variables`; repeatable); see `--help`.
 
+The `Without errors` column of a report counts the units for which `javac` reports no error.
+It writes no class at all while any unit has one, so no test runs before they all compile.
+
 Results are written to `build/roundtrip/`: `report.md` for the run, and for each project
 `report.json` (with the complete `javac` output of every failure), `decompiled/` sources
 and `logs/`.
