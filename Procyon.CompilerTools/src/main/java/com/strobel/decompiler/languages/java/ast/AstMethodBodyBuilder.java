@@ -3579,7 +3579,9 @@ public class AstMethodBodyBuilder {
         final List<TypeReference> variables = ((IGenericInstance) declared).getTypeArguments();
 
         for (int i = 0, n = Math.min(written.size(), variables.size()); i < n; i++) {
-            if (isUnboundedWildcard(written.get(i)) && isBoundedVariableOf(definition, variables.get(i))) {
+            final TypeReference w = written.get(i);
+            if ((isUnboundedWildcard(w) || MetadataHelper.isRawType(w)) &&
+                isBoundedVariableOf(definition, variables.get(i))) {
                 return true;
             }
         }
