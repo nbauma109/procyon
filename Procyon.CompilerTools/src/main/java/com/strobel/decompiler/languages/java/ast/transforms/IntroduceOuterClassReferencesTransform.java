@@ -491,6 +491,53 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             super(IntroduceOuterClassReferencesTransform.this.context);
         }
 
+        /**
+         * A constructor of an inner class which delegates to another one passes the enclosing instance on
+         * instead of keeping it, and neither of them shows it in the source.
+         */
+        @Override
+        public Void visitConstructorDeclaration(final ConstructorDeclaration node, final Void p) {
+            super.visitConstructorDeclaration(node, p);
+
+            final TypeDefinition currentType = context.getCurrentType();
+
+            if (context.getSettings().getShowSyntheticMembers() ||
+                !currentType.isInnerClass() || currentType.isStatic() ||
+                currentType.isLocalClass() || currentType.isAnonymous()) {
+
+                return null;
+            }
+
+            final ParameterDeclaration declaration = firstOrDefault(node.getParameters());
+            final ParameterDefinition parameter = declaration != null ? declaration.getUserData(Keys.PARAMETER_DEFINITION) : null;
+            final Statement first = firstOrDefault(node.getBody().getStatements());
+
+            if (parameter == null || !(first instanceof ExpressionStatement)) {
+
+                return null;
+            }
+
+            final Expression call = ((ExpressionStatement) first).getExpression();
+
+            if (!(call instanceof InvocationExpression) ||
+                !(((InvocationExpression) call).getTarget() instanceof ThisReferenceExpression)) {
+
+                return null;
+            }
+
+            final Expression argument = firstOrDefault(((InvocationExpression) call).getArguments());
+            final Variable variable = argument != null ? argument.getUserData(Keys.VARIABLE) : null;
+
+            if (variable != null && variable.getOriginalParameter() == parameter) {
+                _parametersToRemove.add(parameter);
+                _nodesToRemove.add(declaration);
+                // At once: the identifier would otherwise be written as Outer.this before the nodes are removed.
+                argument.remove();
+            }
+
+            return null;
+        }
+
         @Override
         public Void visitAssignmentExpression(final AssignmentExpression node, final Void p) {
             super.visitAssignmentExpression(node, p);

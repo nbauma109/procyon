@@ -3,6 +3,7 @@ package com.strobel.decompiler;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.util.Arrays;
 
 import org.junit.Test;
@@ -165,5 +166,65 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "-g");
 
         assertTrue(code, code.contains("(Factory<List<O>>)(Factory)"));
+    }
+
+    /** The delegating constructor passes the enclosing instance on, which the source does not show. */
+    @Test
+    public void hidesTheOuterInstanceOfADelegatingConstructor() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 10;\n" +
+            "    private class Field {\n" +
+            "        final long total;\n" +
+            "        Field(String name, long n) { this(name, n, false); }\n" +
+            "        Field(String name, long n, boolean flag) { total = n + base + name.length() + (flag ? 1 : 0); }\n" +
+            "    }\n" +
+            "    public static String run() { return \"\" + new Sample().new Field(\"ab\", 1L).total; }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("this(name, n, false);"));
+    }
+
+    /** A map of objects only gives objects back, and a class with an iterator need not be Iterable. */
+    @Test
+    public void keepsTheCastsAndLoopsWhichObjectsAndPlainIteratorsNeed() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Words { Iterator<String> iterator() { return Arrays.asList(\"ab\", \"c\").iterator(); } }\n" +
+            "    static Integer get(HashMap<Object, Object> map) { return (Integer) map.get(\"x\"); }\n" +
+            "    public static String run() {\n" +
+            "        HashMap<Object, Object> map = new HashMap<Object, Object>();\n" +
+            "        map.put(\"x\", 7);\n" +
+            "        String result = \"\" + get(map);\n" +
+            "        for (Iterator<String> it = new Words().iterator(); it.hasNext();) {\n" +
+            "            String word = it.next();\n" +
+            "            result += word;\n" +
+            "        }\n" +
+            "        return result;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /**
+     * The type variable of an enclosing class is not one of the arguments of the inner class.  The output does
+     * not compile yet, as it names the inner type without the arguments of the outer one.
+     */
+    @Test
+    public void keepsTheCastOfWhatAnInnerClassReturnsOfItsOuterVariables() throws Exception {
+        final File classes = compile("outer-variables", "-g",
+            "public class Sample {\n" +
+            "    static class Outer<T, U> {\n" +
+            "        U value;\n" +
+            "        class Inner<V> { U get() { return value; } }\n" +
+            "    }\n" +
+            "    static String read(Outer<Integer, Object>.Inner<Integer> inner) { return (String) inner.get(); }\n" +
+            "}\n");
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(code, code.contains("(String)inner.get()"));
     }
 }

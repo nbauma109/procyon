@@ -72,7 +72,9 @@ public class RewriteBoxingCastsTransform extends ContextTrackingVisitor<Void> {
         final AstType castType = node.getType();
         final TypeReference typeReference = castType.toTypeReference();
 
-        if (typeReference != null && !typeReference.isPrimitive()) {
+        // Not where the cast is what makes an Integer of an object, although the call was typed by it.
+        if (typeReference != null && !typeReference.isPrimitive() &&
+            !RemoveRedundantCastsTransform.isNeededOnResult(_resolver, node)) {
             final TypeReference unboxedType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(typeReference);
 
             if (unboxedType.isPrimitive()) {

@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.MetadataParser;
+import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.annotations.Nullable;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.IGenericInstance;
@@ -1122,12 +1124,27 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                MetadataHelper.isAssignableFrom(itemType, bound);
     }
 
+    /**
+     * Whether a for-each loop over a collection declares items of a type.  A class with an iterator method of
+     * its own is not thereby one which such a loop takes, and a raw collection only yields objects.
+     */
     private boolean yieldsItems(final Expression collection, final AstType itemType) {
         final ResolveResult resolved = new JavaResolver(context).apply(collection);
         final TypeReference type = resolved != null ? resolved.getType() : null;
-        final TypeReference item = itemType.toTypeReference();
 
-        return type == null || item == null || BuiltinTypes.Object.isEquivalentTo(item) ||
+        if (type == null) {
+            return true;
+        }
+
+        final TypeDefinition definition = type.resolve();
+
+        if (definition != null &&
+            !MetadataHelper.isAssignableFrom(new MetadataParser().parseTypeDescriptor("java/lang/Iterable"), definition)) {
+
+            return false;
+        }
+
+        return BuiltinTypes.Object.isEquivalentTo(itemType.toTypeReference()) ||
                !type.isGenericDefinition() && !MetadataHelper.isRawType(type);
     }
 
