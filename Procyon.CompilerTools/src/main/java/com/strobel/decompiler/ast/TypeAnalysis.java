@@ -491,6 +491,10 @@ public final class TypeAnalysis {
 
                     final Expression assignedValue = arguments.get(0);
 
+                    if (assignedValue.getInferredType() == null && e.done) {
+                        runInference(e.expression, e.flags);
+                    }
+
                     if (assignedValue.getInferredType() != null) {
                         if (inferredType == null) {
                             inferredType = adjustType(assignedValue.getInferredType(), e.flags);
