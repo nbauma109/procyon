@@ -495,7 +495,9 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final TypeReference trueType = trueResult != null ? trueResult.getType() : null;
         final TypeReference falseType = falseResult != null ? falseResult.getType() : null;
 
-        if (trueType != null && falseType != null) {
+        if (trueType != null && falseType != null &&
+            trueType.isPrimitive() && falseType.isPrimitive()) {
+
             if (TypeUtilities.isBoolean(trueType) && TypeUtilities.isArithmetic(falseType)) {
                 convertBooleanToNumeric(node.getTrueExpression());
             }

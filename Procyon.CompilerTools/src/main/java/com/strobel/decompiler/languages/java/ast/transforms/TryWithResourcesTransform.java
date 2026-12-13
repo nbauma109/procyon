@@ -16,8 +16,16 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.ir.Instruction;
+import com.strobel.assembler.ir.OpCode;
 import com.strobel.assembler.metadata.Flags;
+import com.strobel.assembler.metadata.JvmType;
 import com.strobel.assembler.metadata.LanguageFeature;
+import com.strobel.assembler.metadata.MemberReference;
+import com.strobel.assembler.metadata.MethodBody;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.AnyNode;
@@ -29,6 +37,8 @@ import com.strobel.decompiler.patterns.NamedNode;
 import com.strobel.decompiler.patterns.OptionalNode;
 import com.strobel.decompiler.patterns.Pattern;
 import com.strobel.decompiler.semantics.ResolveResult;
+
+import java.util.List;
 
 import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.decompiler.languages.java.ast.transforms.ConvertLoopsTransform.*;
@@ -207,6 +217,73 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         super.run(compilationUnit);
     }
 
+    private static boolean isCompilerCloseResource(final InvocationExpression closeResource) {
+        MemberReference reference = closeResource.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (reference == null) {
+            reference = closeResource.getTarget().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        if (!(reference instanceof MethodReference)) {
+            return false;
+        }
+
+        final MethodDefinition method = ((MethodReference) reference).resolve();
+
+        if (method == null ||
+            !method.isSynthetic() ||
+            !method.isStatic() ||
+            method.getReturnType().getSimpleType() != JvmType.Void ||
+            method.getParameters().size() != 2) {
+
+            return false;
+        }
+
+        final List<ParameterDefinition> parameters = method.getParameters();
+
+        if (!"java/lang/Throwable".equals(parameters.get(0).getParameterType().getInternalName()) ||
+            !"java/lang/AutoCloseable".equals(parameters.get(1).getParameterType().getInternalName())) {
+
+            return false;
+        }
+
+        final MethodBody body = method.getBody();
+
+        if (body == null) {
+            return false;
+        }
+
+        return hasCloseAndAddSuppressed(body);
+    }
+
+    private static boolean hasCloseAndAddSuppressed(final MethodBody body) {
+        boolean hasClose = false;
+        boolean hasAddSuppressed = false;
+
+        for (final Instruction instruction : body.getInstructions()) {
+            if (instruction.getOpCode() != OpCode.INVOKEINTERFACE &&
+                instruction.getOpCode() != OpCode.INVOKEVIRTUAL) {
+
+                continue;
+            }
+
+            final MethodReference target = instruction.getOperand(0);
+
+            if (target == null) {
+                continue;
+            }
+
+            if ("close".equals(target.getName()) && target.getParameters().isEmpty()) {
+                hasClose = true;
+            }
+            else if ("addSuppressed".equals(target.getName()) && target.getParameters().size() == 1) {
+                hasAddSuppressed = true;
+            }
+        }
+
+        return hasClose && hasAddSuppressed;
+    }
+
     @Override
     public Void visitTryCatchStatement(final TryCatchStatement node, final Void data) {
         super.visitTryCatchStatement(node, data);
@@ -243,11 +320,16 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             final Expression resourceInitializer = first(m.<Expression>get("resourceInitializer"));
             final IdentifierExpression caughtException = first(m.<IdentifierExpression>get(CAUGHT_EXCEPTION_NAME));
             final IdentifierExpression caughtOnClose = firstOrDefault(m.<IdentifierExpression>get("caughtOnClose"));
+            final InvocationExpression closeResource = firstOrDefault(m.<InvocationExpression>get("closeResource"));
             final CatchClause caughtParent = first(caughtException.getAncestors(CatchClause.class));
 
             if (caughtParent == null ||
                 !Pattern.matchString(caughtException.getIdentifier(), caughtParent.getVariableName())) {
 
+                return null;
+            }
+
+            if (closeResource != null && !isCompilerCloseResource(closeResource)) {
                 return null;
             }
 
