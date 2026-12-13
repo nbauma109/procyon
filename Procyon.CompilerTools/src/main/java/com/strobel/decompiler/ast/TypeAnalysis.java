@@ -1938,12 +1938,19 @@ public final class TypeAnalysis {
         if (inferredType instanceof IGenericInstance) {
             boolean typeArgumentsChanged = false;
             List<TypeReference> typeArguments = ((IGenericInstance) inferredType).getTypeArguments();
+            final List<GenericParameter> genericParameters = inferredType.getGenericParameters();
 
             for (int i = 0; i < typeArguments.size(); i++) {
                 TypeReference t = typeArguments.get(i);
 
                 while (t.isWildcardType()) {
-                    t = t.hasExtendsBound() ? t.getExtendsBound() : MetadataHelper.getUpperBound(t);
+                    if (!t.hasExtendsBound() && i < genericParameters.size() && genericParameters.get(i).hasExtendsBound()) {
+                        final TypeReference bound = genericParameters.get(i).getExtendsBound();
+                        t = bound.containsGenericParameters() ? MetadataHelper.eraseRecursive(bound) : bound;
+                    }
+                    else {
+                        t = t.hasExtendsBound() ? t.getExtendsBound() : MetadataHelper.getUpperBound(t);
+                    }
 
                     if (!typeArgumentsChanged) {
                         typeArguments = toList(typeArguments);
@@ -2821,6 +2828,22 @@ public final class TypeAnalysis {
             right.setExpectedType(actualLeftPreferred);
 
             return actualLeftPreferred;
+        }
+
+        if (expectedType != null &&
+            !expectedType.isPrimitive() &&
+            !isSameType(expectedType, BuiltinTypes.Object) &&
+            actualLeftPreferred != null &&
+            actualRightPreferred != null &&
+            MetadataHelper.isSubType(actualLeftPreferred, expectedType) &&
+            MetadataHelper.isSubType(actualRightPreferred, expectedType)) {
+
+            left.setInferredType(actualLeftPreferred);
+            left.setExpectedType(expectedType);
+            right.setInferredType(actualRightPreferred);
+            right.setExpectedType(expectedType);
+
+            return expectedType;
         }
 
         if (isSameType(actualRightPreferred, doInferTypeForExpression(left, actualRightPreferred, forceInferChildren, operandFlags))) {

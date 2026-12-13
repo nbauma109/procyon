@@ -209,22 +209,67 @@ public class GenericRecompilationTest extends RoundTripSupport {
     }
 
     /**
-     * The type variable of an enclosing class is not one of the arguments of the inner class.  The output does
-     * not compile yet, as it names the inner type without the arguments of the outer one.
+     * The type variable of an enclosing class is not one of the arguments of the inner class, and the inner
+     * type must keep the arguments of the enclosing class so it compiles.
      */
     @Test
     public void keepsTheCastOfWhatAnInnerClassReturnsOfItsOuterVariables() throws Exception {
-        final File classes = compile("outer-variables", "-g",
+        final String code = assertRoundTripsOf(
             "public class Sample {\n" +
             "    static class Outer<T, U> {\n" +
             "        U value;\n" +
             "        class Inner<V> { U get() { return value; } }\n" +
             "    }\n" +
-            "    static String read(Outer<Integer, Object>.Inner<Integer> inner) { return (String) inner.get(); }\n" +
-            "}\n");
-
-        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+            "    static String read(Outer<Integer, Object>.Inner<Integer> inner) {\n" +
+            "        return inner == null ? \"null\" : (String) inner.get();\n" +
+            "    }\n" +
+            "    public static String run() { return read(null); }\n" +
+            "}\n",
+            "-g");
 
         assertTrue(code, code.contains("(String)inner.get()"));
+        assertTrue(code, code.contains("Outer<Integer, Object>.Inner<Integer>"));
+    }
+
+    /** When a generic constructor's type argument is unbounded, fall back to the parameter's upper bound. */
+    @Test
+    public void usesUpperBoundWhenInstantiatingBoundedTypeParameter() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "public class Sample {\n" +
+            "    static class Sink<T extends Appendable> extends OutputStream {\n" +
+            "        final T out;\n" +
+            "        Sink(T out) { this.out = out; }\n" +
+            "        public void write(int b) {}\n" +
+            "    }\n" +
+            "    static int count(OutputStream s) { return s == null ? 0 : 1; }\n" +
+            "    public static String run() {\n" +
+            "        Appendable sb = new StringBuilder();\n" +
+            "        return \"\" + count(new Sink<>(sb));\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("new Sink<Appendable>(sb)"));
+    }
+
+    /** Distinct branches of a ternary expression keep their inferred type arguments when both satisfy the target type. */
+    @Test
+    public void preservesDistinctBranchTypesInTernaryMatchingExpectedType() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static Map<String, Integer> create(boolean ordered) {\n" +
+            "        return ordered ? new TreeMap<>(String.CASE_INSENSITIVE_ORDER) : new LinkedHashMap<>();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Map<String, Integer> m = create(true);\n" +
+            "        m.put(\"a\", 1);\n" +
+            "        return \"\" + m.get(\"A\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER)"));
     }
 }
