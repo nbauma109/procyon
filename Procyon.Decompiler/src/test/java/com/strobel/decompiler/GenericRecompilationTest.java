@@ -320,4 +320,22 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("try ("));
     }
+
+    /** Generated array/index temporaries inside a lambda must not be stripped by outer Inlining. */
+    @Test
+    public void preservesGeneratedTemporariesInLambda() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    static int[] arr() { return new int[] { 1, 2 }; }\n" +
+            "    static int idx() { return 1; }\n" +
+            "    public static String run() {\n" +
+            "        final IntSupplier s = () -> arr()[idx()] += 4;\n" +
+            "        return \"\" + s.getAsInt();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("arr[idx] += 4"));
+    }
 }

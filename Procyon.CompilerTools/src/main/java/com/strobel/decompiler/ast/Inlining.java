@@ -28,6 +28,7 @@ import com.strobel.core.StrongBox;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.util.ContractUtils;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -128,30 +129,34 @@ final class Inlining {
     // <editor-fold defaultstate="collapsed" desc="Inlining">
 
     final boolean inlineAllVariables() {
-        return inlineAllVariables(_method, false);
-    }
-
-    private boolean inlineAllVariables(final Node node, final boolean inLambda) {
         boolean modified = false;
 
-        if (node instanceof Block) {
-            modified |= inlineAllInBlock((Block) node, _aggressive && !inLambda);
-        }
-
-        final boolean childInLambda = inLambda || node instanceof Lambda;
-
-        for (final Node child : node.getChildren()) {
-            modified |= inlineAllVariables(child, childInLambda);
+        for (final Block block : collectWithoutLambdas(_method, Block.class)) {
+            modified |= inlineAllInBlock(block);
         }
 
         return modified;
     }
 
-    final boolean inlineAllInBlock(final Block block) {
-        return inlineAllInBlock(block, _aggressive);
+    private static <T extends Node> List<T> collectWithoutLambdas(final Node root, final Class<T> type) {
+        final List<T> result = new ArrayList<>();
+        collectWithoutLambdas(root, type, result);
+        return result;
     }
 
-    final boolean inlineAllInBlock(final Block block, final boolean aggressive) {
+    private static <T extends Node> void collectWithoutLambdas(final Node node, final Class<T> type, final List<T> result) {
+        if (type.isInstance(node)) {
+            result.add(type.cast(node));
+        }
+
+        for (final Node child : node.getChildren()) {
+            if (!(child instanceof Lambda)) {
+                collectWithoutLambdas(child, type, result);
+            }
+        }
+    }
+
+    final boolean inlineAllInBlock(final Block block) {
         boolean modified = false;
 
         final List<Node> body = block.getBody();
@@ -175,7 +180,7 @@ final class Inlining {
             final Node node = body.get(i);
 
             if (matchGetArgument(node, AstCode.Store, tempVariable, tempExpression) &&
-                inlineOneIfPossible(block.getBody(), i, aggressive)) {
+                inlineOneIfPossible(block.getBody(), i, _aggressive)) {
 
                 modified = true;
                 i = 0;//Math.max(0, i - 1);
@@ -187,7 +192,7 @@ final class Inlining {
 
         for (final Node node : body) {
             if (node instanceof BasicBlock) {
-                modified |= inlineAllInBasicBlock((BasicBlock) node, aggressive);
+                modified |= inlineAllInBasicBlock((BasicBlock) node);
             }
         }
 
@@ -195,10 +200,6 @@ final class Inlining {
     }
 
     final boolean inlineAllInBasicBlock(final BasicBlock basicBlock) {
-        return inlineAllInBasicBlock(basicBlock, _aggressive);
-    }
-
-    final boolean inlineAllInBasicBlock(final BasicBlock basicBlock, final boolean aggressive) {
         boolean modified = false;
 
         final List<Node> body = basicBlock.getBody();
@@ -209,7 +210,7 @@ final class Inlining {
             final Node node = body.get(i);
 
             if (matchGetArgument(node, AstCode.Store, tempVariable, tempExpression) &&
-                inlineOneIfPossible(basicBlock.getBody(), i, aggressive)) {
+                inlineOneIfPossible(basicBlock.getBody(), i, _aggressive)) {
 
                 modified = true;
                 i = Math.max(0, i - 1);
@@ -671,7 +672,7 @@ final class Inlining {
 
     @SuppressWarnings("ConstantConditions")
     final void copyPropagation() {
-        for (final Block block : _method.getSelfAndChildrenRecursive(Block.class)) {
+        for (final Block block : collectWithoutLambdas(_method, Block.class)) {
             final List<Node> body = block.getBody();
 
             final StrongBox<Variable> variable = new StrongBox<>();
@@ -705,7 +706,7 @@ final class Inlining {
                     // Perform copy propagation.
                     //
 
-                    for (final Expression expression : _method.getSelfAndChildrenRecursive(Expression.class)) {
+                    for (final Expression expression : collectWithoutLambdas(_method, Expression.class)) {
                         if (expression.getCode().isLoad() &&
                             expression.getOperand() == variable.get()) {
 
