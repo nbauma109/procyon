@@ -3,6 +3,7 @@ package com.strobel.decompiler;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.util.Arrays;
 
 import org.junit.Test;
@@ -205,5 +206,25 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "    }\n" +
             "}\n",
             "-g");
+    }
+
+    /**
+     * The type variable of an enclosing class is not one of the arguments of the inner class.  The output does
+     * not compile yet, as it names the inner type without the arguments of the outer one.
+     */
+    @Test
+    public void keepsTheCastOfWhatAnInnerClassReturnsOfItsOuterVariables() throws Exception {
+        final File classes = compile("outer-variables", "-g",
+            "public class Sample {\n" +
+            "    static class Outer<T, U> {\n" +
+            "        U value;\n" +
+            "        class Inner<V> { U get() { return value; } }\n" +
+            "    }\n" +
+            "    static String read(Outer<Integer, Object>.Inner<Integer> inner) { return (String) inner.get(); }\n" +
+            "}\n");
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(code, code.contains("(String)inner.get()"));
     }
 }

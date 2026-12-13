@@ -124,12 +124,19 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
             return false;
         }
 
+        final GenericParameter variable = (GenericParameter) method.getReturnType();
+
+        // What a variable of an enclosing class stands for is not among the arguments of this class: the cast
+        // is kept, as it compiles whether it is needed or not.
+        if (!((TypeReference) variable.getOwner()).getInternalName().equals(method.getDeclaringType().getInternalName())) {
+            return true;
+        }
+
         final TypeReference declaring = MetadataHelper.asSuper(method.getDeclaringType(), type);
 
-        // The position is that of the variable among those of the class which declares the method.
         return declaring instanceof IGenericInstance &&
                "java/lang/Object".equals(((IGenericInstance) declaring).getTypeArguments()
-                                                                      .get(((GenericParameter) method.getReturnType()).getPosition())
+                                                                      .get(variable.getPosition())
                                                                       .getInternalName());
     }
 
