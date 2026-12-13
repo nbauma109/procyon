@@ -18,7 +18,6 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.assembler.metadata.GenericParameter;
 import com.strobel.assembler.metadata.IGenericInstance;
-import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
