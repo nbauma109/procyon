@@ -41,12 +41,14 @@ import com.strobel.decompiler.semantics.ResolveResult;
 import java.util.List;
 
 import static com.strobel.core.CollectionUtilities.*;
+import static com.strobel.core.Comparer.coalesce;
 import static com.strobel.decompiler.languages.java.ast.transforms.ConvertLoopsTransform.*;
 
 public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
     private static final String RESOURCE_NAME = "resource";
     private static final String SAVED_EXCEPTION_NAME = "savedException";
     private static final String CAUGHT_EXCEPTION_NAME = "caughtException";
+    private static final String CLOSE_METHOD_NAME = "close";
 
     private static final INode J7_RESOURCE_INIT_PATTERN;
     private static final INode J7_CLEAR_SAVED_EXCEPTION_PATTERN;
@@ -123,7 +125,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         disposeTry.setTryBlock(
             new BlockStatement(
                 new ExpressionStatement(
-                    new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke("close")
+                    new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke(CLOSE_METHOD_NAME)
                 )
             )
         );
@@ -192,7 +194,7 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                     ),
                     new BlockStatement(
                         new ExpressionStatement(
-                            new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke("close")
+                            new IdentifierBackReference(RESOURCE_NAME).toExpression().invoke(CLOSE_METHOD_NAME)
                         )
                     )
                 )
@@ -218,42 +220,24 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
     }
 
     private static boolean isCompilerCloseResource(final InvocationExpression closeResource) {
-        MemberReference reference = closeResource.getUserData(Keys.MEMBER_REFERENCE);
+        final MemberReference reference = coalesce(
+            closeResource.getUserData(Keys.MEMBER_REFERENCE),
+            closeResource.getTarget().getUserData(Keys.MEMBER_REFERENCE)
+        );
+        final MethodDefinition method = reference instanceof MethodReference ? ((MethodReference) reference).resolve() : null;
 
-        if (reference == null) {
-            reference = closeResource.getTarget().getUserData(Keys.MEMBER_REFERENCE);
-        }
-
-        if (!(reference instanceof MethodReference)) {
-            return false;
-        }
-
-        final MethodDefinition method = ((MethodReference) reference).resolve();
-
-        if (method == null ||
-            !method.isSynthetic() ||
-            !method.isStatic() ||
-            method.getReturnType().getSimpleType() != JvmType.Void ||
-            method.getParameters().size() != 2) {
-
+        if (method == null || !method.isSynthetic() || !method.isStatic() || method.getParameters().size() != 2) {
             return false;
         }
 
         final List<ParameterDefinition> parameters = method.getParameters();
-
-        if (!"java/lang/Throwable".equals(parameters.get(0).getParameterType().getInternalName()) ||
-            !"java/lang/AutoCloseable".equals(parameters.get(1).getParameterType().getInternalName())) {
-
-            return false;
-        }
-
         final MethodBody body = method.getBody();
 
-        if (body == null) {
-            return false;
-        }
-
-        return hasCloseAndAddSuppressed(body);
+        return body != null &&
+               method.getReturnType().getSimpleType() == JvmType.Void &&
+               "java/lang/Throwable".equals(parameters.get(0).getParameterType().getInternalName()) &&
+               "java/lang/AutoCloseable".equals(parameters.get(1).getParameterType().getInternalName()) &&
+               hasCloseAndAddSuppressed(body);
     }
 
     private static boolean hasCloseAndAddSuppressed(final MethodBody body) {
@@ -261,23 +245,15 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         boolean hasAddSuppressed = false;
 
         for (final Instruction instruction : body.getInstructions()) {
-            if (instruction.getOpCode() != OpCode.INVOKEINTERFACE &&
-                instruction.getOpCode() != OpCode.INVOKEVIRTUAL) {
+            if (instruction.getOpCode() == OpCode.INVOKEINTERFACE ||
+                instruction.getOpCode() == OpCode.INVOKEVIRTUAL) {
 
-                continue;
-            }
+                final MethodReference target = instruction.getOperand(0);
 
-            final MethodReference target = instruction.getOperand(0);
-
-            if (target == null) {
-                continue;
-            }
-
-            if ("close".equals(target.getName()) && target.getParameters().isEmpty()) {
-                hasClose = true;
-            }
-            else if ("addSuppressed".equals(target.getName()) && target.getParameters().size() == 1) {
-                hasAddSuppressed = true;
+                if (target != null) {
+                    hasClose |= CLOSE_METHOD_NAME.equals(target.getName()) && target.getParameters().isEmpty();
+                    hasAddSuppressed |= "addSuppressed".equals(target.getName()) && target.getParameters().size() == 1;
+                }
             }
         }
 
