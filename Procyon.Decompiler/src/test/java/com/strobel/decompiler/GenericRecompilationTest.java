@@ -467,6 +467,35 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(rewritten, rewritten.contains("try ("));
         final File recompiled = compile(name + "-synthetic-recompiled", "-g", rewritten);
         assertEquals("ok", run(recompiled));
+
+        final String badHelperSource =
+            "import java.io.*;\n" +
+            "public class Sample {\n" +
+            "    private static void $closeResource(final Throwable x0, final AutoCloseable x1) {\n" +
+            "        try { x1.close(); } catch (Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    public static String run() throws Exception {\n" +
+            "        final StringReader r = new StringReader(\"ok\");\n" +
+            "        Throwable x0 = null;\n" +
+            "        try {\n" +
+            "            return String.valueOf((char) r.read()) + (char) r.read();\n" +
+            "        } catch (Throwable t) {\n" +
+            "            x0 = t;\n" +
+            "            throw t;\n" +
+            "        } finally {\n" +
+            "            if (r != null) { $closeResource(x0, r); }\n" +
+            "        }\n" +
+            "    }\n" +
+            "}\n";
+        final File badDir = compile(name + "-bad-helper", "-g", badHelperSource);
+        final File badClass = new File(badDir, "Sample.class");
+        final byte[] badBytes = Files.readAllBytes(badClass.toPath());
+        markMethodSynthetic(badBytes, "$closeResource");
+        Files.write(badClass.toPath(), badBytes);
+        final File badSources = folder.newFolder(name + "-bad-helper-sources");
+        decompile("-o", badSources.getAbsolutePath(), badClass.getAbsolutePath());
+        final String badDecompiled = new String(Files.readAllBytes(new File(badSources, "Sample.java").toPath()), StandardCharsets.UTF_8);
+        assertFalse(badDecompiled, badDecompiled.contains("try ("));
     }
 
     private static void markMethodSynthetic(final byte[] classBytes, final String methodName) throws Exception {
