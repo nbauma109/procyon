@@ -534,13 +534,14 @@ class Project:
             "project": self.name,
             "ref": self.config["ref"],
             "units": len(units),
-            # javac writes nothing usable when any source fails.
-            "recompiled": sum(1 for unit in units if unit not in failures) if succeeded else 0,
+            # The units with no error of their own, although javac writes no class while any unit has one.  An
+            # error which it gives for no unit says nothing of any of them.
+            "recompiled": 0 if "(javac)" in failures else sum(1 for unit in units if unit not in failures),
             "incomplete": sorted(incomplete),
             "markers": incomplete,
             "failures": dict(sorted(failures.items())),
         }
-        self.step("%d/%d units recompiled" % (report["recompiled"], len(units)))
+        self.step("%d/%d units compile without errors" % (report["recompiled"], len(units)))
 
         if baseline:
             report["tests"] = {
@@ -588,7 +589,7 @@ class Project:
 
 def render_markdown(reports):
     lines = ["# Procyon round-trip report", "",
-             "| Project | Units | Recompiled | Incomplete | Tests | Not passing |",
+             "| Project | Units | Without errors | Incomplete | Tests | Not passing |",
              "|---|---|---|---|---|---|"]
     for report in reports:
         if "error" in report:
