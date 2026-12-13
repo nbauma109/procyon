@@ -351,21 +351,38 @@ public final class AstBuilder {
         if (type instanceof IGenericInstance && includeTypeArguments) {
             final AstType baseType;
             final IGenericInstance genericInstance = (IGenericInstance) type;
+            final boolean parameterizedOwner = hasParameterizedOwner(type) &&
+                ((options != null && options.getIncludePackage()) || !isContextWithinType(type.getDeclaringType()));
 
             if (options != null) {
                 options.setIncludeTypeParameterDefinitions(false);
+                if (parameterizedOwner) {
+                    options.setAllowWildcards(true);
+                }
             }
 
             try {
-                baseType = convertType(
-                    (TypeReference) genericInstance.getGenericDefinition(),
-                    typeIndex.increment(),
-                    options
-                );
+                if (parameterizedOwner) {
+                    final AstType ownerType = convertType(type.getDeclaringType(), typeIndex.increment(), options);
+                    final TypeDefinition resolvedType = type.resolve();
+                    final SimpleType nested = new SimpleType(
+                        resolvedType != null ? resolvedType.getSimpleName() : type.getSimpleName()
+                    );
+                    nested.setOwnerType(ownerType);
+                    baseType = nested;
+                }
+                else {
+                    baseType = convertType(
+                        (TypeReference) genericInstance.getGenericDefinition(),
+                        typeIndex.increment(),
+                        options
+                    );
+                }
             }
             finally {
                 if (options != null) {
                     options.setIncludeTypeParameterDefinitions(includeTypeParameterDefinitions);
+                    options.setAllowWildcards(allowWildcards);
                 }
             }
 
@@ -511,6 +528,22 @@ public final class AstBuilder {
 */
 
         return astType;
+    }
+
+    private static boolean hasParameterizedOwner(final TypeReference type) {
+        final TypeDefinition resolved = type.resolve();
+
+        if (resolved != null && resolved.isStatic()) {
+            return false;
+        }
+
+        for (TypeReference owner = type.getDeclaringType(); owner != null; owner = owner.getDeclaringType()) {
+            if (owner instanceof IGenericInstance && !((IGenericInstance) owner).getTypeArguments().isEmpty()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private boolean isContextWithinType(final TypeReference type) {
