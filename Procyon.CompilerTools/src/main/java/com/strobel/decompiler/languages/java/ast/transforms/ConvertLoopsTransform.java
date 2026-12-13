@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.MetadataParser;
+import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.annotations.Nullable;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.IGenericInstance;
@@ -1122,6 +1124,16 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                MetadataHelper.isAssignableFrom(itemType, bound);
     }
 
+    /** A class with an iterator method of its own is not thereby one which a for-each loop takes. */
+    private boolean isIterable(final Expression collection) {
+        final ResolveResult resolved = new JavaResolver(context).apply(collection);
+        final TypeReference type = resolved != null ? resolved.getType() : null;
+        final TypeDefinition definition = type != null ? type.resolve() : null;
+
+        return definition == null ||
+               MetadataHelper.isAssignableFrom(new MetadataParser().parseTypeDescriptor("java/lang/Iterable"), definition);
+    }
+
     private boolean yieldsItems(final Expression collection, final AstType itemType) {
         final ResolveResult resolved = new JavaResolver(context).apply(collection);
         final TypeReference type = resolved != null ? resolved.getType() : null;
@@ -1262,7 +1274,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         }
 
         // A raw collection only yields objects, whatever the loop casts them to.
-        if (!yieldsItems(m1.<Expression>get(COLLECTION_NAME).iterator().next(), itemType)) {
+        if (!isIterable(m1.<Expression>get(COLLECTION_NAME).iterator().next()) ||
+            !yieldsItems(m1.<Expression>get(COLLECTION_NAME).iterator().next(), itemType)) {
+
             return null;
         }
 

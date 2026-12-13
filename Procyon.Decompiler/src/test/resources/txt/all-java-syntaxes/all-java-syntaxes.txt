@@ -642,8 +642,8 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
     }
     class Derived extends Base
     {
-        Derived(final AllJavaSyntaxes allJavaSyntaxes) {
-            this(allJavaSyntaxes, "x");
+        Derived() {
+            this("x");
         }
         Derived(final String s) {
         }

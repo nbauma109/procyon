@@ -16,6 +16,9 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.GenericParameter;
+import com.strobel.assembler.metadata.IGenericInstance;
+import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
@@ -65,7 +68,7 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
             skipParenthesesUp(node.getParent())
         );
 
-        if (redundantCasts.contains(node) && !isResultOfRawReceiver(node.getExpression())) {
+        if (redundantCasts.contains(node) && !isNeededOnResult(_resolver, node)) {
             RedundantCastUtility.removeCast(node);
         }
 
@@ -77,7 +80,14 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
      * class.  javac only sees the erasure there, although the types of the call may have been inferred from
      * the cast itself: {@code (String) iterator.next()} on a raw {@code Iterator}.
      */
-    private boolean isResultOfRawReceiver(final Expression value) {
+    static boolean isNeededOnResult(final JavaResolver resolver, final CastExpression cast) {
+        final TypeReference type = cast.getType().toTypeReference();
+
+        return type != null && !"java/lang/Object".equals(type.getInternalName()) &&
+               isResultOfRawReceiver(resolver, cast.getExpression());
+    }
+
+    private static boolean isResultOfRawReceiver(final JavaResolver resolver, final Expression value) {
         // There are no parentheses yet: they are inserted after the transformations.
         if (!(value instanceof InvocationExpression) ||
             !(((InvocationExpression) value).getTarget() instanceof MemberReferenceExpression)) {
@@ -93,7 +103,7 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
             return false;
         }
 
-        final ResolveResult receiver = _resolver.apply(target.getTarget());
+        final ResolveResult receiver = resolver.apply(target.getTarget());
         final MethodDefinition method = reference instanceof MethodReference ? ((MethodReference) reference).resolve() : null;
 
         if (receiver == null || receiver.getType() == null || method == null || method.isStatic() ||
@@ -104,7 +114,27 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
 
         final TypeReference type = receiver.getType();
 
-        return type.isGenericDefinition() || MetadataHelper.isRawType(type);
+        if (type.isGenericDefinition() || MetadataHelper.isRawType(type)) {
+            return true;
+        }
+
+        // A receiver of HashMap<Object, Object> returns objects, although the call was typed by the cast.
+        // A type variable of the class, not one of the method, whose value the arguments give.
+        if (!method.getReturnType().isGenericParameter() ||
+            !(((GenericParameter) method.getReturnType()).getOwner() instanceof TypeReference)) {
+            return false;
+        }
+
+        final TypeReference declaring = MetadataHelper.asSuper(method.getDeclaringType(), type);
+
+        if (!(declaring instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final int position = ((GenericParameter) method.getReturnType()).getPosition();
+        final List<TypeReference> arguments = ((IGenericInstance) declaring).getTypeArguments();
+
+        return position < arguments.size() && "java/lang/Object".equals(arguments.get(position).getInternalName());
     }
 
     private static boolean isLambdaParameter(final Expression expression) {
