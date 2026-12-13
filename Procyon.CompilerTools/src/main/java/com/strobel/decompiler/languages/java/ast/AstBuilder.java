@@ -351,7 +351,8 @@ public final class AstBuilder {
         if (type instanceof IGenericInstance && includeTypeArguments) {
             final AstType baseType;
             final IGenericInstance genericInstance = (IGenericInstance) type;
-            final boolean parameterizedOwner = hasParameterizedOwner(type);
+            final boolean parameterizedOwner = hasParameterizedOwner(type) &&
+                ((options != null && options.getIncludePackage()) || !isContextWithinType(type.getDeclaringType()));
 
             if (options != null) {
                 options.setIncludeTypeParameterDefinitions(false);

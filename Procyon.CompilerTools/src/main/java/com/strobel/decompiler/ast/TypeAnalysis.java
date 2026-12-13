@@ -2835,6 +2835,8 @@ public final class TypeAnalysis {
             !isSameType(expectedType, BuiltinTypes.Object) &&
             actualLeftPreferred != null &&
             actualRightPreferred != null &&
+            !MetadataHelper.isSubType(actualLeftPreferred, actualRightPreferred) &&
+            !MetadataHelper.isSubType(actualRightPreferred, actualLeftPreferred) &&
             MetadataHelper.isSubType(actualLeftPreferred, expectedType) &&
             MetadataHelper.isSubType(actualRightPreferred, expectedType)) {
 

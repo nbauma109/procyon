@@ -272,4 +272,28 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER)"));
     }
+
+    /** A ternary returning a subtype or null keeps the subtype when lowered to an anonymous class. */
+    @Test
+    public void keepsMoreSpecificTernaryBranchTypeInLoweredLambda() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    interface Supplier<T extends CharSequence> { T get(); }\n" +
+            "    interface Consumer<T extends CharSequence> { void accept(T value); }\n" +
+            "    static <T extends CharSequence> String use(Supplier<T> s, Consumer<T> c) {\n" +
+            "        T value = s.get();\n" +
+            "        c.accept(value);\n" +
+            "        return \"\" + value;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Iterator<String> it = Arrays.asList(\"ok\").iterator();\n" +
+            "        return use(() -> it.hasNext() ? it.next() : null, s -> s.length());\n" +
+            "    }\n" +
+            "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("Supplier<String>"));
+    }
 }
