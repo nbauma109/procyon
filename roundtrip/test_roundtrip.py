@@ -297,6 +297,16 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 roundtrip.parse_arguments([argument, "coverage"])
 
+    def test_counts_the_units_without_errors_although_the_build_fails(self):
+        for failures, expected in (({"a/B": {}}, 2), ({"(javac)": {}}, 0), ({}, 3)):
+            with mock.patch.multiple(self.project, checkout=mock.DEFAULT, build=mock.DEFAULT, decompile=mock.DEFAULT,
+                                     baseline=mock.Mock(return_value={}), verify=mock.DEFAULT,
+                                     recompile=mock.Mock(return_value=(not failures, failures)),
+                                     incomplete_units=mock.Mock(return_value={})):
+                for name in ("a/B", "a/C", "a/D"):
+                    write(os.path.join(self.project.original, name + ".class"))
+                self.assertEqual(expected, self.project.run()["recompiled"])
+
     def test_runs_the_new_failures_again_before_counting_them(self):
         base = os.path.join(self.directory, "base.json")
         write(base, json.dumps(report_of(not_passing=["T#known"])).encode())
