@@ -458,11 +458,15 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        <X> void acceptAny(final X item) {}\n" +
             "    }\n" +
             "    void acceptDirect(final T item) {}\n" +
+            "    void acceptSupplier(final Supplier<T> s) { s.get(); }\n" +
+            "    static <U> void feedConsumer(final Supplier<U> s, final Consumer<? super U> c) { c.accept(s.get()); }\n" +
             "    List<T> collect(final Collection<T> input) {\n" +
             "        final Bag bag = new Bag();\n" +
             "        input.forEach(bag::add);\n" +
             "        input.forEach(bag::acceptAny);\n" +
             "        input.forEach(this::acceptDirect);\n" +
+            "        acceptSupplier(() -> null);\n" +
+            "        feedConsumer(() -> null, (String s) -> {});\n" +
             "        final List<T> copy = new ArrayList<>();\n" +
             "        bag.items.forEach(new ArrayList<>(copy)::add);\n" +
             "        final Consumer<String> specialized = new Sample<String>()::acceptDirect;\n" +

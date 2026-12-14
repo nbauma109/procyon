@@ -326,7 +326,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final int argIndex,
         final GenericParameter returnParam) {
 
-        if (!MetadataHelper.isSameType(returnParam.getExtendsBound(), BuiltinTypes.Object) ||
+        if (!(returnParam.getOwner() instanceof MethodReference) ||
+            !MetadataHelper.isSameType(returnParam.getExtendsBound(), BuiltinTypes.Object) ||
             containsGenericParameter(method.getReturnType(), returnParam)) {
 
             return true;
@@ -341,8 +342,18 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     }
 
     private static boolean containsGenericParameter(final TypeReference type, final GenericParameter target) {
+        if (type == null) {
+            return false;
+        }
         if (type instanceof GenericParameter) {
             return MetadataHelper.isSameType(type, target);
+        }
+        if (type.isWildcardType()) {
+            return containsGenericParameter(type.getExtendsBound(), target) ||
+                   containsGenericParameter(type.getSuperBound(), target);
+        }
+        if (type.isArray()) {
+            return containsGenericParameter(type.getElementType(), target);
         }
         if (type instanceof IGenericInstance) {
             for (final TypeReference arg : ((IGenericInstance) type).getTypeArguments()) {
