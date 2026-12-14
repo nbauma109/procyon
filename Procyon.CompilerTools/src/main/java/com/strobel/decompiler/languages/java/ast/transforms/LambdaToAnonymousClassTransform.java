@@ -104,32 +104,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final TypeReference contextType = contextType(node, definition);
-        TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
-        TypeReference implemented = implementedType(definition, parameterized);
+        final TypeReference initialParameterized = parameterize(contextType != null ? contextType : functionType, definition);
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
-        MethodReference method = asMemberOf(declaration, implemented);
+        final TypeReference parameterized = contextType == null
+                                            ? adjustParameterizedType(initialParameterized, definition, declaration, (IMethodSignature) instantiated)
+                                            : initialParameterized;
+        final TypeReference implemented = implementedType(definition, parameterized);
+        final MethodReference method = asMemberOf(declaration, implemented);
 
         if (method == null) {
             return null;
-        }
-
-        if (contextType == null && parameterized != null) {
-            final TypeReference returnType = method.getReturnType();
-            if (definition.getGenericParameters().size() > 1 &&
-                (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition())) {
-
-                parameterized = null;
-            }
-            else {
-                parameterized = refineObjectParameters(parameterized, definition, declaration, (IMethodSignature) instantiated);
-            }
-            implemented = implementedType(definition, parameterized);
-            method = asMemberOf(declaration, implemented);
-
-            if (method == null) {
-                return null;
-            }
         }
 
         final Function function = new Function();
@@ -252,38 +237,45 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return flags instanceof Number && (((Number) flags).intValue() & (FLAG_SERIALIZABLE | FLAG_MARKERS)) != 0;
     }
 
+    private static TypeReference adjustParameterizedType(
+        final TypeReference parameterized,
+        final TypeDefinition definition,
+        final MethodReference declaration,
+        final IMethodSignature instantiated) {
+
+        if (parameterized == null || declaration == null) {
+            return parameterized;
+        }
+
+        final MethodReference method = asMemberOf(declaration, parameterized);
+        final TypeReference returnType = method.getReturnType();
+
+        if (definition.getGenericParameters().size() > 1 &&
+            (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition())) {
+
+            return null;
+        }
+
+        return refineObjectParameters(parameterized, definition, declaration, instantiated);
+    }
+
     private static TypeReference refineObjectParameters(
         final TypeReference parameterized,
         final TypeDefinition definition,
         final MethodReference declaration,
         final IMethodSignature instantiated) {
 
-        if (!(parameterized instanceof IGenericInstance) || declaration == null) {
-            return parameterized;
-        }
-
         final List<TypeReference> typeArgs = new ArrayList<>(((IGenericInstance) parameterized).getTypeArguments());
         final List<GenericParameter> typeParams = definition.getGenericParameters();
         final List<ParameterDefinition> declParams = declaration.getParameters();
         final List<ParameterDefinition> instParams = instantiated.getParameters();
-
-        if (typeArgs.size() != typeParams.size() || declParams.size() != instParams.size()) {
-            return parameterized;
-        }
-
         boolean changed = false;
 
-        for (int i = 0; i < declParams.size(); i++) {
+        for (int i = 0; i < declParams.size() && i < instParams.size(); i++) {
             final TypeReference declParamType = declParams.get(i).getParameterType();
             final TypeReference instParamType = instParams.get(i).getParameterType();
 
-            if (!declParamType.isGenericParameter() ||
-                instParamType.isPrimitive() ||
-                instParamType.isWildcardType() ||
-                instParamType.isGenericParameter() ||
-                instParamType.isGenericDefinition() ||
-                MetadataHelper.isRawType(instParamType)) {
-
+            if (!declParamType.isGenericParameter() || !isConcreteNonRawType(instParamType)) {
                 continue;
             }
 
@@ -298,6 +290,14 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return changed ? definition.makeGenericType(typeArgs) : parameterized;
+    }
+
+    private static boolean isConcreteNonRawType(final TypeReference type) {
+        return !type.isPrimitive() &&
+               !type.isWildcardType() &&
+               !type.isGenericParameter() &&
+               !type.isGenericDefinition() &&
+               !MetadataHelper.isRawType(type);
     }
 
     /**
