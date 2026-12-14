@@ -446,8 +446,10 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            final Supplier<Integer> s = new ArrayList<>(items)::size;\n" +
             "            final Supplier<Integer> emptySize = Collections.emptyMap()::size;\n" +
             "            final List<? extends Number> nums = Collections.singletonList(1);\n" +
-            "            final Supplier<Integer> numSize = nums::size;\n" +
-            "            return String.valueOf(s.get() + emptySize.get() + numSize.get());\n" +
+            "            final Supplier<Integer> numSize = new ArrayList<>(nums)::size;\n" +
+            "            final Object objList = Collections.singletonList(\"a\");\n" +
+            "            final Supplier<Integer> castSize = ((List<?>) objList)::size;\n" +
+            "            return String.valueOf(s.get() + emptySize.get() + numSize.get() + castSize.get());\n" +
             "        }\n" +
             "    }\n" +
             "    final class Bag {\n" +
@@ -455,10 +457,12 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        void add(final T item) { items.add(item); }\n" +
             "        <X> void acceptAny(final X item) {}\n" +
             "    }\n" +
+            "    void acceptDirect(final T item) {}\n" +
             "    List<T> collect(final Collection<T> input) {\n" +
             "        final Bag bag = new Bag();\n" +
             "        input.forEach(bag::add);\n" +
             "        input.forEach(bag::acceptAny);\n" +
+            "        input.forEach(this::acceptDirect);\n" +
             "        final List<T> copy = new ArrayList<>();\n" +
             "        bag.items.forEach(new ArrayList<>(copy)::add);\n" +
             "        return bag.items;\n" +

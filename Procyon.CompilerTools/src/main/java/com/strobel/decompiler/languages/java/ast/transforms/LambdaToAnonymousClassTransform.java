@@ -1073,7 +1073,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final TypeReference wanted = parameters.get(targetIndex).getParameterType();
         final TypeReference resolvedWanted = resolvedParameterType(reference.target, targetIndex);
-        final GenericParameter genericWanted = genericParameterOf(wanted, resolvedWanted);
+        final GenericParameter genericWanted = genericParameterOf(resolvedWanted);
 
         if (genericWanted != null) {
             return shouldCastToGenericParameter(declared, genericWanted)
@@ -1097,11 +1097,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return argument;
     }
 
-    private static GenericParameter genericParameterOf(final TypeReference wanted, final TypeReference resolvedWanted) {
-        if (wanted.isGenericParameter()) {
-            return (GenericParameter) wanted;
-        }
-        if (resolvedWanted != null && resolvedWanted.isGenericParameter()) {
+    private static GenericParameter genericParameterOf(final TypeReference resolvedWanted) {
+        if (resolvedWanted instanceof GenericParameter) {
             return (GenericParameter) resolvedWanted;
         }
         return null;
@@ -1113,7 +1110,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                isGenericParameterInScope(genericWanted);
     }
 
-    private static TypeReference resolvedParameterType(final MethodReference target, final int targetIndex) {
+    static TypeReference resolvedParameterType(final MethodReference target, final int targetIndex) {
         final MethodDefinition resolved = target.resolve();
         if (resolved != null && targetIndex < resolved.getParameters().size()) {
             return resolved.getParameters().get(targetIndex).getParameterType();
@@ -1169,7 +1166,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return makeType(MetadataHelper.erase(target.getDeclaringType()));
     }
 
-    private boolean isTypeInScope(final TypeReference type) {
+    boolean isTypeInScope(final TypeReference type) {
         if (type.isGenericParameter()) {
             return isGenericParameterInScope((GenericParameter) type);
         }
@@ -1180,16 +1177,16 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 }
             }
         }
-        return !type.isWildcardType() && !type.isCompoundType() && !(type instanceof ICapturedType);
+        return !type.isWildcardType();
     }
 
-    private boolean isGenericParameterInScope(final GenericParameter parameter) {
+    boolean isGenericParameterInScope(final GenericParameter parameter) {
         final IGenericParameterProvider owner = parameter.getOwner();
         if (owner instanceof MethodReference) {
             return context.getCurrentMethod() != null &&
                    context.getCurrentMethod().equals(((MethodReference) owner).resolve());
         }
-        if (owner instanceof TypeReference && context.getCurrentType() != null) {
+        if (owner instanceof TypeReference) {
             final TypeReference ownerType = (TypeReference) owner;
             return MetadataResolver.areEquivalent(context.getCurrentType(), ownerType) ||
                    (context.getCurrentMethod() != null && !context.getCurrentMethod().isStatic() &&
