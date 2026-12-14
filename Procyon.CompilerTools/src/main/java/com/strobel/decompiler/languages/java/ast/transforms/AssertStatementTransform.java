@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.core.StringUtilities;
+
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.FieldReference;
 import com.strobel.assembler.metadata.MemberReference;
@@ -32,6 +34,7 @@ import static com.strobel.core.CollectionUtilities.*;
 public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
     private static final String ASSERTIONS_DISABLED_CHECK_NAME = "assertionsDisabledCheck";
     private static final String ASSERTIONS_DISABLED_FIELD_NAME = "$assertionsDisabled";
+    private static final String CONDITION_NAME = "condition";
     private static final String MESSAGE_NAME = "message";
 
     public AssertStatementTransform(final DecompilerContext context) {
@@ -39,6 +42,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
     }
 
     private static final IfElseStatement ASSERT_PATTERN;
+    private static final BinaryOperatorExpression WHILE_ASSERT_CONDITION_PATTERN;
+    private static final ThrowStatement THROW_ASSERTION_ERROR_PATTERN;
     private static final AssignmentExpression ASSERTIONS_DISABLED_PATTERN;
 
     static {
@@ -58,7 +63,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                                 true
                             ).toExpression(),
                             BinaryOperatorType.LOGICAL_OR,
-                            new AnyNode("condition").toExpression()
+                            new AnyNode(CONDITION_NAME).toExpression()
                         ),
                         new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME)
                     ).toExpression()
@@ -87,6 +92,20 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                         new OptionalNode(new AnyNode(MESSAGE_NAME)).toExpression()
                     )
                 )
+            )
+        );
+
+        WHILE_ASSERT_CONDITION_PATTERN = new BinaryOperatorExpression(
+            new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME),
+            BinaryOperatorType.LOGICAL_OR,
+            new AnyNode(CONDITION_NAME).toExpression()
+        );
+
+        THROW_ASSERTION_ERROR_PATTERN = new ThrowStatement(
+            new ObjectCreationExpression(
+                Expression.MYSTERY_OFFSET,
+                new SimpleType("AssertionError"),
+                new OptionalNode(new AnyNode(MESSAGE_NAME)).toExpression()
             )
         );
 
@@ -124,6 +143,77 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
         transformAssert(node);
 
+        return null;
+    }
+
+    @Override
+    public Void visitWhileStatement(final WhileStatement node, final Void data) {
+        super.visitWhileStatement(node, data);
+
+        transformWhileAssert(node);
+
+        return null;
+    }
+
+    private void transformWhileAssert(final WhileStatement node) {
+        if (!(node.getEmbeddedStatement() instanceof BlockStatement)) {
+            return;
+        }
+
+        final AstNode next = node.getNextSibling();
+
+        if (!(next instanceof ThrowStatement) || node.getRole() != next.getRole()) {
+            return;
+        }
+
+        final Match conditionMatch = WHILE_ASSERT_CONDITION_PATTERN.match(node.getCondition());
+        final Match throwMatch = THROW_ASSERTION_ERROR_PATTERN.match(next);
+
+        if (!conditionMatch.success() || !throwMatch.success() || hasBreakTargeting(node)) {
+            return;
+        }
+
+        final Expression condition = firstOrDefault(conditionMatch.<Expression>get(CONDITION_NAME));
+        condition.remove();
+
+        final AssertStatement assertStatement = new AssertStatement(condition.getOffset());
+        assertStatement.setCondition(condition);
+
+        if (throwMatch.has(MESSAGE_NAME)) {
+            final Expression message = firstOrDefault(throwMatch.<Expression>get(MESSAGE_NAME));
+            message.remove();
+            assertStatement.setMessage(message);
+        }
+
+        final BlockStatement body = (BlockStatement) node.getEmbeddedStatement();
+        body.getStatements().insertBefore(body.getStatements().firstOrNullObject(), assertStatement);
+        node.setCondition(new PrimitiveExpression(Expression.MYSTERY_OFFSET, Boolean.TRUE));
+        next.remove();
+    }
+
+    private static boolean hasBreakTargeting(final WhileStatement loop) {
+        final String label = loop.getParent() instanceof LabeledStatement
+                             ? ((LabeledStatement) loop.getParent()).getLabel()
+                             : null;
+
+        for (final AstNode descendant : loop.getDescendantsAndSelf()) {
+            if (!(descendant instanceof BreakStatement)) {
+                continue;
+            }
+            final String target = ((BreakStatement) descendant).getLabel();
+            if (StringUtilities.isNullOrEmpty(target) ? innermostBreakable(descendant) == loop : target.equals(label)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static AstNode innermostBreakable(final AstNode node) {
+        for (AstNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof SwitchStatement || AstNode.isLoop(current)) {
+                return current;
+            }
+        }
         return null;
     }
 
@@ -200,7 +290,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
         final Expression assertionsDisabledCheck = firstOrDefault(m.<Expression>get(ASSERTIONS_DISABLED_CHECK_NAME));
 
-        Expression condition = firstOrDefault(m.<Expression>get("condition"));
+        Expression condition = firstOrDefault(m.<Expression>get(CONDITION_NAME));
 
         if (condition == null) {
             condition = firstOrDefault(m.<Expression>get("invertedCondition"));

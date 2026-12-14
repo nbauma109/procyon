@@ -709,4 +709,40 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("URISyntaxException"));
     }
+
+    /** An assert inside a {@code while (true)} loop nested in an {@code if/else} must not leave a dangling label or {@code $assertionsDisabled}. */
+    @Test
+    public void decompilesAssertInsideWhileTrueLoop() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int walk(int n, final boolean descend) {\n" +
+            "        int sum = 0;\n" +
+            "        while (n > 0) {\n" +
+            "            if (descend && n > 2) {\n" +
+            "                n -= 2;\n" +
+            "                sum += 10;\n" +
+            "            } else {\n" +
+            "                while (true) {\n" +
+            "                    assert n > 0;\n" +
+            "                    if (n % 2 == 0) {\n" +
+            "                        n /= 2;\n" +
+            "                    } else {\n" +
+            "                        sum += n;\n" +
+            "                        if (n == 1) break;\n" +
+            "                        n--;\n" +
+            "                    }\n" +
+            "                }\n" +
+            "                break;\n" +
+            "            }\n" +
+            "        }\n" +
+            "        return sum;\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        return walk(7, true) + walk(6, false);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("$assertionsDisabled"));
+    }
 }

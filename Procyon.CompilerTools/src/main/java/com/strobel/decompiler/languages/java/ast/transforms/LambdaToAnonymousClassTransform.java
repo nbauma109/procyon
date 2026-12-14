@@ -108,7 +108,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
         final TypeReference parameterized = contextType == null
-                                            ? adjustParameterizedType(initialParameterized, definition, declaration, (IMethodSignature) instantiated)
+                                            ? adjustParameterizedType(node, initialParameterized, definition, declaration, (IMethodSignature) instantiated)
                                             : initialParameterized;
         final TypeReference implemented = implementedType(definition, parameterized);
         final MethodReference method = asMemberOf(declaration, implemented);
@@ -238,6 +238,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     }
 
     private static TypeReference adjustParameterizedType(
+        final Expression node,
         final TypeReference parameterized,
         final TypeDefinition definition,
         final MethodReference declaration,
@@ -250,13 +251,39 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final MethodReference method = asMemberOf(declaration, parameterized);
         final TypeReference returnType = method.getReturnType();
 
-        if (definition.getGenericParameters().size() > 1 &&
-            (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition())) {
+        if ((MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition()) &&
+            (definition.getGenericParameters().size() > 1 || hasWildcardFunctionalTarget(node))) {
 
             return null;
         }
 
         return refineObjectParameters(parameterized, definition, declaration, instantiated);
+    }
+
+    private static boolean hasWildcardFunctionalTarget(final Expression node) {
+        if (!(node.getParent() instanceof InvocationExpression)) {
+            return false;
+        }
+
+        final InvocationExpression invocation = (InvocationExpression) node.getParent();
+        final MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
+        final MemberReference resolvedTarget = target != null ? target : invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
+
+        if (resolvedTarget instanceof MethodReference) {
+            final List<ParameterDefinition> params = ((MethodReference) resolvedTarget).getParameters();
+            int argIndex = 0;
+
+            for (final Expression arg : invocation.getArguments()) {
+                if (arg == node && argIndex < params.size()) {
+                    final TypeReference paramType = params.get(argIndex).getParameterType();
+                    return paramType instanceof IGenericInstance &&
+                           com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
+                }
+                argIndex++;
+            }
+        }
+
+        return false;
     }
 
     private static TypeReference refineObjectParameters(

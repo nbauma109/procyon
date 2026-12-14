@@ -298,4 +298,88 @@ public class BreakTargetRelocationTests {
 
         assertSame(method.getBody(), labeledBlock.getParent());
     }
+
+    @Test
+    public void relocatesDanglingContinueToLabeledLoop() {
+        final WhileStatement outerLoop = new WhileStatement(new IdentifierExpression("outer"));
+        final LabeledStatement labeledOuter = new LabeledStatement("L_outer", outerLoop);
+        final LabelStatement danglingLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_cont");
+        final ContinueStatement danglingContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_cont");
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("inner"));
+        innerLoop.setEmbeddedStatement(new BlockStatement(danglingContinue));
+
+        final IfElseStatement ifElse = new IfElseStatement(
+            new IdentifierExpression("flag"),
+            new BlockStatement(danglingLabel),
+            new BlockStatement(innerLoop)
+        );
+        outerLoop.setEmbeddedStatement(new BlockStatement(ifElse));
+
+        final MethodDeclaration method = new MethodDeclaration();
+        method.setBody(new BlockStatement(labeledOuter));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(danglingLabel.getParent());
+        assertSame("L_outer", danglingContinue.getLabel());
+    }
+
+    @Test
+    public void wrapsUnlabeledLoopWhenRelocatingDanglingContinue() {
+        final WhileStatement outerLoop = new WhileStatement(new IdentifierExpression("outer"));
+        final LabelStatement danglingLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_cont");
+        final ContinueStatement danglingContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_cont");
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("inner"));
+        innerLoop.setEmbeddedStatement(new BlockStatement(danglingContinue));
+
+        final IfElseStatement ifElse = new IfElseStatement(
+            new IdentifierExpression("flag"),
+            new BlockStatement(danglingLabel),
+            new BlockStatement(innerLoop)
+        );
+        outerLoop.setEmbeddedStatement(new BlockStatement(ifElse));
+
+        final MethodDeclaration method = new MethodDeclaration();
+        method.setBody(new BlockStatement(outerLoop));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(danglingLabel.getParent());
+        assertTrue(outerLoop.getParent() instanceof LabeledStatement);
+        assertSame("L_cont", ((LabeledStatement) outerLoop.getParent()).getLabel());
+        assertSame("L_cont", danglingContinue.getLabel());
+    }
+
+    @Test
+    public void doesNotRelocateContinueWhenLabelDoesNotFallThroughToLoop() {
+        final WhileStatement outerLoop = new WhileStatement(new IdentifierExpression("outer"));
+        final LabelStatement nonTailLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_mid");
+        final ContinueStatement midContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_mid");
+        final ContinueStatement missingContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_missing");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        outerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nonTailLabel,
+                new ReturnStatement(Expression.MYSTERY_OFFSET),
+                midContinue,
+                missingContinue
+            )
+        );
+        method.setBody(new BlockStatement(outerLoop));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertSame("L_mid", midContinue.getLabel());
+        assertSame("L_missing", missingContinue.getLabel());
+
+        final LabelStatement nonBlockLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_direct");
+        final ContinueStatement directContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_direct");
+        final WhileStatement directLoop = new WhileStatement(new IdentifierExpression("cond"));
+        directLoop.setEmbeddedStatement(nonBlockLabel);
+        final MethodDeclaration m2 = new MethodDeclaration();
+        m2.setBody(new BlockStatement(directLoop, directContinue));
+        new BreakTargetRelocation(new DecompilerContext()).run(m2);
+        assertSame("L_direct", directContinue.getLabel());
+    }
 }
