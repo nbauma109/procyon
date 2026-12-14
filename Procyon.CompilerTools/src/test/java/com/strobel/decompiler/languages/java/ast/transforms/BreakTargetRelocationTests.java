@@ -110,8 +110,8 @@ public class BreakTargetRelocationTests {
         new BreakTargetRelocation(new DecompilerContext()).run(method);
 
         assertNull(nestedLabel.getParent());
-        assertFalse(any(method.getDescendantsAndSelf(), n -> n instanceof GotoStatement));
-        assertTrue(any(method.getDescendantsAndSelf(), n -> n instanceof BreakStatement));
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+        assertTrue(any(method.getDescendantsAndSelf(), BreakStatement.class::isInstance));
     }
 
     @Test
@@ -127,6 +127,6 @@ public class BreakTargetRelocationTests {
 
         new BreakTargetRelocation(new DecompilerContext()).run(method);
 
-        assertFalse(any(method.getDescendantsAndSelf(), n -> n instanceof GotoStatement));
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
     }
 }
