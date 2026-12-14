@@ -373,10 +373,18 @@ public class LambdaTargetTest extends RoundTripSupport {
         final String source =
             "import java.util.*;\n" +
             "import java.util.stream.Collector;\n" +
+            "import java.util.stream.Collectors;\n" +
             "public class Sample {\n" +
             "    public static String run() {\n" +
             "        final Map<Character, List<String>> map = new HashMap<>();\n" +
             "        map.computeIfAbsent('a', k -> new ArrayList<>()).add(\"ok\");\n" +
+            "        final List<String> collected = map.get('a').stream()\n" +
+            "            .collect(Collectors.toCollection(ArrayList::new));\n" +
+            "        final int rawSize = Arrays.asList(new ArrayList<>()).stream()\n" +
+            "            .map(l -> l.size())\n" +
+            "            .findFirst()\n" +
+            "            .orElse(0);\n" +
+            "        final java.util.function.IntFunction<String> intFn = n -> String.valueOf(n + rawSize);\n" +
             "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
             "            StringBuilder::new,\n" +
             "            StringBuilder::append,\n" +
@@ -387,7 +395,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            }\n" +
             "        );\n" +
             "        final StringBuilder acc = collector.supplier().get();\n" +
-            "        collector.accumulator().accept(acc, map.get('a').get(0));\n" +
+            "        collector.accumulator().accept(acc, collected.get(0) + intFn.apply(1));\n" +
             "        return collector.finisher().apply(acc);\n" +
             "    }\n" +
             "}\n";

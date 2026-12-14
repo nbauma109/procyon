@@ -116,7 +116,9 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         if (contextType == null && parameterized != null) {
             final TypeReference returnType = method.getReturnType();
-            if (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition()) {
+            if (definition.getGenericParameters().size() > 1 &&
+                (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition())) {
+
                 parameterized = null;
             }
             else {
