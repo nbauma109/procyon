@@ -367,4 +367,40 @@ public class LambdaTargetTest extends RoundTripSupport {
             assertFalse(code, code.contains("final final"));
         }
     }
+
+    @Test
+    public void fallsBackToRawInterfaceWhenTypeArgumentsAreRawOrUnderInferred() throws Exception {
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.stream.Collector;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final Map<Character, List<String>> map = new HashMap<>();\n" +
+            "        map.computeIfAbsent('a', k -> new ArrayList<>()).add(\"ok\");\n" +
+            "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
+            "            StringBuilder::new,\n" +
+            "            StringBuilder::append,\n" +
+            "            (left, right) -> left.append(right),\n" +
+            "            sb -> {\n" +
+            "                sb.append('!');\n" +
+            "                return sb.toString();\n" +
+            "            }\n" +
+            "        );\n" +
+            "        final StringBuilder acc = collector.supplier().get();\n" +
+            "        collector.accumulator().accept(acc, map.get('a').get(0));\n" +
+            "        return collector.finisher().apply(acc);\n" +
+            "    }\n" +
+            "}\n";
+
+        final String code = assertRoundTripsOf(
+            source,
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertTrue(code, code.contains("computeIfAbsent"));
+    }
 }

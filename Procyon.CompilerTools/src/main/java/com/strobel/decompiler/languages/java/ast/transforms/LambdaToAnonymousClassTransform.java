@@ -104,14 +104,26 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final TypeReference contextType = contextType(node, definition);
-        final TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
-        final TypeReference implemented = implementedType(definition, parameterized);
+        TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
+        TypeReference implemented = implementedType(definition, parameterized);
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
-        final MethodReference method = asMemberOf(declaration, implemented);
+        MethodReference method = asMemberOf(declaration, implemented);
 
         if (method == null) {
             return null;
+        }
+
+        if (contextType == null && parameterized != null &&
+            hasUnderInferredObjectParameter(method, (IMethodSignature) instantiated)) {
+
+            parameterized = null;
+            implemented = implementedType(definition, null);
+            method = asMemberOf(declaration, implemented);
+
+            if (method == null) {
+                return null;
+            }
         }
 
         final Function function = new Function();
@@ -234,6 +246,31 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return flags instanceof Number && (((Number) flags).intValue() & (FLAG_SERIALIZABLE | FLAG_MARKERS)) != 0;
     }
 
+    private static boolean hasUnderInferredObjectParameter(
+        final MethodReference method,
+        final IMethodSignature instantiated) {
+
+        final List<ParameterDefinition> declared = method.getParameters();
+        final List<ParameterDefinition> expected = instantiated.getParameters();
+
+        if (declared.size() != expected.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < declared.size(); i++) {
+            final TypeReference declaredType = declared.get(i).getParameterType();
+            final TypeReference expectedType = expected.get(i).getParameterType();
+
+            if (MetadataHelper.isSameType(MetadataHelper.erase(declaredType), BuiltinTypes.Object) &&
+                !isSameErasure(declaredType, expectedType)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Returns the interface with type arguments an anonymous class may implement, or null if it has
      * to implement the raw interface.
@@ -260,7 +297,11 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 }
             }
 
-            if (actual.isWildcardType() || actual.isCompoundType() || actual instanceof ICapturedType) {
+            if (actual.isWildcardType() ||
+                actual.isCompoundType() ||
+                actual instanceof ICapturedType ||
+                MetadataHelper.isRawType(actual)) {
+
                 return null;
             }
 
