@@ -391,6 +391,10 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         final AssessForLoopResult loopData = assessForLoop(commonAncestor, paths, label, labelInfo.gotoStatements);
         final boolean rewriteAsLoop = !loopData.continueStatements.isEmpty();
 
+        if (rewriteAsLoop && orderedNodes.getFirst() != label && inlineTailForBackwardGotos(label, labelInfo, loopData)) {
+            return;
+        }
+
         for (final AstNode node : orderedNodes) {
             node.remove();
             blockStatements.add((Statement) node);
@@ -642,6 +646,69 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         }
 
         return new AssessForLoopResult(loopEncountered, continueStatements, preexistingContinueStatements);
+    }
+
+    private boolean inlineTailForBackwardGotos(
+        final LabelStatement label,
+        final LabelInfo labelInfo,
+        final AssessForLoopResult loopData) {
+
+        if (!(label.getParent() instanceof BlockStatement)) {
+            return false;
+        }
+
+        final List<Statement> tailStatements = new ArrayList<>();
+
+        for (AstNode next = label.getNextSibling(); next != null; next = next.getNextSibling()) {
+            if (next instanceof Statement) {
+                tailStatements.add((Statement) next);
+            }
+        }
+
+        if (tailStatements.isEmpty() || !isAbrupt(lastOrDefault(tailStatements)) || containsUnlabeledLoopJump(tailStatements)) {
+            return false;
+        }
+
+        for (final GotoStatement gotoStatement : loopData.continueStatements) {
+            if (!(gotoStatement.getParent() instanceof BlockStatement)) {
+                return false;
+            }
+        }
+
+        for (final GotoStatement gotoStatement : loopData.continueStatements) {
+            final BlockStatement gotoParent = (BlockStatement) gotoStatement.getParent();
+
+            for (final Statement tail : tailStatements) {
+                gotoParent.insertChildBefore(gotoStatement, (Statement) tail.clone(), BlockStatement.STATEMENT_ROLE);
+            }
+
+            gotoStatement.remove();
+            labelInfo.gotoStatements.remove(gotoStatement);
+        }
+
+        if (labelInfo.gotoStatements.isEmpty()) {
+            label.remove();
+        }
+        else {
+            run(labelInfo);
+        }
+
+        return true;
+    }
+
+    private static boolean containsUnlabeledLoopJump(final List<Statement> statements) {
+        for (final Statement statement : statements) {
+            for (final AstNode node : statement.getDescendantsAndSelf()) {
+                if (node instanceof BreakStatement && StringUtilities.isNullOrEmpty(((BreakStatement) node).getLabel())) {
+                    return true;
+                }
+                if (node instanceof ContinueStatement && StringUtilities.isNullOrEmpty(((ContinueStatement) node).getLabel())) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static boolean lookAhead(final AstNode start, final Set<AstNode> targets) {

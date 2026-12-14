@@ -626,4 +626,37 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("case \"form\":"));
     }
+
+    /** A backward goto to a label nested inside an earlier loop must not be rewritten into an infinite outer loop. */
+    @Test
+    public void inlinesAbruptTailForBackwardGotoToNestedLoopLabel() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String parse(final String s, final boolean trim) {\n" +
+            "        int i = 0;\n" +
+            "        StringBuilder sb = new StringBuilder();\n" +
+            "        String kind;\n" +
+            "        while (true) {\n" +
+            "            if (i >= s.length()) { kind = \"EOF\"; break; }\n" +
+            "            char ch = s.charAt(i);\n" +
+            "            if (ch == '\\n') { kind = \"EOR\"; break; }\n" +
+            "            if (ch == ',') { kind = \"TOK\"; break; }\n" +
+            "            sb.append(ch);\n" +
+            "            i++;\n" +
+            "        }\n" +
+            "        if (trim) sb.append('!');\n" +
+            "        return kind + \":\" + sb;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return parse(\"ab\\nc\", true) + \"|\" + parse(\"xy,z\", false) + \"|\" + parse(\"end\", true);\n" +
+            "    }\n" +
+            "}\n",
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("return kind"));
+    }
 }
