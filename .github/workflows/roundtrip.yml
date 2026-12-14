@@ -206,7 +206,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload round-trip execution data
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: roundtrip-coverage-${{ matrix.project }}-${{ matrix.variant }}
           path: roundtrip.exec
@@ -275,7 +275,7 @@ jobs:
           ./gradlew --no-daemon --offline clean test jacocoRootReport -ProundTripCoverageDirectory="$PWD/roundtrip-coverage"
 
       - name: Archive combined JaCoCo report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jacoco-combined-report
           path: build/reports/jacoco/jacocoRootReport/
