@@ -108,5 +108,19 @@ public class AssertStatementTransformTests {
         new AssertStatementTransform(new DecompilerContext()).run(method);
 
         assertFalse(any(loop.getEmbeddedStatement().getDescendantsAndSelf(), AssertStatement.class::isInstance));
+
+        final WhileStatement singleStmtLoop = new WhileStatement(
+            new BinaryOperatorExpression(
+                new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType("Sample"))
+                    .member("$assertionsDisabled"),
+                BinaryOperatorType.LOGICAL_OR,
+                new IdentifierExpression("cond")
+            )
+        );
+        singleStmtLoop.setEmbeddedStatement(new BreakStatement(Expression.MYSTERY_OFFSET));
+        final MethodDeclaration m2 = new MethodDeclaration();
+        m2.setBody(new BlockStatement(singleStmtLoop));
+        new AssertStatementTransform(new DecompilerContext()).run(m2);
+        assertFalse(any(singleStmtLoop.getEmbeddedStatement().getDescendantsAndSelf(), AssertStatement.class::isInstance));
     }
 }

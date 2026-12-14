@@ -174,10 +174,6 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
         }
 
         final Expression condition = firstOrDefault(conditionMatch.<Expression>get(CONDITION_NAME));
-        if (condition == null) {
-            return;
-        }
-
         condition.remove();
 
         final AssertStatement assertStatement = new AssertStatement(condition.getOffset());
@@ -185,10 +181,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
         if (throwMatch.has(MESSAGE_NAME)) {
             final Expression message = firstOrDefault(throwMatch.<Expression>get(MESSAGE_NAME));
-            if (message != null) {
-                message.remove();
-                assertStatement.setMessage(message);
-            }
+            message.remove();
+            assertStatement.setMessage(message);
         }
 
         final BlockStatement body = (BlockStatement) node.getEmbeddedStatement();

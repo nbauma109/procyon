@@ -266,36 +266,23 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final InvocationExpression invocation = (InvocationExpression) node.getParent();
-        MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
-        if (target == null) {
-            target = invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
-        }
-        if (!(target instanceof MethodReference)) {
+        final MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
+        final MemberReference resolvedTarget = target != null ? target : invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
+
+        if (!(resolvedTarget instanceof MethodReference)) {
             return false;
         }
 
+        final List<ParameterDefinition> params = ((MethodReference) resolvedTarget).getParameters();
         int argIndex = 0;
+
         for (final Expression arg : invocation.getArguments()) {
             if (arg == node) {
-                break;
+                final TypeReference paramType = argIndex < params.size() ? params.get(argIndex).getParameterType() : null;
+                return paramType instanceof IGenericInstance &&
+                       com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
             }
             argIndex++;
-        }
-
-        final List<ParameterDefinition> params = ((MethodReference) target).getParameters();
-        if (argIndex >= params.size()) {
-            return false;
-        }
-
-        final TypeReference paramType = params.get(argIndex).getParameterType();
-        if (!(paramType instanceof IGenericInstance)) {
-            return false;
-        }
-
-        for (final TypeReference typeArg : ((IGenericInstance) paramType).getTypeArguments()) {
-            if (typeArg.isWildcardType()) {
-                return true;
-            }
         }
 
         return false;
