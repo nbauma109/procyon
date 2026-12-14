@@ -128,5 +128,18 @@ public class BreakTargetRelocationTests {
         new BreakTargetRelocation(new DecompilerContext()).run(method);
 
         assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+
+        final WhileStatement breakLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement breakLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_break");
+        final BreakStatement unlabeledBreak = new BreakStatement(Expression.MYSTERY_OFFSET);
+        final GotoStatement breakBackwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_break");
+        final MethodDeclaration breakMethod = new MethodDeclaration();
+
+        breakLoop.setEmbeddedStatement(new BlockStatement(breakLabel, unlabeledBreak));
+        breakMethod.setBody(new BlockStatement(breakLoop, breakBackwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(breakMethod);
+
+        assertFalse(any(breakMethod.getDescendantsAndSelf(), GotoStatement.class::isInstance));
     }
 }
