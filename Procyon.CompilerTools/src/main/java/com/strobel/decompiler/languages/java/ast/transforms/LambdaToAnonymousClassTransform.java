@@ -243,8 +243,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final MethodReference declaration,
         final IMethodSignature instantiated) {
 
-        if (parameterized == null || declaration == null) {
-            return parameterized;
+        if (parameterized == null) {
+            return null;
         }
 
         final MethodReference method = asMemberOf(declaration, parameterized);
@@ -294,8 +294,6 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
     private static boolean isConcreteNonRawType(final TypeReference type) {
         return !type.isPrimitive() &&
-               !type.isWildcardType() &&
-               !type.isGenericParameter() &&
                !type.isGenericDefinition() &&
                !MetadataHelper.isRawType(type);
     }

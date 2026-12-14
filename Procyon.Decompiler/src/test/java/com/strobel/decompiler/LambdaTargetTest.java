@@ -385,6 +385,10 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            .findFirst()\n" +
             "            .orElse(0);\n" +
             "        final java.util.function.IntFunction<String> intFn = n -> String.valueOf(n + rawSize);\n" +
+            "        final String objStr = Arrays.asList((Object) \"x\").stream()\n" +
+            "            .map(o -> o.toString())\n" +
+            "            .findFirst()\n" +
+            "            .orElse(\"\");\n" +
             "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
             "            StringBuilder::new,\n" +
             "            StringBuilder::append,\n" +
@@ -395,7 +399,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            }\n" +
             "        );\n" +
             "        final StringBuilder acc = collector.supplier().get();\n" +
-            "        collector.accumulator().accept(acc, collected.get(0) + intFn.apply(1));\n" +
+            "        collector.accumulator().accept(acc, collected.get(0) + intFn.apply(1) + objStr);\n" +
             "        return collector.finisher().apply(acc);\n" +
             "    }\n" +
             "}\n";
