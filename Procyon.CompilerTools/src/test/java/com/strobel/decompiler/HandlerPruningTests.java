@@ -152,6 +152,32 @@ public class HandlerPruningTests {
         assertTrue(method, method.contains(".addSuppressed("));
     }
 
+    @Test
+    public void testReturnExpressionAfterExplicitCloseIsNotMovedBeforeClose() {
+        final String method = decompileMethod(ManualClose.class.getName().replace('.', '/'), "static int readAfterClose(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains("resource.close();"));
+        assertTrue(method, method.contains("return input.hashCode();"));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    @Test
+    public void testReturnWithoutExplicitCloseIsNotImplicitResourceCleanup() {
+        final String method = decompileMethod(ManualClose.class.getName().replace('.', '/'), "static int readWithoutClose(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains("return 1;"));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    @Test
+    public void testVoidReturnWithExplicitCloseInsideProtectedRange() {
+        final String method = decompileMethod(ManualClose.class.getName().replace('.', '/'), "static void closeAndReturn(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains("resource.close();"));
+        assertTrue(method, method.contains("return;"));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
     private static final class ManualClose {
         static Closeable open(final Closeable input) {
             return input;
@@ -165,6 +191,75 @@ public class HandlerPruningTests {
                         resource.close();
                     }
                     return 1;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static int readAfterClose(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return input.hashCode();
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static int readWithoutClose(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    return 1;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static void closeAndReturn(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return;
                 }
                 throw new IOException();
             }
