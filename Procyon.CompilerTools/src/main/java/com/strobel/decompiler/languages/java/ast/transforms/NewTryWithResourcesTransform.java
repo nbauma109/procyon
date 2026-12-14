@@ -491,7 +491,16 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 final Match m2 = Match.createNew();
 
                 if (_resourceDeclaration.matches(prev, m2)) {
-                    declaration = coalesce(firstOrDefault(m2.<Statement>get("assignment")), firstOrDefault(m2.<Statement>get(RESOURCE_NAME)));
+                    // The resource capture is an identifier for assignments, not a statement.
+                    final AstNode matchedResource = firstOrDefault(m2.<AstNode>get(RESOURCE_NAME));
+
+                    if (matchedResource != vd &&
+                        (!(matchedResource instanceof IdentifierExpression) ||
+                         !resourceId.equals(((IdentifierExpression) matchedResource).getIdentifier()))) {
+                        return null;
+                    }
+
+                    declaration = prev;
                     initializer = firstOrDefault(m2.<Expression>get("resourceInitializer"));
                 }
                 else {
