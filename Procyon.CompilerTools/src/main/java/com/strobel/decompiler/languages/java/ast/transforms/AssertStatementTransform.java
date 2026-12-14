@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.core.StringUtilities;
+
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.FieldReference;
 import com.strobel.assembler.metadata.MemberReference;
@@ -39,6 +41,8 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
     }
 
     private static final IfElseStatement ASSERT_PATTERN;
+    private static final BinaryOperatorExpression WHILE_ASSERT_CONDITION_PATTERN;
+    private static final ThrowStatement THROW_ASSERTION_ERROR_PATTERN;
     private static final AssignmentExpression ASSERTIONS_DISABLED_PATTERN;
 
     static {
@@ -90,6 +94,20 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             )
         );
 
+        WHILE_ASSERT_CONDITION_PATTERN = new BinaryOperatorExpression(
+            new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME),
+            BinaryOperatorType.LOGICAL_OR,
+            new AnyNode("condition").toExpression()
+        );
+
+        THROW_ASSERTION_ERROR_PATTERN = new ThrowStatement(
+            new ObjectCreationExpression(
+                Expression.MYSTERY_OFFSET,
+                new SimpleType("AssertionError"),
+                new OptionalNode(new AnyNode(MESSAGE_NAME)).toExpression()
+            )
+        );
+
         ASSERTIONS_DISABLED_PATTERN = new AssignmentExpression(
             new NamedNode(
                 ASSERTIONS_DISABLED_FIELD_NAME,
@@ -124,6 +142,83 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
         transformAssert(node);
 
+        return null;
+    }
+
+    @Override
+    public Void visitWhileStatement(final WhileStatement node, final Void data) {
+        super.visitWhileStatement(node, data);
+
+        transformWhileAssert(node);
+
+        return null;
+    }
+
+    private void transformWhileAssert(final WhileStatement node) {
+        if (!(node.getEmbeddedStatement() instanceof BlockStatement)) {
+            return;
+        }
+
+        final AstNode next = node.getNextSibling();
+
+        if (!(next instanceof ThrowStatement) || node.getRole() != next.getRole()) {
+            return;
+        }
+
+        final Match conditionMatch = WHILE_ASSERT_CONDITION_PATTERN.match(node.getCondition());
+        final Match throwMatch = THROW_ASSERTION_ERROR_PATTERN.match(next);
+
+        if (!conditionMatch.success() || !throwMatch.success() || hasBreakTargeting(node)) {
+            return;
+        }
+
+        final Expression condition = firstOrDefault(conditionMatch.<Expression>get("condition"));
+        if (condition == null) {
+            return;
+        }
+
+        condition.remove();
+
+        final AssertStatement assertStatement = new AssertStatement(condition.getOffset());
+        assertStatement.setCondition(condition);
+
+        if (throwMatch.has(MESSAGE_NAME)) {
+            final Expression message = firstOrDefault(throwMatch.<Expression>get(MESSAGE_NAME));
+            if (message != null) {
+                message.remove();
+                assertStatement.setMessage(message);
+            }
+        }
+
+        final BlockStatement body = (BlockStatement) node.getEmbeddedStatement();
+        body.getStatements().insertBefore(body.getStatements().firstOrNullObject(), assertStatement);
+        node.setCondition(new PrimitiveExpression(Expression.MYSTERY_OFFSET, Boolean.TRUE));
+        next.remove();
+    }
+
+    private static boolean hasBreakTargeting(final WhileStatement loop) {
+        final String label = loop.getParent() instanceof LabeledStatement
+                             ? ((LabeledStatement) loop.getParent()).getLabel()
+                             : null;
+
+        for (final AstNode descendant : loop.getDescendantsAndSelf()) {
+            if (!(descendant instanceof BreakStatement)) {
+                continue;
+            }
+            final String target = ((BreakStatement) descendant).getLabel();
+            if (StringUtilities.isNullOrEmpty(target) ? innermostBreakable(descendant) == loop : target.equals(label)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static AstNode innermostBreakable(final AstNode node) {
+        for (AstNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof SwitchStatement || AstNode.isLoop(current)) {
+                return current;
+            }
+        }
         return null;
     }
 

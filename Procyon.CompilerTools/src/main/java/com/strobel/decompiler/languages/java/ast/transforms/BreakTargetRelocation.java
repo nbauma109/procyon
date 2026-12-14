@@ -114,6 +114,73 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         }
 
         removeUnreachableBreaks(node);
+        relocateDanglingContinues(node, labels);
+    }
+
+    private static void relocateDanglingContinues(final AstNode method, final Map<String, LabelInfo> labels) {
+        for (final AstNode node : method.getDescendantsAndSelf()) {
+            if (!(node instanceof ContinueStatement)) {
+                continue;
+            }
+
+            final ContinueStatement continueStatement = (ContinueStatement) node;
+            final String labelName = continueStatement.getLabel();
+
+            if (StringUtilities.isNullOrEmpty(labelName) || findEnclosingLabel(continueStatement, labelName) != null) {
+                continue;
+            }
+
+            final LabelInfo labelInfo = labels.get(labelName);
+            if (labelInfo == null || labelInfo.label == null || labelInfo.label.getParent() == null) {
+                continue;
+            }
+
+            final AstNode loop = findFallThroughLoop(labelInfo.label);
+            if (loop == null || !isAncestorOrSelf(loop, continueStatement)) {
+                continue;
+            }
+
+            continueStatement.setLabel(ensureLoopLabel(loop, labelName));
+
+            if (labelInfo.gotoStatements.isEmpty()) {
+                labelInfo.label.remove();
+            }
+        }
+    }
+
+    private static AstNode findFallThroughLoop(final LabelStatement label) {
+        AstNode current = label;
+
+        while (current != null) {
+            final AstNode parent = current.getParent();
+
+            if (parent instanceof BlockStatement) {
+                if (current.getNextSibling() != null) {
+                    return null;
+                }
+                final AstNode grandParent = parent.getParent();
+                if (AstNode.isLoop(grandParent)) {
+                    return grandParent;
+                }
+                current = parent;
+            }
+            else if (parent instanceof IfElseStatement) {
+                current = parent;
+            }
+            else {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static String ensureLoopLabel(final AstNode loop, final String fallbackLabel) {
+        if (loop.getParent() instanceof LabeledStatement) {
+            return ((LabeledStatement) loop.getParent()).getLabel();
+        }
+        loop.replaceWith(input -> new LabeledStatement(fallbackLabel, (Statement) input));
+        return fallbackLabel;
     }
 
     /**
