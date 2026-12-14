@@ -142,4 +142,47 @@ public class BreakTargetRelocationTests {
 
         assertFalse(any(breakMethod.getDescendantsAndSelf(), GotoStatement.class::isInstance));
     }
+
+    @Test
+    public void doesNotInlineTailWhenBackwardGotoParentIsNotBlock() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final IfElseStatement ifStmt = new IfElseStatement(new IdentifierExpression("flag"), backwardGoto);
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(new BlockStatement(innerLoop, ifStmt, new ReturnStatement(Expression.MYSTERY_OFFSET)));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
+
+    @Test
+    public void inlinesTailForBackwardGotoAndRelocatesRemainingForwardGoto() {
+        final GotoStatement forwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                new BreakStatement(Expression.MYSTERY_OFFSET, "L_outer"),
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(new BlockStatement(forwardGoto, innerLoop, backwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
 }
