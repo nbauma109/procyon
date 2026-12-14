@@ -104,10 +104,13 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final TypeReference contextType = contextType(node, definition);
-        final TypeReference parameterized = parameterize(contextType != null ? contextType : functionType, definition);
-        final TypeReference implemented = implementedType(definition, parameterized);
+        final TypeReference initialParameterized = parameterize(contextType != null ? contextType : functionType, definition);
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
+        final TypeReference parameterized = contextType == null
+                                            ? adjustParameterizedType(initialParameterized, definition, declaration, (IMethodSignature) instantiated)
+                                            : initialParameterized;
+        final TypeReference implemented = implementedType(definition, parameterized);
         final MethodReference method = asMemberOf(declaration, implemented);
 
         if (method == null) {
@@ -234,6 +237,67 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return flags instanceof Number && (((Number) flags).intValue() & (FLAG_SERIALIZABLE | FLAG_MARKERS)) != 0;
     }
 
+    private static TypeReference adjustParameterizedType(
+        final TypeReference parameterized,
+        final TypeDefinition definition,
+        final MethodReference declaration,
+        final IMethodSignature instantiated) {
+
+        if (parameterized == null) {
+            return null;
+        }
+
+        final MethodReference method = asMemberOf(declaration, parameterized);
+        final TypeReference returnType = method.getReturnType();
+
+        if (definition.getGenericParameters().size() > 1 &&
+            (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition())) {
+
+            return null;
+        }
+
+        return refineObjectParameters(parameterized, definition, declaration, instantiated);
+    }
+
+    private static TypeReference refineObjectParameters(
+        final TypeReference parameterized,
+        final TypeDefinition definition,
+        final MethodReference declaration,
+        final IMethodSignature instantiated) {
+
+        final List<TypeReference> typeArgs = new ArrayList<>(((IGenericInstance) parameterized).getTypeArguments());
+        final List<GenericParameter> typeParams = definition.getGenericParameters();
+        final List<ParameterDefinition> declParams = declaration.getParameters();
+        final List<ParameterDefinition> instParams = instantiated.getParameters();
+        boolean changed = false;
+
+        for (int i = 0; i < declParams.size() && i < instParams.size(); i++) {
+            final TypeReference declParamType = declParams.get(i).getParameterType();
+            final TypeReference instParamType = instParams.get(i).getParameterType();
+
+            if (!declParamType.isGenericParameter() || !isConcreteNonRawType(instParamType)) {
+                continue;
+            }
+
+            final int index = typeParams.indexOf(declParamType);
+
+            if (index >= 0 && MetadataHelper.isSameType(typeArgs.get(index), BuiltinTypes.Object) &&
+                !MetadataHelper.isSameType(instParamType, BuiltinTypes.Object)) {
+
+                typeArgs.set(index, instParamType);
+                changed = true;
+            }
+        }
+
+        return changed ? definition.makeGenericType(typeArgs) : parameterized;
+    }
+
+    private static boolean isConcreteNonRawType(final TypeReference type) {
+        return !type.isPrimitive() &&
+               !type.isGenericDefinition() &&
+               !MetadataHelper.isRawType(type);
+    }
+
     /**
      * Returns the interface with type arguments an anonymous class may implement, or null if it has
      * to implement the raw interface.
@@ -260,7 +324,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 }
             }
 
-            if (actual.isWildcardType() || actual.isCompoundType() || actual instanceof ICapturedType) {
+            if (actual.isWildcardType() ||
+                actual.isCompoundType() ||
+                actual instanceof ICapturedType) {
+
                 return null;
             }
 

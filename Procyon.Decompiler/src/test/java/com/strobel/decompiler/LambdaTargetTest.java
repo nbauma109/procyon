@@ -367,4 +367,52 @@ public class LambdaTargetTest extends RoundTripSupport {
             assertFalse(code, code.contains("final final"));
         }
     }
+
+    @Test
+    public void fallsBackToRawInterfaceWhenTypeArgumentsAreRawOrUnderInferred() throws Exception {
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.stream.Collector;\n" +
+            "import java.util.stream.Collectors;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final Map<Character, List<String>> map = new HashMap<>();\n" +
+            "        map.computeIfAbsent('a', k -> new ArrayList<>()).add(\"ok\");\n" +
+            "        final List<String> collected = map.get('a').stream()\n" +
+            "            .collect(Collectors.toCollection(ArrayList::new));\n" +
+            "        final int rawSize = Arrays.asList(new ArrayList<>()).stream()\n" +
+            "            .map(l -> l.size())\n" +
+            "            .findFirst()\n" +
+            "            .orElse(0);\n" +
+            "        final java.util.function.IntFunction<String> intFn = n -> String.valueOf(n + rawSize);\n" +
+            "        final String objStr = Arrays.asList((Object) \"x\").stream()\n" +
+            "            .map(o -> o.toString())\n" +
+            "            .findFirst()\n" +
+            "            .orElse(\"\");\n" +
+            "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
+            "            StringBuilder::new,\n" +
+            "            StringBuilder::append,\n" +
+            "            (left, right) -> left.append(right),\n" +
+            "            sb -> {\n" +
+            "                sb.append('!');\n" +
+            "                return sb.toString();\n" +
+            "            }\n" +
+            "        );\n" +
+            "        final StringBuilder acc = collector.supplier().get();\n" +
+            "        collector.accumulator().accept(acc, collected.get(0) + intFn.apply(1) + objStr);\n" +
+            "        return collector.finisher().apply(acc);\n" +
+            "    }\n" +
+            "}\n";
+
+        final String code = assertRoundTripsOf(
+            source,
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertTrue(code, code.contains("computeIfAbsent"));
+    }
 }
