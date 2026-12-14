@@ -89,4 +89,24 @@ public class AssertStatementTransformTests {
         assertSame(method.getBody(), trailingThrow.getParent());
         assertFalse(any(loop.getEmbeddedStatement().getDescendantsAndSelf(), AssertStatement.class::isInstance));
     }
+
+    @Test
+    public void ignoresWhileWithoutTrailingAssertionError() {
+        final WhileStatement loop = new WhileStatement(
+            new BinaryOperatorExpression(
+                new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType("Sample"))
+                    .member("$assertionsDisabled"),
+                BinaryOperatorType.LOGICAL_OR,
+                new IdentifierExpression("cond")
+            )
+        );
+        loop.setEmbeddedStatement(new BlockStatement());
+
+        final MethodDeclaration method = new MethodDeclaration();
+        method.setBody(new BlockStatement(loop));
+
+        new AssertStatementTransform(new DecompilerContext()).run(method);
+
+        assertFalse(any(loop.getEmbeddedStatement().getDescendantsAndSelf(), AssertStatement.class::isInstance));
+    }
 }

@@ -389,6 +389,8 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            .map(o -> o.toString())\n" +
             "            .findFirst()\n" +
             "            .orElse(\"\");\n" +
+            "        final ThreadLocal<List<String>> local = ThreadLocal.withInitial(ArrayList::new);\n" +
+            "        local.get().add(objStr);\n" +
             "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
             "            StringBuilder::new,\n" +
             "            StringBuilder::append,\n" +

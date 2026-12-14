@@ -349,4 +349,28 @@ public class BreakTargetRelocationTests {
         assertSame("L_cont", ((LabeledStatement) outerLoop.getParent()).getLabel());
         assertSame("L_cont", danglingContinue.getLabel());
     }
+
+    @Test
+    public void doesNotRelocateContinueWhenLabelDoesNotFallThroughToLoop() {
+        final WhileStatement outerLoop = new WhileStatement(new IdentifierExpression("outer"));
+        final LabelStatement nonTailLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_mid");
+        final ContinueStatement midContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_mid");
+        final ContinueStatement missingContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_missing");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        outerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nonTailLabel,
+                new ReturnStatement(Expression.MYSTERY_OFFSET),
+                midContinue,
+                missingContinue
+            )
+        );
+        method.setBody(new BlockStatement(outerLoop));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertSame("L_mid", midContinue.getLabel());
+        assertSame("L_missing", missingContinue.getLabel());
+    }
 }
