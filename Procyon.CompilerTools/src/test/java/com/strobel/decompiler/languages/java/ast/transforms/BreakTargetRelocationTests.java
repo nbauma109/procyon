@@ -7,16 +7,23 @@ import com.strobel.decompiler.languages.java.ast.SwitchSection;
 import com.strobel.decompiler.languages.java.ast.ReturnStatement;
 import com.strobel.decompiler.languages.java.ast.IfElseStatement;
 import com.strobel.decompiler.languages.java.ast.CaseLabel;
+import com.strobel.decompiler.languages.java.ast.ContinueStatement;
 import com.strobel.decompiler.languages.java.ast.Expression;
+import com.strobel.decompiler.languages.java.ast.GotoStatement;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.LabelStatement;
+import com.strobel.decompiler.languages.java.ast.LabeledStatement;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.PrimitiveExpression;
 import com.strobel.decompiler.languages.java.ast.SwitchStatement;
 import com.strobel.decompiler.languages.java.ast.WhileStatement;
 import org.junit.Test;
 
+import static com.strobel.core.CollectionUtilities.any;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 public class BreakTargetRelocationTests {
     @Test
@@ -80,5 +87,154 @@ public class BreakTargetRelocationTests {
         new BreakTargetRelocation(new DecompilerContext()).run(method);
 
         assertNull(trailingBreak.getParent());
+    }
+
+    @Test
+    public void inlinesAbruptTailWithOuterGotoInsteadOfInfiniteLoop() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final GotoStatement outerGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_outer");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final LabelStatement outerLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_outer");
+        final ReturnStatement ret = new ReturnStatement(Expression.MYSTERY_OFFSET);
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                outerGoto,
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(new BlockStatement(innerLoop, backwardGoto, outerLabel, ret));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(nestedLabel.getParent());
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+        assertTrue(any(method.getDescendantsAndSelf(), BreakStatement.class::isInstance));
+    }
+
+    @Test
+    public void doesNotInlineTailContainingUnlabeledLoopJump() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final ContinueStatement unlabeledContinue = new ContinueStatement(Expression.MYSTERY_OFFSET);
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(new BlockStatement(nestedLabel, unlabeledContinue));
+        method.setBody(new BlockStatement(innerLoop, backwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+
+        final WhileStatement breakLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement breakLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_break");
+        final BreakStatement unlabeledBreak = new BreakStatement(Expression.MYSTERY_OFFSET);
+        final GotoStatement breakBackwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_break");
+        final MethodDeclaration breakMethod = new MethodDeclaration();
+
+        breakLoop.setEmbeddedStatement(new BlockStatement(breakLabel, unlabeledBreak));
+        breakMethod.setBody(new BlockStatement(breakLoop, breakBackwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(breakMethod);
+
+        assertFalse(any(breakMethod.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
+
+    @Test
+    public void doesNotInlineTailWhenBackwardGotoParentIsNotBlock() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final IfElseStatement ifStmt = new IfElseStatement(new IdentifierExpression("flag"), backwardGoto);
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(new BlockStatement(innerLoop, ifStmt, new ReturnStatement(Expression.MYSTERY_OFFSET)));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
+
+    @Test
+    public void inlinesTailForBackwardGotoAndRelocatesRemainingForwardGoto() {
+        final GotoStatement forwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                new BreakStatement(Expression.MYSTERY_OFFSET, "L_outer"),
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(
+            new BlockStatement(
+                new LabeledStatement(
+                    "L_outer",
+                    new BlockStatement(forwardGoto, innerLoop, backwardGoto)
+                )
+            )
+        );
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(nestedLabel.getParent());
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
+
+    @Test
+    public void doesNotInlineTailWithLabeledBreakToEnclosingLoop() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabeledStatement labeledLoop = new LabeledStatement("L_loop", innerLoop);
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final BreakStatement labeledBreak = new BreakStatement(Expression.MYSTERY_OFFSET, "L_loop");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(new BlockStatement(nestedLabel, labeledBreak));
+        method.setBody(new BlockStatement(labeledLoop, backwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+        assertSame(innerLoop, labeledBreak.getParent().getParent());
+    }
+
+    @Test
+    public void doesNotStackOverflowOnSelfReferentialTail() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final IfElseStatement selfLoopIf = new IfElseStatement(
+            new IdentifierExpression("flag"),
+            new BlockStatement(new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail"))
+        );
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                selfLoopIf,
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(new BlockStatement(innerLoop, backwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
     }
 }

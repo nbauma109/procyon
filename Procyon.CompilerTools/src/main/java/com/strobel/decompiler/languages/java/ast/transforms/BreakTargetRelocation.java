@@ -25,6 +25,8 @@ import java.util.*;
 import static com.strobel.core.CollectionUtilities.*;
 
 public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
+    private Map<String, LabelInfo> _labels;
+
     public BreakTargetRelocation(final DecompilerContext context) {
         super(context);
     }
@@ -100,8 +102,15 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             }
         }
 
-        for (final LabelInfo labelInfo : labels.values()) {
-            run(labelInfo);
+        final Map<String, LabelInfo> oldLabels = _labels;
+        _labels = labels;
+        try {
+            for (final LabelInfo labelInfo : labels.values()) {
+                run(labelInfo);
+            }
+        }
+        finally {
+            _labels = oldLabels;
         }
 
         removeUnreachableBreaks(node);
@@ -391,6 +400,10 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         final AssessForLoopResult loopData = assessForLoop(commonAncestor, paths, label, labelInfo.gotoStatements);
         final boolean rewriteAsLoop = !loopData.continueStatements.isEmpty();
 
+        if (rewriteAsLoop && orderedNodes.getFirst() != label && inlineTailForBackwardGotos(label, labelInfo, loopData)) {
+            return;
+        }
+
         for (final AstNode node : orderedNodes) {
             node.remove();
             blockStatements.add((Statement) node);
@@ -642,6 +655,162 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         }
 
         return new AssessForLoopResult(loopEncountered, continueStatements, preexistingContinueStatements);
+    }
+
+    private boolean inlineTailForBackwardGotos(
+        final LabelStatement label,
+        final LabelInfo labelInfo,
+        final AssessForLoopResult loopData) {
+
+        if (!(label.getParent() instanceof BlockStatement)) {
+            return false;
+        }
+
+        final List<Statement> tailStatements = new ArrayList<>();
+
+        for (AstNode next = label.getNextSibling(); next != null; next = next.getNextSibling()) {
+            if (next instanceof Statement) {
+                tailStatements.add((Statement) next);
+            }
+        }
+
+        if (tailStatements.isEmpty() || !isAbrupt(lastOrDefault(tailStatements))) {
+            return false;
+        }
+
+        for (final GotoStatement gotoStatement : loopData.continueStatements) {
+            if (!(gotoStatement.getParent() instanceof BlockStatement)) {
+                return false;
+            }
+        }
+
+        if (!canCloneTail(tailStatements, labelInfo.name, loopData.continueStatements, _labels)) {
+            return false;
+        }
+
+        for (final GotoStatement gotoStatement : loopData.continueStatements) {
+            final BlockStatement gotoParent = (BlockStatement) gotoStatement.getParent();
+
+            for (final Statement tail : tailStatements) {
+                final Statement cloned = tail.clone();
+                gotoParent.insertChildBefore(gotoStatement, cloned, BlockStatement.STATEMENT_ROLE);
+                registerClonedGotos(cloned, _labels);
+            }
+
+            gotoStatement.remove();
+            labelInfo.gotoStatements.remove(gotoStatement);
+        }
+
+        if (labelInfo.gotoStatements.isEmpty()) {
+            label.remove();
+        }
+        else {
+            run(labelInfo);
+        }
+
+        return true;
+    }
+
+    private static boolean canCloneTail(
+        final List<Statement> statements,
+        final String sourceLabel,
+        final Collection<GotoStatement> continueStatements,
+        final Map<String, LabelInfo> labels) {
+
+        for (final Statement statement : statements) {
+            for (final AstNode node : statement.getDescendantsAndSelf()) {
+                if (!isCloneableTailNode(node, statement, sourceLabel, continueStatements, labels)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean isCloneableTailNode(
+        final AstNode node,
+        final Statement tailStatement,
+        final String sourceLabel,
+        final Collection<GotoStatement> continueStatements,
+        final Map<String, LabelInfo> labels) {
+
+        if (node instanceof BreakStatement) {
+            return hasEnclosingTargetLabel(node, ((BreakStatement) node).getLabel(), tailStatement, continueStatements);
+        }
+        if (node instanceof ContinueStatement) {
+            return hasEnclosingTargetLabel(node, ((ContinueStatement) node).getLabel(), tailStatement, continueStatements);
+        }
+        if (node instanceof GotoStatement) {
+            final String targetLabel = ((GotoStatement) node).getLabel();
+            if (StringUtilities.equals(targetLabel, sourceLabel)) {
+                return false;
+            }
+            final LabelInfo targetInfo = labels.get(targetLabel);
+            return targetInfo != null && targetInfo.label != null && targetInfo.label.getParent() != null;
+        }
+        return true;
+    }
+
+    private static boolean hasEnclosingTargetLabel(
+        final AstNode jump,
+        final String targetLabel,
+        final Statement tailStatement,
+        final Collection<GotoStatement> continueStatements) {
+
+        if (StringUtilities.isNullOrEmpty(targetLabel)) {
+            return false;
+        }
+
+        final LabeledStatement target = findEnclosingLabel(jump, targetLabel);
+
+        if (target == null) {
+            return false;
+        }
+
+        if (isAncestorOrSelf(tailStatement, target)) {
+            return true;
+        }
+
+        for (final GotoStatement gotoStatement : continueStatements) {
+            if (!isAncestorOrSelf(target, gotoStatement)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static LabeledStatement findEnclosingLabel(final AstNode start, final String label) {
+        for (AstNode current = start.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof LabeledStatement &&
+                StringUtilities.equals(((LabeledStatement) current).getLabel(), label)) {
+
+                return (LabeledStatement) current;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isAncestorOrSelf(final AstNode ancestor, final AstNode node) {
+        for (AstNode current = node; current != null; current = current.getParent()) {
+            if (current == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void registerClonedGotos(final AstNode root, final Map<String, LabelInfo> labels) {
+        for (final AstNode node : root.getDescendantsAndSelf()) {
+            if (node instanceof GotoStatement) {
+                final GotoStatement clonedGoto = (GotoStatement) node;
+                final LabelInfo targetInfo = labels.get(clonedGoto.getLabel());
+                if (targetInfo != null) {
+                    targetInfo.gotoStatements.add(clonedGoto);
+                }
+            }
+        }
     }
 
     private static boolean lookAhead(final AstNode start, final Set<AstNode> targets) {
