@@ -465,17 +465,25 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        input.forEach(this::acceptDirect);\n" +
             "        final List<T> copy = new ArrayList<>();\n" +
             "        bag.items.forEach(new ArrayList<>(copy)::add);\n" +
+            "        final Consumer<String> specialized = new Sample<String>()::acceptDirect;\n" +
+            "        specialized.accept(\"s\");\n" +
             "        return bag.items;\n" +
             "    }\n" +
+            "    static <S extends CharSequence> Object id(final S s) { return \"cs:\" + s; }\n" +
+            "    static Object id(final Object o) { return \"obj:\" + o; }\n" +
+            "    static <S> Object sink(final Function<S, Object> fn, final S value) { return fn.apply(value); }\n" +
+            "    static <N extends Number> N foo(final Function<N, Object> fn) { return null; }\n" +
             "    public static String run() {\n" +
             "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
             "        final Function<String, String> directNull = k -> null;\n" +
+            "        final Integer n = foo((Integer x) -> null);\n" +
+            "        final Object idResult = sink(Sample::id, \"x\");\n" +
             "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), false);\n" +
             "        final Holder<String> unmodHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), true);\n" +
             "        final List<String> list = new ArrayList<>();\n" +
             "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
             "        final List<String> bagged = new Sample<String>().collect(list);\n" +
-            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + n + idResult + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
             "    }\n" +
             "}\n";
 
