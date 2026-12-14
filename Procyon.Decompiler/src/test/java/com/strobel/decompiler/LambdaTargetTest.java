@@ -426,4 +426,51 @@ public class LambdaTargetTest extends RoundTripSupport {
         assertFalse(code, code.contains("->"));
         assertTrue(code, code.contains("computeIfAbsent"));
     }
+
+    @Test
+    public void preservesGenericReceiverAndInferredTargetTypes() throws Exception {
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.Stream;\n" +
+            "public class Sample<T> {\n" +
+            "    static final class Holder<V> {\n" +
+            "        final Function<String, V> fn;\n" +
+            "        Holder(final Function<String, V> fn) { this.fn = fn; }\n" +
+            "        static <V> Holder<V> on(final Function<String, V> fn) { return new Holder<>(fn); }\n" +
+            "        static <V> Holder<V> onMap(final Map<String, V> map) {\n" +
+            "            final Map<String, V> copy = new HashMap<>(map);\n" +
+            "            return on(copy::get);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    final class Bag {\n" +
+            "        final List<T> items = new ArrayList<>();\n" +
+            "        void add(final T item) { items.add(item); }\n" +
+            "    }\n" +
+            "    List<T> collect(final Collection<T> input) {\n" +
+            "        final Bag bag = new Bag();\n" +
+            "        input.forEach(bag::add);\n" +
+            "        return bag.items;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
+            "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"));\n" +
+            "        final List<String> list = new ArrayList<>();\n" +
+            "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
+            "        final List<String> bagged = new Sample<String>().collect(list);\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + mapHolder.fn.apply(\"k\") + bagged;\n" +
+            "    }\n" +
+            "}\n";
+
+        final String code = assertRoundTripsOf(
+            source,
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertFalse(code, code.contains("::"));
+    }
 }
