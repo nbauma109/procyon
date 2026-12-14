@@ -375,6 +375,9 @@ public class LambdaTargetTest extends RoundTripSupport {
             "import java.util.stream.Collector;\n" +
             "import java.util.stream.Collectors;\n" +
             "public class Sample {\n" +
+            "    static <T> ThreadLocal<T> passSecond(final int dummy, final java.util.function.Supplier<? extends T> supplier) {\n" +
+            "        return ThreadLocal.withInitial(supplier);\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Map<Character, List<String>> map = new HashMap<>();\n" +
             "        map.computeIfAbsent('a', k -> new ArrayList<>()).add(\"ok\");\n" +
@@ -391,6 +394,8 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            .orElse(\"\");\n" +
             "        final ThreadLocal<List<String>> local = ThreadLocal.withInitial(ArrayList::new);\n" +
             "        local.get().add(objStr);\n" +
+            "        final ThreadLocal<List<String>> second = passSecond(0, ArrayList::new);\n" +
+            "        second.get().addAll(local.get());\n" +
             "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
             "            StringBuilder::new,\n" +
             "            StringBuilder::append,\n" +
