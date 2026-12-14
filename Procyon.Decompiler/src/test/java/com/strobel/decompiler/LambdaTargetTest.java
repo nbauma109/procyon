@@ -445,7 +445,9 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        static <E> String useMethodTypeParam(final List<E> items) {\n" +
             "            final Supplier<Integer> s = new ArrayList<>(items)::size;\n" +
             "            final Supplier<Integer> emptySize = Collections.emptyMap()::size;\n" +
-            "            return String.valueOf(s.get() + emptySize.get());\n" +
+            "            final List<? extends Number> nums = Collections.singletonList(1);\n" +
+            "            final Supplier<Integer> numSize = nums::size;\n" +
+            "            return String.valueOf(s.get() + emptySize.get() + numSize.get());\n" +
             "        }\n" +
             "    }\n" +
             "    final class Bag {\n" +
@@ -455,6 +457,8 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    List<T> collect(final Collection<T> input) {\n" +
             "        final Bag bag = new Bag();\n" +
             "        input.forEach(bag::add);\n" +
+            "        final List<T> copy = new ArrayList<>();\n" +
+            "        bag.items.forEach(new ArrayList<>(copy)::add);\n" +
             "        return bag.items;\n" +
             "    }\n" +
             "    public static String run() {\n" +

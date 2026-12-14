@@ -1073,23 +1073,12 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final TypeReference wanted = parameters.get(targetIndex).getParameterType();
         final TypeReference resolvedWanted = resolvedParameterType(reference.target, targetIndex);
-        TypeReference genericWanted = null;
-
-        if (wanted.isGenericParameter()) {
-            genericWanted = wanted;
-        }
-        else if (resolvedWanted != null && resolvedWanted.isGenericParameter()) {
-            genericWanted = resolvedWanted;
-        }
+        final GenericParameter genericWanted = genericParameterOf(wanted, resolvedWanted);
 
         if (genericWanted != null) {
-            if (!MetadataHelper.isSameType(declared, genericWanted) &&
-                ((GenericParameter) genericWanted).getOwner() instanceof TypeReference &&
-                isGenericParameterInScope((GenericParameter) genericWanted)) {
-
-                return new CastExpression(makeType(genericWanted), argument);
-            }
-            return argument;
+            return shouldCastToGenericParameter(declared, genericWanted)
+                ? new CastExpression(makeType(genericWanted), argument)
+                : argument;
         }
 
         if (isSameErasure(declared, wanted)) {
@@ -1101,11 +1090,27 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         // Spelling out the parameter type selects the same overload as the method reference did.
-        if (!isSameErasure(expected, wanted) && (resolvedWanted == null || !resolvedWanted.isGenericParameter())) {
+        if (!isSameErasure(expected, wanted)) {
             argument = new CastExpression(makeType(MetadataHelper.erase(wanted)), argument);
         }
 
         return argument;
+    }
+
+    private static GenericParameter genericParameterOf(final TypeReference wanted, final TypeReference resolvedWanted) {
+        if (wanted.isGenericParameter()) {
+            return (GenericParameter) wanted;
+        }
+        if (resolvedWanted != null && resolvedWanted.isGenericParameter()) {
+            return (GenericParameter) resolvedWanted;
+        }
+        return null;
+    }
+
+    private boolean shouldCastToGenericParameter(final TypeReference declared, final GenericParameter genericWanted) {
+        return !MetadataHelper.isSameType(declared, genericWanted) &&
+               genericWanted.getOwner() instanceof TypeReference &&
+               isGenericParameterInScope(genericWanted);
     }
 
     private static TypeReference resolvedParameterType(final MethodReference target, final int targetIndex) {
