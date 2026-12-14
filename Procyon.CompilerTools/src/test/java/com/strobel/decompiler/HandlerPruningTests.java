@@ -2,7 +2,9 @@ package com.strobel.decompiler;
 
 import org.junit.Test;
 
+import java.io.Closeable;
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 
 import static org.junit.Assert.assertEquals;
@@ -138,6 +140,46 @@ public class HandlerPruningTests {
         assertFalse(method, method.contains("addSuppressed("));
         assertFalse(method, method.contains("catch (final Throwable"));
         assertTrue(method, method.contains("catch (final InterruptedException "));
+    }
+
+    /** An explicit close inside the catch's protected range may close twice if it throws. */
+    @Test
+    public void testExplicitCloseInProtectedRangeIsNotImplicitResourceCleanup() {
+        final String method = decompileMethod(ManualClose.class.getName().replace('.', '/'), "static int read(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains("resource.close();"));
+        assertTrue(method, method.indexOf("resource.close();") != method.lastIndexOf("resource.close();"));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    private static final class ManualClose {
+        static Closeable open(final Closeable input) {
+            return input;
+        }
+
+        static int read(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return 1;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
     }
 
     /** A narrowing cast in a thrown conditional is required even if its condition proves the cast safe. */
