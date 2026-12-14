@@ -101,7 +101,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         }
 
         for (final LabelInfo labelInfo : labels.values()) {
-            run(labelInfo);
+            run(labelInfo, labels);
         }
 
         removeUnreachableBreaks(node);
@@ -211,7 +211,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
     }
 
     @SuppressWarnings("ConstantConditions")
-    private void run(final LabelInfo labelInfo) {
+    private void run(final LabelInfo labelInfo, final Map<String, LabelInfo> labels) {
         assert labelInfo != null;
 
         final LabelStatement label = labelInfo.label;
@@ -391,7 +391,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         final AssessForLoopResult loopData = assessForLoop(commonAncestor, paths, label, labelInfo.gotoStatements);
         final boolean rewriteAsLoop = !loopData.continueStatements.isEmpty();
 
-        if (rewriteAsLoop && orderedNodes.getFirst() != label && inlineTailForBackwardGotos(label, labelInfo, loopData)) {
+        if (rewriteAsLoop && orderedNodes.getFirst() != label && inlineTailForBackwardGotos(label, labelInfo, loopData, labels)) {
             return;
         }
 
@@ -651,7 +651,8 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
     private boolean inlineTailForBackwardGotos(
         final LabelStatement label,
         final LabelInfo labelInfo,
-        final AssessForLoopResult loopData) {
+        final AssessForLoopResult loopData,
+        final Map<String, LabelInfo> labels) {
 
         if (!(label.getParent() instanceof BlockStatement)) {
             return false;
@@ -665,7 +666,7 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             }
         }
 
-        if (tailStatements.isEmpty() || !isAbrupt(lastOrDefault(tailStatements)) || containsUnlabeledLoopJump(tailStatements)) {
+        if (tailStatements.isEmpty() || !isAbrupt(lastOrDefault(tailStatements)) || !canCloneTail(tailStatements, labels)) {
             return false;
         }
 
@@ -679,7 +680,9 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             final BlockStatement gotoParent = (BlockStatement) gotoStatement.getParent();
 
             for (final Statement tail : tailStatements) {
-                gotoParent.insertChildBefore(gotoStatement, (Statement) tail.clone(), BlockStatement.STATEMENT_ROLE);
+                final Statement cloned = (Statement) tail.clone();
+                gotoParent.insertChildBefore(gotoStatement, cloned, BlockStatement.STATEMENT_ROLE);
+                registerClonedGotos(cloned, labels);
             }
 
             gotoStatement.remove();
@@ -690,25 +693,43 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             label.remove();
         }
         else {
-            run(labelInfo);
+            run(labelInfo, labels);
         }
 
         return true;
     }
 
-    private static boolean containsUnlabeledLoopJump(final List<Statement> statements) {
+    private static boolean canCloneTail(final List<Statement> statements, final Map<String, LabelInfo> labels) {
         for (final Statement statement : statements) {
             for (final AstNode node : statement.getDescendantsAndSelf()) {
                 if (node instanceof BreakStatement && StringUtilities.isNullOrEmpty(((BreakStatement) node).getLabel())) {
-                    return true;
+                    return false;
                 }
                 if (node instanceof ContinueStatement && StringUtilities.isNullOrEmpty(((ContinueStatement) node).getLabel())) {
-                    return true;
+                    return false;
+                }
+                if (node instanceof GotoStatement) {
+                    final LabelInfo targetInfo = labels.get(((GotoStatement) node).getLabel());
+                    if (targetInfo == null || targetInfo.label == null || targetInfo.label.getParent() == null) {
+                        return false;
+                    }
                 }
             }
         }
 
-        return false;
+        return true;
+    }
+
+    private static void registerClonedGotos(final AstNode root, final Map<String, LabelInfo> labels) {
+        for (final AstNode node : root.getDescendantsAndSelf()) {
+            if (node instanceof GotoStatement) {
+                final GotoStatement clonedGoto = (GotoStatement) node;
+                final LabelInfo targetInfo = labels.get(clonedGoto.getLabel());
+                if (targetInfo != null) {
+                    targetInfo.gotoStatements.add(clonedGoto);
+                }
+            }
+        }
     }
 
     private static boolean lookAhead(final AstNode start, final Set<AstNode> targets) {
