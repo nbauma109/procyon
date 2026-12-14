@@ -372,5 +372,14 @@ public class BreakTargetRelocationTests {
 
         assertSame("L_mid", midContinue.getLabel());
         assertSame("L_missing", missingContinue.getLabel());
+
+        final LabelStatement nonBlockLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_direct");
+        final ContinueStatement directContinue = new ContinueStatement(Expression.MYSTERY_OFFSET, "L_direct");
+        final WhileStatement directLoop = new WhileStatement(new IdentifierExpression("cond"));
+        directLoop.setEmbeddedStatement(nonBlockLabel);
+        final MethodDeclaration m2 = new MethodDeclaration();
+        m2.setBody(new BlockStatement(directLoop, directContinue));
+        new BreakTargetRelocation(new DecompilerContext()).run(m2);
+        assertSame("L_direct", directContinue.getLabel());
     }
 }
