@@ -85,8 +85,21 @@ public class CastThroughRawTypeTransform extends ContextTrackingVisitor<Void> {
             final TypeReference a = expected.get(i);
             final TypeReference b = actual.get(i);
 
+            if (a.isWildcardType()) {
+                if (b.isWildcardType()) {
+                    continue;
+                }
+                if (a.hasExtendsBound() && !MetadataHelper.isSubType(b, a.getExtendsBound())) {
+                    return true;
+                }
+                if (a.hasSuperBound() && !MetadataHelper.isSubType(a.getSuperBound(), b)) {
+                    return true;
+                }
+                continue;
+            }
+
             // javac may take a wildcard for anything within its bounds, and one type variable for another.
-            if (!a.isWildcardType() && !b.isWildcardType() && !(a.isGenericParameter() && b.isGenericParameter()) &&
+            if (!b.isWildcardType() && !(a.isGenericParameter() && b.isGenericParameter()) &&
                 !MetadataHelper.isSameType(a, b, true)) {
 
                 return true;

@@ -659,4 +659,54 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("return kind"));
     }
+
+    /** A cast from {@code List<A>} to {@code List<? extends B>} where A is not a subtype of B must go through raw {@code List}. */
+    @Test
+    public void castsThroughRawTypeWhenWildcardUpperBoundClashes() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings({\"unchecked\", \"rawtypes\"})\n" +
+            "    static int find(final List<String> items, final StringBuilder key) {\n" +
+            "        final Comparator<Object> cmp = new Comparator<Object>() {\n" +
+            "            @Override public int compare(final Object a, final Object b) {\n" +
+            "                return a.toString().compareTo(b.toString());\n" +
+            "            }\n" +
+            "        };\n" +
+            "        return Collections.binarySearch((List) items, key, cmp);\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        return find(Arrays.asList(\"a\", \"b\", \"c\"), new StringBuilder(\"b\"));\n" +
+            "    }\n" +
+            "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("binarySearch"));
+    }
+
+    /** An unreachable statement after an abrupt try-catch must be removed so javac accepts the output. */
+    @Test
+    public void removesUnreachableReturnAfterAbruptTryCatch() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.net.*;\n" +
+            "public class Sample {\n" +
+            "    static String locate(final String s) {\n" +
+            "        if (!s.startsWith(\"http://\") && !s.startsWith(\"https://\") && !s.startsWith(\"ftp://\")) {\n" +
+            "            return \"file:\" + s;\n" +
+            "        }\n" +
+            "        try {\n" +
+            "            return new URI(s).toString();\n" +
+            "        } catch (final URISyntaxException e) {\n" +
+            "            throw new IllegalArgumentException(e);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return locate(\"a.txt\") + \"|\" + locate(\"http://example.com\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("URISyntaxException"));
+    }
 }

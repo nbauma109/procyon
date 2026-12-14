@@ -131,15 +131,32 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             final AstNode node = nodes.get(i);
 
-            if ((node instanceof SwitchStatement || node instanceof IfElseStatement) &&
-                node.getNextSibling() instanceof BreakStatement &&
-                // The branches of an if statement are siblings too, but they are not one after the other.
-                node.getRole() == node.getNextSibling().getRole() &&
+            if ((node instanceof SwitchStatement || node instanceof IfElseStatement || node instanceof TryCatchStatement) &&
                 isAbrupt((Statement) node)) {
 
-                node.getNextSibling().remove();
+                AstNode next = node.getNextSibling();
+
+                // The branches of an if statement are siblings too, but they are not one after the other.
+                while (next instanceof Statement &&
+                       !(next instanceof LabelStatement) &&
+                       node.getRole() == next.getRole() &&
+                       !containsLabelStatement(next)) {
+
+                    final AstNode toRemove = next;
+                    next = next.getNextSibling();
+                    toRemove.remove();
+                }
             }
         }
+    }
+
+    private static boolean containsLabelStatement(final AstNode root) {
+        for (final AstNode descendant : root.getDescendantsAndSelf()) {
+            if (descendant instanceof LabelStatement) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean canCompleteNormally(final SwitchStatement statement) {
@@ -211,6 +228,22 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
 
             // Without an else branch, the statement completes when the condition is false.
             return isAbrupt(condition.getTrueStatement()) && isAbrupt(condition.getFalseStatement());
+        }
+
+        if (statement instanceof TryCatchStatement) {
+            final TryCatchStatement tryCatch = (TryCatchStatement) statement;
+
+            if (!isAbrupt(tryCatch.getTryBlock())) {
+                return false;
+            }
+
+            for (final CatchClause catchClause : tryCatch.getCatchClauses()) {
+                if (!isAbrupt(catchClause.getBody())) {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         return statement instanceof ReturnStatement ||
