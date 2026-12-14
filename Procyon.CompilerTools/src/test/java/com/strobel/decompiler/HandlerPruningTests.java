@@ -9,6 +9,7 @@ import java.net.URL;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -148,7 +149,7 @@ public class HandlerPruningTests {
         final String method = decompileMethod(ManualClose.class.getName().replace('.', '/'), "static int read(");
         assertFalse(method, method.contains("try ("));
         assertTrue(method, method.contains("resource.close();"));
-        assertTrue(method, method.indexOf("resource.close();") != method.lastIndexOf("resource.close();"));
+        assertNotEquals(method, method.indexOf("resource.close();"), method.lastIndexOf("resource.close();"));
         assertTrue(method, method.contains(".addSuppressed("));
     }
 

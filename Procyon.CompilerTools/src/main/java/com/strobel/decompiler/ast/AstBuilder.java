@@ -4569,67 +4569,99 @@ public final class AstBuilder {
                 return;
             }
 
+            if (!isStraightLineCleanup(first, last)) {
+                return;
+            }
+
+            final int handlerOffset = info.handler.getHandlerBlock().getFirstInstruction().getOffset();
+            final List<ExceptionHandler> protectedRanges = new ArrayList<>();
+
+            for (final ExceptionHandler original : _body.getExceptionHandlers()) {
+                if (original.isFinally() && original.getHandlerBlock().getFirstInstruction().getOffset() == handlerOffset) {
+                    protectedRanges.add(original);
+                }
+            }
+
+            if (protectedRanges.size() < 2) {
+                return;
+            }
+
+            for (final ExceptionHandler original : protectedRanges) {
+                removeCopyAtProtectedRangeEnd(info, original, first, last, count, forbiddenNodes);
+            }
+        }
+
+        private boolean isStraightLineCleanup(final Instruction first, final Instruction last) {
             for (Instruction p = first; p != null && p.getOffset() <= last.getOffset(); p = p.getNext()) {
                 if (_removed.contains(p) || p.getOpCode().isBranch() || p.getOpCode().isLeave() ||
                     p.getOpCode() == OpCode.INVOKEDYNAMIC || p.getOpCode() == OpCode.IINC ||
                     p.getOpCode() == OpCode.IINC_W) {
-                    return;
+                    return false;
                 }
             }
 
-            final int handlerOffset = info.handler.getHandlerBlock().getFirstInstruction().getOffset();
+            return true;
+        }
 
-            int protectedRangeCount = 0;
-            for (final ExceptionHandler original : _body.getExceptionHandlers()) {
-                if (original.isFinally() && original.getHandlerBlock().getFirstInstruction().getOffset() == handlerOffset) {
-                    ++protectedRangeCount;
-                }
-            }
+        private void removeCopyAtProtectedRangeEnd(
+            final HandlerInfo info,
+            final ExceptionHandler original,
+            final Instruction first,
+            final Instruction last,
+            final int count,
+            final Set<ControlFlowNode> forbiddenNodes) {
 
-            if (protectedRangeCount < 2) {
+            final Instruction candidate = _instructions.tryGetAtOffset(original.getTryBlock().getLastInstruction().getEndOffset());
+            final ControlFlowNode node = _nodeMap.get(candidate);
+
+            if (node == null || node.getStart() == candidate ||
+                forbiddenNodes.contains(node) || !info.tryNodes.contains(node) ||
+                !info.handler.getTryBlock().contains(candidate) ||
+                candidate.getPrevious() == null || candidate.getPrevious().getOffset() != original.getTryBlock().getLastInstruction().getOffset()) {
                 return;
             }
 
-            for (final ExceptionHandler original : _body.getExceptionHandlers()) {
-                if (!original.isFinally() || original.getHandlerBlock().getFirstInstruction().getOffset() != handlerOffset) {
-                    continue;
+            final Instruction end = matchCleanupCopy(candidate, node, first, last, count);
+
+            if (end != null) {
+                for (Instruction p = candidate; p != end; p = p.getNext()) {
+                    _removed.add(p);
                 }
+                _removed.add(end);
+            }
+        }
 
-                final Instruction candidate = _instructions.tryGetAtOffset(original.getTryBlock().getLastInstruction().getEndOffset());
-                final ControlFlowNode node = _nodeMap.get(candidate);
+        private Instruction matchCleanupCopy(
+            final Instruction candidate,
+            final ControlFlowNode node,
+            final Instruction first,
+            final Instruction last,
+            final int count) {
 
-                if (node == null || node.getStart() == candidate ||
-                    forbiddenNodes.contains(node) || !info.tryNodes.contains(node) ||
-                    !info.handler.getTryBlock().contains(candidate) ||
-                    candidate.getPrevious() == null || candidate.getPrevious().getOffset() != original.getTryBlock().getLastInstruction().getOffset()) {
-                    continue;
+            Instruction end = candidate;
+            Instruction template = first;
+
+            for (int i = 0; i < count; i++) {
+                if (end == null || template == null || _nodeMap.get(end) != node ||
+                    _removed.contains(end) || !sameCleanupInstruction(end, template)) {
+                    return null;
                 }
-
-                Instruction end = candidate;
-                Instruction template = first;
-                boolean exact = true;
-
-                for (int i = 0; i < count; i++) {
-                    if (end == null || template == null || _nodeMap.get(end) != node ||
-                        _removed.contains(end) || end.getOpCode() != template.getOpCode() ||
-                        ((end.getOpCode().isLoad() || end.getOpCode().isStore()) &&
-                         InstructionHelper.getLoadOrStoreSlot(end) != InstructionHelper.getLoadOrStoreSlot(template))) {
-                        exact = false;
-                        break;
-                    }
-                    if (i + 1 < count) {
-                        end = end.getNext();
-                        template = template.getNext();
-                    }
-                }
-
-                if (exact && template == last && opCodesMatch(last, end, count, _previous)) {
-                    for (Instruction p = candidate; p != end; p = p.getNext()) {
-                        _removed.add(p);
-                    }
-                    _removed.add(end);
+                if (i + 1 < count) {
+                    end = end.getNext();
+                    template = template.getNext();
                 }
             }
+
+            return template == last && opCodesMatch(last, end, count, _previous) ? end : null;
+        }
+
+        private static boolean sameCleanupInstruction(final Instruction candidate, final Instruction template) {
+            if (candidate.getOpCode() != template.getOpCode()) {
+                return false;
+            }
+
+            return !(candidate.getOpCode().isLoad() || candidate.getOpCode().isStore()) ||
+                   InstructionHelper.getLoadOrStoreSlot(candidate) == InstructionHelper.getLoadOrStoreSlot(template);
         }
 
         @SuppressWarnings("ConstantConditions")

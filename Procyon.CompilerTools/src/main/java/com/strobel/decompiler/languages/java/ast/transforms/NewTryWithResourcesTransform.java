@@ -478,31 +478,43 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 continue;
             }
 
-            final ReturnStatement ret = (ReturnStatement) n;
+            final Statement disposal = findReturnDisposal((ReturnStatement) n, body, guardedClose);
 
-            for (AstNode ancestor = ret.getParent(); ancestor != body; ancestor = ancestor.getParent()) {
-                if (ancestor.getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) {
-                    return false;
-                }
-            }
-
-            final Expression value = ret.getExpression();
-
-            if (!value.isNull() && !(value instanceof PrimitiveExpression || value instanceof NullReferenceExpression ||
-                value instanceof IdentifierExpression && value.getUserData(Keys.VARIABLE) != null)) {
+            if (disposal == null) {
                 return false;
             }
 
-            final Statement prev = ret.getPreviousStatement();
-
-            if (prev == null || prev.getParent() != ret.getParent() || !guardedClose.matches(prev)) {
-                return false;
-            }
-
-            disposals.add(prev);
+            disposals.add(disposal);
         }
 
         return !disposals.isEmpty();
+    }
+
+    private static Statement findReturnDisposal(
+        final ReturnStatement ret,
+        final BlockStatement body,
+        final Statement guardedClose) {
+
+        for (AstNode ancestor = ret.getParent(); ancestor != body; ancestor = ancestor.getParent()) {
+            if (ancestor.getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) {
+                return null;
+            }
+        }
+
+        final Expression value = ret.getExpression();
+
+        if (!value.isNull() && !(value instanceof PrimitiveExpression || value instanceof NullReferenceExpression ||
+            value instanceof IdentifierExpression && value.getUserData(Keys.VARIABLE) != null)) {
+            return null;
+        }
+
+        final Statement prev = ret.getPreviousStatement();
+
+        if (prev == null || prev.getParent() != ret.getParent() || !guardedClose.matches(prev)) {
+            return null;
+        }
+
+        return prev;
     }
 
     private boolean notEffectivelyFinal(final String resourceName, final BlockStatement scope, final Statement startingPoint) {
