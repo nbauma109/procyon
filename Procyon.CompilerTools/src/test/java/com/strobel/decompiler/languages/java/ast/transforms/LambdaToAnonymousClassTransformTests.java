@@ -61,11 +61,20 @@ public class LambdaToAnonymousClassTransformTests {
 
         assertTrue(transform.isTypeInScope(methodParam));
         assertFalse(transform.isGenericParameterInScope(otherMethodParam));
-        assertTrue(transform.isGenericParameterInScope(sameTypeParam));
+        assertFalse(transform.isGenericParameterInScope(sameTypeParam));
         assertFalse(transform.isGenericParameterInScope(orphanParam));
 
         context.setCurrentMethod(instanceMethod);
-        assertTrue(transform.isGenericParameterInScope(outerTypeParam));
+        assertTrue(transform.isGenericParameterInScope(sameTypeParam));
+        assertFalse(transform.isGenericParameterInScope(outerTypeParam));
+
+        final TypeDefinition hashMapDef = metadata.lookupType("java/util/HashMap").resolve();
+        final TypeDefinition keySetDef = metadata.lookupType("java/util/HashMap$KeySet").resolve();
+        context.setCurrentType(keySetDef);
+        context.setCurrentMethod(findMethod(keySetDef, "iterator", 0));
+        assertTrue(transform.isGenericParameterInScope(hashMapDef.getGenericParameters().get(0)));
+
+        context.setCurrentType(mapEntryDef);
 
         context.setCurrentMethod(staticEntryMethod);
         assertFalse(transform.isGenericParameterInScope(outerTypeParam));

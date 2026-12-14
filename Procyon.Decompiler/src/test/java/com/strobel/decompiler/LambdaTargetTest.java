@@ -473,17 +473,22 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static Object id(final Object o) { return \"obj:\" + o; }\n" +
             "    static <S> Object sink(final Function<S, Object> fn, final S value) { return fn.apply(value); }\n" +
             "    static <N extends Number> N foo(final Function<N, Object> fn) { return null; }\n" +
+            "    static <N extends Number, R> N fooFree(final Function<N, R> fn) { return null; }\n" +
             "    public static String run() {\n" +
             "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
             "        final Function<String, String> directNull = k -> null;\n" +
             "        final Integer n = foo((Integer x) -> null);\n" +
+            "        final Integer nFree = fooFree((Integer x) -> null);\n" +
+            "        final Sample raw = new Sample();\n" +
+            "        final Consumer<Object> rawAccept = raw::acceptDirect;\n" +
+            "        rawAccept.accept(\"r\");\n" +
             "        final Object idResult = sink(Sample::id, \"x\");\n" +
             "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), false);\n" +
             "        final Holder<String> unmodHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), true);\n" +
             "        final List<String> list = new ArrayList<>();\n" +
             "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
             "        final List<String> bagged = new Sample<String>().collect(list);\n" +
-            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + n + idResult + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + n + nFree + idResult + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
             "    }\n" +
             "}\n";
 
