@@ -438,9 +438,14 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final Function<String, V> fn;\n" +
             "        Holder(final Function<String, V> fn) { this.fn = fn; }\n" +
             "        static <V> Holder<V> on(final Function<String, V> fn) { return new Holder<>(fn); }\n" +
-            "        static <V> Holder<V> onMap(final Map<String, V> map) {\n" +
+            "        static <V> Holder<V> onMap(final Map<String, V> map, final boolean empty) {\n" +
             "            final Map<String, V> copy = new HashMap<>(map);\n" +
-            "            return on(copy::get);\n" +
+            "            return empty ? on(Collections.singletonMap(\"k\", map.get(\"k\"))::get) : on(copy::get);\n" +
+            "        }\n" +
+            "        static <E> String useMethodTypeParam(final List<E> items) {\n" +
+            "            final Supplier<Integer> s = new ArrayList<>(items)::size;\n" +
+            "            final Supplier<Integer> emptySize = Collections.emptyMap()::size;\n" +
+            "            return String.valueOf(s.get() + emptySize.get());\n" +
             "        }\n" +
             "    }\n" +
             "    final class Bag {\n" +
@@ -454,11 +459,12 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    }\n" +
             "    public static String run() {\n" +
             "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
-            "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"));\n" +
+            "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), false);\n" +
+            "        final Holder<String> unmodHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), true);\n" +
             "        final List<String> list = new ArrayList<>();\n" +
             "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
             "        final List<String> bagged = new Sample<String>().collect(list);\n" +
-            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + mapHolder.fn.apply(\"k\") + bagged;\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
             "    }\n" +
             "}\n";
 

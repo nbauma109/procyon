@@ -1072,24 +1072,20 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final TypeReference wanted = parameters.get(targetIndex).getParameterType();
-        final MethodDefinition resolvedTarget = reference.target.resolve();
-        final ParameterDefinition resolvedParam = resolvedTarget != null && targetIndex < resolvedTarget.getParameters().size()
-                                                  ? resolvedTarget.getParameters().get(targetIndex)
-                                                  : null;
-        final TypeReference genericWanted = wanted.isGenericParameter()
-                                          ? wanted
-                                          : resolvedParam != null && resolvedParam.getParameterType().isGenericParameter()
-                                            ? resolvedParam.getParameterType()
-                                            : null;
+        final TypeReference resolvedWanted = resolvedParameterType(reference.target, targetIndex);
+        TypeReference genericWanted = null;
+
+        if (wanted.isGenericParameter()) {
+            genericWanted = wanted;
+        }
+        else if (resolvedWanted != null && resolvedWanted.isGenericParameter()) {
+            genericWanted = resolvedWanted;
+        }
 
         if (genericWanted != null) {
-            final IGenericParameterProvider owner = ((GenericParameter) genericWanted).getOwner();
-            if (owner instanceof TypeReference &&
-                !MetadataHelper.isSameType(declared, genericWanted) &&
-                context.getCurrentMethod() != null &&
-                !context.getCurrentMethod().isStatic() &&
-                (MetadataResolver.areEquivalent(context.getCurrentType(), (TypeReference) owner) ||
-                 MetadataHelper.isEnclosedBy(context.getCurrentType(), (TypeReference) owner))) {
+            if (!MetadataHelper.isSameType(declared, genericWanted) &&
+                ((GenericParameter) genericWanted).getOwner() instanceof TypeReference &&
+                isGenericParameterInScope((GenericParameter) genericWanted)) {
 
                 return new CastExpression(makeType(genericWanted), argument);
             }
@@ -1105,13 +1101,19 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         // Spelling out the parameter type selects the same overload as the method reference did.
-        if (!isSameErasure(expected, wanted) &&
-            (resolvedParam == null || !resolvedParam.getParameterType().isGenericParameter())) {
-
+        if (!isSameErasure(expected, wanted) && (resolvedWanted == null || !resolvedWanted.isGenericParameter())) {
             argument = new CastExpression(makeType(MetadataHelper.erase(wanted)), argument);
         }
 
         return argument;
+    }
+
+    private static TypeReference resolvedParameterType(final MethodReference target, final int targetIndex) {
+        final MethodDefinition resolved = target.resolve();
+        if (resolved != null && targetIndex < resolved.getParameters().size()) {
+            return resolved.getParameters().get(targetIndex).getParameterType();
+        }
+        return null;
     }
 
     private static boolean isStable(final Expression receiver) {
@@ -1164,18 +1166,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
     private boolean isTypeInScope(final TypeReference type) {
         if (type.isGenericParameter()) {
-            final IGenericParameterProvider owner = ((GenericParameter) type).getOwner();
-            if (owner instanceof MethodReference) {
-                return context.getCurrentMethod() != null &&
-                       context.getCurrentMethod().equals(((MethodReference) owner).resolve());
-            }
-            if (owner instanceof TypeReference) {
-                return context.getCurrentType() != null &&
-                       (MetadataResolver.areEquivalent(context.getCurrentType(), (TypeReference) owner) ||
-                        (context.getCurrentMethod() != null && !context.getCurrentMethod().isStatic() &&
-                         MetadataHelper.isEnclosedBy(context.getCurrentType(), (TypeReference) owner)));
-            }
-            return false;
+            return isGenericParameterInScope((GenericParameter) type);
         }
         if (type instanceof IGenericInstance) {
             for (final TypeReference arg : ((IGenericInstance) type).getTypeArguments()) {
@@ -1185,6 +1176,21 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             }
         }
         return !type.isWildcardType() && !type.isCompoundType() && !(type instanceof ICapturedType);
+    }
+
+    private boolean isGenericParameterInScope(final GenericParameter parameter) {
+        final IGenericParameterProvider owner = parameter.getOwner();
+        if (owner instanceof MethodReference) {
+            return context.getCurrentMethod() != null &&
+                   context.getCurrentMethod().equals(((MethodReference) owner).resolve());
+        }
+        if (owner instanceof TypeReference && context.getCurrentType() != null) {
+            final TypeReference ownerType = (TypeReference) owner;
+            return MetadataResolver.areEquivalent(context.getCurrentType(), ownerType) ||
+                   (context.getCurrentMethod() != null && !context.getCurrentMethod().isStatic() &&
+                    MetadataHelper.isEnclosedBy(context.getCurrentType(), ownerType));
+        }
+        return false;
     }
 
     private static InstanceInitializer nullCheck(final Expression receiver) {
