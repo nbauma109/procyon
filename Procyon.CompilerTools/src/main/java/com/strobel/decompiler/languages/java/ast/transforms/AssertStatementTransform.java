@@ -34,6 +34,7 @@ import static com.strobel.core.CollectionUtilities.*;
 public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
     private static final String ASSERTIONS_DISABLED_CHECK_NAME = "assertionsDisabledCheck";
     private static final String ASSERTIONS_DISABLED_FIELD_NAME = "$assertionsDisabled";
+    private static final String CONDITION_NAME = "condition";
     private static final String MESSAGE_NAME = "message";
 
     public AssertStatementTransform(final DecompilerContext context) {
@@ -62,7 +63,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
                                 true
                             ).toExpression(),
                             BinaryOperatorType.LOGICAL_OR,
-                            new AnyNode("condition").toExpression()
+                            new AnyNode(CONDITION_NAME).toExpression()
                         ),
                         new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME)
                     ).toExpression()
@@ -97,7 +98,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
         WHILE_ASSERT_CONDITION_PATTERN = new BinaryOperatorExpression(
             new TypeReferenceExpression(Expression.MYSTERY_OFFSET, new SimpleType(Pattern.ANY_STRING)).member(ASSERTIONS_DISABLED_FIELD_NAME),
             BinaryOperatorType.LOGICAL_OR,
-            new AnyNode("condition").toExpression()
+            new AnyNode(CONDITION_NAME).toExpression()
         );
 
         THROW_ASSERTION_ERROR_PATTERN = new ThrowStatement(
@@ -172,7 +173,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             return;
         }
 
-        final Expression condition = firstOrDefault(conditionMatch.<Expression>get("condition"));
+        final Expression condition = firstOrDefault(conditionMatch.<Expression>get(CONDITION_NAME));
         if (condition == null) {
             return;
         }
@@ -295,7 +296,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
 
         final Expression assertionsDisabledCheck = firstOrDefault(m.<Expression>get(ASSERTIONS_DISABLED_CHECK_NAME));
 
-        Expression condition = firstOrDefault(m.<Expression>get("condition"));
+        Expression condition = firstOrDefault(m.<Expression>get(CONDITION_NAME));
 
         if (condition == null) {
             condition = firstOrDefault(m.<Expression>get("invertedCondition"));

@@ -119,32 +119,36 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
 
     private static void relocateDanglingContinues(final AstNode method, final Map<String, LabelInfo> labels) {
         for (final AstNode node : method.getDescendantsAndSelf()) {
-            if (!(node instanceof ContinueStatement)) {
-                continue;
+            if (node instanceof ContinueStatement) {
+                relocateDanglingContinue((ContinueStatement) node, labels);
             }
+        }
+    }
 
-            final ContinueStatement continueStatement = (ContinueStatement) node;
-            final String labelName = continueStatement.getLabel();
+    private static void relocateDanglingContinue(
+        final ContinueStatement continueStatement,
+        final Map<String, LabelInfo> labels) {
 
-            if (StringUtilities.isNullOrEmpty(labelName) || findEnclosingLabel(continueStatement, labelName) != null) {
-                continue;
-            }
+        final String labelName = continueStatement.getLabel();
 
-            final LabelInfo labelInfo = labels.get(labelName);
-            if (labelInfo == null || labelInfo.label == null || labelInfo.label.getParent() == null) {
-                continue;
-            }
+        if (StringUtilities.isNullOrEmpty(labelName) || findEnclosingLabel(continueStatement, labelName) != null) {
+            return;
+        }
 
-            final AstNode loop = findFallThroughLoop(labelInfo.label);
-            if (loop == null || !isAncestorOrSelf(loop, continueStatement)) {
-                continue;
-            }
+        final LabelInfo labelInfo = labels.get(labelName);
+        if (labelInfo == null || labelInfo.label == null || labelInfo.label.getParent() == null) {
+            return;
+        }
 
-            continueStatement.setLabel(ensureLoopLabel(loop, labelName));
+        final AstNode loop = findFallThroughLoop(labelInfo.label);
+        if (loop == null || !isAncestorOrSelf(loop, continueStatement)) {
+            return;
+        }
 
-            if (labelInfo.gotoStatements.isEmpty()) {
-                labelInfo.label.remove();
-            }
+        continueStatement.setLabel(ensureLoopLabel(loop, labelName));
+
+        if (labelInfo.gotoStatements.isEmpty()) {
+            labelInfo.label.remove();
         }
     }
 
