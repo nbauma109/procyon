@@ -453,22 +453,25 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    final class Bag {\n" +
             "        final List<T> items = new ArrayList<>();\n" +
             "        void add(final T item) { items.add(item); }\n" +
+            "        <X> void acceptAny(final X item) {}\n" +
             "    }\n" +
             "    List<T> collect(final Collection<T> input) {\n" +
             "        final Bag bag = new Bag();\n" +
             "        input.forEach(bag::add);\n" +
+            "        input.forEach(bag::acceptAny);\n" +
             "        final List<T> copy = new ArrayList<>();\n" +
             "        bag.items.forEach(new ArrayList<>(copy)::add);\n" +
             "        return bag.items;\n" +
             "    }\n" +
             "    public static String run() {\n" +
             "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
+            "        final Function<String, String> directNull = k -> null;\n" +
             "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), false);\n" +
             "        final Holder<String> unmodHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), true);\n" +
             "        final List<String> list = new ArrayList<>();\n" +
             "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
             "        final List<String> bagged = new Sample<String>().collect(list);\n" +
-            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
             "    }\n" +
             "}\n";
 
