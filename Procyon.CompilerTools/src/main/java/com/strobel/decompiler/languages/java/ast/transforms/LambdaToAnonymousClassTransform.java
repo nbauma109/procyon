@@ -269,20 +269,18 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
         final MemberReference resolvedTarget = target != null ? target : invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
 
-        if (!(resolvedTarget instanceof MethodReference)) {
-            return false;
-        }
+        if (resolvedTarget instanceof MethodReference) {
+            final List<ParameterDefinition> params = ((MethodReference) resolvedTarget).getParameters();
+            int argIndex = 0;
 
-        final List<ParameterDefinition> params = ((MethodReference) resolvedTarget).getParameters();
-        int argIndex = 0;
-
-        for (final Expression arg : invocation.getArguments()) {
-            if (arg == node) {
-                final TypeReference paramType = argIndex < params.size() ? params.get(argIndex).getParameterType() : null;
-                return paramType instanceof IGenericInstance &&
-                       com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
+            for (final Expression arg : invocation.getArguments()) {
+                if (arg == node && argIndex < params.size()) {
+                    final TypeReference paramType = params.get(argIndex).getParameterType();
+                    return paramType instanceof IGenericInstance &&
+                           com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
+                }
+                argIndex++;
             }
-            argIndex++;
         }
 
         return false;

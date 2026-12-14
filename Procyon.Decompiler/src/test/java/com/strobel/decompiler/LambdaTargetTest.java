@@ -378,6 +378,9 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static <T> ThreadLocal<T> passSecond(final int dummy, final java.util.function.Supplier<? extends T> supplier) {\n" +
             "        return ThreadLocal.withInitial(supplier);\n" +
             "    }\n" +
+            "    static java.util.function.Supplier<List<String>> pickSupplier() {\n" +
+            "        return ArrayList::new;\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Map<Character, List<String>> map = new HashMap<>();\n" +
             "        map.computeIfAbsent('a', k -> new ArrayList<>()).add(\"ok\");\n" +
@@ -396,6 +399,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        local.get().put(objStr, collected);\n" +
             "        final ThreadLocal<IdentityHashMap<String, List<String>>> second = passSecond(0, IdentityHashMap::new);\n" +
             "        second.get().putAll(local.get());\n" +
+            "        pickSupplier().get().addAll(collected);\n" +
             "        final Collector<String, StringBuilder, String> collector = Collector.of(\n" +
             "            StringBuilder::new,\n" +
             "            StringBuilder::append,\n" +
