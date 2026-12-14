@@ -12,6 +12,7 @@ import com.strobel.decompiler.languages.java.ast.Expression;
 import com.strobel.decompiler.languages.java.ast.GotoStatement;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.LabelStatement;
+import com.strobel.decompiler.languages.java.ast.LabeledStatement;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.PrimitiveExpression;
 import com.strobel.decompiler.languages.java.ast.SwitchStatement;
@@ -179,7 +180,58 @@ public class BreakTargetRelocationTests {
                 new ReturnStatement(Expression.MYSTERY_OFFSET)
             )
         );
-        method.setBody(new BlockStatement(forwardGoto, innerLoop, backwardGoto));
+        method.setBody(
+            new BlockStatement(
+                new LabeledStatement(
+                    "L_outer",
+                    new BlockStatement(forwardGoto, innerLoop, backwardGoto)
+                )
+            )
+        );
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(nestedLabel.getParent());
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
+
+    @Test
+    public void doesNotInlineTailWithLabeledBreakToEnclosingLoop() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabeledStatement labeledLoop = new LabeledStatement("L_loop", innerLoop);
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final BreakStatement labeledBreak = new BreakStatement(Expression.MYSTERY_OFFSET, "L_loop");
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(new BlockStatement(nestedLabel, labeledBreak));
+        method.setBody(new BlockStatement(labeledLoop, backwardGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+        assertSame(innerLoop, labeledBreak.getParent().getParent());
+    }
+
+    @Test
+    public void doesNotStackOverflowOnSelfReferentialTail() {
+        final WhileStatement innerLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final LabelStatement nestedLabel = new LabelStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final IfElseStatement selfLoopIf = new IfElseStatement(
+            new IdentifierExpression("flag"),
+            new BlockStatement(new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail"))
+        );
+        final GotoStatement backwardGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_tail");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        innerLoop.setEmbeddedStatement(
+            new BlockStatement(
+                nestedLabel,
+                selfLoopIf,
+                new ReturnStatement(Expression.MYSTERY_OFFSET)
+            )
+        );
+        method.setBody(new BlockStatement(innerLoop, backwardGoto));
 
         new BreakTargetRelocation(new DecompilerContext()).run(method);
 
