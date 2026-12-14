@@ -321,7 +321,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return -1;
     }
 
-    private static boolean isReturnParamConstrained(
+    static boolean isReturnParamConstrained(
         final MethodReference method,
         final int argIndex,
         final GenericParameter returnParam) {
@@ -341,7 +341,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return false;
     }
 
-    private static boolean containsGenericParameter(final TypeReference type, final GenericParameter target) {
+    static boolean containsGenericParameter(final TypeReference type, final GenericParameter target) {
         if (type == null) {
             return false;
         }
@@ -1185,7 +1185,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return reference.target;
     }
 
-    private static GenericParameter genericParameterOf(
+    static GenericParameter genericParameterOf(
         final MethodReference target,
         final TypeReference wanted,
         final TypeReference resolvedWanted) {

@@ -122,4 +122,51 @@ public class LambdaToAnonymousClassTransformTests {
         };
         assertNull(LambdaToAnonymousClassTransform.resolvedParameterType(unresolved, 0));
     }
+
+    @Test
+    public void detectsConstrainedReturnParameters() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final TypeDefinition collectionsDef = metadata.lookupType("java/util/Collections").resolve();
+        final MethodDefinition emptyList = findMethod(collectionsDef, "emptyList", 0);
+        final GenericParameter listParam = emptyList.getGenericParameters().get(0);
+
+        assertFalse(LambdaToAnonymousClassTransform.containsGenericParameter(null, listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(listParam, listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(WildcardType.makeExtends(listParam), listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(WildcardType.makeSuper(listParam), listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(listParam.makeArrayType(), listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(listDef.makeGenericType(listParam), listParam));
+        final TypeReference stringType = metadata.lookupType("java/lang/String");
+        assertFalse(LambdaToAnonymousClassTransform.containsGenericParameter(stringType, listParam));
+
+        final GenericParameter classParam = listDef.getGenericParameters().get(0);
+        assertTrue(LambdaToAnonymousClassTransform.isReturnParamConstrained(emptyList, 0, classParam));
+        assertTrue(LambdaToAnonymousClassTransform.isReturnParamConstrained(emptyList, 0, listParam));
+
+        final MethodDefinition maxMethod = findMethod(collectionsDef, "max", 1);
+        final GenericParameter boundedParam = maxMethod.getGenericParameters().get(0);
+        assertTrue(LambdaToAnonymousClassTransform.isReturnParamConstrained(emptyList, 0, boundedParam));
+
+        final MethodDefinition swapMethod = findMethod(collectionsDef, "swap", 3);
+        assertFalse(LambdaToAnonymousClassTransform.isReturnParamConstrained(swapMethod, 0, listParam));
+    }
+
+    @Test
+    public void selectsGenericParameterRespectingSpecialization() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final MethodDefinition addOne = findMethod(listDef, "add", 1);
+        final GenericParameter listParam = listDef.getGenericParameters().get(0);
+        final TypeReference stringType = metadata.lookupType("java/lang/String");
+        final MethodReference specializedAdd = com.strobel.assembler.metadata.MetadataHelper.asMemberOf(
+            addOne,
+            listDef.makeGenericType(stringType)
+        );
+
+        assertNotNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, listParam, listParam));
+        assertNotNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, BuiltinTypes.Object, listParam));
+        assertNull(LambdaToAnonymousClassTransform.genericParameterOf(specializedAdd, stringType, listParam));
+        assertNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, BuiltinTypes.Object, BuiltinTypes.Object));
+    }
 }
