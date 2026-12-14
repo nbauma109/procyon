@@ -3,6 +3,10 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.BlockStatement;
 import com.strobel.decompiler.languages.java.ast.BreakStatement;
+import com.strobel.decompiler.languages.java.ast.CatchClause;
+import com.strobel.decompiler.languages.java.ast.ExpressionStatement;
+import com.strobel.decompiler.languages.java.ast.ThrowStatement;
+import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import com.strobel.decompiler.languages.java.ast.SwitchSection;
 import com.strobel.decompiler.languages.java.ast.ReturnStatement;
 import com.strobel.decompiler.languages.java.ast.IfElseStatement;
@@ -236,5 +240,62 @@ public class BreakTargetRelocationTests {
         new BreakTargetRelocation(new DecompilerContext()).run(method);
 
         assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+    }
+
+    @Test
+    public void removesUnreachableReturnAfterAbruptTryCatch() {
+        final TryCatchStatement tryCatch = new TryCatchStatement(Expression.MYSTERY_OFFSET);
+        tryCatch.setTryBlock(new BlockStatement(new ReturnStatement(Expression.MYSTERY_OFFSET)));
+        final CatchClause catchClause = new CatchClause(new BlockStatement(new ThrowStatement(new IdentifierExpression("e"))));
+        tryCatch.getCatchClauses().add(catchClause);
+
+        final ReturnStatement unreachableReturn = new ReturnStatement(Expression.MYSTERY_OFFSET);
+        final MethodDeclaration method = new MethodDeclaration();
+        method.setBody(new BlockStatement(tryCatch, unreachableReturn));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertNull(unreachableReturn.getParent());
+    }
+
+    @Test
+    public void keepsTrailingStatementWhenTryOrCatchCanCompleteNormally() {
+        final TryCatchStatement normalTry = new TryCatchStatement(Expression.MYSTERY_OFFSET);
+        normalTry.setTryBlock(new BlockStatement(new ExpressionStatement(new IdentifierExpression("x"))));
+        normalTry.getCatchClauses().add(new CatchClause(new BlockStatement(new ThrowStatement(new IdentifierExpression("e")))));
+
+        final ReturnStatement reachableAfterTry = new ReturnStatement(Expression.MYSTERY_OFFSET);
+        final MethodDeclaration m1 = new MethodDeclaration();
+        m1.setBody(new BlockStatement(normalTry, reachableAfterTry));
+        new BreakTargetRelocation(new DecompilerContext()).run(m1);
+        assertSame(m1.getBody(), reachableAfterTry.getParent());
+
+        final TryCatchStatement normalCatch = new TryCatchStatement(Expression.MYSTERY_OFFSET);
+        normalCatch.setTryBlock(new BlockStatement(new ReturnStatement(Expression.MYSTERY_OFFSET)));
+        normalCatch.getCatchClauses().add(new CatchClause(new BlockStatement(new ExpressionStatement(new IdentifierExpression("x")))));
+
+        final ReturnStatement reachableAfterCatch = new ReturnStatement(Expression.MYSTERY_OFFSET);
+        final MethodDeclaration m2 = new MethodDeclaration();
+        m2.setBody(new BlockStatement(normalCatch, reachableAfterCatch));
+        new BreakTargetRelocation(new DecompilerContext()).run(m2);
+        assertSame(m2.getBody(), reachableAfterCatch.getParent());
+    }
+
+    @Test
+    public void keepsTrailingStatementContainingLabelAfterAbruptTryCatch() {
+        final TryCatchStatement tryCatch = new TryCatchStatement(Expression.MYSTERY_OFFSET);
+        tryCatch.setTryBlock(new BlockStatement(new ReturnStatement(Expression.MYSTERY_OFFSET)));
+        tryCatch.getCatchClauses().add(new CatchClause(new BlockStatement(new ThrowStatement(new IdentifierExpression("e")))));
+
+        final BlockStatement labeledBlock = new BlockStatement(
+            new LabelStatement(Expression.MYSTERY_OFFSET, "L_target"),
+            new ReturnStatement(Expression.MYSTERY_OFFSET)
+        );
+        final MethodDeclaration method = new MethodDeclaration();
+        method.setBody(new BlockStatement(tryCatch, labeledBlock));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertSame(method.getBody(), labeledBlock.getParent());
     }
 }
