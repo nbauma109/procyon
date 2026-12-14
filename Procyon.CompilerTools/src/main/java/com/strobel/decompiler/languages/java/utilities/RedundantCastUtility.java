@@ -1099,6 +1099,20 @@ public final class RedundantCastUtility {
 
             final AstNode parent = skipParenthesesUp(cast.getParent());
 
+            // A thrown conditional has no target type.  Dropping a narrowing cast on a branch
+            // can widen the checked exception type (e.g. IOException to Exception in a multi-catch).
+            AstNode result = skipParenthesesUp(cast);
+
+            while (result.getParent() instanceof ConditionalExpression &&
+                   ((ConditionalExpression) result.getParent()).getCondition() != result) {
+                result = skipParenthesesUp(result.getParent());
+            }
+
+            if (result != cast && result.getParent() instanceof ThrowStatement &&
+                !MetadataHelper.isAssignableFrom(castType, opType)) {
+                return true;
+            }
+
             TypeReference binaryTypeAfterRemoval = null;
 
             if (parent instanceof BinaryOperatorExpression) {

@@ -16,8 +16,11 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.ir.ExceptionHandler;
+import com.strobel.assembler.ir.Instruction;
 import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.LanguageFeature;
+import com.strobel.assembler.metadata.MethodBody;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.StringUtilities;
@@ -26,6 +29,9 @@ import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.*;
 import com.strobel.decompiler.semantics.ResolveResult;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static com.strobel.core.CollectionUtilities.*;
 import static com.strobel.core.Comparer.coalesce;
@@ -232,12 +238,29 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             m = Match.createNew();
             m.add(RESOURCE_NAME, resource);
 
-            if (!_tryPattern.matches(node, m)) {
-                return null;
+            final List<Statement> returnDisposals = new ArrayList<>();
+            final boolean normalPattern = _tryPattern.matches(node, m);
+
+            if (!normalPattern) {
+                m = Match.createNew();
+                m.add(RESOURCE_NAME, resource);
+
+                if (node.getCatchClauses().size() != 1 || !node.getFinallyBlock().isNull() ||
+                    !node.getDeclaredResources().isEmpty() || !node.getExternalResources().isEmpty() ||
+                    !_tryPattern.getCatchClauses().firstOrNullObject().matches(node.getCatchClauses().firstOrNullObject(), m) ||
+                    !(node.getCatchClauses().firstOrNullObject().getBody().getStatements().firstOrNullObject() instanceof IfElseStatement) ||
+                    !findReturnDisposals(node.getTryBlock(), resource, returnDisposals)) {
+                    return null;
+                }
             }
 
             if (initResource != null && _resourceDeclaration.matches(initResource, m)) {
                 declaration = firstOrDefault(skip(m.<AstNode>get(RESOURCE_NAME), 1));
+
+                if (!normalPattern && !isResourceDeclaration(declaration, resource.getIdentifier())) {
+                    return null;
+                }
+
                 isParameter = false;
             }
             else {
@@ -285,7 +308,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 return null;
             }
 
-            final BlockStatement tryContent = first(m.<BlockStatement>get("tryContent"));
+            final BlockStatement tryContent = normalPattern ? first(m.<BlockStatement>get("tryContent")) : node.getTryBlock();
             final IdentifierExpression caughtException = first(m.<IdentifierExpression>get(ERROR_NAME));
             final IdentifierExpression innerError = first(m.<IdentifierExpression>get("innerError"));
 
@@ -296,6 +319,10 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                                                                 clause -> StringUtilities.equals(innerError.getIdentifier(), clause.getVariableName()));
 
             if (caughtParent == null || innerErrorParent == null || !caughtParent.isAncestorOf(innerErrorParent)) {
+                return null;
+            }
+
+            if (!normalPattern && !closesOutsideProtectedRanges(caughtParent, returnDisposals)) {
                 return null;
             }
 
@@ -345,6 +372,10 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
             caughtParent.remove();
 
+            for (final Statement disposal : returnDisposals) {
+                disposal.remove();
+            }
+
             final AstNode resourceDisposal = firstOrDefault(m.<AstNode>get(RESOURCE_DISPOSAL_NAME));
 
             if (resourceDisposal != null) {
@@ -358,6 +389,120 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         }
 
         return null;
+    }
+
+    /** A normal close must not be protected by the resource's own suppression handler. */
+    private boolean closesOutsideProtectedRanges(final CatchClause handler, final List<Statement> disposals) {
+        final MethodBody body = context.getCurrentMethod() != null ? context.getCurrentMethod().getBody() : null;
+
+        if (body == null) {
+            return false;
+        }
+
+        final Instruction exceptionalClose = closeInstruction(body, handler);
+
+        if (exceptionalClose == null) {
+            return false;
+        }
+
+        final List<ExceptionHandler> ranges = new ArrayList<>();
+
+        for (final ExceptionHandler h : body.getExceptionHandlers()) {
+            if (h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
+                h.getHandlerBlock().contains(exceptionalClose)) {
+                ranges.add(h);
+            }
+        }
+
+        if (ranges.isEmpty()) {
+            return false;
+        }
+
+        for (final Statement disposal : disposals) {
+            final Instruction close = closeInstruction(body, disposal);
+
+            if (close == null || any(ranges, h -> h.getTryBlock().contains(close))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static Instruction closeInstruction(final MethodBody body, final AstNode node) {
+        for (final AstNode n : node.getDescendants()) {
+            if (n instanceof InvocationExpression) {
+                final InvocationExpression invocation = (InvocationExpression) n;
+
+                if (invocation.getTarget() instanceof MemberReferenceExpression &&
+                    CLOSE_NAME.equals(((MemberReferenceExpression) invocation.getTarget()).getMemberName())) {
+                    return body.getInstructions().tryGetAtOffset(invocation.getOffset());
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean isResourceDeclaration(final AstNode declaration, final String name) {
+        return declaration instanceof IdentifierExpression && name.equals(((IdentifierExpression) declaration).getIdentifier()) ||
+               declaration instanceof VariableDeclarationStatement &&
+               name.equals(((VariableDeclarationStatement) declaration).getVariables().firstOrNullObject().getName());
+    }
+
+    /** A resource may only leave normally via returns with an inlined close immediately before them. */
+    private static boolean findReturnDisposals(
+        final BlockStatement body,
+        final IdentifierExpression resource,
+        final List<Statement> disposals) {
+
+        final Statement last = body.getStatements().lastOrNullObject();
+
+        if (!(last instanceof ReturnStatement || last instanceof ThrowStatement)) {
+            return false;
+        }
+
+        final Statement close = new ExpressionStatement(resource.clone().invoke(CLOSE_NAME));
+        final Statement guardedClose = new IfElseStatement(
+            new BinaryOperatorExpression(resource.clone(), BinaryOperatorType.INEQUALITY, new NullReferenceExpression()),
+            new BlockStatement(close.clone())
+        );
+
+        for (final AstNode n : body.getDescendantsAndSelf()) {
+            if (n instanceof GotoStatement || n instanceof BreakStatement || n instanceof ContinueStatement ||
+                n instanceof LambdaExpression || n instanceof TypeDeclaration) {
+                return false;
+            }
+
+            if (!(n instanceof ReturnStatement)) {
+                continue;
+            }
+
+            final ReturnStatement ret = (ReturnStatement) n;
+
+            for (AstNode ancestor = ret.getParent(); ancestor != body; ancestor = ancestor.getParent()) {
+                if (ancestor.getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) {
+                    return false;
+                }
+            }
+
+            final Expression value = ret.getExpression();
+
+            if (!value.isNull() && !(value instanceof PrimitiveExpression || value instanceof NullReferenceExpression ||
+                value instanceof IdentifierExpression && value.getUserData(Keys.VARIABLE) != null)) {
+                return false;
+            }
+
+            final Statement prev = ret.getPreviousStatement();
+
+            if (prev == null || prev.getParent() != ret.getParent() || !guardedClose.matches(prev)) {
+                return false;
+            }
+
+            disposals.add(prev);
+        }
+
+        return !disposals.isEmpty();
     }
 
     private boolean notEffectivelyFinal(final String resourceName, final BlockStatement scope, final Statement startingPoint) {

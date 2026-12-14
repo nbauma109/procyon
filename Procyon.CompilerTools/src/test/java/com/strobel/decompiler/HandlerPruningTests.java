@@ -6,6 +6,7 @@ import java.io.File;
 import java.net.URL;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -97,16 +98,53 @@ public class HandlerPruningTests {
                                            "                return props;"));
     }
 
-    /**
-     * Only the inner resources are checked here: the output stream must close before moving the file.
-     * Reconstruction of the surrounding explicit unlock/finally remains a separate problem.
-     */
+    /** The lock is unlocked in the inner finally, then closed by the outer resource. */
+    @Test
+    public void testReturnAndCatchReturnWithNamedLock() {
+        final String method = decompileMethod(NAMED_LOCK_MANAGER, "public Properties read(final Path ");
+        assertNamedLockCleanup(method, "namedLock");
+        assertTrue(method, method.contains("try (final InputStream in = Files.newInputStream(path,"));
+        assertTrue(method, method.contains("return props;"));
+        assertTrue(method, method.contains("catch (final NoSuchFileException "));
+        assertTrue(method, method.contains("return null;"));
+        assertTrue(method, method.contains("catch (final IOException "));
+    }
+
+    /** The nested output stream must close before moving the collocated temporary file. */
     @Test
     public void testNestedResourcesForAtomicTrackingFileUpdate() {
         final String method = decompileMethod(NAMED_LOCK_MANAGER, "public Properties update(final Path ");
+        assertNamedLockCleanup(method, "lock");
         assertTrue(method, method.contains("try (final PathProcessor.CollocatedTempFile tempFile = this.pathProcessor.newTempFile(path)) {"));
         assertTrue(method, method.contains("try (final OutputStream out = Files.newOutputStream(tempFile.getPath(),"));
         assertTrue(method, method.contains("props.store(out,"));
-        assertTrue(method, method.contains("}\n                            tempFile.move();"));
+        assertTrue(method, method.contains("}\n                        tempFile.move();"));
+        assertTrue(method, method.contains("return props;"));
+    }
+
+    @Test
+    public void testPrimitiveReturnsWithNamedLock() {
+        final String method = decompileMethod(NAMED_LOCK_MANAGER, "public boolean delete(final Path ");
+        assertNamedLockCleanup(method, "lock");
+        assertTrue(method, method.contains("return Files.deleteIfExists(path);"));
+        assertTrue(method, method.contains("return false;"));
+    }
+
+    private static void assertNamedLockCleanup(final String method, final String lock) {
+        assertTrue(method, method.contains("try (final NamedLock " + lock + " = this.namedLock(path)) {"));
+        assertTrue(method, method.contains("} finally {\n                    " + lock + ".unlock();\n                }"));
+        assertEquals(method, method.indexOf(lock + ".unlock();"), method.lastIndexOf(lock + ".unlock();"));
+        assertFalse(method, method.contains(lock + ".close()"));
+        assertFalse(method, method.contains("addSuppressed("));
+        assertFalse(method, method.contains("catch (final Throwable"));
+        assertTrue(method, method.contains("catch (final InterruptedException "));
+    }
+
+    /** A narrowing cast in a thrown conditional is required even if its condition proves the cast safe. */
+    @Test
+    public void testCheckedExceptionInConditionalThrowFromMultiCatch() {
+        final String method = decompileMethod(LEGACY_MANAGER, "private FileLock fileLock(");
+        assertTrue(method, method.contains("catch (final OverlappingFileLockException | IOException e)"));
+        assertTrue(method, method.contains("throw (e instanceof IOException) ? ((IOException)e) : new IOException(e);"));
     }
 }

@@ -4544,6 +4544,92 @@ public final class AstBuilder {
             _processedNodes.clear();
 
             processNodes(handlerInfo, first, last, instructionCount, toProcess, forbiddenNodes);
+            removeCopiesAtProtectedRangeEnds(handlerInfo, first, last, instructionCount, forbiddenNodes);
+        }
+
+        /**
+         * Normal cleanup may be followed by another cleanup before a return.  The original exception
+         * table splits the protected ranges immediately before the inlined finally copies.  After
+         * merging these ranges the copies can occur in the middle of a CFG block, rather than at an exit.
+         * Restrict this fallback to straight-line, exact-local matches with no alternate entry.
+         */
+        private void removeCopiesAtProtectedRangeEnds(
+            final HandlerInfo info,
+            final Instruction first,
+            final Instruction last,
+            final int count,
+            final Set<ControlFlowNode> forbiddenNodes) {
+
+            if (info.handler.getHandlerBlock().getLastInstruction().getOpCode() != OpCode.ENDFINALLY) {
+                return;
+            }
+
+            // Subroutine inlining can change the instruction offsets used by the original table.
+            if (any(_body.getInstructions(), p -> p.getOpCode() == OpCode.JSR || p.getOpCode() == OpCode.JSR_W)) {
+                return;
+            }
+
+            for (Instruction p = first; p != null && p.getOffset() <= last.getOffset(); p = p.getNext()) {
+                if (_removed.contains(p) || p.getOpCode().isBranch() || p.getOpCode().isLeave() ||
+                    p.getOpCode() == OpCode.INVOKEDYNAMIC || p.getOpCode() == OpCode.IINC ||
+                    p.getOpCode() == OpCode.IINC_W) {
+                    return;
+                }
+            }
+
+            final int handlerOffset = info.handler.getHandlerBlock().getFirstInstruction().getOffset();
+
+            int protectedRangeCount = 0;
+            for (final ExceptionHandler original : _body.getExceptionHandlers()) {
+                if (original.isFinally() && original.getHandlerBlock().getFirstInstruction().getOffset() == handlerOffset) {
+                    ++protectedRangeCount;
+                }
+            }
+
+            if (protectedRangeCount < 2) {
+                return;
+            }
+
+            for (final ExceptionHandler original : _body.getExceptionHandlers()) {
+                if (!original.isFinally() || original.getHandlerBlock().getFirstInstruction().getOffset() != handlerOffset) {
+                    continue;
+                }
+
+                final Instruction candidate = _instructions.tryGetAtOffset(original.getTryBlock().getLastInstruction().getEndOffset());
+                final ControlFlowNode node = _nodeMap.get(candidate);
+
+                if (node == null || node.getStart() == candidate ||
+                    forbiddenNodes.contains(node) || !info.tryNodes.contains(node) ||
+                    !info.handler.getTryBlock().contains(candidate) ||
+                    candidate.getPrevious() == null || candidate.getPrevious().getOffset() != original.getTryBlock().getLastInstruction().getOffset()) {
+                    continue;
+                }
+
+                Instruction end = candidate;
+                Instruction template = first;
+                boolean exact = true;
+
+                for (int i = 0; i < count; i++) {
+                    if (end == null || template == null || _nodeMap.get(end) != node ||
+                        _removed.contains(end) || end.getOpCode() != template.getOpCode() ||
+                        ((end.getOpCode().isLoad() || end.getOpCode().isStore()) &&
+                         InstructionHelper.getLoadOrStoreSlot(end) != InstructionHelper.getLoadOrStoreSlot(template))) {
+                        exact = false;
+                        break;
+                    }
+                    if (i + 1 < count) {
+                        end = end.getNext();
+                        template = template.getNext();
+                    }
+                }
+
+                if (exact && template == last && opCodesMatch(last, end, count, _previous)) {
+                    for (Instruction p = candidate; p != end; p = p.getNext()) {
+                        _removed.add(p);
+                    }
+                    _removed.add(end);
+                }
+            }
         }
 
         @SuppressWarnings("ConstantConditions")
