@@ -114,11 +114,15 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        if (contextType == null && parameterized != null &&
-            hasUnderInferredObjectParameter(method, (IMethodSignature) instantiated)) {
-
-            parameterized = null;
-            implemented = implementedType(definition, null);
+        if (contextType == null && parameterized != null) {
+            final TypeReference returnType = method.getReturnType();
+            if (MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition()) {
+                parameterized = null;
+            }
+            else {
+                parameterized = refineObjectParameters(parameterized, definition, declaration, (IMethodSignature) instantiated);
+            }
+            implemented = implementedType(definition, parameterized);
             method = asMemberOf(declaration, implemented);
 
             if (method == null) {
@@ -246,29 +250,52 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return flags instanceof Number && (((Number) flags).intValue() & (FLAG_SERIALIZABLE | FLAG_MARKERS)) != 0;
     }
 
-    private static boolean hasUnderInferredObjectParameter(
-        final MethodReference method,
+    private static TypeReference refineObjectParameters(
+        final TypeReference parameterized,
+        final TypeDefinition definition,
+        final MethodReference declaration,
         final IMethodSignature instantiated) {
 
-        final List<ParameterDefinition> declared = method.getParameters();
-        final List<ParameterDefinition> expected = instantiated.getParameters();
-
-        if (declared.size() != expected.size()) {
-            return false;
+        if (!(parameterized instanceof IGenericInstance) || declaration == null) {
+            return parameterized;
         }
 
-        for (int i = 0; i < declared.size(); i++) {
-            final TypeReference declaredType = declared.get(i).getParameterType();
-            final TypeReference expectedType = expected.get(i).getParameterType();
+        final List<TypeReference> typeArgs = new ArrayList<>(((IGenericInstance) parameterized).getTypeArguments());
+        final List<GenericParameter> typeParams = definition.getGenericParameters();
+        final List<ParameterDefinition> declParams = declaration.getParameters();
+        final List<ParameterDefinition> instParams = instantiated.getParameters();
 
-            if (MetadataHelper.isSameType(MetadataHelper.erase(declaredType), BuiltinTypes.Object) &&
-                !isSameErasure(declaredType, expectedType)) {
+        if (typeArgs.size() != typeParams.size() || declParams.size() != instParams.size()) {
+            return parameterized;
+        }
 
-                return true;
+        boolean changed = false;
+
+        for (int i = 0; i < declParams.size(); i++) {
+            final TypeReference declParamType = declParams.get(i).getParameterType();
+            final TypeReference instParamType = instParams.get(i).getParameterType();
+
+            if (!declParamType.isGenericParameter() ||
+                instParamType.isPrimitive() ||
+                instParamType.isWildcardType() ||
+                instParamType.isGenericParameter() ||
+                instParamType.isGenericDefinition() ||
+                MetadataHelper.isRawType(instParamType)) {
+
+                continue;
+            }
+
+            final int index = typeParams.indexOf(declParamType);
+
+            if (index >= 0 && MetadataHelper.isSameType(typeArgs.get(index), BuiltinTypes.Object) &&
+                !MetadataHelper.isSameType(instParamType, BuiltinTypes.Object)) {
+
+                typeArgs.set(index, instParamType);
+                changed = true;
             }
         }
 
-        return false;
+        return changed ? definition.makeGenericType(typeArgs) : parameterized;
     }
 
     /**
@@ -299,8 +326,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
             if (actual.isWildcardType() ||
                 actual.isCompoundType() ||
-                actual instanceof ICapturedType ||
-                MetadataHelper.isRawType(actual)) {
+                actual instanceof ICapturedType) {
 
                 return null;
             }
