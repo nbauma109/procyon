@@ -561,6 +561,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static List<String> wrappedFinish() {\n" +
             "        return wrap(adapt(Sample::finish));\n" +
             "    }\n" +
+            "    static Function<Object, Object> fieldObjectFn = String.class::cast;\n" +
             "    static Function<Object, Object> returnObjectFn() {\n" +
             "        return String.class::cast;\n" +
             "    }\n" +
@@ -579,6 +580,16 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static List<String> wrappedFinishZero() {\n" +
             "        return wrap(adaptZero(Sample::finishZero));\n" +
             "    }\n" +
+            "    static final class Pair<A, B> { final A first; final B second; Pair(final A a, final B b) { first = a; second = b; } }\n" +
+            "    static <R> Pair<R, List<String>> adaptPair(final Supplier<R> s) {\n" +
+            "        return new Pair<>(s.get(), Collections.emptyList());\n" +
+            "    }\n" +
+            "    static <R> R unwrapSecond(final Pair<?, R> p) {\n" +
+            "        return p.second;\n" +
+            "    }\n" +
+            "    static List<String> wrappedPairFinish() {\n" +
+            "        return unwrapSecond(adaptPair(Sample::finishZero));\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
             "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
@@ -586,7 +597,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + returnObjectFn().apply(\"b\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size();\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size();\n" +
             "    }\n" +
             "}\n";
 

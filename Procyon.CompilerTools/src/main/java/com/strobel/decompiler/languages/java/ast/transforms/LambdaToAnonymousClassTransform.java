@@ -480,8 +480,18 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         if (parent instanceof CastExpression) {
             return ((CastExpression) parent).getType().toTypeReference();
         }
-        if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
-            return ((VariableDeclarationStatement) parent.getParent()).getType().toTypeReference();
+        if (parent instanceof VariableInitializer) {
+            if (parent.getParent() instanceof VariableDeclarationStatement) {
+                return ((VariableDeclarationStatement) parent.getParent()).getType().toTypeReference();
+            }
+            if (parent.getParent() instanceof FieldDeclaration) {
+                return ((FieldDeclaration) parent.getParent()).getReturnType().toTypeReference();
+            }
+        }
+        if (parent instanceof AssignmentExpression && ((AssignmentExpression) parent).getRight() == expr) {
+            final com.strobel.decompiler.semantics.ResolveResult resolved =
+                new JavaResolver(context).apply(((AssignmentExpression) parent).getLeft());
+            return resolved != null ? resolved.getType() : null;
         }
         return null;
     }
@@ -638,7 +648,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final MethodReference outerMethod = invocationMethod(collectCall);
         final MethodReference innerMethod = invocationMethod(innerCall);
-        if (outerMethod == null || innerMethod == null || !outerMethod.getReturnType().isGenericParameter()) {
+        if (outerMethod == null || innerMethod == null ||
+            !outerMethod.getReturnType().isGenericParameter() ||
+            !(innerMethod.getReturnType() instanceof IGenericInstance)) {
+
             return false;
         }
         final int innerArgIndex = argumentIndex(collectCall, innerCall);
@@ -650,8 +663,21 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
         final TypeReference outerParam = outerMethod.getParameters().get(innerArgIndex).getParameterType();
         final TypeReference innerParam = innerMethod.getParameters().get(nodeArgIndex).getParameterType();
-        return containsTypeArg(outerParam, (GenericParameter) outerMethod.getReturnType()) &&
-               sharesReturnGenericParam(innerParam, innerMethod.getReturnType());
+        if (!(outerParam instanceof IGenericInstance)) {
+            return false;
+        }
+        final List<TypeReference> outerArgs = ((IGenericInstance) outerParam).getTypeArguments();
+        final List<TypeReference> innerRetArgs = ((IGenericInstance) innerMethod.getReturnType()).getTypeArguments();
+        final GenericParameter outerRet = (GenericParameter) outerMethod.getReturnType();
+        for (int i = 0; i < outerArgs.size() && i < innerRetArgs.size(); i++) {
+            if (MetadataHelper.isSameType(outerArgs.get(i), outerRet) &&
+                innerRetArgs.get(i) instanceof GenericParameter &&
+                containsTypeArg(innerParam, (GenericParameter) innerRetArgs.get(i))) {
+
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean hasAnyWildcardTypeArg(final List<TypeReference> typeArgs) {
