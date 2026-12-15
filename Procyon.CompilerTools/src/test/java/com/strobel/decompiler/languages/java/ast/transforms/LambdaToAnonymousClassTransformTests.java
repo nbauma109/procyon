@@ -394,5 +394,26 @@ public class LambdaToAnonymousClassTransformTests {
             );
         assertNotNull(transform.expectedFunctionalType(missing));
         castParent.remove();
+
+        assertTrue(LambdaToAnonymousClassTransform.containsTypeArg(WildcardType.makeExtends(gpT), gpT));
+        assertFalse(LambdaToAnonymousClassTransform.containsTypeArg(WildcardType.unbounded(), gpT));
+
+        final com.strobel.decompiler.languages.java.ast.InvocationExpression unrelatedOuter =
+            new com.strobel.decompiler.languages.java.ast.InvocationExpression(
+                0,
+                new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "unrelated")
+            );
+        unrelatedOuter.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, collectMethod);
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(unrelatedOuter, innerInv, finisherArg, 1));
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression rightNode =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "rhs");
+        final com.strobel.decompiler.languages.java.ast.AssignmentExpression assign =
+            new com.strobel.decompiler.languages.java.ast.AssignmentExpression(
+                new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "lhs"),
+                rightNode
+            );
+        assertNull(transform.expectedFunctionalType(rightNode));
+        assign.remove();
     }
 }
