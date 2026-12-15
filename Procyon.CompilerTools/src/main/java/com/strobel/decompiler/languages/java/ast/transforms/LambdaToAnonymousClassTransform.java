@@ -265,6 +265,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
+        if (!isTypeInScope(refined)) {
+            return null;
+        }
+
         return refineObjectParameters(refined, definition, declaration, instantiated);
     }
 

@@ -600,6 +600,11 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static Supplier<Function<Object, Object>> nestedSupplier() {\n" +
             "        return () -> String.class::cast;\n" +
             "    }\n" +
+            "    interface Fn<T, U> { U get(); }\n" +
+            "    static final class Box<T> { final T val; Box(final T v) { val = v; } }\n" +
+            "    static <R, S extends List<?>> Box<R> adaptBox(final Fn<R, S> f) { return new Box<>(null); }\n" +
+            "    static <R extends List<?>> R unwrapBox(final Box<R> b) { return b.val; }\n" +
+            "    static List<String> wrappedBoxFinish() { return (List<String>) unwrapBox(adaptBox(Sample::finishZero)); }\n" +
             "    public static String run() {\n" +
             "        fieldObjectFn = String.class::cast;\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
@@ -608,7 +613,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size();\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size() + (wrappedBoxFinish() == null ? 0 : 1);\n" +
             "    }\n" +
             "}\n";
 
