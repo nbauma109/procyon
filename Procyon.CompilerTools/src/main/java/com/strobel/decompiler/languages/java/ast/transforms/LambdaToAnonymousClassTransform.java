@@ -237,7 +237,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return flags instanceof Number && (((Number) flags).intValue() & (FLAG_SERIALIZABLE | FLAG_MARKERS)) != 0;
     }
 
-    private static TypeReference adjustParameterizedType(
+    private TypeReference adjustParameterizedType(
         final Expression node,
         final TypeReference parameterized,
         final TypeDefinition definition,
@@ -280,7 +280,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
     }
 
-    private static boolean hasGenericReturnTarget(final Expression node, final MethodReference declaration) {
+    private boolean hasGenericReturnTarget(final Expression node, final MethodReference declaration) {
         if (!(node.getParent() instanceof InvocationExpression)) {
             return false;
         }
@@ -296,7 +296,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
         final TypeReference samReturn = asMemberOf(declaration, paramType).getReturnType();
         return samReturn instanceof GenericParameter &&
-               isReturnParamConstrained(method, argIndex, (GenericParameter) samReturn);
+               isReturnParamConstrained(invocation, method, argIndex, (GenericParameter) samReturn);
     }
 
     private static MethodReference invocationMethod(final InvocationExpression invocation) {
@@ -321,7 +321,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return -1;
     }
 
-    static boolean isReturnParamConstrained(
+    boolean isReturnParamConstrained(
+        final InvocationExpression invocation,
         final MethodReference method,
         final int argIndex,
         final GenericParameter returnParam) {
@@ -334,9 +335,32 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
         final List<ParameterDefinition> params = method.getParameters();
         for (int i = 0; i < params.size(); i++) {
-            if (i != argIndex && containsGenericParameter(params.get(i).getParameterType(), returnParam)) {
+            final TypeReference paramType = params.get(i).getParameterType();
+            if (i != argIndex && containsGenericParameter(paramType, returnParam) &&
+                !isObjectCompatibleArg(invocation, i, paramType, returnParam)) {
+
                 return true;
             }
+        }
+        return false;
+    }
+
+    private boolean isObjectCompatibleArg(
+        final InvocationExpression invocation,
+        final int index,
+        final TypeReference paramType,
+        final GenericParameter returnParam) {
+
+        if (invocation == null || !MetadataHelper.isSameType(paramType, returnParam)) {
+            return false;
+        }
+        int current = 0;
+        for (final Expression arg : invocation.getArguments()) {
+            if (current == index) {
+                final com.strobel.decompiler.semantics.ResolveResult resolved = new JavaResolver(context).apply(arg);
+                return resolved != null && MetadataHelper.isSameType(resolved.getType(), BuiltinTypes.Object);
+            }
+            current++;
         }
         return false;
     }
@@ -1282,7 +1306,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                    context.getCurrentMethod().equals(((MethodReference) owner).resolve());
         }
         if (owner instanceof TypeReference) {
-            if (context.getCurrentMethod() == null || context.getCurrentMethod().isStatic()) {
+            if (context.getCurrentMethod() == null ||
+                context.getCurrentMethod().isStatic() ||
+                declaresGenericParameterNamed(context.getCurrentMethod(), parameter.getName())) {
+
                 return false;
             }
             final TypeReference ownerType = (TypeReference) owner;
@@ -1292,12 +1319,27 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                     return true;
                 }
                 final TypeDefinition resolved = current.resolve();
-                if (resolved == null || resolved.isStatic()) {
+                if (resolved == null || resolved.isStatic() || declaresGenericParameterNamed(resolved, parameter.getName())) {
                     return false;
                 }
                 current = resolved.getDeclaringType();
             }
             return false;
+        }
+        return false;
+    }
+
+    private static boolean declaresGenericParameterNamed(
+        final IGenericParameterProvider provider,
+        final String name) {
+
+        if (provider == null || name == null) {
+            return false;
+        }
+        for (final GenericParameter gp : provider.getGenericParameters()) {
+            if (name.equals(gp.getName())) {
+                return true;
+            }
         }
         return false;
     }

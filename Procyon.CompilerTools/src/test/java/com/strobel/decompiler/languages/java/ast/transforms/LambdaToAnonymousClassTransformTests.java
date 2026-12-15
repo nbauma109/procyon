@@ -140,16 +140,17 @@ public class LambdaToAnonymousClassTransformTests {
         final TypeReference stringType = metadata.lookupType("java/lang/String");
         assertFalse(LambdaToAnonymousClassTransform.containsGenericParameter(stringType, listParam));
 
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(new DecompilerContext());
         final GenericParameter classParam = listDef.getGenericParameters().get(0);
-        assertTrue(LambdaToAnonymousClassTransform.isReturnParamConstrained(emptyList, 0, classParam));
-        assertTrue(LambdaToAnonymousClassTransform.isReturnParamConstrained(emptyList, 0, listParam));
+        assertTrue(transform.isReturnParamConstrained(null, emptyList, 0, classParam));
+        assertTrue(transform.isReturnParamConstrained(null, emptyList, 0, listParam));
 
         final MethodDefinition maxMethod = findMethod(collectionsDef, "max", 1);
         final GenericParameter boundedParam = maxMethod.getGenericParameters().get(0);
-        assertTrue(LambdaToAnonymousClassTransform.isReturnParamConstrained(emptyList, 0, boundedParam));
+        assertTrue(transform.isReturnParamConstrained(null, emptyList, 0, boundedParam));
 
         final MethodDefinition swapMethod = findMethod(collectionsDef, "swap", 3);
-        assertFalse(LambdaToAnonymousClassTransform.isReturnParamConstrained(swapMethod, 0, listParam));
+        assertFalse(transform.isReturnParamConstrained(null, swapMethod, 0, listParam));
     }
 
     @Test

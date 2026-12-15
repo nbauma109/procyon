@@ -478,11 +478,18 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static <S> Object sink(final Function<S, Object> fn, final S value) { return fn.apply(value); }\n" +
             "    static <N extends Number> N foo(final Function<N, Object> fn) { return null; }\n" +
             "    static <N extends Number, R> N fooFree(final Function<N, R> fn) { return null; }\n" +
+            "    static <N extends Number, R> N fooWithValue(final Function<N, R> fn, final R value) { return null; }\n" +
+            "    <T extends Number> void workShadowed(final Sample raw) {\n" +
+            "        final Consumer<Object> c = raw::acceptDirect;\n" +
+            "        c.accept(\"x\");\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
             "        final Function<String, String> directNull = k -> null;\n" +
             "        final Integer n = foo((Integer x) -> null);\n" +
             "        final Integer nFree = fooFree((Integer x) -> null);\n" +
+            "        final Integer nWithObj = fooWithValue((Integer x) -> null, new Object());\n" +
+            "        new Sample<String>().workShadowed(new Sample<String>());\n" +
             "        final Sample raw = new Sample();\n" +
             "        final Consumer<Object> rawAccept = raw::acceptDirect;\n" +
             "        rawAccept.accept(\"r\");\n" +
@@ -492,7 +499,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final List<String> list = new ArrayList<>();\n" +
             "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
             "        final List<String> bagged = new Sample<String>().collect(list);\n" +
-            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + n + nFree + idResult + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + n + nFree + nWithObj + idResult + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
             "    }\n" +
             "}\n";
 
