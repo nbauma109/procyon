@@ -426,4 +426,92 @@ public class LambdaTargetTest extends RoundTripSupport {
         assertFalse(code, code.contains("->"));
         assertTrue(code, code.contains("computeIfAbsent"));
     }
+
+    @Test
+    public void preservesGenericReceiverAndInferredTargetTypes() throws Exception {
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.Stream;\n" +
+            "public class Sample<T> {\n" +
+            "    static final class Holder<V> {\n" +
+            "        final Function<String, V> fn;\n" +
+            "        Holder(final Function<String, V> fn) { this.fn = fn; }\n" +
+            "        static <V> Holder<V> on(final Function<String, V> fn) { return new Holder<>(fn); }\n" +
+            "        static <V> Holder<V> onMap(final Map<String, V> map, final boolean empty) {\n" +
+            "            final Map<String, V> copy = new HashMap<>(map);\n" +
+            "            return empty ? on(Collections.singletonMap(\"k\", map.get(\"k\"))::get) : on(copy::get);\n" +
+            "        }\n" +
+            "        static <E> String useMethodTypeParam(final List<E> items) {\n" +
+            "            final Supplier<Integer> s = new ArrayList<>(items)::size;\n" +
+            "            final Supplier<Integer> emptySize = Collections.emptyMap()::size;\n" +
+            "            final List<? extends Number> nums = Collections.singletonList(1);\n" +
+            "            final Supplier<Integer> numSize = new ArrayList<>(nums)::size;\n" +
+            "            final Object objList = Collections.singletonList(\"a\");\n" +
+            "            final Supplier<Integer> castSize = ((List<?>) objList)::size;\n" +
+            "            return String.valueOf(s.get() + emptySize.get() + numSize.get() + castSize.get());\n" +
+            "        }\n" +
+            "    }\n" +
+            "    final class Bag {\n" +
+            "        final List<T> items = new ArrayList<>();\n" +
+            "        void add(final T item) { items.add(item); }\n" +
+            "        <X> void acceptAny(final X item) {}\n" +
+            "    }\n" +
+            "    void acceptDirect(final T item) {}\n" +
+            "    void acceptSupplier(final Supplier<T> s) { s.get(); }\n" +
+            "    static <U> void feedConsumer(final Supplier<U> s, final Consumer<? super U> c) { c.accept(s.get()); }\n" +
+            "    List<T> collect(final Collection<T> input) {\n" +
+            "        final Bag bag = new Bag();\n" +
+            "        input.forEach(bag::add);\n" +
+            "        input.forEach(bag::acceptAny);\n" +
+            "        input.forEach(this::acceptDirect);\n" +
+            "        acceptSupplier(() -> null);\n" +
+            "        feedConsumer(() -> null, (String s) -> {});\n" +
+            "        final List<T> copy = new ArrayList<>();\n" +
+            "        bag.items.forEach(new ArrayList<>(copy)::add);\n" +
+            "        final Consumer<String> specialized = new Sample<String>()::acceptDirect;\n" +
+            "        specialized.accept(\"s\");\n" +
+            "        return bag.items;\n" +
+            "    }\n" +
+            "    static <S extends CharSequence> Object id(final S s) { return \"cs:\" + s; }\n" +
+            "    static Object id(final Object o) { return \"obj:\" + o; }\n" +
+            "    static <S> Object sink(final Function<S, Object> fn, final S value) { return fn.apply(value); }\n" +
+            "    static <N extends Number> N foo(final Function<N, Object> fn) { return null; }\n" +
+            "    static <N extends Number, R> N fooFree(final Function<N, R> fn) { return null; }\n" +
+            "    static <N extends Number, R> N fooWithValue(final Function<N, R> fn, final R value) { return null; }\n" +
+            "    <T extends Number> void workShadowed(final Sample raw) {\n" +
+            "        final Consumer<Object> c = raw::acceptDirect;\n" +
+            "        c.accept(\"x\");\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Holder<String> nullHolder = Holder.on(k -> null);\n" +
+            "        final Function<String, String> directNull = k -> null;\n" +
+            "        final Integer n = foo((Integer x) -> null);\n" +
+            "        final Integer nFree = fooFree((Integer x) -> null);\n" +
+            "        final Integer nWithObj = fooWithValue((Integer x) -> null, new Object());\n" +
+            "        new Sample<String>().workShadowed(new Sample<String>());\n" +
+            "        final Sample raw = new Sample();\n" +
+            "        final Consumer<Object> rawAccept = raw::acceptDirect;\n" +
+            "        rawAccept.accept(\"r\");\n" +
+            "        final Object idResult = sink(Sample::id, \"x\");\n" +
+            "        final Holder<String> mapHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), false);\n" +
+            "        final Holder<String> unmodHolder = Holder.onMap(Collections.singletonMap(\"k\", \"v\"), true);\n" +
+            "        final List<String> list = new ArrayList<>();\n" +
+            "        Stream.of(\"a\", \"b\").filter(Objects::nonNull).forEach(list::add);\n" +
+            "        final List<String> bagged = new Sample<String>().collect(list);\n" +
+            "        return String.valueOf(nullHolder.fn.apply(\"x\")) + directNull.apply(\"x\") + n + nFree + nWithObj + idResult + mapHolder.fn.apply(\"k\") + unmodHolder.fn.apply(\"k\") + Holder.useMethodTypeParam(bagged);\n" +
+            "    }\n" +
+            "}\n";
+
+        final String code = assertRoundTripsOf(
+            source,
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertFalse(code, code.contains("::"));
+    }
 }
