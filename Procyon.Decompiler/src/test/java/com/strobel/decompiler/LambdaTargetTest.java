@@ -546,6 +546,21 @@ public class LambdaTargetTest extends RoundTripSupport {
             "            return s.trim();\n" +
             "        }).collect(Collectors.toList());\n" +
             "    }\n" +
+            "    static String useObjectFn(final Function<Object, Object> fn) {\n" +
+            "        return String.valueOf(fn.apply(\"a\"));\n" +
+            "    }\n" +
+            "    static List<String> finish(final List<Integer> list) {\n" +
+            "        return Collections.singletonList(String.valueOf(list == null ? 0 : list.size()));\n" +
+            "    }\n" +
+            "    static <T, R> R adapt(final Function<T, R> fn) {\n" +
+            "        return fn.apply(null);\n" +
+            "    }\n" +
+            "    static <T> List<T> wrap(final Object o) {\n" +
+            "        return Collections.emptyList();\n" +
+            "    }\n" +
+            "    static List<String> wrappedFinish() {\n" +
+            "        return wrap(adapt(Sample::finish));\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
             "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
@@ -553,7 +568,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size();\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + wrappedFinish().size();\n" +
             "    }\n" +
             "}\n";
 
