@@ -394,25 +394,8 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
     /** A normal close must not be protected by the resource's own suppression handler. */
     private boolean closesOutsideProtectedRanges(final CatchClause handler, final List<Statement> disposals) {
         final MethodBody body = context.getCurrentMethod() != null ? context.getCurrentMethod().getBody() : null;
-
-        if (body == null) {
-            return false;
-        }
-
-        final Instruction exceptionalClose = closeInstruction(body, handler);
-
-        if (exceptionalClose == null) {
-            return false;
-        }
-
-        final List<ExceptionHandler> ranges = new ArrayList<>();
-
-        for (final ExceptionHandler h : body.getExceptionHandlers()) {
-            if (h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
-                h.getHandlerBlock().contains(exceptionalClose)) {
-                ranges.add(h);
-            }
-        }
+        final Instruction exceptionalClose = body != null ? closeInstruction(body, handler) : null;
+        final List<ExceptionHandler> ranges = suppressionHandlersContaining(body, exceptionalClose);
 
         if (ranges.isEmpty()) {
             return false;
@@ -429,19 +412,35 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         return true;
     }
 
-    private static Instruction closeInstruction(final MethodBody body, final AstNode node) {
-        for (final AstNode n : node.getDescendants()) {
-            if (n instanceof InvocationExpression) {
-                final InvocationExpression invocation = (InvocationExpression) n;
+    private static List<ExceptionHandler> suppressionHandlersContaining(final MethodBody body, final Instruction close) {
+        final List<ExceptionHandler> ranges = new ArrayList<>();
 
-                if (invocation.getTarget() instanceof MemberReferenceExpression &&
-                    CLOSE_NAME.equals(((MemberReferenceExpression) invocation.getTarget()).getMemberName())) {
-                    return body.getInstructions().tryGetAtOffset(invocation.getOffset());
+        if (close != null) {
+            for (final ExceptionHandler h : body.getExceptionHandlers()) {
+                if (h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
+                    h.getHandlerBlock().contains(close)) {
+                    ranges.add(h);
                 }
             }
         }
 
+        return ranges;
+    }
+
+    private static Instruction closeInstruction(final MethodBody body, final AstNode node) {
+        for (final AstNode n : node.getDescendants()) {
+            if (isCloseCall(n)) {
+                return body.getInstructions().tryGetAtOffset(((InvocationExpression) n).getOffset());
+            }
+        }
+
         return null;
+    }
+
+    private static boolean isCloseCall(final AstNode n) {
+        return n instanceof InvocationExpression &&
+               ((InvocationExpression) n).getTarget() instanceof MemberReferenceExpression &&
+               CLOSE_NAME.equals(((MemberReferenceExpression) ((InvocationExpression) n).getTarget()).getMemberName());
     }
 
     private static boolean isResourceDeclaration(final AstNode declaration, final String name) {
