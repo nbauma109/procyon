@@ -205,5 +205,66 @@ public class LambdaToAnonymousClassTransformTests {
             subRet.getFullName() + "<" + ((com.strobel.assembler.metadata.IGenericInstance) subRet)
                 .getTypeArguments().get(0).getFullName() + ">"
         );
+
+        final MethodDefinition streamEmpty = streamDef.getDeclaredMethods().stream()
+            .filter(m -> "empty".equals(m.getName()) && m.getParameters().isEmpty())
+            .findFirst()
+            .orElse(null);
+        assertNotNull(streamEmpty);
+        org.junit.Assert.assertSame(
+            streamEmpty.getReturnType(),
+            LambdaToAnonymousClassTransform.substituteMethodGroupReturn(streamEmpty, streamEmpty, streamEmpty)
+        );
+
+        final MethodDefinition streamCount = streamDef.getDeclaredMethods().stream()
+            .filter(m -> "count".equals(m.getName()) && m.getParameters().isEmpty())
+            .findFirst()
+            .orElse(null);
+        assertNotNull(streamCount);
+        org.junit.Assert.assertSame(
+            streamCount.getReturnType(),
+            LambdaToAnonymousClassTransform.substituteMethodGroupReturn(streamCount, streamCount, streamCount)
+        );
+
+        final TypeDefinition fnDef = metadata.lookupType("java/util/function/Function").resolve();
+        final MethodDefinition applyDef = fnDef.getDeclaredMethods().stream()
+            .filter(m -> "apply".equals(m.getName()) && m.getParameters().size() == 1)
+            .findFirst()
+            .orElse(null);
+        assertNotNull(applyDef);
+        final MethodReference specializedApply = new MethodReference() {
+            @Override
+            public String getName() { return "apply"; }
+            @Override
+            public TypeReference getReturnType() { return methodType; }
+            @Override
+            public MethodDefinition resolve() { return applyDef; }
+            @Override
+            public List<ParameterDefinition> getParameters() {
+                return Collections.singletonList(new ParameterDefinition(0, "t", stringType));
+            }
+            @Override
+            public TypeReference getDeclaringType() { return fnDef; }
+        };
+        final List<TypeReference> fnTypeArgs = new java.util.ArrayList<>(
+            java.util.Arrays.asList(BuiltinTypes.Object, methodType)
+        );
+        org.junit.Assert.assertTrue(
+            LambdaToAnonymousClassTransform.refineRawObjectParameters(
+                fnTypeArgs,
+                fnDef.getGenericParameters(),
+                applyDef,
+                specializedApply
+            )
+        );
+        org.junit.Assert.assertEquals("java.lang.String", fnTypeArgs.get(0).getFullName());
+        org.junit.Assert.assertFalse(
+            LambdaToAnonymousClassTransform.refineRawObjectParameters(
+                fnTypeArgs,
+                fnDef.getGenericParameters(),
+                applyDef,
+                applyDef
+            )
+        );
     }
 }

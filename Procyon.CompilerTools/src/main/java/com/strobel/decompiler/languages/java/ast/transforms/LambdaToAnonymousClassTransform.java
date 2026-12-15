@@ -488,7 +488,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
     }
 
-    private static boolean refineRawObjectParameters(
+    static boolean refineRawObjectParameters(
         final List<TypeReference> typeArgs,
         final List<GenericParameter> typeParams,
         final MethodReference declaration,

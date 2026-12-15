@@ -533,12 +533,27 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static String[] toArray(final List<String> items) {\n" +
             "        return items.stream().toArray(s -> (String[]) java.lang.reflect.Array.newInstance(String.class, s));\n" +
             "    }\n" +
+            "    static List<String> mapBlock(final List<String> items) {\n" +
+            "        return items.stream().map(s -> {\n" +
+            "            if (s.isEmpty()) {\n" +
+            "                return \"\";\n" +
+            "            }\n" +
+            "            return s.trim();\n" +
+            "        }).collect(Collectors.toList());\n" +
+            "    }\n" +
+            "    static List<String> mapSingleBlock(final List<String> items) {\n" +
+            "        return items.stream().map(s -> {\n" +
+            "            return s.trim();\n" +
+            "        }).collect(Collectors.toList());\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
             "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
             "        final List<String> localUnmod = l.stream().collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +
             "        final String[] arr = toArray(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length;\n" +
+            "        final List<String> mb = mapBlock(localUnmod);\n" +
+            "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size();\n" +
             "    }\n" +
             "}\n";
 
