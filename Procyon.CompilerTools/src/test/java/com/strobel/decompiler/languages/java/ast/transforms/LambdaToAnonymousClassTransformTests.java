@@ -15,6 +15,7 @@ import org.junit.Test;
 import java.util.Collections;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -511,5 +512,33 @@ public class LambdaToAnonymousClassTransformTests {
         assertNotNull(LambdaToAnonymousClassTransform.invocationArgumentType(arg0));
         assertNull(LambdaToAnonymousClassTransform.invocationArgumentType(arg1));
         inv.remove();
+    }
+
+    @Test
+    public void findsSamParameterIndexOfTypeParameter() {
+        final TypeDefinition fnDef = MetadataSystem.instance().lookupType("java/util/function/Function").resolve();
+        final List<ParameterDefinition> params = findMethod(fnDef, "apply", 1).getParameters();
+
+        assertEquals(0, LambdaToAnonymousClassTransform.samParamIndexForTypeParam(params, fnDef.getGenericParameters().get(0)));
+        assertEquals(-1, LambdaToAnonymousClassTransform.samParamIndexForTypeParam(params, fnDef.getGenericParameters().get(1)));
+    }
+
+    @Test
+    public void infersLambdaReturnTypeOnlyFromExpressionBodies() {
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(new DecompilerContext());
+
+        assertNull(transform.lambdaReturnType(new com.strobel.decompiler.languages.java.ast.PrimitiveExpression(1)));
+
+        final com.strobel.decompiler.languages.java.ast.LambdaExpression empty =
+            new com.strobel.decompiler.languages.java.ast.LambdaExpression(0);
+        empty.setBody(new com.strobel.decompiler.languages.java.ast.BlockStatement());
+        assertNull(transform.lambdaReturnType(empty));
+
+        final com.strobel.decompiler.languages.java.ast.LambdaExpression single =
+            new com.strobel.decompiler.languages.java.ast.LambdaExpression(0);
+        single.setBody(new com.strobel.decompiler.languages.java.ast.BlockStatement(
+            new com.strobel.decompiler.languages.java.ast.ReturnStatement(
+                new com.strobel.decompiler.languages.java.ast.PrimitiveExpression("s"))));
+        transform.lambdaReturnType(single);
     }
 }

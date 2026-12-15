@@ -465,7 +465,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return null;
     }
 
-    private static int samParamIndexForTypeParam(final List<ParameterDefinition> declParams, final GenericParameter typeParam) {
+    static int samParamIndexForTypeParam(final List<ParameterDefinition> declParams, final GenericParameter typeParam) {
         for (int i = 0; i < declParams.size(); i++) {
             if (MetadataHelper.isSameType(declParams.get(i).getParameterType(), typeParam)) {
                 return i;
@@ -628,7 +628,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return specializedTarget(reference).getReturnType();
     }
 
-    private TypeReference lambdaReturnType(final Expression node) {
+    TypeReference lambdaReturnType(final Expression node) {
         if (!(node instanceof LambdaExpression)) {
             return null;
         }
