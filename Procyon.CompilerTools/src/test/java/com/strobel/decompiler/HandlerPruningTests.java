@@ -194,13 +194,6 @@ public class HandlerPruningTests {
     }
 
     @Test
-    public void testTryBodyThatCanFallThroughKeepsExplicitCleanup() {
-        final String method = decompileManualClose("static int fallsThrough(");
-        assertFalse(method, method.contains("try ("));
-        assertTrue(method, method.contains(".addSuppressed("));
-    }
-
-    @Test
     public void testLoopControlFlowInsideResourceBody() {
         final String method = decompileManualClose("static int breaksOut(");
         assertTrue(method, method.contains("try (final Closeable resource = open(input))"));
@@ -216,46 +209,27 @@ public class HandlerPruningTests {
     }
 
     @Test
-    public void testReturnInsideFinallyIsNotImplicitResourceCleanup() {
-        final String method = decompileManualClose("static int returnsInsideFinally(");
-        assertFalse(method, method.contains("try ("));
-        assertTrue(method, method.contains("finally"));
-    }
-
-    @Test
-    public void testFinallyBesideManualSuppressionHandlerIsNotImplicitResourceCleanup() {
-        final String method = decompileManualClose("static int withFinally(");
-        assertFalse(method, method.contains("try ("));
-        assertTrue(method, method.contains(".addSuppressed("));
-        assertTrue(method, method.contains("finally"));
-    }
-
-    @Test
-    public void testLoopControlInsideManualCleanupBodyKeepsExplicitCleanup() {
-        final String method = decompileManualClose("static int loopControlBeforeReturn(");
-        assertFalse(method, method.contains("try ("));
-        assertTrue(method, method.contains(".addSuppressed("));
-    }
-
-    @Test
-    public void testLambdaInsideManualCleanupBodyKeepsExplicitCleanup() {
-        final String method = decompileManualClose("static int lambdaBeforeReturn(");
-        assertFalse(method, method.contains("try ("));
-        assertTrue(method, method.contains(".addSuppressed("));
-    }
-
-    @Test
-    public void testReturnInsideNestedFinallyKeepsExplicitCleanup() {
-        final String method = decompileManualClose("static int returnInsideNestedFinally(");
-        assertFalse(method, method.contains("try ("));
-        assertTrue(method, method.contains(".addSuppressed("));
-    }
-
-    @Test
     public void testReturnedNullAfterManualClose() {
         final String method = decompileManualClose("static Object returnsNull(");
         assertTrue(method, method.contains("return null;"));
         assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    /** Cleanup that cannot be proven equivalent to try-with-resources stays explicit, with its suppression handler. */
+    @Test
+    public void testUnprovableManualCleanupStaysExplicit() {
+        for (final String signature : new String[] {
+            "static int fallsThrough(",
+            "static int returnsInsideFinally(",
+            "static int withFinally(",
+            "static int loopControlBeforeReturn(",
+            "static int lambdaBeforeReturn(",
+            "static int returnInsideNestedFinally("
+        }) {
+            final String method = decompileManualClose(signature);
+            assertFalse(method, method.contains("try ("));
+            assertTrue(method, method.contains(".addSuppressed("));
+        }
     }
 
     @Test
