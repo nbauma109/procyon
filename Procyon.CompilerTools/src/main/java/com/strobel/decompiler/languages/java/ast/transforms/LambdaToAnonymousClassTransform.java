@@ -269,7 +269,31 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        return refineObjectParameters(refined, definition, declaration, instantiated);
+        final TypeReference result = refineObjectParameters(refined, definition, declaration, instantiated);
+
+        if ((MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition()) &&
+            widensParameterErasure(asMemberOf(declaration, result), instantiated)) {
+
+            return null;
+        }
+
+        return result;
+    }
+
+    /**
+     * Whether the parameters of the interface method, as seen from the refined type, have a
+     * broader erasure than the instantiated ones, so that only the raw interface keeps the cast.
+     */
+    private static boolean widensParameterErasure(final MethodReference method, final IMethodSignature instantiated) {
+        final List<ParameterDefinition> declared = method.getParameters();
+        final List<ParameterDefinition> actual = instantiated.getParameters();
+
+        for (int i = 0; i < declared.size() && i < actual.size(); i++) {
+            if (!isSameErasure(declared.get(i).getParameterType(), actual.get(i).getParameterType())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private TypeReference refineFromContextAndTarget(
@@ -310,24 +334,40 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         while (expectedType instanceof GenericParameter && ((GenericParameter) expectedType).hasExtendsBound()) {
             expectedType = ((GenericParameter) expectedType).getExtendsBound();
         }
+        TypeReference targetArg = null;
         if (expectedType instanceof IGenericInstance) {
             final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
-            if (returnIndex < targetArgs.size() && isContextualReturnFixed(targetArgs.get(returnIndex))) {
-                return false;
+            if (returnIndex < targetArgs.size()) {
+                targetArg = targetArgs.get(returnIndex);
+                if (isContextualReturnFixed(targetArg)) {
+                    return false;
+                }
             }
         }
         final TypeReference targetReturn = methodGroupReturnType(node, instantiated);
         final TypeReference inferredReturn = targetReturn != null ? targetReturn : lambdaReturnType(node);
-        if (isRefinableType(inferredReturn) && isTypeInScope(inferredReturn)) {
+        if (isRefinableType(inferredReturn) && isTypeInScope(inferredReturn) &&
+            satisfiesLowerBound(targetArg, inferredReturn)) {
             typeArgs.set(returnIndex, inferredReturn);
             return true;
         }
-        if (hasGenericReturnTarget(node, declaration) && isRefinableType(instantiated.getReturnType())) {
+        if (hasGenericReturnTarget(node, declaration) && isRefinableType(instantiated.getReturnType()) &&
+            satisfiesLowerBound(targetArg, instantiated.getReturnType())) {
             typeArgs.set(returnIndex, instantiated.getReturnType());
             refineRawObjectParameters(typeArgs, typeParams, declaration, instantiated);
             return true;
         }
         return false;
+    }
+
+    /**
+     * A type argument which replaces a {@code ? super X} wildcard has to be a supertype of X.
+     */
+    static boolean satisfiesLowerBound(final TypeReference targetArg, final TypeReference candidate) {
+        return targetArg == null ||
+               !targetArg.isWildcardType() ||
+               !targetArg.hasSuperBound() ||
+               MetadataHelper.isSubType(targetArg.getSuperBound(), candidate);
     }
 
     static boolean isContextualReturnFixed(final TypeReference expectedRetArg) {

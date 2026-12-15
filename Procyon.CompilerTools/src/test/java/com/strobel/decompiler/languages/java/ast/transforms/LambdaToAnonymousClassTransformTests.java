@@ -442,6 +442,14 @@ public class LambdaToAnonymousClassTransformTests {
         assertFalse(LambdaToAnonymousClassTransform.isContextualReturnFixed(WildcardType.makeSuper(stringType)));
         assertFalse(LambdaToAnonymousClassTransform.isContextualReturnFixed(stringType));
 
+        final TypeReference numberType = metadata.lookupType("java/lang/Number");
+        final TypeReference integerType = metadata.lookupType("java/lang/Integer");
+        assertTrue(LambdaToAnonymousClassTransform.satisfiesLowerBound(null, integerType));
+        assertTrue(LambdaToAnonymousClassTransform.satisfiesLowerBound(stringType, integerType));
+        assertTrue(LambdaToAnonymousClassTransform.satisfiesLowerBound(WildcardType.makeExtends(numberType), integerType));
+        assertTrue(LambdaToAnonymousClassTransform.satisfiesLowerBound(WildcardType.makeSuper(integerType), numberType));
+        assertFalse(LambdaToAnonymousClassTransform.satisfiesLowerBound(WildcardType.makeSuper(numberType), integerType));
+
         final DecompilerContext context = new DecompilerContext();
         final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(context);
 
