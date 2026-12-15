@@ -366,7 +366,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         for (int i = 0; i < typeArgs.size() && i < targetArgs.size(); i++) {
             if (MetadataHelper.isSameType(typeArgs.get(i), BuiltinTypes.Object)) {
                 final TypeReference unwrapped = declarable(targetArgs.get(i), false);
-                if (i == returnIndex && unwrapped != null && unwrapped.isArray() && isObjectReturningLambda(node, instantiated)) {
+                if (i == returnIndex && unwrapped != null && unwrapped.isArray() && isObjectReturningLambda(node)) {
                     continue;
                 }
                 if (isRefinableType(unwrapped) && isTypeInScope(unwrapped)) {
@@ -378,7 +378,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return changed;
     }
 
-    private boolean isObjectReturningLambda(final Expression node, final IMethodSignature instantiated) {
+    boolean isObjectReturningLambda(final Expression node) {
         if (!(node instanceof LambdaExpression)) {
             return false;
         }
@@ -537,7 +537,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return null;
     }
 
-    private static boolean hasAnyWildcardTypeArg(final List<TypeReference> typeArgs) {
+    static boolean hasAnyWildcardTypeArg(final List<TypeReference> typeArgs) {
         for (final TypeReference arg : typeArgs) {
             if (hasWildcardTypeArg(arg)) {
                 return true;
@@ -554,7 +554,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                );
     }
 
-    private static boolean isRefinableType(final TypeReference type) {
+    static boolean isRefinableType(final TypeReference type) {
         return type != null &&
                !type.isVoid() &&
                !type.isPrimitive() &&
@@ -609,7 +609,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return resolvedMethod != null ? resolvedMethod : methodRef;
     }
 
-    private static int argumentIndex(final InvocationExpression invocation, final Expression node) {
+    static int argumentIndex(final InvocationExpression invocation, final Expression node) {
         int argIndex = 0;
         for (final Expression arg : invocation.getArguments()) {
             if (arg == node) {

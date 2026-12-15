@@ -267,4 +267,68 @@ public class LambdaToAnonymousClassTransformTests {
             )
         );
     }
+
+    @Test
+    public void coversRefinementPredicatesAndHelpers() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final TypeReference stringType = metadata.lookupType("java/lang/String");
+        final TypeReference wildList = listDef.makeGenericType(WildcardType.unbounded());
+        final TypeReference stringList = listDef.makeGenericType(stringType);
+
+        assertFalse(LambdaToAnonymousClassTransform.hasAnyWildcardTypeArg(Collections.singletonList(stringList)));
+        assertTrue(LambdaToAnonymousClassTransform.hasAnyWildcardTypeArg(Collections.singletonList(wildList)));
+
+        assertFalse(LambdaToAnonymousClassTransform.isRefinableType(null));
+        assertFalse(LambdaToAnonymousClassTransform.isRefinableType(BuiltinTypes.Void));
+        assertFalse(LambdaToAnonymousClassTransform.isRefinableType(BuiltinTypes.Integer));
+        assertFalse(LambdaToAnonymousClassTransform.isRefinableType(WildcardType.unbounded()));
+        assertFalse(LambdaToAnonymousClassTransform.isRefinableType(BuiltinTypes.Null));
+        assertFalse(LambdaToAnonymousClassTransform.isRefinableType(BuiltinTypes.Object));
+        assertTrue(LambdaToAnonymousClassTransform.isRefinableType(stringType));
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression arg0 =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "a");
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression arg1 =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "b");
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression missing =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "c");
+        final com.strobel.decompiler.languages.java.ast.InvocationExpression invocation =
+            new com.strobel.decompiler.languages.java.ast.InvocationExpression(
+                0,
+                new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "m"),
+                arg0,
+                arg1
+            );
+        org.junit.Assert.assertEquals(0, LambdaToAnonymousClassTransform.argumentIndex(invocation, arg0));
+        org.junit.Assert.assertEquals(1, LambdaToAnonymousClassTransform.argumentIndex(invocation, arg1));
+        org.junit.Assert.assertEquals(-1, LambdaToAnonymousClassTransform.argumentIndex(invocation, missing));
+
+        final DecompilerContext context = new DecompilerContext();
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(context);
+        assertFalse(transform.isObjectReturningLambda(arg0));
+
+        final com.strobel.decompiler.languages.java.ast.LambdaExpression emptyBlockLambda =
+            new com.strobel.decompiler.languages.java.ast.LambdaExpression(0);
+        emptyBlockLambda.setBody(new com.strobel.decompiler.languages.java.ast.BlockStatement());
+        assertFalse(transform.isObjectReturningLambda(emptyBlockLambda));
+
+        final com.strobel.decompiler.languages.java.ast.SimpleType objType =
+            new com.strobel.decompiler.languages.java.ast.SimpleType("Object");
+        objType.putUserData(com.strobel.decompiler.languages.java.ast.Keys.TYPE_REFERENCE, BuiltinTypes.Object);
+        final com.strobel.decompiler.languages.java.ast.CastExpression castObj =
+            new com.strobel.decompiler.languages.java.ast.CastExpression(
+                objType,
+                new com.strobel.decompiler.languages.java.ast.PrimitiveExpression(0, "s")
+            );
+        final com.strobel.decompiler.languages.java.ast.LambdaExpression objLambda =
+            new com.strobel.decompiler.languages.java.ast.LambdaExpression(0);
+        objLambda.setBody(castObj);
+        assertTrue(transform.isObjectReturningLambda(objLambda));
+
+        final com.strobel.decompiler.languages.java.ast.LambdaExpression strLambda =
+            new com.strobel.decompiler.languages.java.ast.LambdaExpression(0);
+        strLambda.setBody(new com.strobel.decompiler.languages.java.ast.PrimitiveExpression(0, "s"));
+        assertFalse(transform.isObjectReturningLambda(strLambda));
+    }
 }
