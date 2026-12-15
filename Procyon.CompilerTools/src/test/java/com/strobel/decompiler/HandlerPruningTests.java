@@ -843,6 +843,41 @@ public class HandlerPruningTests {
             }
         }
 
+        static int localsInFinally(final boolean first, final boolean second) {
+            try {
+                if (first) {
+                    return 1;
+                }
+                if (second) {
+                    return 2;
+                }
+                sink++;
+                return 3;
+            }
+            finally {
+                final int local = sink;
+                sink = local + 1;
+            }
+        }
+
+        static int localsAndBranchInFinally(final boolean first, final boolean second) {
+            try {
+                if (first) {
+                    return 1;
+                }
+                if (second) {
+                    return 2;
+                }
+                return 3;
+            }
+            finally {
+                final int local = sink;
+                if (local > 2) {
+                    sink = local - 1;
+                }
+            }
+        }
+
         static int plainFinally(final boolean first, final boolean second) {
             try {
                 if (first) {
@@ -867,7 +902,9 @@ public class HandlerPruningTests {
             {"static int incrementsLocal(", "++count;"},
             {"static int branchesInFinally(", "if (FinallyCopies.sink > 5)"},
             {"static int lambdaInFinally(", "final Runnable r = () -> ++FinallyCopies.sink;"},
-            {"static int plainFinally(", "FinallyCopies.sink += 2;"}
+            {"static int plainFinally(", "FinallyCopies.sink += 2;"},
+            {"static int localsInFinally(", "final int local = FinallyCopies.sink;"},
+            {"static int localsAndBranchInFinally(", "final int local = FinallyCopies.sink;"}
         };
 
         for (final String[] c : cases) {

@@ -398,7 +398,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         final List<ExceptionHandler> ranges = new ArrayList<>();
 
         for (final ExceptionHandler h : body.getExceptionHandlers()) {
-            if (exceptionalClose != null && h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
+            if (h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
                 h.getHandlerBlock().contains(exceptionalClose)) {
                 ranges.add(h);
             }
@@ -489,7 +489,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
         final Statement prev = ret.getPreviousStatement();
 
-        if (prev == null || prev.getParent() != ret.getParent() || !guardedClose.matches(prev)) {
+        if (prev == null || !guardedClose.matches(prev)) {
             return null;
         }
 
