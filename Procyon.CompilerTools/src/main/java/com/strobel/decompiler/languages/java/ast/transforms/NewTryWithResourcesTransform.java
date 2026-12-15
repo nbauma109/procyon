@@ -393,8 +393,8 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
     /** A normal close must not be protected by the resource's own suppression handler. */
     private boolean closesOutsideProtectedRanges(final CatchClause handler, final List<Statement> disposals) {
-        final MethodBody body = context.getCurrentMethod() != null ? context.getCurrentMethod().getBody() : null;
-        final Instruction exceptionalClose = body != null ? closeInstruction(body, handler) : null;
+        final MethodBody body = context.getCurrentMethod().getBody();
+        final Instruction exceptionalClose = closeInstruction(body, handler);
         final List<ExceptionHandler> ranges = suppressionHandlersContaining(body, exceptionalClose);
 
         if (ranges.isEmpty()) {

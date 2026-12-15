@@ -4547,6 +4547,9 @@ public final class AstBuilder {
             removeCopiesAtProtectedRangeEnds(handlerInfo, first, last, instructionCount, forbiddenNodes);
         }
 
+        private static final Set<OpCode> SUBROUTINE_CALLS = EnumSet.of(OpCode.JSR, OpCode.JSR_W);
+        private static final Set<OpCode> NOT_STRAIGHT_LINE = EnumSet.of(OpCode.INVOKEDYNAMIC, OpCode.IINC, OpCode.IINC_W);
+
         /**
          * Normal cleanup may be followed by another cleanup before a return.  The original exception
          * table splits the protected ranges immediately before the inlined finally copies.  After
@@ -4565,7 +4568,7 @@ public final class AstBuilder {
             }
 
             // Subroutine inlining can change the instruction offsets used by the original table.
-            if (any(_body.getInstructions(), p -> p.getOpCode() == OpCode.JSR || p.getOpCode() == OpCode.JSR_W)) {
+            if (any(_body.getInstructions(), p -> SUBROUTINE_CALLS.contains(p.getOpCode()))) {
                 return;
             }
 
@@ -4594,8 +4597,7 @@ public final class AstBuilder {
         private boolean isStraightLineCleanup(final Instruction first, final Instruction last) {
             for (Instruction p = first; p != null && p.getOffset() <= last.getOffset(); p = p.getNext()) {
                 if (_removed.contains(p) || p.getOpCode().isBranch() || p.getOpCode().isLeave() ||
-                    p.getOpCode() == OpCode.INVOKEDYNAMIC || p.getOpCode() == OpCode.IINC ||
-                    p.getOpCode() == OpCode.IINC_W) {
+                    NOT_STRAIGHT_LINE.contains(p.getOpCode())) {
                     return false;
                 }
             }
