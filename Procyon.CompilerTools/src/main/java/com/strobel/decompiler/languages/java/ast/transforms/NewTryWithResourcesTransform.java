@@ -246,7 +246,6 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 m.add(RESOURCE_NAME, resource);
 
                 if (node.getCatchClauses().size() != 1 || !node.getFinallyBlock().isNull() ||
-                    !node.getDeclaredResources().isEmpty() || !node.getExternalResources().isEmpty() ||
                     !_tryPattern.getCatchClauses().firstOrNullObject().matches(node.getCatchClauses().firstOrNullObject(), m) ||
                     !(node.getCatchClauses().firstOrNullObject().getBody().getStatements().firstOrNullObject() instanceof IfElseStatement) ||
                     !findReturnDisposals(node.getTryBlock(), resource, returnDisposals)) {

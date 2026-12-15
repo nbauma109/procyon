@@ -4595,7 +4595,7 @@ public final class AstBuilder {
         }
 
         private boolean isStraightLineCleanup(final Instruction first, final Instruction last) {
-            for (Instruction p = first; p != null && p.getOffset() <= last.getOffset(); p = p.getNext()) {
+            for (Instruction p = first; p.getOffset() <= last.getOffset(); p = p.getNext()) {
                 if (_removed.contains(p) || p.getOpCode().isBranch() || p.getOpCode().isLeave() ||
                     NOT_STRAIGHT_LINE.contains(p.getOpCode())) {
                     return false;
