@@ -610,6 +610,9 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static <R> SwappedBox<R, List<String>> adaptSwapped(final Supplier<R> s) { return new SwappedBox<>(s.get(), Collections.emptyList()); }\n" +
             "    static <R extends List<?>> R unwrapSwapped(final SwappedBase<R, ?> b) { return b.first; }\n" +
             "    static List<String> wrappedSwappedFinish() { return unwrapSwapped(adaptSwapped(Sample::finishZero)); }\n" +
+            "    static Function<Object, ? super Number> superNumberFn() { return Integer.class::cast; }\n" +
+            "    static <T> List<T> listOf(final T[] xs) { return Collections.emptyList(); }\n" +
+            "    static int arrayAdapted() { final Object o = Sample.<String[], List<String>>adapt(Sample::listOf); return o == null ? 0 : 1; }\n" +
             "    public static String run() {\n" +
             "        fieldObjectFn = String.class::cast;\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
@@ -618,7 +621,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size() + wrappedSwappedFinish().size() + (wrappedBoxFinish() == null ? 0 : 1);\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size() + wrappedSwappedFinish().size() + (wrappedBoxFinish() == null ? 0 : 1) + superNumberFn().apply(1) + arrayAdapted();\n" +
             "    }\n" +
             "}\n";
 
