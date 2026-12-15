@@ -429,4 +429,79 @@ public class LambdaToAnonymousClassTransformTests {
         assertNull(transform.expectedFunctionalType(rightNode));
         assign.remove();
     }
+
+    @Test
+    public void coversContextualTypesAndEdgeCases() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final TypeDefinition fnDef = metadata.lookupType("java/util/function/Function").resolve();
+        final TypeReference stringType = metadata.lookupType("java/lang/String");
+        final TypeReference wildList = listDef.makeGenericType(WildcardType.unbounded());
+
+        assertTrue(LambdaToAnonymousClassTransform.isContextualReturnFixed(wildList));
+        assertFalse(LambdaToAnonymousClassTransform.isContextualReturnFixed(WildcardType.makeSuper(stringType)));
+        assertFalse(LambdaToAnonymousClassTransform.isContextualReturnFixed(stringType));
+
+        final DecompilerContext context = new DecompilerContext();
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(context);
+
+        final com.strobel.decompiler.languages.java.ast.SimpleType fnType =
+            new com.strobel.decompiler.languages.java.ast.SimpleType("Function");
+        fnType.putUserData(com.strobel.decompiler.languages.java.ast.Keys.TYPE_REFERENCE, fnDef);
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression varInitExpr =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "v");
+        final com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement varDecl =
+            new com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement(fnType.clone(), "f", varInitExpr);
+        assertNotNull(transform.expectedFunctionalType(varInitExpr));
+        varDecl.remove();
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression fieldInitExpr =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "fv");
+        final com.strobel.decompiler.languages.java.ast.FieldDeclaration fieldDecl =
+            new com.strobel.decompiler.languages.java.ast.FieldDeclaration();
+        fieldDecl.setReturnType(fnType.clone());
+        fieldDecl.getVariables().add(
+            new com.strobel.decompiler.languages.java.ast.VariableInitializer("fld", fieldInitExpr)
+        );
+        assertNotNull(transform.expectedFunctionalType(fieldInitExpr));
+        fieldDecl.remove();
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression retExpr =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "r");
+        final com.strobel.decompiler.languages.java.ast.ReturnStatement retStmt =
+            new com.strobel.decompiler.languages.java.ast.ReturnStatement(0, retExpr);
+        assertNull(transform.expectedFunctionalType(retExpr));
+        final com.strobel.decompiler.languages.java.ast.MethodDeclaration synthMethod =
+            new com.strobel.decompiler.languages.java.ast.MethodDeclaration();
+        synthMethod.setReturnType(fnType.clone());
+        synthMethod.setBody(new com.strobel.decompiler.languages.java.ast.BlockStatement(retStmt));
+        assertNotNull(transform.expectedFunctionalType(retExpr));
+        synthMethod.remove();
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression lhs =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "lhs");
+        lhs.putUserData(com.strobel.decompiler.languages.java.ast.Keys.TYPE_REFERENCE, fnDef);
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression rhs =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "rhs");
+        final com.strobel.decompiler.languages.java.ast.AssignmentExpression assign =
+            new com.strobel.decompiler.languages.java.ast.AssignmentExpression(lhs, rhs);
+        assertNull(transform.expectedFunctionalType(lhs));
+        assertNull(transform.expectedFunctionalType(rhs));
+        assign.remove();
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression targetExpr =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "m");
+        final MethodDefinition applyDef = findMethod(fnDef, "apply", 1);
+        targetExpr.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, applyDef);
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression arg0 =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "a0");
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression arg1 =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "a1");
+        final com.strobel.decompiler.languages.java.ast.InvocationExpression inv =
+            new com.strobel.decompiler.languages.java.ast.InvocationExpression(0, targetExpr, arg0, arg1);
+        assertNotNull(LambdaToAnonymousClassTransform.invocationArgumentType(arg0));
+        assertNull(LambdaToAnonymousClassTransform.invocationArgumentType(arg1));
+        inv.remove();
+    }
 }
