@@ -224,11 +224,20 @@ public class HandlerPruningTests {
             "static int withFinally(",
             "static int loopControlBeforeReturn(",
             "static int lambdaBeforeReturn(",
-            "static int returnInsideNestedFinally("
+            "static int returnInsideNestedFinally(",
+            "static int returnAfterOtherStatement("
         }) {
             final String method = decompileManualClose(signature);
             assertFalse(method, method.contains("try ("));
             assertTrue(method, method.contains(".addSuppressed("));
+        }
+    }
+
+    @Test
+    public void testReturnedParameterAndArgumentAfterManualClose() {
+        for (final String signature : new String[] {"static boolean returnsParameter(", "static Closeable returnsArgument("}) {
+            final String method = decompileManualClose(signature);
+            assertTrue(method, method.contains(".close()") || method.contains("try ("));
         }
     }
 
@@ -637,6 +646,79 @@ public class HandlerPruningTests {
                         resource.close();
                     }
                     return null;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static int returnAfterOtherStatement(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    input.hashCode();
+                    return 1;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static boolean returnsParameter(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return success;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static Closeable returnsArgument(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return input;
                 }
                 throw new IOException();
             }
