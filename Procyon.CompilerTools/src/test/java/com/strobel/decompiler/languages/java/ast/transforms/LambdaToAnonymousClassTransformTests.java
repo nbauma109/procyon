@@ -340,6 +340,18 @@ public class LambdaToAnonymousClassTransformTests {
         assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(stringList, stringType));
         assertTrue(LambdaToAnonymousClassTransform.sharesReturnGenericParam(listDef.makeGenericType(gpT), listDef.makeGenericType(gpT)));
         assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(listDef.makeGenericType(gpR), listDef.makeGenericType(gpT)));
+    }
+
+    @Test
+    public void verifiesCollectLinkageAndContextualTypes() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition fnDef = metadata.lookupType("java/util/function/Function").resolve();
+        final GenericParameter gpT = fnDef.getGenericParameters().get(0);
+        final TypeDefinition streamDef = metadata.lookupType("java/util/stream/Stream").resolve();
+        final TypeDefinition collectorsDef = metadata.lookupType("java/util/stream/Collectors").resolve();
+        final MethodDefinition collectMethod = findMethod(streamDef, "collect", 1);
+        final MethodDefinition collectingAndThen = findMethod(collectorsDef, "collectingAndThen", 2);
+        final MethodDefinition streamEmpty = findMethod(streamDef, "empty", 0);
 
         final com.strobel.decompiler.languages.java.ast.IdentifierExpression innerArg =
             new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "x");
@@ -356,14 +368,8 @@ public class LambdaToAnonymousClassTransformTests {
                 innerInv
             );
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg, 1));
-        final MethodDefinition streamEmpty = findMethod(metadata.lookupType("java/util/stream/Stream").resolve(), "empty", 0);
         outerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, streamEmpty);
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg, 1));
-
-        final TypeDefinition streamDef = metadata.lookupType("java/util/stream/Stream").resolve();
-        final TypeDefinition collectorsDef = metadata.lookupType("java/util/stream/Collectors").resolve();
-        final MethodDefinition collectMethod = findMethod(streamDef, "collect", 1);
-        final MethodDefinition collectingAndThen = findMethod(collectorsDef, "collectingAndThen", 2);
         outerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, collectMethod);
         innerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, collectingAndThen);
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg, 1));
@@ -374,6 +380,8 @@ public class LambdaToAnonymousClassTransformTests {
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, 0));
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, -1));
 
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression missing =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "c");
         assertNull(LambdaToAnonymousClassTransform.invocationArgumentType(missing));
         final com.strobel.decompiler.languages.java.ast.IdentifierExpression ctorArg =
             new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "fn");
@@ -387,16 +395,21 @@ public class LambdaToAnonymousClassTransformTests {
         final MethodDefinition applyDef = findMethod(fnDef, "apply", 1);
         ctor.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, applyDef);
         assertNotNull(LambdaToAnonymousClassTransform.invocationArgumentType(ctorArg));
+
+        final DecompilerContext context = new DecompilerContext();
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(context);
+        final com.strobel.decompiler.languages.java.ast.SimpleType objType =
+            new com.strobel.decompiler.languages.java.ast.SimpleType("Object");
+        objType.putUserData(com.strobel.decompiler.languages.java.ast.Keys.TYPE_REFERENCE, BuiltinTypes.Object);
         final com.strobel.decompiler.languages.java.ast.CastExpression castParent =
-            new com.strobel.decompiler.languages.java.ast.CastExpression(
-                objType.clone(),
-                missing
-            );
+            new com.strobel.decompiler.languages.java.ast.CastExpression(objType, missing);
         assertNotNull(transform.expectedFunctionalType(missing));
         castParent.remove();
 
         assertTrue(LambdaToAnonymousClassTransform.containsTypeArg(WildcardType.makeExtends(gpT), gpT));
         assertFalse(LambdaToAnonymousClassTransform.containsTypeArg(WildcardType.unbounded(), gpT));
+        assertTrue(LambdaToAnonymousClassTransform.isContextualReturnFixed(WildcardType.makeSuper(BuiltinTypes.Object)));
+        assertFalse(LambdaToAnonymousClassTransform.isContextualReturnFixed(WildcardType.makeExtends(BuiltinTypes.Object)));
 
         final com.strobel.decompiler.languages.java.ast.InvocationExpression unrelatedOuter =
             new com.strobel.decompiler.languages.java.ast.InvocationExpression(

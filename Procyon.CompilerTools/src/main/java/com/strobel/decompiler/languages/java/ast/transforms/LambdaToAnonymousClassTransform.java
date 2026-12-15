@@ -305,11 +305,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final TypeReference expectedType = expectedFunctionalType(node);
         if (expectedType instanceof IGenericInstance) {
             final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
-            if (returnIndex < targetArgs.size()) {
-                final TypeReference expectedRetArg = targetArgs.get(returnIndex);
-                if (MetadataHelper.isSameType(expectedRetArg, BuiltinTypes.Object) || hasWildcardTypeArg(expectedRetArg)) {
-                    return false;
-                }
+            if (returnIndex < targetArgs.size() && isContextualReturnFixed(targetArgs.get(returnIndex))) {
+                return false;
             }
         }
         final TypeReference targetReturn = methodGroupReturnType(node, instantiated);
@@ -324,6 +321,15 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return true;
         }
         return false;
+    }
+
+    static boolean isContextualReturnFixed(final TypeReference expectedRetArg) {
+        if (MetadataHelper.isSameType(expectedRetArg, BuiltinTypes.Object) || hasWildcardTypeArg(expectedRetArg)) {
+            return true;
+        }
+        return expectedRetArg.isWildcardType() &&
+               expectedRetArg.hasSuperBound() &&
+               isContextualReturnFixed(expectedRetArg.getSuperBound());
     }
 
     private boolean refineCollectFinisher(
@@ -364,30 +370,52 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final List<ParameterDefinition> declParams = declaration.getParameters();
         for (int i = 0; i < typeArgs.size(); i++) {
             final TypeReference current = typeArgs.get(i);
-            if (i == returnIndex || (!hasWildcardTypeArg(current) && !MetadataHelper.isRawType(current))) {
-                continue;
-            }
-            final int samParamIndex = samParamIndexForTypeParam(declParams, typeParams.get(i));
-            if (samParamIndex >= 0 && specialized != null && samParamIndex < specialized.getParameters().size()) {
-                final TypeReference specParam = specialized.getParameters().get(samParamIndex).getParameterType();
-                if (isRefinableType(specParam) && !MetadataHelper.isRawType(specParam) &&
-                    !hasWildcardTypeArg(specParam) && isTypeInScope(specParam)) {
-
-                    typeArgs.set(i, specParam);
-                    continue;
+            if (i != returnIndex && (hasWildcardTypeArg(current) || MetadataHelper.isRawType(current))) {
+                final TypeReference refined = refinedFinisherInputArg(
+                    ref,
+                    specialized,
+                    samParamIndexForTypeParam(declParams, typeParams.get(i)),
+                    current,
+                    enclosingCollectType,
+                    erasedCollect
+                );
+                if (refined != null) {
+                    typeArgs.set(i, refined);
                 }
             }
-            if (ref != null && ref.definition != null &&
-                samParamIndex >= 0 && samParamIndex < ref.definition.getParameters().size() &&
-                MetadataHelper.isSameType(MetadataHelper.erase(current), erasedCollect) &&
-                sharesReturnGenericParam(
-                    ref.definition.getParameters().get(samParamIndex).getParameterType(),
-                    ref.definition.getReturnType()
-                )) {
+        }
+    }
 
-                typeArgs.set(i, enclosingCollectType);
+    private TypeReference refinedFinisherInputArg(
+        final Reference ref,
+        final MethodReference specialized,
+        final int samParamIndex,
+        final TypeReference current,
+        final TypeReference enclosingCollectType,
+        final TypeReference erasedCollect) {
+
+        if (samParamIndex < 0) {
+            return null;
+        }
+        if (specialized != null && samParamIndex < specialized.getParameters().size()) {
+            final TypeReference specParam = specialized.getParameters().get(samParamIndex).getParameterType();
+            if (isRefinableType(specParam) && !MetadataHelper.isRawType(specParam) &&
+                !hasWildcardTypeArg(specParam) && isTypeInScope(specParam)) {
+
+                return specParam;
             }
         }
+        if (ref != null && ref.definition != null &&
+            samParamIndex < ref.definition.getParameters().size() &&
+            MetadataHelper.isSameType(MetadataHelper.erase(current), erasedCollect) &&
+            sharesReturnGenericParam(
+                ref.definition.getParameters().get(samParamIndex).getParameterType(),
+                ref.definition.getReturnType()
+            )) {
+
+            return enclosingCollectType;
+        }
+        return null;
     }
 
     private static int samParamIndexForTypeParam(final List<ParameterDefinition> declParams, final GenericParameter typeParam) {
@@ -474,8 +502,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
     private TypeReference expectedTypeFromContext(final AstNode expr) {
         final AstNode parent = expr.getParent();
-        if (parent instanceof ReturnStatement && context.getCurrentMethod() != null) {
-            return context.getCurrentMethod().getReturnType();
+        if (parent instanceof ReturnStatement) {
+            if (context.getCurrentMethod() != null) {
+                return context.getCurrentMethod().getReturnType();
+            }
+            AstNode ancestor = parent.getParent();
+            while (ancestor != null && !(ancestor instanceof MethodDeclaration)) {
+                ancestor = ancestor.getParent();
+            }
+            return ancestor instanceof MethodDeclaration
+                ? ((MethodDeclaration) ancestor).getReturnType().toTypeReference()
+                : null;
         }
         if (parent instanceof CastExpression) {
             return ((CastExpression) parent).getType().toTypeReference();

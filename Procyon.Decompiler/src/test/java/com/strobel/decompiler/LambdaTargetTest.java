@@ -594,6 +594,12 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final Object value;\n" +
             "        ObjectHolder(final Function<Object, Object> fn) { value = fn.apply(\"e\"); }\n" +
             "    }\n" +
+            "    static String useSuperObjectFn(final Function<Object, ? super Object> fn) {\n" +
+            "        return String.valueOf(fn.apply(\"f\"));\n" +
+            "    }\n" +
+            "    static Supplier<Function<Object, Object>> nestedSupplier() {\n" +
+            "        return () -> String.class::cast;\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        fieldObjectFn = String.class::cast;\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
@@ -602,7 +608,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size();\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size();\n" +
             "    }\n" +
             "}\n";
 
