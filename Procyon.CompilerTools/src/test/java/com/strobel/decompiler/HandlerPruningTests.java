@@ -225,7 +225,9 @@ public class HandlerPruningTests {
             "static int loopControlBeforeReturn(",
             "static int lambdaBeforeReturn(",
             "static int returnInsideNestedFinally(",
-            "static int returnAfterOtherStatement("
+            "static int returnAfterOtherStatement(",
+            "static void onlyThrows(",
+            "static int returnInsideFinallyInIf("
         }) {
             final String method = decompileManualClose(signature);
             assertFalse(method, method.contains("try ("));
@@ -719,6 +721,54 @@ public class HandlerPruningTests {
                         resource.close();
                     }
                     return input;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static void onlyThrows(final Closeable input) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                input.hashCode();
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static int returnInsideFinallyInIf(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                if (success) {
+                    try {
+                        input.hashCode();
+                    }
+                    finally {
+                        if (resource != null) {
+                            resource.close();
+                        }
+                        return 1;
+                    }
                 }
                 throw new IOException();
             }
