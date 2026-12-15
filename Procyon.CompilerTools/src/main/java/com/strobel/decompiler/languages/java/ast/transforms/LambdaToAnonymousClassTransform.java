@@ -302,7 +302,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         if (!MetadataHelper.isSameType(currentReturn, BuiltinTypes.Object) && !hasWildcardTypeArg(currentReturn)) {
             return false;
         }
-        final TypeReference expectedType = expectedFunctionalType(node);
+        TypeReference expectedType = expectedFunctionalType(node);
+        while (expectedType instanceof GenericParameter && ((GenericParameter) expectedType).hasExtendsBound()) {
+            expectedType = ((GenericParameter) expectedType).getExtendsBound();
+        }
         if (expectedType instanceof IGenericInstance) {
             final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
             if (returnIndex < targetArgs.size() && isContextualReturnFixed(targetArgs.get(returnIndex))) {
@@ -503,16 +506,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     private TypeReference expectedTypeFromContext(final AstNode expr) {
         final AstNode parent = expr.getParent();
         if (parent instanceof ReturnStatement) {
-            if (context.getCurrentMethod() != null) {
-                return context.getCurrentMethod().getReturnType();
-            }
-            AstNode ancestor = parent.getParent();
-            while (ancestor != null && !(ancestor instanceof MethodDeclaration)) {
-                ancestor = ancestor.getParent();
-            }
-            return ancestor instanceof MethodDeclaration
-                ? ((MethodDeclaration) ancestor).getReturnType().toTypeReference()
-                : null;
+            return enclosingMethodReturnType(parent);
         }
         if (parent instanceof CastExpression) {
             return ((CastExpression) parent).getType().toTypeReference();
@@ -531,6 +525,19 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return resolved != null ? resolved.getType() : null;
         }
         return null;
+    }
+
+    private TypeReference enclosingMethodReturnType(final AstNode returnStmt) {
+        if (context.getCurrentMethod() != null) {
+            return context.getCurrentMethod().getReturnType();
+        }
+        AstNode ancestor = returnStmt.getParent();
+        while (ancestor != null && !(ancestor instanceof MethodDeclaration)) {
+            ancestor = ancestor.getParent();
+        }
+        return ancestor instanceof MethodDeclaration
+            ? ((MethodDeclaration) ancestor).getReturnType().toTypeReference()
+            : null;
     }
 
     static TypeReference invocationArgumentType(final Expression node) {
