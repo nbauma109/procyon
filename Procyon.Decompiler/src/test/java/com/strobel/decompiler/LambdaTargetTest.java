@@ -514,4 +514,37 @@ public class LambdaTargetTest extends RoundTripSupport {
         assertFalse(code, code.contains("->"));
         assertFalse(code, code.contains("::"));
     }
+
+    @Test
+    public void preservesCollectorsTargetTypes() throws Exception {
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.stream.Collectors;\n" +
+            "public class Sample {\n" +
+            "    static String toKey(final String s) { return s; }\n" +
+            "    static Map<String, String> toMap(final Map<String, String> map) {\n" +
+            "        return map.entrySet().stream().collect(Collectors.toMap(e -> toKey(e.getKey()), Map.Entry::getValue));\n" +
+            "    }\n" +
+            "    static <T> List<T> filterNodes(final List<Object> nodes, final Class<T> clazz) {\n" +
+            "        return nodes.stream().filter(clazz::isInstance).map(clazz::cast)\n" +
+            "            .collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
+            "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
+            "        return m.get(\"k\") + l;\n" +
+            "    }\n" +
+            "}\n";
+
+        final String code = assertRoundTripsOf(
+            source,
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertFalse(code, code.contains("::"));
+    }
 }
