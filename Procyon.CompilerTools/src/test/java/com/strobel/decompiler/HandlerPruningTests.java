@@ -231,6 +231,34 @@ public class HandlerPruningTests {
     }
 
     @Test
+    public void testLoopControlInsideManualCleanupBodyKeepsExplicitCleanup() {
+        final String method = decompileManualClose("static int loopControlBeforeReturn(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    @Test
+    public void testLambdaInsideManualCleanupBodyKeepsExplicitCleanup() {
+        final String method = decompileManualClose("static int lambdaBeforeReturn(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    @Test
+    public void testReturnInsideNestedFinallyKeepsExplicitCleanup() {
+        final String method = decompileManualClose("static int returnInsideNestedFinally(");
+        assertFalse(method, method.contains("try ("));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    @Test
+    public void testReturnedNullAfterManualClose() {
+        final String method = decompileManualClose("static Object returnsNull(");
+        assertTrue(method, method.contains("return null;"));
+        assertTrue(method, method.contains(".addSuppressed("));
+    }
+
+    @Test
     public void testNestedManualResourcesKeepSuppressionSemantics() {
         final String method = decompileManualClose("static void twoResources(");
         assertTrue(method, method.contains("second.close();"));
@@ -535,6 +563,119 @@ public class HandlerPruningTests {
             }
             finally {
                 input.hashCode();
+            }
+        }
+
+        static int loopControlBeforeReturn(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                for (int i = 0; i < input.hashCode(); i++) {
+                    if (i == 3) {
+                        break;
+                    }
+                    if (i == 5) {
+                        continue;
+                    }
+                }
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return 1;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static int lambdaBeforeReturn(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+                final Runnable r = () -> System.out.println(input);
+                r.run();
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return 1;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static int returnInsideNestedFinally(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+
+                try {
+                    if (success) {
+                        if (resource != null) {
+                            resource.close();
+                        }
+                        return 1;
+                    }
+                }
+                finally {
+                    input.hashCode();
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
+            }
+        }
+
+        static Object returnsNull(final Closeable input, final boolean success) throws IOException {
+            final Closeable resource = open(input);
+            try {
+
+                if (success) {
+                    if (resource != null) {
+                        resource.close();
+                    }
+                    return null;
+                }
+                throw new IOException();
+            }
+            catch (Throwable t) {
+                if (resource != null) {
+                    try {
+                        resource.close();
+                    }
+                    catch (Throwable suppressed) {
+                        t.addSuppressed(suppressed);
+                    }
+                }
+                throw t;
             }
         }
     }
