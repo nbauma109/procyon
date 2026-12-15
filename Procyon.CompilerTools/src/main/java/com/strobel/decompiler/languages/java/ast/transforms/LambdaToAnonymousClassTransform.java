@@ -305,8 +305,11 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final TypeReference expectedType = expectedFunctionalType(node);
         if (expectedType instanceof IGenericInstance) {
             final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
-            if (returnIndex < targetArgs.size() && MetadataHelper.isSameType(targetArgs.get(returnIndex), BuiltinTypes.Object)) {
-                return false;
+            if (returnIndex < targetArgs.size()) {
+                final TypeReference expectedRetArg = targetArgs.get(returnIndex);
+                if (MetadataHelper.isSameType(expectedRetArg, BuiltinTypes.Object) || hasWildcardTypeArg(expectedRetArg)) {
+                    return false;
+                }
             }
         }
         final TypeReference targetReturn = methodGroupReturnType(node, instantiated);

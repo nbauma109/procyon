@@ -340,5 +340,24 @@ public class LambdaToAnonymousClassTransformTests {
         assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(stringList, stringType));
         assertTrue(LambdaToAnonymousClassTransform.sharesReturnGenericParam(listDef.makeGenericType(gpT), listDef.makeGenericType(gpT)));
         assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(listDef.makeGenericType(gpR), listDef.makeGenericType(gpT)));
+
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression innerArg =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "x");
+        final com.strobel.decompiler.languages.java.ast.InvocationExpression innerInv =
+            new com.strobel.decompiler.languages.java.ast.InvocationExpression(
+                0,
+                new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "inner"),
+                innerArg
+            );
+        final com.strobel.decompiler.languages.java.ast.InvocationExpression outerInv =
+            new com.strobel.decompiler.languages.java.ast.InvocationExpression(
+                0,
+                new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "outer"),
+                innerInv
+            );
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg));
+        final MethodDefinition streamEmpty = findMethod(metadata.lookupType("java/util/stream/Stream").resolve(), "empty", 0);
+        outerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, streamEmpty);
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg));
     }
 }

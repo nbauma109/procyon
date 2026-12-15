@@ -564,6 +564,12 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static Function<Object, Object> returnObjectFn() {\n" +
             "        return String.class::cast;\n" +
             "    }\n" +
+            "    static Function<String, List<?>> returnWildcardListFn() {\n" +
+            "        return Collections::singletonList;\n" +
+            "    }\n" +
+            "    static int useWildcardListFn(final Function<String, List<?>> fn) {\n" +
+            "        return fn.apply(\"x\").size();\n" +
+            "    }\n" +
             "    static List<Integer> finishZero() {\n" +
             "        return Collections.singletonList(1);\n" +
             "    }\n" +
@@ -580,7 +586,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + returnObjectFn().apply(\"b\") + wrappedFinish().size() + wrappedFinishZero().size();\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + returnObjectFn().apply(\"b\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size();\n" +
             "    }\n" +
             "}\n";
 
