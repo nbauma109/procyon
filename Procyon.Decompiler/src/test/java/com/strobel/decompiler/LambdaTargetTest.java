@@ -514,4 +514,126 @@ public class LambdaTargetTest extends RoundTripSupport {
         assertFalse(code, code.contains("->"));
         assertFalse(code, code.contains("::"));
     }
+
+    @Test
+    public void preservesCollectorsTargetTypes() throws Exception {
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    static String toKey(final String s) { return s; }\n" +
+            "    static Map<String, String> toMap(final Map<String, String> map) {\n" +
+            "        return map.entrySet().stream().collect(Collectors.toMap(e -> toKey(e.getKey()), Map.Entry::getValue));\n" +
+            "    }\n" +
+            "    static <T> List<T> filterNodes(final List<Object> nodes, final Class<T> clazz) {\n" +
+            "        return nodes.stream().filter(clazz::isInstance).map(clazz::cast)\n" +
+            "            .collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +
+            "    }\n" +
+            "    static String[] toArray(final List<String> items) {\n" +
+            "        return items.stream().toArray(s -> (String[]) java.lang.reflect.Array.newInstance(String.class, s));\n" +
+            "    }\n" +
+            "    static List<String> mapBlock(final List<String> items) {\n" +
+            "        return items.stream().map(s -> {\n" +
+            "            if (s.isEmpty()) {\n" +
+            "                return \"\";\n" +
+            "            }\n" +
+            "            return s.trim();\n" +
+            "        }).collect(Collectors.toList());\n" +
+            "    }\n" +
+            "    static List<String> mapSingleBlock(final List<String> items) {\n" +
+            "        return items.stream().map(s -> {\n" +
+            "            return s.trim();\n" +
+            "        }).collect(Collectors.toList());\n" +
+            "    }\n" +
+            "    static String useObjectFn(final Function<Object, Object> fn) {\n" +
+            "        return String.valueOf(fn.apply(\"a\"));\n" +
+            "    }\n" +
+            "    static List<String> finish(final List<Integer> list) {\n" +
+            "        return Collections.singletonList(String.valueOf(list == null ? 0 : list.size()));\n" +
+            "    }\n" +
+            "    static <T, R> R adapt(final Function<T, R> fn) {\n" +
+            "        return fn.apply(null);\n" +
+            "    }\n" +
+            "    static <T> List<T> wrap(final Object o) {\n" +
+            "        return Collections.emptyList();\n" +
+            "    }\n" +
+            "    static List<String> wrappedFinish() {\n" +
+            "        return wrap(adapt(Sample::finish));\n" +
+            "    }\n" +
+            "    static Function<Object, Object> fieldObjectFn = String.class::cast;\n" +
+            "    static Function<Object, Object> returnObjectFn() {\n" +
+            "        return String.class::cast;\n" +
+            "    }\n" +
+            "    static Function<String, List<?>> returnWildcardListFn() {\n" +
+            "        return Collections::singletonList;\n" +
+            "    }\n" +
+            "    static int useWildcardListFn(final Function<String, List<?>> fn) {\n" +
+            "        return fn.apply(\"x\").size();\n" +
+            "    }\n" +
+            "    static List<Integer> finishZero() {\n" +
+            "        return Collections.singletonList(1);\n" +
+            "    }\n" +
+            "    static <R> R adaptZero(final Supplier<R> s) {\n" +
+            "        return s.get();\n" +
+            "    }\n" +
+            "    static List<String> wrappedFinishZero() {\n" +
+            "        return wrap(adaptZero(Sample::finishZero));\n" +
+            "    }\n" +
+            "    static final class Pair<A, B> { final A first; final B second; Pair(final A a, final B b) { first = a; second = b; } }\n" +
+            "    static <R> Pair<R, List<String>> adaptPair(final Supplier<R> s) {\n" +
+            "        return new Pair<>(s.get(), Collections.emptyList());\n" +
+            "    }\n" +
+            "    static <R> R unwrapSecond(final Pair<?, R> p) {\n" +
+            "        return p.second;\n" +
+            "    }\n" +
+            "    static List<String> wrappedPairFinish() {\n" +
+            "        return unwrapSecond(adaptPair(Sample::finishZero));\n" +
+            "    }\n" +
+            "    static final class ObjectHolder {\n" +
+            "        final Object value;\n" +
+            "        ObjectHolder(final Function<Object, Object> fn) { value = fn.apply(\"e\"); }\n" +
+            "    }\n" +
+            "    static String useSuperObjectFn(final Function<Object, ? super Object> fn) {\n" +
+            "        return String.valueOf(fn.apply(\"f\"));\n" +
+            "    }\n" +
+            "    static Supplier<Function<Object, Object>> nestedSupplier() {\n" +
+            "        return () -> String.class::cast;\n" +
+            "    }\n" +
+            "    interface Fn<T, U> { U get(); }\n" +
+            "    static final class Box<T> { final T val; Box(final T v) { val = v; } }\n" +
+            "    static <R, S extends List<?>> Box<R> adaptBox(final Fn<R, S> f) { return new Box<>(null); }\n" +
+            "    static <R extends List<?>> R unwrapBox(final Box<R> b) { return b.val; }\n" +
+            "    static List<String> wrappedBoxFinish() { return (List<String>) unwrapBox(adaptBox(Sample::finishZero)); }\n" +
+            "    static class SwappedBase<A, B> { final A first; final B second; SwappedBase(final A a, final B b) { first = a; second = b; } }\n" +
+            "    static final class SwappedBox<A, B> extends SwappedBase<B, A> { SwappedBox(final A a, final B b) { super(b, a); } }\n" +
+            "    static <R> SwappedBox<R, List<String>> adaptSwapped(final Supplier<R> s) { return new SwappedBox<>(s.get(), Collections.emptyList()); }\n" +
+            "    static <R extends List<?>> R unwrapSwapped(final SwappedBase<R, ?> b) { return b.first; }\n" +
+            "    static List<String> wrappedSwappedFinish() { return unwrapSwapped(adaptSwapped(Sample::finishZero)); }\n" +
+            "    static Function<Object, ? super Number> superNumberFn() { return Integer.class::cast; }\n" +
+            "    static <T> List<T> listOf(final T[] xs) { return Collections.emptyList(); }\n" +
+            "    static int arrayAdapted() { final Object o = Sample.<String[], List<String>>adapt(Sample::listOf); return o == null ? 0 : 1; }\n" +
+            "    public static String run() {\n" +
+            "        fieldObjectFn = String.class::cast;\n" +
+            "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
+            "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
+            "        final List<String> localUnmod = l.stream().collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +
+            "        final String[] arr = toArray(localUnmod);\n" +
+            "        final List<String> mb = mapBlock(localUnmod);\n" +
+            "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size() + wrappedSwappedFinish().size() + (wrappedBoxFinish() == null ? 0 : 1) + superNumberFn().apply(1) + arrayAdapted();\n" +
+            "    }\n" +
+            "}\n";
+
+        final String code = assertRoundTripsOf(
+            source,
+            "-g",
+            "--merge-variables",
+            "--simplify-member-references",
+            "--stretch-lines",
+            "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertFalse(code, code.contains("::"));
+    }
 }
