@@ -395,46 +395,26 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
     private boolean closesOutsideProtectedRanges(final CatchClause handler, final List<Statement> disposals) {
         final MethodBody body = context.getCurrentMethod().getBody();
         final Instruction exceptionalClose = closeInstruction(body, handler);
-        final List<ExceptionHandler> ranges = suppressionHandlersContaining(body, exceptionalClose);
-
-        if (ranges.isEmpty()) {
-            return false;
-        }
-
-        for (final Statement disposal : disposals) {
-            final Instruction close = closeInstruction(body, disposal);
-
-            if (close == null || any(ranges, h -> h.getTryBlock().contains(close))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static List<ExceptionHandler> suppressionHandlersContaining(final MethodBody body, final Instruction close) {
         final List<ExceptionHandler> ranges = new ArrayList<>();
 
-        if (close != null) {
-            for (final ExceptionHandler h : body.getExceptionHandlers()) {
-                if (h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
-                    h.getHandlerBlock().contains(close)) {
-                    ranges.add(h);
-                }
+        for (final ExceptionHandler h : body.getExceptionHandlers()) {
+            if (exceptionalClose != null && h.isCatch() && "java/lang/Throwable".equals(h.getCatchType().getInternalName()) &&
+                h.getHandlerBlock().contains(exceptionalClose)) {
+                ranges.add(h);
             }
         }
 
-        return ranges;
+        return !ranges.isEmpty() && all(disposals, d -> closesOutside(closeInstruction(body, d), ranges));
+    }
+
+    private static boolean closesOutside(final Instruction close, final List<ExceptionHandler> ranges) {
+        return close != null && !any(ranges, h -> h.getTryBlock().contains(close));
     }
 
     private static Instruction closeInstruction(final MethodBody body, final AstNode node) {
-        for (final AstNode n : node.getDescendants()) {
-            if (isCloseCall(n)) {
-                return body.getInstructions().tryGetAtOffset(((InvocationExpression) n).getOffset());
-            }
-        }
+        final AstNode call = firstOrDefault(where(node.getDescendants(), NewTryWithResourcesTransform::isCloseCall));
 
-        return null;
+        return call != null ? body.getInstructions().tryGetAtOffset(((InvocationExpression) call).getOffset()) : null;
     }
 
     private static boolean isCloseCall(final AstNode n) {

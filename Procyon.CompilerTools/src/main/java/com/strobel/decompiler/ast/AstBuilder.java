@@ -4618,8 +4618,7 @@ public final class AstBuilder {
 
             if (node == null || node.getStart() == candidate ||
                 forbiddenNodes.contains(node) || !info.tryNodes.contains(node) ||
-                !info.handler.getTryBlock().contains(candidate) ||
-                candidate.getPrevious() == null || candidate.getPrevious().getOffset() != original.getTryBlock().getLastInstruction().getOffset()) {
+                !info.handler.getTryBlock().contains(candidate)) {
                 return;
             }
 
@@ -4644,7 +4643,7 @@ public final class AstBuilder {
             Instruction template = first;
 
             for (int i = 0; i < count; i++) {
-                if (end == null || template == null || _nodeMap.get(end) != node ||
+                if (end == null || _nodeMap.get(end) != node ||
                     _removed.contains(end) || !sameCleanupInstruction(end, template)) {
                     return null;
                 }
