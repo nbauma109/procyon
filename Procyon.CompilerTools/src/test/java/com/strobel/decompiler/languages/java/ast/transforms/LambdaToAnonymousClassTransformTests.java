@@ -169,5 +169,41 @@ public class LambdaToAnonymousClassTransformTests {
         assertNotNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, BuiltinTypes.Object, listParam));
         assertNull(LambdaToAnonymousClassTransform.genericParameterOf(specializedAdd, stringType, listParam));
         assertNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, BuiltinTypes.Object, BuiltinTypes.Object));
+
+        final TypeDefinition streamDef = metadata.lookupType("java/util/stream/Stream").resolve();
+        MethodDefinition streamOf = null;
+        for (final MethodDefinition m : streamDef.getDeclaredMethods()) {
+            if ("of".equals(m.getName()) && m.getParameters().size() == 1 && m.getParameters().get(0).getParameterType().isArray()) {
+                streamOf = m;
+                break;
+            }
+        }
+        assertNotNull(streamOf);
+        final MethodDefinition resolvedOf = streamOf;
+        final TypeReference methodType = metadata.lookupType("java/lang/reflect/Method");
+        final MethodReference specializedOf = new MethodReference() {
+            @Override
+            public String getName() { return "of"; }
+            @Override
+            public TypeReference getReturnType() { return resolvedOf.getReturnType(); }
+            @Override
+            public MethodDefinition resolve() { return resolvedOf; }
+            @Override
+            public List<ParameterDefinition> getParameters() {
+                return Collections.singletonList(new ParameterDefinition(0, "values", methodType.makeArrayType()));
+            }
+            @Override
+            public TypeReference getDeclaringType() { return streamDef; }
+        };
+        final TypeReference subRet = LambdaToAnonymousClassTransform.substituteMethodGroupReturn(
+            specializedOf,
+            resolvedOf,
+            specializedOf
+        );
+        org.junit.Assert.assertEquals(
+            "java.util.stream.Stream<java.lang.reflect.Method>",
+            subRet.getFullName() + "<" + ((com.strobel.assembler.metadata.IGenericInstance) subRet)
+                .getTypeArguments().get(0).getFullName() + ">"
+        );
     }
 }

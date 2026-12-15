@@ -519,7 +519,8 @@ public class LambdaTargetTest extends RoundTripSupport {
     public void preservesCollectorsTargetTypes() throws Exception {
         final String source =
             "import java.util.*;\n" +
-            "import java.util.stream.Collectors;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
             "public class Sample {\n" +
             "    static String toKey(final String s) { return s; }\n" +
             "    static Map<String, String> toMap(final Map<String, String> map) {\n" +
@@ -529,10 +530,15 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        return nodes.stream().filter(clazz::isInstance).map(clazz::cast)\n" +
             "            .collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +
             "    }\n" +
+            "    static String[] toArray(final List<String> items) {\n" +
+            "        return items.stream().toArray(s -> (String[]) java.lang.reflect.Array.newInstance(String.class, s));\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
             "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
-            "        return m.get(\"k\") + l;\n" +
+            "        final List<String> localUnmod = l.stream().collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +
+            "        final String[] arr = toArray(localUnmod);\n" +
+            "        return m.get(\"k\") + l + arr.length;\n" +
             "    }\n" +
             "}\n";
 
