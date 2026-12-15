@@ -590,6 +590,10 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static List<String> wrappedPairFinish() {\n" +
             "        return unwrapSecond(adaptPair(Sample::finishZero));\n" +
             "    }\n" +
+            "    static final class ObjectHolder {\n" +
+            "        final Object value;\n" +
+            "        ObjectHolder(final Function<Object, Object> fn) { value = fn.apply(\"e\"); }\n" +
+            "    }\n" +
             "    public static String run() {\n" +
             "        fieldObjectFn = String.class::cast;\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
@@ -598,7 +602,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size();\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size();\n" +
             "    }\n" +
             "}\n";
 

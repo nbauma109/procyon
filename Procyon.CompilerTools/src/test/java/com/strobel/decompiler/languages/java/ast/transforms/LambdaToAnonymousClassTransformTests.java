@@ -373,5 +373,26 @@ public class LambdaToAnonymousClassTransformTests {
         assertTrue(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, 1));
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, 0));
         assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, -1));
+
+        assertNull(LambdaToAnonymousClassTransform.invocationArgumentType(missing));
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression ctorArg =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "fn");
+        final com.strobel.decompiler.languages.java.ast.ObjectCreationExpression ctor =
+            new com.strobel.decompiler.languages.java.ast.ObjectCreationExpression(
+                0,
+                com.strobel.decompiler.languages.java.ast.AstType.NULL,
+                ctorArg
+            );
+        assertNull(LambdaToAnonymousClassTransform.invocationArgumentType(ctorArg));
+        final MethodDefinition applyDef = findMethod(fnDef, "apply", 1);
+        ctor.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, applyDef);
+        assertNotNull(LambdaToAnonymousClassTransform.invocationArgumentType(ctorArg));
+        final com.strobel.decompiler.languages.java.ast.CastExpression castParent =
+            new com.strobel.decompiler.languages.java.ast.CastExpression(
+                objType.clone(),
+                missing
+            );
+        assertNotNull(transform.expectedFunctionalType(missing));
+        castParent.remove();
     }
 }

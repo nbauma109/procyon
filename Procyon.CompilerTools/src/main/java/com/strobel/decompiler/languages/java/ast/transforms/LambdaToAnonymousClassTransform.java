@@ -467,7 +467,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return ret != null && MetadataHelper.isSameType(ret, BuiltinTypes.Object);
     }
 
-    private TypeReference expectedFunctionalType(final Expression node) {
+    TypeReference expectedFunctionalType(final Expression node) {
         final TypeReference invType = invocationArgumentType(node);
         return invType != null ? invType : expectedTypeFromContext(node);
     }
@@ -496,18 +496,29 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return null;
     }
 
-    private static TypeReference invocationArgumentType(final Expression node) {
-        if (!(node.getParent() instanceof InvocationExpression)) {
+    static TypeReference invocationArgumentType(final Expression node) {
+        final AstNode parent = node.getParent();
+        final MemberReference resolvedTarget;
+        final AstNodeCollection<Expression> args;
+        if (parent instanceof InvocationExpression) {
+            final InvocationExpression invocation = (InvocationExpression) parent;
+            final MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
+            resolvedTarget = target != null ? target : invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
+            args = invocation.getArguments();
+        }
+        else if (parent instanceof ObjectCreationExpression) {
+            final ObjectCreationExpression creation = (ObjectCreationExpression) parent;
+            resolvedTarget = creation.getUserData(Keys.MEMBER_REFERENCE);
+            args = creation.getArguments();
+        }
+        else {
             return null;
         }
-        final InvocationExpression invocation = (InvocationExpression) node.getParent();
-        final MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
-        final MemberReference resolvedTarget = target != null ? target : invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
         if (!(resolvedTarget instanceof MethodReference)) {
             return null;
         }
         final List<ParameterDefinition> params = ((MethodReference) resolvedTarget).getParameters();
-        final int argIndex = argumentIndex(invocation, node);
+        final int argIndex = argumentIndex(args, node);
         return argIndex >= 0 && argIndex < params.size()
             ? params.get(argIndex).getParameterType()
             : null;
@@ -759,8 +770,12 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     }
 
     static int argumentIndex(final InvocationExpression invocation, final Expression node) {
+        return argumentIndex(invocation.getArguments(), node);
+    }
+
+    private static int argumentIndex(final Iterable<Expression> args, final Expression node) {
         int argIndex = 0;
-        for (final Expression arg : invocation.getArguments()) {
+        for (final Expression arg : args) {
             if (arg == node) {
                 return argIndex;
             }
