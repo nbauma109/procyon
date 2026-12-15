@@ -303,7 +303,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return false;
         }
         final TypeReference targetReturn = methodGroupReturnType(node, instantiated);
-        final TypeReference inferredReturn = targetReturn != null ? targetReturn : lambdaReturnType(node, instantiated);
+        final TypeReference inferredReturn = targetReturn != null ? targetReturn : lambdaReturnType(node);
         if (isRefinableType(inferredReturn) && isTypeInScope(inferredReturn)) {
             typeArgs.set(returnIndex, inferredReturn);
             return true;
@@ -382,7 +382,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         if (!(node instanceof LambdaExpression)) {
             return false;
         }
-        final TypeReference ret = lambdaReturnType(node, instantiated);
+        final TypeReference ret = lambdaReturnType(node);
         return ret != null && MetadataHelper.isSameType(ret, BuiltinTypes.Object);
     }
 
@@ -403,51 +403,6 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             : null;
     }
 
-    private boolean hasErasedReceiver(final InvocationExpression invocation) {
-        if (!(invocation.getTarget() instanceof MemberReferenceExpression)) {
-            return false;
-        }
-        final Expression receiver = ((MemberReferenceExpression) invocation.getTarget()).getTarget();
-        if (receiver == null || receiver instanceof TypeReferenceExpression) {
-            return false;
-        }
-        if (receiver instanceof InvocationExpression) {
-            return true;
-        }
-        final com.strobel.decompiler.semantics.ResolveResult resolved = new JavaResolver(context).apply(receiver);
-        final TypeReference type = resolved != null ? resolved.getType() : null;
-        if (!(type instanceof IGenericInstance)) {
-            return false;
-        }
-        for (final TypeReference arg : ((IGenericInstance) type).getTypeArguments()) {
-            if (arg.isWildcardType() || MetadataHelper.isSameType(arg, BuiltinTypes.Object)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasErasedLambdaArg(final Expression expr) {
-        if (!(expr instanceof InvocationExpression)) {
-            return false;
-        }
-        final InvocationExpression call = (InvocationExpression) expr;
-        for (final Expression arg : call.getArguments()) {
-            if (arg instanceof AnonymousObjectCreationExpression) {
-                final TypeReference argType = ((AnonymousObjectCreationExpression) arg).getType().toTypeReference();
-                if (argType instanceof IGenericInstance) {
-                    for (final TypeReference ta : ((IGenericInstance) argType).getTypeArguments()) {
-                        if (ta.isWildcardType() || MetadataHelper.isSameType(ta, BuiltinTypes.Object) || hasWildcardTypeArg(ta)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return call.getTarget() instanceof MemberReferenceExpression &&
-               hasErasedLambdaArg(((MemberReferenceExpression) call.getTarget()).getTarget());
-    }
-
     private TypeReference methodGroupReturnType(final Expression node, final IMethodSignature instantiated) {
         if (!(node instanceof MethodGroupExpression)) {
             return null;
@@ -464,7 +419,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return specializedTarget(reference).getReturnType();
     }
 
-    private TypeReference lambdaReturnType(final Expression node, final IMethodSignature instantiated) {
+    private TypeReference lambdaReturnType(final Expression node) {
         if (!(node instanceof LambdaExpression)) {
             return null;
         }
@@ -473,18 +428,6 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             final AstNodeCollection<Statement> statements = ((BlockStatement) body).getStatements();
             if (statements.size() == 1 && statements.firstOrNullObject() instanceof ReturnStatement) {
                 body = ((ReturnStatement) statements.firstOrNullObject()).getExpression();
-            }
-        }
-        if (body instanceof InvocationExpression) {
-            final InvocationExpression call = (InvocationExpression) body;
-            final MemberReference target = call.getUserData(Keys.MEMBER_REFERENCE);
-            final MemberReference resolvedTarget = target != null ? target : call.getTarget().getUserData(Keys.MEMBER_REFERENCE);
-            if (resolvedTarget instanceof MethodReference) {
-                final MethodReference methodRef = (MethodReference) resolvedTarget;
-                final MethodDefinition def = methodRef.resolve();
-                if (def != null && def.isStatic() && def.getReturnType() instanceof IGenericInstance) {
-                    return substituteCallReturn(call, methodRef, def, instantiated);
-                }
             }
         }
         if (!(body instanceof Expression)) {
@@ -527,70 +470,6 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return changed && ret.resolve() != null ? ret.resolve().makeGenericType(args) : target.getReturnType();
     }
 
-    private TypeReference substituteCallReturn(
-        final InvocationExpression call,
-        final MethodReference target,
-        final MethodDefinition definition,
-        final IMethodSignature instantiated) {
-
-        final TypeReference ret = definition.getReturnType();
-        final List<ParameterDefinition> declParams = definition.getParameters();
-        final java.util.Map<GenericParameter, TypeReference> mapping = new java.util.HashMap<>();
-        int i = 0;
-        for (final Expression arg : call.getArguments()) {
-            if (i >= declParams.size()) {
-                break;
-            }
-            final com.strobel.decompiler.semantics.ResolveResult resolved = new JavaResolver(context).apply(arg);
-            if (resolved != null && resolved.getType() != null) {
-                mapArrayOrDirect(declParams.get(i).getParameterType(), resolved.getType(), mapping);
-            }
-            i++;
-        }
-        collectParamMappings(declParams, target.getParameters(), mapping);
-        collectParamMappings(declParams, instantiated.getParameters(), mapping);
-        if (mapping.isEmpty()) {
-            return target.getReturnType();
-        }
-        return applyGenericMapping(ret, mapping, target.getReturnType());
-    }
-
-    private static TypeReference applyGenericMapping(
-        final TypeReference ret,
-        final java.util.Map<GenericParameter, TypeReference> mapping,
-        final TypeReference fallback) {
-
-        final List<TypeReference> args = new ArrayList<>(((IGenericInstance) ret).getTypeArguments());
-        boolean changed = false;
-        for (int i = 0; i < args.size(); i++) {
-            final TypeReference arg = args.get(i);
-            if (arg instanceof GenericParameter) {
-                for (final java.util.Map.Entry<GenericParameter, TypeReference> entry : mapping.entrySet()) {
-                    if (MetadataHelper.isSameType(arg, entry.getKey())) {
-                        args.set(i, entry.getValue());
-                        changed = true;
-                        break;
-                    }
-                }
-            }
-        }
-        return changed && ret.resolve() != null ? ret.resolve().makeGenericType(args) : fallback;
-    }
-
-    private static void mapArrayOrDirect(
-        TypeReference declType,
-        TypeReference actualType,
-        final java.util.Map<GenericParameter, TypeReference> mapping) {
-
-        while (declType.isArray() && actualType.isArray()) {
-            declType = declType.getElementType();
-            actualType = actualType.getElementType();
-        }
-        if (declType instanceof GenericParameter && isRefinableType(actualType) && !mapping.containsKey(declType)) {
-            mapping.put((GenericParameter) declType, actualType);
-        }
-    }
-
     private static void collectParamMappings(
         final List<ParameterDefinition> declParams,
         final List<ParameterDefinition> actualParams,
@@ -603,8 +482,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 declType = declType.getElementType();
                 actualType = actualType.getElementType();
             }
-            if (declType instanceof GenericParameter && isRefinableType(actualType) && !mapping.containsKey(declType)) {
-                mapping.put((GenericParameter) declType, actualType);
+            if (declType instanceof GenericParameter && isRefinableType(actualType)) {
+                mapping.putIfAbsent((GenericParameter) declType, actualType);
             }
         }
     }
