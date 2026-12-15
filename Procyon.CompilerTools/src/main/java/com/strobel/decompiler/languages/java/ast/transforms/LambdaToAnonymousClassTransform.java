@@ -731,6 +731,9 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return false;
         }
         final TypeReference samReturnArg = innerParamArgs.get(returnIndex);
+        if (!MetadataHelper.isSameType(MetadataHelper.erase(outerParam), MetadataHelper.erase(innerMethod.getReturnType()))) {
+            return false;
+        }
         final List<TypeReference> outerArgs = ((IGenericInstance) outerParam).getTypeArguments();
         final List<TypeReference> innerRetArgs = ((IGenericInstance) innerMethod.getReturnType()).getTypeArguments();
         final GenericParameter outerRet = (GenericParameter) outerMethod.getReturnType();

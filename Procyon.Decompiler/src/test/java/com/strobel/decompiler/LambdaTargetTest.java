@@ -605,6 +605,11 @@ public class LambdaTargetTest extends RoundTripSupport {
             "    static <R, S extends List<?>> Box<R> adaptBox(final Fn<R, S> f) { return new Box<>(null); }\n" +
             "    static <R extends List<?>> R unwrapBox(final Box<R> b) { return b.val; }\n" +
             "    static List<String> wrappedBoxFinish() { return (List<String>) unwrapBox(adaptBox(Sample::finishZero)); }\n" +
+            "    static class SwappedBase<A, B> { final A first; final B second; SwappedBase(final A a, final B b) { first = a; second = b; } }\n" +
+            "    static final class SwappedBox<A, B> extends SwappedBase<B, A> { SwappedBox(final A a, final B b) { super(b, a); } }\n" +
+            "    static <R> SwappedBox<R, List<String>> adaptSwapped(final Supplier<R> s) { return new SwappedBox<>(s.get(), Collections.emptyList()); }\n" +
+            "    static <R extends List<?>> R unwrapSwapped(final SwappedBase<R, ?> b) { return b.first; }\n" +
+            "    static List<String> wrappedSwappedFinish() { return unwrapSwapped(adaptSwapped(Sample::finishZero)); }\n" +
             "    public static String run() {\n" +
             "        fieldObjectFn = String.class::cast;\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
@@ -613,7 +618,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        final String[] arr = toArray(localUnmod);\n" +
             "        final List<String> mb = mapBlock(localUnmod);\n" +
             "        final List<String> msb = mapSingleBlock(localUnmod);\n" +
-            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size() + (wrappedBoxFinish() == null ? 0 : 1);\n" +
+            "        return m.get(\"k\") + l + arr.length + mb.size() + msb.size() + useObjectFn(String.class::cast) + useSuperObjectFn(String.class::cast) + nestedSupplier().get().apply(\"g\") + new ObjectHolder(String.class::cast).value + returnObjectFn().apply(\"b\") + fieldObjectFn.apply(\"d\") + returnWildcardListFn().apply(\"c\").size() + useWildcardListFn(Collections::singletonList) + wrappedFinish().size() + wrappedFinishZero().size() + wrappedPairFinish().size() + wrappedSwappedFinish().size() + (wrappedBoxFinish() == null ? 0 : 1);\n" +
             "    }\n" +
             "}\n";
 
