@@ -277,7 +277,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final List<TypeReference> typeArgs = new ArrayList<>(((IGenericInstance) parameterized).getTypeArguments());
         final List<GenericParameter> typeParams = definition.getGenericParameters();
-        boolean changed = refineFromInvocation(node, typeArgs, typeParams, declaration, instantiated);
+        boolean changed = refineFromInvocation(node, typeArgs, typeParams, declaration);
 
         if (declaration.getReturnType().isGenericParameter()) {
             final int returnIndex = typeParams.indexOf(declaration.getReturnType());
@@ -351,8 +351,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final Expression node,
         final List<TypeReference> typeArgs,
         final List<GenericParameter> typeParams,
-        final MethodReference declaration,
-        final IMethodSignature instantiated) {
+        final MethodReference declaration) {
 
         final TypeReference paramType = invocationArgumentType(node);
         if (!(paramType instanceof IGenericInstance)) {
