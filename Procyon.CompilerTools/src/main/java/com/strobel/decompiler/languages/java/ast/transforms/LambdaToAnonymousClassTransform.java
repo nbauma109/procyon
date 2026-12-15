@@ -237,7 +237,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return flags instanceof Number && (((Number) flags).intValue() & (FLAG_SERIALIZABLE | FLAG_MARKERS)) != 0;
     }
 
-    private static TypeReference adjustParameterizedType(
+    private TypeReference adjustParameterizedType(
         final Expression node,
         final TypeReference parameterized,
         final TypeDefinition definition,
@@ -252,7 +252,13 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final TypeReference returnType = method.getReturnType();
 
         if ((MetadataHelper.isRawType(returnType) || returnType.isGenericDefinition()) &&
-            (definition.getGenericParameters().size() > 1 || hasWildcardFunctionalTarget(node))) {
+            (definition.getGenericParameters().size() > 1 || hasWildcardTarget(node))) {
+
+            return null;
+        }
+
+        if (MetadataHelper.isSameType(returnType, BuiltinTypes.Object) &&
+            hasGenericReturnTarget(node, declaration)) {
 
             return null;
         }
@@ -260,29 +266,126 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return refineObjectParameters(parameterized, definition, declaration, instantiated);
     }
 
-    private static boolean hasWildcardFunctionalTarget(final Expression node) {
+    private static boolean hasWildcardTarget(final Expression node) {
         if (!(node.getParent() instanceof InvocationExpression)) {
             return false;
         }
-
         final InvocationExpression invocation = (InvocationExpression) node.getParent();
+        final MethodReference method = invocationMethod(invocation);
+        final int argIndex = argumentIndex(invocation, node);
+        final TypeReference paramType = method != null && argIndex >= 0 && argIndex < method.getParameters().size()
+            ? method.getParameters().get(argIndex).getParameterType()
+            : null;
+        return paramType instanceof IGenericInstance &&
+               com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
+    }
+
+    private boolean hasGenericReturnTarget(final Expression node, final MethodReference declaration) {
+        if (!(node.getParent() instanceof InvocationExpression)) {
+            return false;
+        }
+        final InvocationExpression invocation = (InvocationExpression) node.getParent();
+        final MethodReference method = invocationMethod(invocation);
+        final int argIndex = argumentIndex(invocation, node);
+        if (method == null || argIndex < 0 || argIndex >= method.getParameters().size()) {
+            return false;
+        }
+        final TypeReference paramType = method.getParameters().get(argIndex).getParameterType();
+        if (!(paramType instanceof IGenericInstance)) {
+            return false;
+        }
+        final TypeReference samReturn = asMemberOf(declaration, paramType).getReturnType();
+        return samReturn instanceof GenericParameter &&
+               isReturnParamConstrained(invocation, method, argIndex, (GenericParameter) samReturn);
+    }
+
+    private static MethodReference invocationMethod(final InvocationExpression invocation) {
         final MemberReference target = invocation.getUserData(Keys.MEMBER_REFERENCE);
         final MemberReference resolvedTarget = target != null ? target : invocation.getTarget().getUserData(Keys.MEMBER_REFERENCE);
+        if (!(resolvedTarget instanceof MethodReference)) {
+            return null;
+        }
+        final MethodReference methodRef = (MethodReference) resolvedTarget;
+        final MethodDefinition resolvedMethod = methodRef.resolve();
+        return resolvedMethod != null ? resolvedMethod : methodRef;
+    }
 
-        if (resolvedTarget instanceof MethodReference) {
-            final List<ParameterDefinition> params = ((MethodReference) resolvedTarget).getParameters();
-            int argIndex = 0;
+    private static int argumentIndex(final InvocationExpression invocation, final Expression node) {
+        int argIndex = 0;
+        for (final Expression arg : invocation.getArguments()) {
+            if (arg == node) {
+                return argIndex;
+            }
+            argIndex++;
+        }
+        return -1;
+    }
 
-            for (final Expression arg : invocation.getArguments()) {
-                if (arg == node && argIndex < params.size()) {
-                    final TypeReference paramType = params.get(argIndex).getParameterType();
-                    return paramType instanceof IGenericInstance &&
-                           com.strobel.core.CollectionUtilities.any(((IGenericInstance) paramType).getTypeArguments(), TypeReference::isWildcardType);
-                }
-                argIndex++;
+    boolean isReturnParamConstrained(
+        final InvocationExpression invocation,
+        final MethodReference method,
+        final int argIndex,
+        final GenericParameter returnParam) {
+
+        if (!(returnParam.getOwner() instanceof MethodReference) ||
+            !MetadataHelper.isSameType(returnParam.getExtendsBound(), BuiltinTypes.Object) ||
+            containsGenericParameter(method.getReturnType(), returnParam)) {
+
+            return true;
+        }
+        final List<ParameterDefinition> params = method.getParameters();
+        for (int i = 0; i < params.size(); i++) {
+            final TypeReference paramType = params.get(i).getParameterType();
+            if (i != argIndex && containsGenericParameter(paramType, returnParam) &&
+                !isObjectCompatibleArg(invocation, i, paramType, returnParam)) {
+
+                return true;
             }
         }
+        return false;
+    }
 
+    private boolean isObjectCompatibleArg(
+        final InvocationExpression invocation,
+        final int index,
+        final TypeReference paramType,
+        final GenericParameter returnParam) {
+
+        if (invocation == null || !MetadataHelper.isSameType(paramType, returnParam)) {
+            return false;
+        }
+        int current = 0;
+        for (final Expression arg : invocation.getArguments()) {
+            if (current == index) {
+                final com.strobel.decompiler.semantics.ResolveResult resolved = new JavaResolver(context).apply(arg);
+                return resolved != null && MetadataHelper.isSameType(resolved.getType(), BuiltinTypes.Object);
+            }
+            current++;
+        }
+        return false;
+    }
+
+    static boolean containsGenericParameter(final TypeReference type, final GenericParameter target) {
+        if (type == null) {
+            return false;
+        }
+        if (type instanceof GenericParameter) {
+            return MetadataHelper.isSameType(type, target);
+        }
+        if (type.isWildcardType()) {
+            return containsGenericParameter(type.getExtendsBound(), target) ||
+                   containsGenericParameter(type.getSuperBound(), target);
+        }
+        if (type.isArray()) {
+            return containsGenericParameter(type.getElementType(), target);
+        }
+        if (type instanceof IGenericInstance) {
+            for (final TypeReference arg : ((IGenericInstance) type).getTypeArguments()) {
+                if (containsGenericParameter(arg, target)) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 
@@ -805,6 +908,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         /** The referenced method, or null for the constructor of an array. */
         MethodReference target;
         MethodDefinition definition;
+        Expression receiver;
         boolean isType;
         boolean isConstructor;
         boolean isArray;
@@ -816,6 +920,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
         final Expression qualifier = node.getTarget();
         final Reference reference = new Reference();
+
+        reference.receiver = qualifier;
 
         reference.isType = qualifier instanceof TypeReferenceExpression;
         reference.isConstructor = "new".equals(node.getMethodName());
@@ -1052,9 +1158,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final int targetIndex) {
 
         final MethodDefinition definition = reference.definition;
+        final MethodReference target = specializedTarget(reference);
         final TypeReference declared = function.parameterTypes.get(index);
         final TypeReference expected = function.expectedTypes.get(index);
-        final List<ParameterDefinition> parameters = reference.target.getParameters();
+        final List<ParameterDefinition> parameters = target.getParameters();
         Expression argument = new IdentifierExpression(Expression.MYSTERY_OFFSET, name);
 
         if (targetIndex >= parameters.size() ||
@@ -1064,8 +1171,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final TypeReference wanted = parameters.get(targetIndex).getParameterType();
+        final TypeReference resolvedWanted = resolvedParameterType(target, targetIndex);
+        final GenericParameter genericWanted = genericParameterOf(target, wanted, resolvedWanted);
 
-        if (wanted.isGenericParameter() || isSameErasure(declared, wanted)) {
+        if (genericWanted != null) {
+            if (shouldCastToGenericParameter(declared, genericWanted)) {
+                return new CastExpression(makeType(genericWanted), argument);
+            }
+            return isSameErasure(declared, expected) ? argument : cast(expected, declared, argument);
+        }
+
+        if (isSameErasure(declared, wanted)) {
             return argument;
         }
 
@@ -1079,6 +1195,46 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return argument;
+    }
+
+    private MethodReference specializedTarget(final Reference reference) {
+        if (!reference.isType && !reference.isConstructor && reference.receiver != null) {
+            final com.strobel.decompiler.semantics.ResolveResult resolved =
+                new JavaResolver(context).apply(reference.receiver);
+            final TypeReference receiverType = resolved != null ? resolved.getType() : null;
+            if (receiverType instanceof IGenericInstance) {
+                return asMemberOf(reference.definition != null ? reference.definition : reference.target, receiverType);
+            }
+        }
+        return reference.target;
+    }
+
+    static GenericParameter genericParameterOf(
+        final MethodReference target,
+        final TypeReference wanted,
+        final TypeReference resolvedWanted) {
+
+        if (wanted instanceof GenericParameter) {
+            return (GenericParameter) wanted;
+        }
+        if (!(target.getDeclaringType() instanceof IGenericInstance) && resolvedWanted instanceof GenericParameter) {
+            return (GenericParameter) resolvedWanted;
+        }
+        return null;
+    }
+
+    private boolean shouldCastToGenericParameter(final TypeReference declared, final GenericParameter genericWanted) {
+        return !MetadataHelper.isSameType(declared, genericWanted) &&
+               genericWanted.getOwner() instanceof TypeReference &&
+               isGenericParameterInScope(genericWanted);
+    }
+
+    static TypeReference resolvedParameterType(final MethodReference target, final int targetIndex) {
+        final MethodDefinition resolved = target.resolve();
+        if (resolved != null && targetIndex < resolved.getParameters().size()) {
+            return resolved.getParameters().get(targetIndex).getParameterType();
+        }
+        return null;
     }
 
     private static boolean isStable(final Expression receiver) {
@@ -1100,15 +1256,92 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final FieldDeclaration field = new FieldDeclaration();
 
         field.setName(name);
-        // A cast states the type arguments, which the declaring type of the method lacks.
-        field.setReturnType(receiver instanceof CastExpression ? ((CastExpression) receiver).getType().clone()
-                                                               : makeType(MetadataHelper.erase(target.getDeclaringType())));
+        field.setReturnType(receiverFieldType(receiver, target));
         declareModifier(field, Flags.Flag.PRIVATE);
         declareModifier(field, Flags.Flag.FINAL);
         field.getVariables().add(new VariableInitializer(name, receiver.clone()));
         members.add(field);
 
         return new IdentifierExpression(Expression.MYSTERY_OFFSET, name);
+    }
+
+    private AstType receiverFieldType(final Expression receiver, final MethodReference target) {
+        if (receiver instanceof CastExpression) {
+            return ((CastExpression) receiver).getType().clone();
+        }
+
+        final com.strobel.decompiler.semantics.ResolveResult resolved = new JavaResolver(context).apply(receiver);
+        final TypeReference resolvedType = resolved != null ? resolved.getType() : null;
+
+        if (resolvedType instanceof IGenericInstance &&
+            MetadataHelper.isAssignableFrom(MetadataHelper.erase(target.getDeclaringType()), MetadataHelper.erase(resolvedType))) {
+
+            final TypeReference declarable = declarable(resolvedType, false);
+            if (isTypeInScope(declarable)) {
+                return makeType(declarable);
+            }
+        }
+
+        return makeType(MetadataHelper.erase(target.getDeclaringType()));
+    }
+
+    boolean isTypeInScope(final TypeReference type) {
+        if (type.isGenericParameter()) {
+            return isGenericParameterInScope((GenericParameter) type);
+        }
+        if (type instanceof IGenericInstance) {
+            for (final TypeReference arg : ((IGenericInstance) type).getTypeArguments()) {
+                if (!isTypeInScope(arg)) {
+                    return false;
+                }
+            }
+        }
+        return !type.isWildcardType();
+    }
+
+    boolean isGenericParameterInScope(final GenericParameter parameter) {
+        final IGenericParameterProvider owner = parameter.getOwner();
+        if (owner instanceof MethodReference) {
+            return context.getCurrentMethod() != null &&
+                   context.getCurrentMethod().equals(((MethodReference) owner).resolve());
+        }
+        if (owner instanceof TypeReference) {
+            if (context.getCurrentMethod() == null ||
+                context.getCurrentMethod().isStatic() ||
+                declaresGenericParameterNamed(context.getCurrentMethod(), parameter.getName())) {
+
+                return false;
+            }
+            final TypeReference ownerType = (TypeReference) owner;
+            TypeReference current = context.getCurrentType();
+            while (current != null) {
+                if (MetadataResolver.areEquivalent(current, ownerType)) {
+                    return true;
+                }
+                final TypeDefinition resolved = current.resolve();
+                if (resolved == null || resolved.isStatic() || declaresGenericParameterNamed(resolved, parameter.getName())) {
+                    return false;
+                }
+                current = resolved.getDeclaringType();
+            }
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean declaresGenericParameterNamed(
+        final IGenericParameterProvider provider,
+        final String name) {
+
+        if (provider == null || name == null) {
+            return false;
+        }
+        for (final GenericParameter gp : provider.getGenericParameters()) {
+            if (name.equals(gp.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static InstanceInitializer nullCheck(final Expression receiver) {

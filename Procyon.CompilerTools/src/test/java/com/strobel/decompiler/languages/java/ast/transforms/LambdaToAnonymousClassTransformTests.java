@@ -1,0 +1,173 @@
+package com.strobel.decompiler.languages.java.ast.transforms;
+
+import com.strobel.assembler.metadata.BuiltinTypes;
+import com.strobel.assembler.metadata.GenericParameter;
+import com.strobel.assembler.metadata.MetadataSystem;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.ParameterDefinition;
+import com.strobel.assembler.metadata.TypeDefinition;
+import com.strobel.assembler.metadata.TypeReference;
+import com.strobel.assembler.metadata.WildcardType;
+import com.strobel.decompiler.DecompilerContext;
+import org.junit.Test;
+
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class LambdaToAnonymousClassTransformTests {
+    private static MethodDefinition findMethod(final TypeDefinition type, final String name, final int paramCount) {
+        for (final MethodDefinition m : type.getDeclaredMethods()) {
+            if (name.equals(m.getName()) && m.getParameters().size() == paramCount) {
+                return m;
+            }
+        }
+        throw new AssertionError("Method not found: " + name);
+    }
+
+    @Test
+    public void checksGenericScopeAndWildcards() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final TypeDefinition mapEntryDef = metadata.lookupType("java/util/Map$Entry").resolve();
+        final TypeDefinition mapDef = metadata.lookupType("java/util/Map").resolve();
+        final TypeDefinition collectionsDef = metadata.lookupType("java/util/Collections").resolve();
+
+        final MethodDefinition currentMethod = findMethod(collectionsDef, "emptyList", 0);
+        final MethodDefinition otherMethod = findMethod(collectionsDef, "emptyMap", 0);
+        final MethodDefinition instanceMethod = findMethod(mapEntryDef, "getKey", 0);
+        final MethodDefinition staticEntryMethod = findMethod(mapEntryDef, "comparingByKey", 0);
+
+        final DecompilerContext context = new DecompilerContext();
+        context.setCurrentType(mapEntryDef);
+        context.setCurrentMethod(currentMethod);
+
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(context);
+
+        assertTrue(transform.isTypeInScope(listDef.makeGenericType(BuiltinTypes.Object)));
+        assertFalse(transform.isTypeInScope(WildcardType.makeSuper(BuiltinTypes.Object)));
+        assertFalse(transform.isTypeInScope(listDef.makeGenericType(WildcardType.makeExtends(BuiltinTypes.Object))));
+
+        final GenericParameter methodParam = currentMethod.getGenericParameters().get(0);
+        final GenericParameter otherMethodParam = otherMethod.getGenericParameters().get(0);
+        final GenericParameter sameTypeParam = mapEntryDef.getGenericParameters().get(0);
+        final GenericParameter outerTypeParam = mapDef.getGenericParameters().get(0);
+        final GenericParameter orphanParam = new GenericParameter("X");
+
+        assertTrue(transform.isTypeInScope(methodParam));
+        assertFalse(transform.isGenericParameterInScope(otherMethodParam));
+        assertFalse(transform.isGenericParameterInScope(sameTypeParam));
+        assertFalse(transform.isGenericParameterInScope(orphanParam));
+
+        context.setCurrentMethod(instanceMethod);
+        assertTrue(transform.isGenericParameterInScope(sameTypeParam));
+        assertFalse(transform.isGenericParameterInScope(outerTypeParam));
+
+        final TypeDefinition hashMapDef = metadata.lookupType("java/util/HashMap").resolve();
+        final TypeDefinition keySetDef = metadata.lookupType("java/util/HashMap$KeySet").resolve();
+        context.setCurrentType(keySetDef);
+        context.setCurrentMethod(findMethod(keySetDef, "iterator", 0));
+        assertTrue(transform.isGenericParameterInScope(hashMapDef.getGenericParameters().get(0)));
+
+        context.setCurrentType(mapEntryDef);
+
+        context.setCurrentMethod(staticEntryMethod);
+        assertFalse(transform.isGenericParameterInScope(outerTypeParam));
+        assertFalse(transform.isGenericParameterInScope(methodParam));
+
+        context.setCurrentMethod(null);
+        assertFalse(transform.isGenericParameterInScope(methodParam));
+        assertFalse(transform.isGenericParameterInScope(outerTypeParam));
+    }
+
+    @Test
+    public void resolvesParameterTypeSafely() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final MethodDefinition addOne = findMethod(listDef, "add", 1);
+
+        assertNotNull(LambdaToAnonymousClassTransform.resolvedParameterType(addOne, 0));
+        assertNull(LambdaToAnonymousClassTransform.resolvedParameterType(addOne, 5));
+
+        final MethodReference unresolved = new MethodReference() {
+            @Override
+            public String getName() {
+                return "missing";
+            }
+
+            @Override
+            public TypeReference getReturnType() {
+                return BuiltinTypes.Void;
+            }
+
+            @Override
+            public MethodDefinition resolve() {
+                return null;
+            }
+
+            @Override
+            public List<ParameterDefinition> getParameters() {
+                return Collections.emptyList();
+            }
+
+            @Override
+            public TypeReference getDeclaringType() {
+                return listDef;
+            }
+        };
+        assertNull(LambdaToAnonymousClassTransform.resolvedParameterType(unresolved, 0));
+    }
+
+    @Test
+    public void detectsConstrainedReturnParameters() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final TypeDefinition collectionsDef = metadata.lookupType("java/util/Collections").resolve();
+        final MethodDefinition emptyList = findMethod(collectionsDef, "emptyList", 0);
+        final GenericParameter listParam = emptyList.getGenericParameters().get(0);
+
+        assertFalse(LambdaToAnonymousClassTransform.containsGenericParameter(null, listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(listParam, listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(WildcardType.makeExtends(listParam), listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(WildcardType.makeSuper(listParam), listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(listParam.makeArrayType(), listParam));
+        assertTrue(LambdaToAnonymousClassTransform.containsGenericParameter(listDef.makeGenericType(listParam), listParam));
+        final TypeReference stringType = metadata.lookupType("java/lang/String");
+        assertFalse(LambdaToAnonymousClassTransform.containsGenericParameter(stringType, listParam));
+
+        final LambdaToAnonymousClassTransform transform = new LambdaToAnonymousClassTransform(new DecompilerContext());
+        final GenericParameter classParam = listDef.getGenericParameters().get(0);
+        assertTrue(transform.isReturnParamConstrained(null, emptyList, 0, classParam));
+        assertTrue(transform.isReturnParamConstrained(null, emptyList, 0, listParam));
+
+        final MethodDefinition maxMethod = findMethod(collectionsDef, "max", 1);
+        final GenericParameter boundedParam = maxMethod.getGenericParameters().get(0);
+        assertTrue(transform.isReturnParamConstrained(null, emptyList, 0, boundedParam));
+
+        final MethodDefinition swapMethod = findMethod(collectionsDef, "swap", 3);
+        assertFalse(transform.isReturnParamConstrained(null, swapMethod, 0, listParam));
+    }
+
+    @Test
+    public void selectsGenericParameterRespectingSpecialization() {
+        final MetadataSystem metadata = MetadataSystem.instance();
+        final TypeDefinition listDef = metadata.lookupType("java/util/List").resolve();
+        final MethodDefinition addOne = findMethod(listDef, "add", 1);
+        final GenericParameter listParam = listDef.getGenericParameters().get(0);
+        final TypeReference stringType = metadata.lookupType("java/lang/String");
+        final MethodReference specializedAdd = com.strobel.assembler.metadata.MetadataHelper.asMemberOf(
+            addOne,
+            listDef.makeGenericType(stringType)
+        );
+
+        assertNotNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, listParam, listParam));
+        assertNotNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, BuiltinTypes.Object, listParam));
+        assertNull(LambdaToAnonymousClassTransform.genericParameterOf(specializedAdd, stringType, listParam));
+        assertNull(LambdaToAnonymousClassTransform.genericParameterOf(addOne, BuiltinTypes.Object, BuiltinTypes.Object));
+    }
+}
