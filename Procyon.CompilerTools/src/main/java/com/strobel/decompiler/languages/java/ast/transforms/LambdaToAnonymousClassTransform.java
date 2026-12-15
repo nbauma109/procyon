@@ -302,9 +302,9 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         if (!MetadataHelper.isSameType(currentReturn, BuiltinTypes.Object) && !hasWildcardTypeArg(currentReturn)) {
             return false;
         }
-        final TypeReference paramType = invocationArgumentType(node);
-        if (paramType instanceof IGenericInstance) {
-            final List<TypeReference> targetArgs = ((IGenericInstance) paramType).getTypeArguments();
+        final TypeReference expectedType = expectedFunctionalType(node);
+        if (expectedType instanceof IGenericInstance) {
+            final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
             if (returnIndex < targetArgs.size() && MetadataHelper.isSameType(targetArgs.get(returnIndex), BuiltinTypes.Object)) {
                 return false;
             }
@@ -396,7 +396,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return -1;
     }
 
-    private static boolean sharesReturnGenericParam(final TypeReference paramType, final TypeReference returnType) {
+    static boolean sharesReturnGenericParam(final TypeReference paramType, final TypeReference returnType) {
         if (!(returnType instanceof IGenericInstance) || !(paramType instanceof IGenericInstance)) {
             return false;
         }
@@ -408,7 +408,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return false;
     }
 
-    private static boolean containsTypeArg(final TypeReference type, final GenericParameter gp) {
+    static boolean containsTypeArg(final TypeReference type, final GenericParameter gp) {
         if (MetadataHelper.isSameType(type, gp)) {
             return true;
         }
@@ -462,6 +462,25 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
         final TypeReference ret = lambdaReturnType(node);
         return ret != null && MetadataHelper.isSameType(ret, BuiltinTypes.Object);
+    }
+
+    private TypeReference expectedFunctionalType(final Expression node) {
+        final TypeReference invType = invocationArgumentType(node);
+        return invType != null ? invType : expectedTypeFromContext(node);
+    }
+
+    private TypeReference expectedTypeFromContext(final AstNode expr) {
+        final AstNode parent = expr.getParent();
+        if (parent instanceof ReturnStatement && context.getCurrentMethod() != null) {
+            return context.getCurrentMethod().getReturnType();
+        }
+        if (parent instanceof CastExpression) {
+            return ((CastExpression) parent).getType().toTypeReference();
+        }
+        if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
+            return ((VariableDeclarationStatement) parent.getParent()).getType().toTypeReference();
+        }
+        return null;
     }
 
     private static TypeReference invocationArgumentType(final Expression node) {
@@ -595,24 +614,41 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
             return null;
         }
-        final AstNode collectCall = node.getParent().getParent();
-        final AstNode parent = collectCall.getParent();
-        TypeReference expected = null;
-        if (parent instanceof ReturnStatement && context.getCurrentMethod() != null) {
-            expected = context.getCurrentMethod().getReturnType();
+        final InvocationExpression innerCall = (InvocationExpression) node.getParent();
+        final InvocationExpression collectCall = (InvocationExpression) innerCall.getParent();
+        if (!linksCollectReturnType(collectCall, innerCall, node)) {
+            return null;
         }
-        else if (parent instanceof CastExpression) {
-            expected = ((CastExpression) parent).getType().toTypeReference();
-        }
-        else if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
-            expected = ((VariableDeclarationStatement) parent.getParent()).getType().toTypeReference();
-        }
+        final TypeReference expected = expectedTypeFromContext(collectCall);
         if (expected instanceof IGenericInstance &&
             MetadataHelper.isSameType(MetadataHelper.erase(expected), MetadataHelper.erase(instReturnType))) {
 
             return expected;
         }
         return null;
+    }
+
+    static boolean linksCollectReturnType(
+        final InvocationExpression collectCall,
+        final InvocationExpression innerCall,
+        final Expression node) {
+
+        final MethodReference outerMethod = invocationMethod(collectCall);
+        final MethodReference innerMethod = invocationMethod(innerCall);
+        if (outerMethod == null || innerMethod == null || !outerMethod.getReturnType().isGenericParameter()) {
+            return false;
+        }
+        final int innerArgIndex = argumentIndex(collectCall, innerCall);
+        final int nodeArgIndex = argumentIndex(innerCall, node);
+        if (innerArgIndex < 0 || innerArgIndex >= outerMethod.getParameters().size() ||
+            nodeArgIndex < 0 || nodeArgIndex >= innerMethod.getParameters().size()) {
+
+            return false;
+        }
+        final TypeReference outerParam = outerMethod.getParameters().get(innerArgIndex).getParameterType();
+        final TypeReference innerParam = innerMethod.getParameters().get(nodeArgIndex).getParameterType();
+        return containsTypeArg(outerParam, (GenericParameter) outerMethod.getReturnType()) &&
+               sharesReturnGenericParam(innerParam, innerMethod.getReturnType());
     }
 
     static boolean hasAnyWildcardTypeArg(final List<TypeReference> typeArgs) {

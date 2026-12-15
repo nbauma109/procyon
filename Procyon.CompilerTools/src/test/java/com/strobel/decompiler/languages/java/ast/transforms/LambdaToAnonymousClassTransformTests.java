@@ -330,5 +330,15 @@ public class LambdaToAnonymousClassTransformTests {
             new com.strobel.decompiler.languages.java.ast.LambdaExpression(0);
         strLambda.setBody(new com.strobel.decompiler.languages.java.ast.PrimitiveExpression(0, "s"));
         assertFalse(transform.isObjectReturningLambda(strLambda));
+
+        final TypeDefinition fnDef = metadata.lookupType("java/util/function/Function").resolve();
+        final GenericParameter gpT = fnDef.getGenericParameters().get(0);
+        final GenericParameter gpR = fnDef.getGenericParameters().get(1);
+        assertTrue(LambdaToAnonymousClassTransform.containsTypeArg(WildcardType.makeSuper(gpT), gpT));
+        assertFalse(LambdaToAnonymousClassTransform.containsTypeArg(WildcardType.makeSuper(gpT), gpR));
+        assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(stringType, stringList));
+        assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(stringList, stringType));
+        assertTrue(LambdaToAnonymousClassTransform.sharesReturnGenericParam(listDef.makeGenericType(gpT), listDef.makeGenericType(gpT)));
+        assertFalse(LambdaToAnonymousClassTransform.sharesReturnGenericParam(listDef.makeGenericType(gpR), listDef.makeGenericType(gpT)));
     }
 }
