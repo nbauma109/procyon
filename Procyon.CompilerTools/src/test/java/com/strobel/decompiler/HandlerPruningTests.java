@@ -654,6 +654,97 @@ public class HandlerPruningTests {
         }
     }
 
+
+    private static final class FinallyCopies {
+        static int sink;
+
+        static int incrementsLocal(final boolean first, final boolean second) {
+            int count = 0;
+            try {
+                if (first) {
+                    return 1;
+                }
+                if (second) {
+                    return 2;
+                }
+                sink++;
+                return 3;
+            }
+            finally {
+                count++;
+                sink += count;
+            }
+        }
+
+        static int branchesInFinally(final boolean first, final boolean second) {
+            try {
+                if (first) {
+                    return 1;
+                }
+                if (second) {
+                    return 2;
+                }
+                sink++;
+                return 3;
+            }
+            finally {
+                if (sink > 5) {
+                    sink = 0;
+                }
+            }
+        }
+
+        static int lambdaInFinally(final boolean first, final boolean second) {
+            try {
+                if (first) {
+                    return 1;
+                }
+                if (second) {
+                    return 2;
+                }
+                sink++;
+                return 3;
+            }
+            finally {
+                final Runnable r = () -> sink++;
+                r.run();
+            }
+        }
+
+        static int plainFinally(final boolean first, final boolean second) {
+            try {
+                if (first) {
+                    return 1;
+                }
+                if (second) {
+                    return 2;
+                }
+                sink++;
+                return 3;
+            }
+            finally {
+                sink += 2;
+            }
+        }
+    }
+
+    /** Finally code copied before each early return is folded back into one finally block. */
+    @Test
+    public void testFinallyCopiesBeforeEarlyReturnsAreRemoved() {
+        final String[][] cases = {
+            {"static int incrementsLocal(", "++count;"},
+            {"static int branchesInFinally(", "if (FinallyCopies.sink > 5)"},
+            {"static int lambdaInFinally(", "final Runnable r = () -> ++FinallyCopies.sink;"},
+            {"static int plainFinally(", "FinallyCopies.sink += 2;"}
+        };
+
+        for (final String[] c : cases) {
+            final String method = decompileMethod(FinallyCopies.class.getName().replace('.', '/'), c[0]);
+            assertTrue(method, method.contains("} finally {"));
+            assertEquals(method, method.indexOf(c[1]), method.lastIndexOf(c[1]));
+        }
+    }
+
     /** A narrowing cast in a thrown conditional is required even if its condition proves the cast safe. */
     @Test
     public void testCheckedExceptionInConditionalThrowFromMultiCatch() {
