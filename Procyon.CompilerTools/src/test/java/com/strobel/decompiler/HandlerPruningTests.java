@@ -211,7 +211,7 @@ public class HandlerPruningTests {
     public void testLambdaInsideResourceBody() {
         final String method = decompileManualClose("static Runnable capturesInLambda(");
         assertTrue(method, method.contains("try (final Closeable resource = open(input))"));
-        assertTrue(method, method.contains("() -> input.hashCode()"));
+        assertTrue(method, method.contains("() -> System.out.println(input)"));
         assertFalse(method, method.contains("resource.close()"));
     }
 
@@ -423,7 +423,7 @@ public class HandlerPruningTests {
         static Runnable capturesInLambda(final Closeable input) throws IOException {
             final Closeable resource = open(input);
             try {
-                final Runnable r = () -> input.hashCode();
+                final Runnable r = () -> System.out.println(input);
                 if (resource != null) {
                     resource.close();
                 }
