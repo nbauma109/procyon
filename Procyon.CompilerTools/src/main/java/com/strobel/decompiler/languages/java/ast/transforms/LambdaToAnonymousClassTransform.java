@@ -340,7 +340,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
             return false;
         }
-        final TypeReference enclosingCollectType = enclosingCollectReturnType(node, instantiated.getReturnType());
+        final TypeReference enclosingCollectType = enclosingCollectReturnType(node, returnIndex, instantiated.getReturnType());
         if (enclosingCollectType == null || !isTypeInScope(enclosingCollectType)) {
             return false;
         }
@@ -621,7 +621,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return changed;
     }
 
-    private TypeReference enclosingCollectReturnType(final Expression node, final TypeReference instReturnType) {
+    private TypeReference enclosingCollectReturnType(final Expression node, final int returnIndex, final TypeReference instReturnType) {
         if (!(node.getParent() instanceof InvocationExpression) ||
             !(node.getParent().getParent() instanceof InvocationExpression)) {
 
@@ -629,7 +629,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
         final InvocationExpression innerCall = (InvocationExpression) node.getParent();
         final InvocationExpression collectCall = (InvocationExpression) innerCall.getParent();
-        if (!linksCollectReturnType(collectCall, innerCall, node)) {
+        if (!linksCollectReturnType(collectCall, innerCall, node, returnIndex)) {
             return null;
         }
         final TypeReference expected = expectedTypeFromContext(collectCall);
@@ -644,7 +644,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     static boolean linksCollectReturnType(
         final InvocationExpression collectCall,
         final InvocationExpression innerCall,
-        final Expression node) {
+        final Expression node,
+        final int returnIndex) {
 
         final MethodReference outerMethod = invocationMethod(collectCall);
         final MethodReference innerMethod = invocationMethod(innerCall);
@@ -663,16 +664,21 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
         final TypeReference outerParam = outerMethod.getParameters().get(innerArgIndex).getParameterType();
         final TypeReference innerParam = innerMethod.getParameters().get(nodeArgIndex).getParameterType();
-        if (!(outerParam instanceof IGenericInstance)) {
+        if (!(outerParam instanceof IGenericInstance) || !(innerParam instanceof IGenericInstance)) {
             return false;
         }
+        final List<TypeReference> innerParamArgs = ((IGenericInstance) innerParam).getTypeArguments();
+        if (returnIndex < 0 || returnIndex >= innerParamArgs.size()) {
+            return false;
+        }
+        final TypeReference samReturnArg = innerParamArgs.get(returnIndex);
         final List<TypeReference> outerArgs = ((IGenericInstance) outerParam).getTypeArguments();
         final List<TypeReference> innerRetArgs = ((IGenericInstance) innerMethod.getReturnType()).getTypeArguments();
         final GenericParameter outerRet = (GenericParameter) outerMethod.getReturnType();
         for (int i = 0; i < outerArgs.size() && i < innerRetArgs.size(); i++) {
             if (MetadataHelper.isSameType(outerArgs.get(i), outerRet) &&
                 innerRetArgs.get(i) instanceof GenericParameter &&
-                containsTypeArg(innerParam, (GenericParameter) innerRetArgs.get(i))) {
+                MetadataHelper.isSameType(samReturnArg, innerRetArgs.get(i))) {
 
                 return true;
             }

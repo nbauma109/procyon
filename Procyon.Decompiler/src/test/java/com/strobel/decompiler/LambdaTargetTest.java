@@ -591,6 +591,7 @@ public class LambdaTargetTest extends RoundTripSupport {
             "        return unwrapSecond(adaptPair(Sample::finishZero));\n" +
             "    }\n" +
             "    public static String run() {\n" +
+            "        fieldObjectFn = String.class::cast;\n" +
             "        final Map<String, String> m = toMap(Collections.singletonMap(\"k\", \"v\"));\n" +
             "        final List<String> l = filterNodes(Arrays.asList(\"a\", 1), String.class);\n" +
             "        final List<String> localUnmod = l.stream().collect(Collectors.collectingAndThen(Collectors.toList(), Collections::unmodifiableList));\n" +

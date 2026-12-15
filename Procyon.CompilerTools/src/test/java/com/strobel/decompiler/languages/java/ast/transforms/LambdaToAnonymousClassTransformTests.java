@@ -355,9 +355,23 @@ public class LambdaToAnonymousClassTransformTests {
                 new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "outer"),
                 innerInv
             );
-        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg));
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg, 1));
         final MethodDefinition streamEmpty = findMethod(metadata.lookupType("java/util/stream/Stream").resolve(), "empty", 0);
         outerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, streamEmpty);
-        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg));
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg, 1));
+
+        final TypeDefinition streamDef = metadata.lookupType("java/util/stream/Stream").resolve();
+        final TypeDefinition collectorsDef = metadata.lookupType("java/util/stream/Collectors").resolve();
+        final MethodDefinition collectMethod = findMethod(streamDef, "collect", 1);
+        final MethodDefinition collectingAndThen = findMethod(collectorsDef, "collectingAndThen", 2);
+        outerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, collectMethod);
+        innerInv.putUserData(com.strobel.decompiler.languages.java.ast.Keys.MEMBER_REFERENCE, collectingAndThen);
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, innerArg, 1));
+        final com.strobel.decompiler.languages.java.ast.IdentifierExpression finisherArg =
+            new com.strobel.decompiler.languages.java.ast.IdentifierExpression(0, "finisher");
+        innerInv.getArguments().add(finisherArg);
+        assertTrue(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, 1));
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, 0));
+        assertFalse(LambdaToAnonymousClassTransform.linksCollectReturnType(outerInv, innerInv, finisherArg, -1));
     }
 }
