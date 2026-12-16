@@ -4360,17 +4360,27 @@ public class AstMethodBodyBuilder {
     }
 
     private static boolean takesArguments(final MethodReference candidate, final Map<Integer, TypeReference> argumentTypes) {
-        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
-            // Erased, as what inference makes of the type arguments is not weighed: only a plain mismatch rules a method out.
-            if (!MetadataHelper.isAssignableFrom(
-                MetadataHelper.erase(upperBoundOf(candidate.getParameters().get(argument.getKey()).getParameterType())),
-                MetadataHelper.erase(argument.getValue()))) {
+        final MethodDefinition definition = candidate.resolve();
 
+        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
+            final TypeReference parameter = upperBoundOf(candidate.getParameters().get(argument.getKey()).getParameterType());
+
+            // What inference makes of the type variables of the overload is not weighed, but a concrete type
+            // argument which clashes still rules it out.
+            final TypeReference target = definition == null || mentionsVariableOf(definition, parameter)
+                                         ? MetadataHelper.erase(parameter)
+                                         : parameter;
+
+            if (!MetadataHelper.isAssignableFrom(target, argument.getValue())) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static boolean mentionsVariableOf(final MethodDefinition method, final TypeReference type) {
+        return any(method.getGenericParameters(), variable -> mentions(type, variable.getSimpleName()));
     }
 
     /** What a type variable of an overload may be inferred as: its bound, or {@code Object}. */

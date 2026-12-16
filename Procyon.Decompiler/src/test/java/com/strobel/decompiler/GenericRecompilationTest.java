@@ -887,4 +887,49 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A concrete type argument which clashes rules an overload out, whatever inference does. */
+    @Test
+    public void passesTypeVariablesWithoutCastsPastOverloadsWithClashingTypeArguments() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.List;\n" +
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> {\n" +
+            "        void accept(I input, List<String> list) throws T;\n" +
+            "        default void accept(CharSequence input, List<Integer> list) { }\n" +
+            "    }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O extends CharSequence, T extends Throwable> void accept(Failable<O, T> consumer, O object, List<String> list) {\n" +
+            "        run(() -> consumer.accept(object, list));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s, List<String> l) -> out.append(s).append(l.size()), \"x\", new java.util.ArrayList<String>());\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An argument whose variable has several bounds may take an overload which only the second bound allows. */
+    @Test
+    public void keepsTheCastWhichSelectsWhereASecondBoundTakesTheOverload() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x) { return \"X\"; }\n" +
+            "        String take(CharSequence c) { return \"CharSequence\"; }\n" +
+            "    }\n" +
+            "    static <T extends Number & CharSequence> String test(Box<Object> box, T value) { return box.take((Object) value); }\n" +
+            "    static class Both extends Number implements CharSequence {\n" +
+            "        public int intValue() { return 1; } public long longValue() { return 1; }\n" +
+            "        public float floatValue() { return 1; } public double doubleValue() { return 1; }\n" +
+            "        public int length() { return 0; } public char charAt(int i) { return 'x'; }\n" +
+            "        public CharSequence subSequence(int a, int b) { return this; }\n" +
+            "    }\n" +
+            "    public static String run() { return test(new Box<Object>(), new Both()); }\n" +
+            "}\n",
+            "-g");
+    }
 }
