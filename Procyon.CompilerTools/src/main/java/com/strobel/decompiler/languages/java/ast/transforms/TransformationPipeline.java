@@ -78,6 +78,7 @@ public final class TransformationPipeline {
             new IntroducePatternMatchingTransform(context),
             new AddStandardAnnotationsTransform(context),
             new LambdaToAnonymousClassTransform(context),
+            new RenameShadowedCatchVariablesTransform(context),
             new AddReferenceQualifiersTransform(context),
             new RemoveHiddenMembersTransform(context),
             new CollapseImportsTransform(context),
