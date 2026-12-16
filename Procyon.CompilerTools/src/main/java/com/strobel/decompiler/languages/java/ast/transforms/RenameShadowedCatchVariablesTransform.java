@@ -13,6 +13,7 @@ import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
+import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
 
 import java.util.HashSet;
@@ -69,13 +70,46 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         }
 
         for (final AstNode child : node.getChildren()) {
+            // A local variable of the name hides the catch variable from its declaration to the end of its block.
+            if (child instanceof VariableDeclarationStatement && declaresVariable((VariableDeclarationStatement) child, name)) {
+                return;
+            }
+
             renameReferences(child, name, renamed);
         }
     }
 
+    private static boolean declaresVariable(final VariableDeclarationStatement declaration, final String name) {
+        for (final VariableInitializer variable : declaration.getVariables()) {
+            if (name.equals(variable.getName())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean takesParameter(final Iterable<ParameterDeclaration> parameters, final String name) {
+        for (final ParameterDeclaration parameter : parameters) {
+            if (name.equals(parameter.getName())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static boolean redeclares(final AstNode node, final String name) {
-        if (node instanceof MethodDeclaration || node instanceof ConstructorDeclaration || node instanceof LambdaExpression) {
-            return declaresWithin(node, name);
+        if (node instanceof MethodDeclaration) {
+            return takesParameter(((MethodDeclaration) node).getParameters(), name);
+        }
+
+        if (node instanceof ConstructorDeclaration) {
+            return takesParameter(((ConstructorDeclaration) node).getParameters(), name);
+        }
+
+        if (node instanceof LambdaExpression) {
+            return takesParameter(((LambdaExpression) node).getParameters(), name);
         }
 
         if (node instanceof TypeDeclaration) {
@@ -98,16 +132,6 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
     private static boolean declaresField(final FieldDeclaration field, final String name) {
         for (final VariableInitializer variable : field.getVariables()) {
             if (name.equals(variable.getName())) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static boolean declaresWithin(final AstNode scope, final String name) {
-        for (final AstNode node : scope.getDescendantsAndSelf()) {
-            if (declaredName(node) != null && name.equals(declaredName(node))) {
                 return true;
             }
         }

@@ -10,6 +10,7 @@ import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.SimpleType;
+import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import org.junit.Test;
@@ -163,6 +164,66 @@ public class RenameShadowedCatchVariablesTransformTests {
 
         assertEquals("e2", inner.getVariableName());
         assertEquals("e", fieldUse.getIdentifier());
+    }
+
+    private static BlockStatement nestedCatchesAround(final com.strobel.decompiler.languages.java.ast.TypeDeclaration local, final CatchClause inner) {
+        final TryCatchStatement innerTry = new TryCatchStatement();
+        final CatchClause outer = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+        final TryCatchStatement outerTry = new TryCatchStatement();
+
+        innerTry.setTryBlock(new BlockStatement());
+        innerTry.getCatchClauses().add(inner);
+        inner.getBody().add(new com.strobel.decompiler.languages.java.ast.LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, local));
+        outer.getBody().add(innerTry);
+        outerTry.setTryBlock(new BlockStatement());
+        outerTry.getCatchClauses().add(outer);
+
+        return new BlockStatement(outerTry);
+    }
+
+    /** The catch variable is still referred to by what precedes a declaration of the name in the same method. */
+    @Test
+    public void renamesTheReferencesWhichPrecedeANestedCatchOfTheNameInAMethod() {
+        final IdentifierExpression before = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression within = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final CatchClause nested = catching("e", within);
+        final TryCatchStatement nestedTry = new TryCatchStatement();
+        final MethodDeclaration method = new MethodDeclaration();
+
+        nestedTry.setTryBlock(new BlockStatement());
+        nestedTry.getCatchClauses().add(nested);
+        method.setName("read");
+        method.setBody(new BlockStatement(new ExpressionStatement(before), nestedTry));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e2", inner.getVariableName());
+        assertEquals("e2", before.getIdentifier());
+        assertEquals("e3", nested.getVariableName());
+        assertEquals("e3", within.getIdentifier());
+    }
+
+    /** A local variable of the name hides the catch variable only from its declaration on. */
+    @Test
+    public void stopsRenamingAtALocalVariableOfTheNameInAMethod() {
+        final IdentifierExpression before = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression after = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        method.setName("read");
+        method.setBody(new BlockStatement(
+            new ExpressionStatement(before),
+            new VariableDeclarationStatement(new SimpleType("Object"), "e"),
+            new ExpressionStatement(after)));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e2", before.getIdentifier());
+        assertEquals("e", after.getIdentifier());
     }
 
     private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {
