@@ -1,6 +1,7 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.BlockStatement;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.Expression;
@@ -8,6 +9,7 @@ import com.strobel.decompiler.languages.java.ast.ExpressionStatement;
 import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
+import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
@@ -321,6 +323,38 @@ public class RenameShadowedCatchVariablesTransformTests {
         assertEquals("e2", inHandler.getIdentifier());
         assertEquals("e2", inFinally.getIdentifier());
         assertEquals("e2", inOther.getIdentifier());
+    }
+
+    private static IdentifierExpression boundTo(final Variable variable) {
+        final IdentifierExpression identifier = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+
+        identifier.putUserData(Keys.VARIABLE, variable);
+
+        return identifier;
+    }
+
+    /** A pattern variable or a loop variable of the name is another variable, wherever it is declared. */
+    @Test
+    public void renamesOnlyWhatIsBoundToTheVariableOfTheClause() {
+        final Variable caught = new Variable();
+        final Variable pattern = new Variable();
+        final IdentifierExpression ofCatch = boundTo(caught);
+        final IdentifierExpression ofPattern = boundTo(pattern);
+        final IdentifierExpression unknown = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        method.setName("read");
+        method.setBody(new BlockStatement(new ExpressionStatement(ofCatch), new ExpressionStatement(ofPattern), new ExpressionStatement(unknown)));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        inner.putUserData(Keys.VARIABLE, caught);
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e2", ofCatch.getIdentifier());
+        assertEquals("e", ofPattern.getIdentifier());
+        assertEquals("e2", unknown.getIdentifier());
     }
 
     private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {

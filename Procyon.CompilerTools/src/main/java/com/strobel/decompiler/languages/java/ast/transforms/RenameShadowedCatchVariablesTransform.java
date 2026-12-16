@@ -1,6 +1,7 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.AstNode;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
@@ -9,6 +10,7 @@ import com.strobel.decompiler.languages.java.ast.EntityDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
@@ -37,7 +39,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         if (declaredByEnclosingCatch(node, name)) {
             final String renamed = unusedNameLike(node, name);
 
-            renameReferences(node.getBody(), name, renamed);
+            renameReferences(node.getBody(), name, renamed, node.<Variable>getUserData(Keys.VARIABLE));
             node.setVariableName(renamed);
         }
 
@@ -54,19 +56,30 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return false;
     }
 
+    /**
+     * Tells whether an identifier is bound to the variable of the catch clause: a pattern variable, a loop
+     * variable or a resource of the same name is another variable.  Without the information, the name
+     * and the scopes decide.
+     */
+    private static boolean isBoundTo(final IdentifierExpression identifier, final Variable bound) {
+        final Variable variable = identifier.getUserData(Keys.VARIABLE);
+
+        return bound == null || variable == null || variable == bound;
+    }
+
     /** Renames what refers to the catch variable, leaving alone the scopes which declare the name anew. */
-    private static void renameReferences(final AstNode node, final String name, final String renamed) {
+    private static void renameReferences(final AstNode node, final String name, final String renamed, final Variable bound) {
         if (node instanceof IdentifierExpression) {
             final IdentifierExpression identifier = (IdentifierExpression) node;
 
-            if (name.equals(identifier.getIdentifier())) {
+            if (name.equals(identifier.getIdentifier()) && isBoundTo(identifier, bound)) {
                 identifier.setIdentifier(renamed);
             }
 
             return;
         }
 
-        if (renameBeyondDeclaration(node, name, renamed) || redeclares(node, name)) {
+        if (renameBeyondDeclaration(node, name, renamed, bound) || redeclares(node, name)) {
             return;
         }
 
@@ -76,7 +89,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
                 return;
             }
 
-            renameReferences(child, name, renamed);
+            renameReferences(child, name, renamed, bound);
         }
     }
 
@@ -85,9 +98,9 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
      * and the catch and finally blocks of a try with resources are outside the scope of the variable.
      * Tells whether the node was handled.
      */
-    private static boolean renameBeyondDeclaration(final AstNode node, final String name, final String renamed) {
+    private static boolean renameBeyondDeclaration(final AstNode node, final String name, final String renamed, final Variable bound) {
         if (node instanceof ForEachStatement && name.equals(((ForEachStatement) node).getVariableName())) {
-            renameReferences(((ForEachStatement) node).getInExpression(), name, renamed);
+            renameReferences(((ForEachStatement) node).getInExpression(), name, renamed, bound);
 
             return true;
         }
@@ -100,14 +113,14 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
                     break;
                 }
 
-                renameReferences(resource, name, renamed);
+                renameReferences(resource, name, renamed, bound);
             }
 
             for (final CatchClause clause : statement.getCatchClauses()) {
-                renameReferences(clause, name, renamed);
+                renameReferences(clause, name, renamed, bound);
             }
 
-            renameReferences(statement.getFinallyBlock(), name, renamed);
+            renameReferences(statement.getFinallyBlock(), name, renamed, bound);
 
             return true;
         }
