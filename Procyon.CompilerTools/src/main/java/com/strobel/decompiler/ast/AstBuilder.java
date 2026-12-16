@@ -146,8 +146,8 @@ public final class AstBuilder {
 
         final MethodReference method = p.getOperand(0);
 
-        return method.getParameters().size() == 1 &&
-               StringUtilities.equals(method.getName(), "requireNonNull") &&
+        // Between a dup and a pop, the call takes the one value which is duplicated.
+        return StringUtilities.equals(method.getName(), "requireNonNull") &&
                StringUtilities.equals(method.getDeclaringType().getInternalName(), "java/util/Objects");
     }
 
