@@ -6,6 +6,9 @@ import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.Expression;
 import com.strobel.decompiler.languages.java.ast.ExpressionStatement;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
+import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
+import com.strobel.decompiler.languages.java.ast.SimpleType;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import org.junit.Test;
 
@@ -64,5 +67,77 @@ public class RenameShadowedCatchVariablesTransformTests {
 
         assertEquals("ex", first.getVariableName());
         assertEquals("ex", second.getVariableName());
+    }
+
+    /** A method of a local class which takes the name as its own parameter does not refer to the catch variable. */
+    @Test
+    public void leavesAloneWhatAParameterOfANestedMethodShadows() {
+        final IdentifierExpression ownUse = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression caughtUse = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        method.setName("identity");
+        method.getParameters().add(new ParameterDeclaration("e", new SimpleType("Object")));
+        method.setBody(new BlockStatement(new ExpressionStatement(ownUse)));
+
+        final CatchClause inner = catching("e", caughtUse);
+        final TryCatchStatement innerTry = new TryCatchStatement();
+
+        innerTry.setTryBlock(new BlockStatement());
+        innerTry.getCatchClauses().add(inner);
+
+        final CatchClause outer = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+        final TryCatchStatement outerTry = new TryCatchStatement();
+
+        outerTry.setTryBlock(new BlockStatement());
+        outerTry.getCatchClauses().add(outer);
+        outer.getBody().add(innerTry);
+
+        final BlockStatement host = new BlockStatement(outerTry);
+
+        // the method stands in the handler of the inner clause, as the method of an anonymous class does
+        inner.getBody().add(new ExpressionStatement(new IdentifierExpression(Expression.MYSTERY_OFFSET, "e")));
+        inner.getBody().add(new com.strobel.decompiler.languages.java.ast.LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, declarationWith(method)));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(host);
+
+        assertEquals("e2", inner.getVariableName());
+        assertEquals("e2", caughtUse.getIdentifier());
+        assertEquals("e", ownUse.getIdentifier());
+    }
+
+    /** The new name must not be one which a parameter or a local variable declares and never uses. */
+    @Test
+    public void avoidsNamesWhichOnlyADeclarationHolds() {
+        final CatchClause inner = catching("e3", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e3"));
+        final CatchClause outer = catching("e3", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e3"));
+        final TryCatchStatement innerTry = new TryCatchStatement();
+        final MethodDeclaration unused = new MethodDeclaration();
+
+        unused.setName("run");
+        unused.getParameters().add(new ParameterDeclaration("e2", new SimpleType("Object")));
+        unused.setBody(new BlockStatement());
+        innerTry.setTryBlock(new BlockStatement());
+        innerTry.getCatchClauses().add(inner);
+        outer.getBody().add(innerTry);
+        outer.getBody().add(new com.strobel.decompiler.languages.java.ast.LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, declarationWith(unused)));
+
+        final TryCatchStatement outerTry = new TryCatchStatement();
+
+        outerTry.setTryBlock(new BlockStatement());
+        outerTry.getCatchClauses().add(outer);
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(new BlockStatement(outerTry));
+
+        assertEquals("e4", inner.getVariableName());
+    }
+
+    private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {
+        final com.strobel.decompiler.languages.java.ast.TypeDeclaration type = new com.strobel.decompiler.languages.java.ast.TypeDeclaration();
+
+        type.setName("Local");
+        type.getMembers().add(method);
+
+        return type;
     }
 }

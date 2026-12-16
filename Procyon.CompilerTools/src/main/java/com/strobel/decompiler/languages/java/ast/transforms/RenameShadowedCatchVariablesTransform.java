@@ -3,8 +3,17 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.AstNode;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
+import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.ContextTrackingVisitor;
+import com.strobel.decompiler.languages.java.ast.EntityDeclaration;
+import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
+import com.strobel.decompiler.languages.java.ast.ForEachStatement;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.LambdaExpression;
+import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
+import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
+import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
+import com.strobel.decompiler.languages.java.ast.VariableInitializer;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -26,15 +35,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         if (name != null && declaredByEnclosingCatch(node, name)) {
             final String renamed = unusedNameLike(node, name);
 
-            for (final AstNode descendant : node.getBody().getDescendants()) {
-                if (descendant instanceof IdentifierExpression &&
-                    name.equals(((IdentifierExpression) descendant).getIdentifier()) &&
-                    !isInsideCatchOf(descendant, node, name)) {
-
-                    ((IdentifierExpression) descendant).setIdentifier(renamed);
-                }
-            }
-
+            renameReferences(node.getBody(), name, renamed);
             node.setVariableName(renamed);
         }
 
@@ -51,19 +52,84 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return false;
     }
 
-    /** Tells whether a catch clause between the node and the clause declares the name again. */
-    private static boolean isInsideCatchOf(final AstNode node, final CatchClause clause, final String name) {
-        for (final CatchClause inner : node.getAncestors(CatchClause.class)) {
-            if (inner == clause) {
-                return false;
+    /** Renames what refers to the catch variable, leaving alone the scopes which declare the name anew. */
+    private static void renameReferences(final AstNode node, final String name, final String renamed) {
+        if (node instanceof IdentifierExpression) {
+            final IdentifierExpression identifier = (IdentifierExpression) node;
+
+            if (name.equals(identifier.getIdentifier())) {
+                identifier.setIdentifier(renamed);
             }
 
-            if (name.equals(inner.getVariableName())) {
+            return;
+        }
+
+        if (redeclares(node, name)) {
+            return;
+        }
+
+        for (final AstNode child : node.getChildren()) {
+            renameReferences(child, name, renamed);
+        }
+    }
+
+    private static boolean redeclares(final AstNode node, final String name) {
+        if (node instanceof CatchClause) {
+            return name.equals(((CatchClause) node).getVariableName());
+        }
+
+        if (node instanceof ForEachStatement) {
+            return name.equals(((ForEachStatement) node).getVariableName());
+        }
+
+        if (node instanceof MethodDeclaration || node instanceof ConstructorDeclaration || node instanceof LambdaExpression) {
+            return declaresWithin(node, name);
+        }
+
+        if (node instanceof TypeDeclaration) {
+            for (final EntityDeclaration member : ((TypeDeclaration) node).getMembers()) {
+                if (member instanceof FieldDeclaration) {
+                    for (final VariableInitializer field : ((FieldDeclaration) member).getVariables()) {
+                        if (name.equals(field.getName())) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean declaresWithin(final AstNode scope, final String name) {
+        for (final AstNode node : scope.getDescendantsAndSelf()) {
+            if (declaredName(node) != null && name.equals(declaredName(node))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** The name which a node declares as a parameter or a variable, or {@code null}. */
+    private static String declaredName(final AstNode node) {
+        if (node instanceof ParameterDeclaration) {
+            return ((ParameterDeclaration) node).getName();
+        }
+
+        if (node instanceof VariableInitializer) {
+            return ((VariableInitializer) node).getName();
+        }
+
+        if (node instanceof CatchClause) {
+            return ((CatchClause) node).getVariableName();
+        }
+
+        if (node instanceof ForEachStatement) {
+            return ((ForEachStatement) node).getVariableName();
+        }
+
+        return null;
     }
 
     private static String unusedNameLike(final CatchClause node, final String name) {
@@ -78,8 +144,8 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             if (other instanceof IdentifierExpression) {
                 used.add(((IdentifierExpression) other).getIdentifier());
             }
-            else if (other instanceof CatchClause) {
-                used.add(((CatchClause) other).getVariableName());
+            else {
+                used.add(declaredName(other));
             }
         }
 
