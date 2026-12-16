@@ -37,14 +37,11 @@ public class RequireNonNullMethodReferenceTest extends RoundTripSupport {
         assertTrue(decompile(write("moved", rewrite(original, "java/util/Objects", "java/util/Objecte"))).contains("Objecte"));
     }
 
-    /** Neither is a call of an instance method other than getClass. */
+    /** Neither is a call of an instance method other than getClass, as older compilers emit it. */
     @Test
     public void keepsTheCallOfAnotherInstanceMethod() throws Exception {
-        final File classes = compile("older", "-g",
-            "import java.util.function.*;\n" +
-            "public interface Sample { Sample NOP = Function.identity()::apply; void accept(Object t); }\n");
-
-        final byte[] original = Files.readAllBytes(new File(classes, "Sample.class").toPath());
+        // Compiled by javac 8, which calls getClass, whichever JDK runs the tests.
+        final byte[] original = readResource("/class/getclass/Sample.class");
 
         assertTrue(decompile(write("other", rewrite(original, "getClass", "hashCode"))).contains("hashCode"));
     }
