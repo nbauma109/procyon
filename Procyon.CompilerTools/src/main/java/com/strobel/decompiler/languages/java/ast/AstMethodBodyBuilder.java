@@ -4361,7 +4361,11 @@ public class AstMethodBodyBuilder {
 
     private static boolean takesArguments(final MethodReference candidate, final Map<Integer, TypeReference> argumentTypes) {
         for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
-            if (!MetadataHelper.isAssignableFrom(upperBoundOf(candidate.getParameters().get(argument.getKey()).getParameterType()), argument.getValue())) {
+            // Erased, as what inference makes of the type arguments is not weighed: only a plain mismatch rules a method out.
+            if (!MetadataHelper.isAssignableFrom(
+                MetadataHelper.erase(upperBoundOf(candidate.getParameters().get(argument.getKey()).getParameterType())),
+                MetadataHelper.erase(argument.getValue()))) {
+
                 return false;
             }
         }

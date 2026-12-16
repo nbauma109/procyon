@@ -871,4 +871,20 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** What inference makes of the type arguments of another argument does not rule an overload out. */
+    @Test
+    public void keepsTheCastWhichSelectsOverAnOverloadNeedingInference() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.List;\n" +
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x, List<?> v) { return \"X\"; }\n" +
+            "        <Y extends CharSequence, Z> String take(Y y, List<Z> v) { return \"Y\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<Object> box, T value, List<String> list) { return box.take((Object) value, list); }\n" +
+            "    public static String run() { return test(new Box<Object>(), \"x\", new java.util.ArrayList<String>()); }\n" +
+            "}\n",
+            "-g");
+    }
 }
