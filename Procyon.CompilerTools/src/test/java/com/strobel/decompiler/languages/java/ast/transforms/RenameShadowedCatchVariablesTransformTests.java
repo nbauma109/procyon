@@ -1,5 +1,6 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.BlockStatement;
@@ -11,7 +12,9 @@ import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
 import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
+import com.strobel.decompiler.languages.java.ast.Identifier;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.InstanceOfExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.SimpleType;
@@ -355,6 +358,42 @@ public class RenameShadowedCatchVariablesTransformTests {
         assertEquals("e2", ofCatch.getIdentifier());
         assertEquals("e", ofPattern.getIdentifier());
         assertEquals("e2", unknown.getIdentifier());
+    }
+
+    /** The constant of an enum in a case label names a member, and no variable. */
+    @Test
+    public void leavesAloneIdentifiersWhichNameAMember() {
+        final IdentifierExpression label = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression result = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final MethodDeclaration method = new MethodDeclaration();
+
+        label.putUserData(Keys.MEMBER_REFERENCE, BuiltinTypes.Object);
+        method.setName("read");
+        method.setBody(new BlockStatement(new ExpressionStatement(label), new ExpressionStatement(result)));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e", label.getIdentifier());
+        assertEquals("e2", result.getIdentifier());
+    }
+
+    /** The binding of a pattern is only an identifier, and its name is no more free than another. */
+    @Test
+    public void avoidsTheNameOfAnUnusedPatternVariable() {
+        final InstanceOfExpression test = new InstanceOfExpression(new IdentifierExpression(Expression.MYSTERY_OFFSET, "input"), new SimpleType("Throwable"));
+        final MethodDeclaration method = new MethodDeclaration();
+
+        test.setIdentifier(Identifier.create("e2"));
+        method.setName("read");
+        method.setBody(new BlockStatement(new ExpressionStatement(test)));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e3", inner.getVariableName());
     }
 
     private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {

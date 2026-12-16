@@ -9,6 +9,7 @@ import com.strobel.decompiler.languages.java.ast.ContextTrackingVisitor;
 import com.strobel.decompiler.languages.java.ast.EntityDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
+import com.strobel.decompiler.languages.java.ast.Identifier;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
@@ -62,6 +63,11 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
      * and the scopes decide.
      */
     private static boolean isBoundTo(final IdentifierExpression identifier, final Variable bound) {
+        // What names a member, such as the constant of an enum in a case label, is not a variable at all.
+        if (identifier.getUserData(Keys.MEMBER_REFERENCE) != null) {
+            return false;
+        }
+
         final Variable variable = identifier.getUserData(Keys.VARIABLE);
 
         return bound == null || variable == null || variable == bound;
@@ -208,12 +214,10 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             root = root.getParent();
         }
 
+        // Every name of the tree is reserved, whatever it names: the binding of a pattern is only an identifier.
         for (final AstNode other : root.getDescendantsAndSelf()) {
-            if (other instanceof IdentifierExpression) {
-                used.add(((IdentifierExpression) other).getIdentifier());
-            }
-            else {
-                used.add(declaredName(other));
+            if (other instanceof Identifier) {
+                used.add(((Identifier) other).getName());
             }
         }
 
