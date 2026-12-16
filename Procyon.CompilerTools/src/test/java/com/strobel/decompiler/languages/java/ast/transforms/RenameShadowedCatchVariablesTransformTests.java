@@ -5,10 +5,12 @@ import com.strobel.decompiler.languages.java.ast.BlockStatement;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.Expression;
 import com.strobel.decompiler.languages.java.ast.ExpressionStatement;
+import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.SimpleType;
+import com.strobel.decompiler.languages.java.ast.VariableInitializer;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import org.junit.Test;
 
@@ -130,6 +132,37 @@ public class RenameShadowedCatchVariablesTransformTests {
         new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(new BlockStatement(outerTry));
 
         assertEquals("e4", inner.getVariableName());
+    }
+
+    /** A local class which declares a field of the name refers to its own field by it. */
+    @Test
+    public void leavesAloneWhatAFieldOfALocalClassShadows() {
+        final IdentifierExpression fieldUse = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+        final TryCatchStatement innerTry = new TryCatchStatement();
+        final MethodDeclaration reader = new MethodDeclaration();
+        final com.strobel.decompiler.languages.java.ast.TypeDeclaration local = declarationWith(reader);
+        final FieldDeclaration field = new FieldDeclaration();
+
+        reader.setName("read");
+        reader.setBody(new BlockStatement(new ExpressionStatement(fieldUse)));
+        field.getVariables().add(new VariableInitializer("e"));
+        local.getMembers().add(field);
+        innerTry.setTryBlock(new BlockStatement());
+        innerTry.getCatchClauses().add(inner);
+        inner.getBody().add(new com.strobel.decompiler.languages.java.ast.LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, local));
+
+        final CatchClause outer = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+        final TryCatchStatement outerTry = new TryCatchStatement();
+
+        outer.getBody().add(innerTry);
+        outerTry.setTryBlock(new BlockStatement());
+        outerTry.getCatchClauses().add(outer);
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(new BlockStatement(outerTry));
+
+        assertEquals("e2", inner.getVariableName());
+        assertEquals("e", fieldUse.getIdentifier());
     }
 
     private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {

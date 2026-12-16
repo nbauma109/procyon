@@ -74,27 +74,31 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
     }
 
     private static boolean redeclares(final AstNode node, final String name) {
-        if (node instanceof CatchClause) {
-            return name.equals(((CatchClause) node).getVariableName());
-        }
-
-        if (node instanceof ForEachStatement) {
-            return name.equals(((ForEachStatement) node).getVariableName());
-        }
-
         if (node instanceof MethodDeclaration || node instanceof ConstructorDeclaration || node instanceof LambdaExpression) {
             return declaresWithin(node, name);
         }
 
         if (node instanceof TypeDeclaration) {
-            for (final EntityDeclaration member : ((TypeDeclaration) node).getMembers()) {
-                if (member instanceof FieldDeclaration) {
-                    for (final VariableInitializer field : ((FieldDeclaration) member).getVariables()) {
-                        if (name.equals(field.getName())) {
-                            return true;
-                        }
-                    }
-                }
+            return hasFieldNamed((TypeDeclaration) node, name);
+        }
+
+        return name.equals(declaredName(node)) && (node instanceof CatchClause || node instanceof ForEachStatement);
+    }
+
+    private static boolean hasFieldNamed(final TypeDeclaration type, final String name) {
+        for (final EntityDeclaration member : type.getMembers()) {
+            if (member instanceof FieldDeclaration && declaresField((FieldDeclaration) member, name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean declaresField(final FieldDeclaration field, final String name) {
+        for (final VariableInitializer variable : field.getVariables()) {
+            if (name.equals(variable.getName())) {
+                return true;
             }
         }
 
