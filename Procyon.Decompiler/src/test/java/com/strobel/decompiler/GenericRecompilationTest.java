@@ -833,4 +833,19 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** An overload with a type variable of its own competes for what the variable's bound takes. */
+    @Test
+    public void keepsTheCastWhichSelectsOverAnOverloadWithItsOwnTypeVariable() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x) { return \"X\"; }\n" +
+            "        <Y extends CharSequence> String take(Y y) { return \"Y\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<Object> box, T value) { return box.take((Object) value); }\n" +
+            "    public static String run() { return test(new Box<Object>(), \"x\"); }\n" +
+            "}\n",
+            "-g");
+    }
 }

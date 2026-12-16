@@ -4349,13 +4349,22 @@ public class AstMethodBodyBuilder {
     private static boolean hasCompetingOverload(final MethodReference method, final int position, final TypeReference argumentType) {
         for (final MethodReference candidate : overloads(method)) {
             if (!StringUtilities.equals(candidate.getErasedSignature(), method.getErasedSignature()) &&
-                MetadataHelper.isAssignableFrom(candidate.getParameters().get(position).getParameterType(), argumentType)) {
+                MetadataHelper.isAssignableFrom(upperBoundOf(candidate.getParameters().get(position).getParameterType()), argumentType)) {
 
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** What a type variable of an overload may be inferred as: its bound, or {@code Object}. */
+    private static TypeReference upperBoundOf(final TypeReference type) {
+        if (!type.isGenericParameter()) {
+            return type;
+        }
+
+        return type.hasExtendsBound() ? type.getExtendsBound() : BuiltinTypes.Object;
     }
 
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {
