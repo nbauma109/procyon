@@ -119,20 +119,19 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
      * {@code KeySet.this.this$0} is the instance which encloses the enclosing instance: {@code AbstractTrie.this},
      * with which a class which extends an inner class of it calls the constructor of its superclass.
      */
-    private boolean tryReplaceOuterOfEnclosingInstance(final MemberReferenceExpression node) {
+    private void tryReplaceOuterOfEnclosingInstance(final MemberReferenceExpression node) {
         final Expression target = node.getTarget();
 
         if (!(target instanceof ThisReferenceExpression) || ((ThisReferenceExpression) target).getTarget().isNull()) {
-            return false;
+            return;
         }
 
         final MemberReference reference = node.getUserData(Keys.MEMBER_REFERENCE);
         final FieldDefinition field = reference instanceof FieldReference ? ((FieldReference) reference).resolve() : null;
 
-        return field != null &&
-               field.isSynthetic() &&
-               field.getName().startsWith("this$") &&
-               replaceWithOuterThis(node, ((FieldReference) reference).getFieldType());
+        if (field != null && field.isSynthetic() && field.getName().startsWith("this$")) {
+            replaceWithOuterThis(node, ((FieldReference) reference).getFieldType());
+        }
     }
 
     private boolean tryIntroduceOuterClassReference(final MemberReferenceExpression node, final boolean hasThisOnLeft) {
@@ -175,18 +174,20 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             return true;
         }
 
-        return replaceWithOuterThis(node, field.getFieldType());
+        replaceWithOuterThis(node, field.getFieldType());
+
+        return true;
     }
 
     /** Replaces a reference to the field of an outer instance by {@code Outer.this}. */
-    private static boolean replaceWithOuterThis(final MemberReferenceExpression node, final TypeReference outerTypeReference) {
+    private static void replaceWithOuterThis(final MemberReferenceExpression node, final TypeReference outerTypeReference) {
         final SimpleType outerType;
 
         final TypeDefinition resolvedOuterType = outerTypeReference.resolve();
 
         if (resolvedOuterType != null && resolvedOuterType.isAnonymous()) {
             if (tryReferenceBySimpleName(node.getParent(), resolvedOuterType)) {
-                return true;
+                return;
             }
 
             if (resolvedOuterType.getExplicitInterfaces().isEmpty()) {
@@ -215,8 +216,6 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         replacement.putUserData(Keys.TYPE_REFERENCE, outerTypeReference);
 
         node.replaceWith(replacement);
-
-        return true;
     }
 
     /**
