@@ -810,4 +810,27 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** An overload which cannot take the argument does not stand in the way of dropping the cast. */
+    @Test
+    public void passesTypeVariablesWithoutCastsPastOverloadsWhichDoNotApply() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> {\n" +
+            "        void accept(I input) throws T;\n" +
+            "        default void accept(int input) { }\n" +
+            "    }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O, T extends Throwable> void accept(Failable<O, T> consumer, O object) {\n" +
+            "        run(() -> consumer.accept(object));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s) -> out.append(s), \"x\");\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

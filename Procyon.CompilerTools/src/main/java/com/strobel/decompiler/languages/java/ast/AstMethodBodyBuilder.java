@@ -4341,8 +4341,21 @@ public class AstMethodBodyBuilder {
         final MethodDefinition definition = method.resolve();
 
         return definition != null &&
-               !isOverloaded(method) &&
-               definition.getParameters().get(position).getParameterType().isGenericParameter();
+               definition.getParameters().get(position).getParameterType().isGenericParameter() &&
+               !hasCompetingOverload(method, position, argumentType);
+    }
+
+    /** Tells whether another method of the same name and arity takes the argument, so that the cast may select. */
+    private static boolean hasCompetingOverload(final MethodReference method, final int position, final TypeReference argumentType) {
+        for (final MethodReference candidate : overloads(method)) {
+            if (!StringUtilities.equals(candidate.getErasedSignature(), method.getErasedSignature()) &&
+                MetadataHelper.isAssignableFrom(candidate.getParameters().get(position).getParameterType(), argumentType)) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {
