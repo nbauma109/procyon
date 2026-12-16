@@ -766,4 +766,19 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A parameter declared as Object keeps the cast which selects it over another overload. */
+    @Test
+    public void keepsTheCastOfAnObjectOverloadForATypeVariable() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(Object o) { return \"Object\"; }\n" +
+            "        String take(CharSequence c) { return \"CharSequence\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<String> box, T value) { return box.take((Object) value); }\n" +
+            "    public static String run() { return test(new Box<String>(), \"x\"); }\n" +
+            "}\n",
+            "-g");
+    }
 }

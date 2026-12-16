@@ -3211,7 +3211,7 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
-                     !isTypeVariableForErasedParameter(pType, aType, resolvedReceiver)) {
+                     !isTypeVariableForErasedParameter(method, method.getParameters().indexOf(p), aType, resolvedReceiver)) {
 
                 arguments.set(
                     i,
@@ -4322,19 +4322,28 @@ public class AstMethodBodyBuilder {
 
     @SuppressWarnings("SameParameterValue")
     /**
-     * Tells whether a type variable is passed to the erased parameter of a method of a parameterized receiver:
-     * a descriptor names {@code Object} for a parameter {@code I}, and the variable which the receiver was
-     * given for it is no less right than the cast to {@code Object}, which would not take its place.
+     * Tells whether a type variable is passed to a parameter which the method declares as a type variable of
+     * a parameterized receiver: a descriptor names {@code Object} for a parameter {@code I}, and the variable
+     * which the receiver was given for it is no less right than the cast to {@code Object}, which would not
+     * take its place.  A parameter which is declared as {@code Object} keeps its cast, as it may select an
+     * overload.
      */
     private static boolean isTypeVariableForErasedParameter(
-        final TypeReference parameterType,
+        final MethodReference method,
+        final int position,
         final TypeReference argumentType,
         final ResolveResult receiver) {
 
-        return argumentType.isGenericParameter() &&
-               "java/lang/Object".equals(parameterType.getInternalName()) &&
-               receiver != null &&
-               receiver.getType() instanceof IGenericInstance;
+        if (!argumentType.isGenericParameter() || receiver == null || !(receiver.getType() instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final MethodDefinition definition = method.resolve();
+
+        return definition != null &&
+               position >= 0 &&
+               position < definition.getParameters().size() &&
+               definition.getParameters().get(position).getParameterType().isGenericParameter();
     }
 
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {
