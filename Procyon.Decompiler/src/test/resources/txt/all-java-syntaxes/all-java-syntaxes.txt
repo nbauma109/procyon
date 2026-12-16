@@ -712,19 +712,17 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
     class Outer
     {
         int value = 1;
-        final /* synthetic */ AllJavaSyntaxes this$0;
         Outer() {
         }
         class Inner
         {
-            final /* synthetic */ Outer this$1;
             Inner() {
-                Outer.this.this$0.log("Inner");
+                AllJavaSyntaxes.this.log("Inner");
             }
             class Deep
             {
                 Deep() {
-                    Inner.this.this$1.this$0.log("Deep");
+                    AllJavaSyntaxes.this.log("Deep");
                 }
             }
         }

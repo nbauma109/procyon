@@ -961,4 +961,30 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** An inner class which extends an inner class of its grand-outer class reaches the outer instance implicitly. */
+    @Test
+    public void callsTheConstructorOfAnInnerSuperclassOfTheGrandOuterClass() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample<K> {\n" +
+            "    int base = 40;\n" +
+            "    class Base {\n" +
+            "        final int seed;\n" +
+            "        Base() { this(1); }\n" +
+            "        Base(int seed) { this.seed = seed; }\n" +
+            "        int value() { return seed + base; }\n" +
+            "    }\n" +
+            "    class Middle {\n" +
+            "        class Plain extends Base { int doubled() { return value() * 2; } }\n" +
+            "        class Seeded extends Base { Seeded(int seed) { super(seed); } }\n" +
+            "        int plain() { return new Plain().doubled(); }\n" +
+            "        int seeded() { return new Seeded(2).value(); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Sample<String> sample = new Sample<String>();\n" +
+            "        return sample.new Middle().plain() + \" \" + sample.new Middle().seeded();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
