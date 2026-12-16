@@ -30,8 +30,10 @@ import com.strobel.decompiler.ast.Variable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.strobel.core.CollectionUtilities.*;
 
@@ -52,14 +54,26 @@ public final class LocalClassHelper {
         final TypeDeclaration declaration,
         final List<? extends ObjectCreationExpression> instantiations) {
 
-        VerifyArgument.notNull(context, "context");
         VerifyArgument.notNull(declaration, "declaration");
+
+        replaceClosureMembers(context, Collections.singletonList(declaration), instantiations);
+    }
+
+    /**
+     * Replaces the closure members of a class which the tree holds more than once, as the class in the
+     * body of a lambda is while the synthetic method of the lambda is still there.
+     */
+    public static void replaceClosureMembers(
+        final DecompilerContext context,
+        final List<TypeDeclaration> declarations,
+        final List<? extends ObjectCreationExpression> instantiations) {
+
+        VerifyArgument.notNull(context, "context");
+        VerifyArgument.notNull(declarations, "declarations");
         VerifyArgument.notNull(instantiations, "instantiations");
 
-        final Map<String, Expression> initializers = new HashMap<>();
-        final Map<String, Expression> replacements = new HashMap<>();
-        final List<AstNode> nodesToRemove = new ArrayList<>();
-        final List<ParameterDefinition> parametersToRemove = new ArrayList<>();
+        final Set<AstNode> nodesToRemove = new LinkedHashSet<>();
+        final Set<ParameterDefinition> parametersToRemove = new LinkedHashSet<>();
         final List<Expression> originalArguments;
 
         if (instantiations.isEmpty()) {
@@ -69,11 +83,21 @@ public final class LocalClassHelper {
             originalArguments = new ArrayList<>(instantiations.get(0).getArguments());
         }
 
-        new ClosureRewriterPhaseOneVisitor(context, originalArguments, replacements, initializers, parametersToRemove, nodesToRemove).run(declaration);
+        for (final TypeDeclaration declaration : declarations) {
+            final Map<String, Expression> initializers = new HashMap<>();
+            final Map<String, Expression> replacements = new HashMap<>();
+            final List<AstNode> declarationNodes = new ArrayList<>();
+            final List<ParameterDefinition> declarationParameters = new ArrayList<>();
 
-        rewriteThisReferences(context, declaration, initializers);
+            new ClosureRewriterPhaseOneVisitor(context, originalArguments, replacements, initializers, declarationParameters, declarationNodes).run(declaration);
 
-        new ClosureRewriterPhaseTwoVisitor(context, replacements, initializers).run(declaration);
+            rewriteThisReferences(context, declaration, initializers);
+
+            new ClosureRewriterPhaseTwoVisitor(context, replacements, initializers).run(declaration);
+
+            nodesToRemove.addAll(declarationNodes);
+            parametersToRemove.addAll(declarationParameters);
+        }
 
         for (final ObjectCreationExpression instantiation : instantiations) {
             for (final ParameterDefinition p : parametersToRemove) {

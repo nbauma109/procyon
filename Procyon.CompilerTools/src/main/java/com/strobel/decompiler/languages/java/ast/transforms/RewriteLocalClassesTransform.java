@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 public class RewriteLocalClassesTransform extends ContextTrackingVisitor<Void> {
-    private final Map<TypeReference, TypeDeclaration> _localTypes = new LinkedHashMap<>();
+    private final Map<TypeReference, List<TypeDeclaration>> _localTypes = new LinkedHashMap<>();
     private final Map<TypeReference, List<ObjectCreationExpression>> _instantiations = new LinkedHashMap<>();
 
     public RewriteLocalClassesTransform(final DecompilerContext context) {
@@ -50,12 +50,12 @@ public class RewriteLocalClassesTransform extends ContextTrackingVisitor<Void> {
         super.run(compilationUnit);
 
         for (final TypeReference localType : _localTypes.keySet()) {
-            final TypeDeclaration declaration = _localTypes.get(localType);
+            final List<TypeDeclaration> declarations = _localTypes.get(localType);
             final List<ObjectCreationExpression> instantiations = _instantiations.get(localType);
 
             LocalClassHelper.replaceClosureMembers(
                 context,
-                declaration,
+                declarations,
                 instantiations != null ? instantiations : Collections.<ObjectCreationExpression>emptyList()
             );
         }
@@ -120,7 +120,8 @@ public class RewriteLocalClassesTransform extends ContextTrackingVisitor<Void> {
             final TypeDefinition type = typeDeclaration.getUserData(Keys.TYPE_DEFINITION);
 
             if (type != null && (isLocalOrAnonymous(type) || type.isAnonymous())) {
-                _localTypes.put(type, typeDeclaration);
+                // A lambda which is inlined leaves the class of its body in the tree once more.
+                _localTypes.computeIfAbsent(type, key -> new ArrayList<>()).add(typeDeclaration);
             }
 
             return super.visitTypeDeclarationOverride(typeDeclaration, p);

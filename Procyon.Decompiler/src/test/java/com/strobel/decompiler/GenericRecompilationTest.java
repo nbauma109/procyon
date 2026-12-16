@@ -932,4 +932,33 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** An anonymous class in the body of a lambda captures the variables of the lambda as its own do. */
+    @Test
+    public void rewritesTheCapturesOfAnAnonymousClassInALambda() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    static Iterable<String> make(String start) {\n" +
+            "        return () -> {\n" +
+            "            final StringBuilder next = new StringBuilder(start);\n" +
+            "            return new Iterator<String>() {\n" +
+            "                public boolean hasNext() { return next.length() < 3; }\n" +
+            "                public String next() { next.append('x'); return next.toString(); }\n" +
+            "            };\n" +
+            "        };\n" +
+            "    }\n" +
+            "    static Supplier<Runnable> plain(String s, StringBuilder out) {\n" +
+            "        return () -> new Runnable() { public void run() { out.append(s); } };\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        for (String item : make(\"a\")) { out.append(item); break; }\n" +
+            "        plain(\"b\", out).get().run();\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
