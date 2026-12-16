@@ -848,4 +848,27 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** An overload which takes one argument but not the other does not compete. */
+    @Test
+    public void passesTypeVariablesWithoutCastsPastOverloadsWhichTakeOnlyOneArgument() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> {\n" +
+            "        void accept(I input, String text) throws T;\n" +
+            "        default <Y extends CharSequence> void accept(Y input, int number) { }\n" +
+            "    }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O extends CharSequence, T extends Throwable> void accept(Failable<O, T> consumer, O object) {\n" +
+            "        run(() -> consumer.accept(object, \"s\"));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s, String t) -> out.append(s).append(t), \"x\");\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

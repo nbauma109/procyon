@@ -3211,7 +3211,7 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
-                     !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver)) {
+                     !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver, argumentTypes)) {
 
                 arguments.set(
                     i,
@@ -4332,7 +4332,8 @@ public class AstMethodBodyBuilder {
         final MethodReference method,
         final int position,
         final TypeReference argumentType,
-        final ResolveResult receiver) {
+        final ResolveResult receiver,
+        final Map<Integer, TypeReference> argumentTypes) {
 
         if (!argumentType.isGenericParameter() || receiver == null || !(receiver.getType() instanceof IGenericInstance)) {
             return false;
@@ -4342,20 +4343,30 @@ public class AstMethodBodyBuilder {
 
         return definition != null &&
                definition.getParameters().get(position).getParameterType().isGenericParameter() &&
-               !hasCompetingOverload(method, position, argumentType);
+               !hasCompetingOverload(method, argumentTypes);
     }
 
-    /** Tells whether another method of the same name and arity takes the argument, so that the cast may select. */
-    private static boolean hasCompetingOverload(final MethodReference method, final int position, final TypeReference argumentType) {
+    /** Tells whether another method of the same name and arity takes the arguments, so that the cast may select. */
+    private static boolean hasCompetingOverload(final MethodReference method, final Map<Integer, TypeReference> argumentTypes) {
         for (final MethodReference candidate : overloads(method)) {
             if (!StringUtilities.equals(candidate.getErasedSignature(), method.getErasedSignature()) &&
-                MetadataHelper.isAssignableFrom(upperBoundOf(candidate.getParameters().get(position).getParameterType()), argumentType)) {
+                takesArguments(candidate, argumentTypes)) {
 
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static boolean takesArguments(final MethodReference candidate, final Map<Integer, TypeReference> argumentTypes) {
+        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
+            if (!MetadataHelper.isAssignableFrom(upperBoundOf(candidate.getParameters().get(argument.getKey()).getParameterType()), argument.getValue())) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** What a type variable of an overload may be inferred as: its bound, or {@code Object}. */
