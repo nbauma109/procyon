@@ -745,4 +745,191 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("$assertionsDisabled"));
     }
+
+    /** A descriptor erases the parameter of a generic interface, and a type variable still goes there as it is. */
+    @Test
+    public void passesTypeVariablesToGenericInterfacesInLambdasWithoutCasts() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> { void accept(I input) throws T; }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O, T extends Throwable> void accept(Failable<O, T> consumer, O object) {\n" +
+            "        run(() -> consumer.accept(object));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s) -> out.append(s), \"x\");\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A parameter declared as Object keeps the cast which selects it over another overload. */
+    @Test
+    public void keepsTheCastOfAnObjectOverloadForATypeVariable() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(Object o) { return \"Object\"; }\n" +
+            "        String take(CharSequence c) { return \"CharSequence\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<String> box, T value) { return box.take((Object) value); }\n" +
+            "    public static String run() { return test(new Box<String>(), \"x\"); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Where the class of the receiver is missing, the declaration is unknown and the cast stays. */
+    @Test
+    public void keepsTheCastWhereTheReceiverClassIsMissing() throws Exception {
+        final File classes = compile("missing-receiver", "-g",
+            "public class Sample {\n" +
+            "    public static class Box<X> { public void take(X x) { } }\n" +
+            "    static <T> void test(Box<T> box, T value) { box.take(value); }\n" +
+            "}\n");
+
+        assertTrue(new File(classes, "Sample$Box.class").delete());
+
+        assertTrue(decompile(new File(classes, "Sample.class").getAbsolutePath()).contains("take("));
+    }
+
+    /** A cast to Object selects the overload of a type variable, which the variable alone would not. */
+    @Test
+    public void keepsTheCastWhichSelectsAnOverloadOfATypeVariable() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x) { return \"X\"; }\n" +
+            "        String take(CharSequence c) { return \"CharSequence\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<Object> box, T value) { return box.take((Object) value); }\n" +
+            "    public static String run() { return test(new Box<Object>(), \"x\"); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An overload which cannot take the argument does not stand in the way of dropping the cast. */
+    @Test
+    public void passesTypeVariablesWithoutCastsPastOverloadsWhichDoNotApply() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> {\n" +
+            "        void accept(I input) throws T;\n" +
+            "        default void accept(int input) { }\n" +
+            "    }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O, T extends Throwable> void accept(Failable<O, T> consumer, O object) {\n" +
+            "        run(() -> consumer.accept(object));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s) -> out.append(s), \"x\");\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An overload with a type variable of its own competes for what the variable's bound takes. */
+    @Test
+    public void keepsTheCastWhichSelectsOverAnOverloadWithItsOwnTypeVariable() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x) { return \"X\"; }\n" +
+            "        <Y extends CharSequence> String take(Y y) { return \"Y\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<Object> box, T value) { return box.take((Object) value); }\n" +
+            "    public static String run() { return test(new Box<Object>(), \"x\"); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An overload which takes one argument but not the other does not compete. */
+    @Test
+    public void passesTypeVariablesWithoutCastsPastOverloadsWhichTakeOnlyOneArgument() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> {\n" +
+            "        void accept(I input, String text) throws T;\n" +
+            "        default <Y extends CharSequence> void accept(Y input, int number) { }\n" +
+            "    }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O extends CharSequence, T extends Throwable> void accept(Failable<O, T> consumer, O object) {\n" +
+            "        run(() -> consumer.accept(object, \"s\"));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s, String t) -> out.append(s).append(t), \"x\");\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** What inference makes of the type arguments of another argument does not rule an overload out. */
+    @Test
+    public void keepsTheCastWhichSelectsOverAnOverloadNeedingInference() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.List;\n" +
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x, List<?> v) { return \"X\"; }\n" +
+            "        <Y extends CharSequence, Z> String take(Y y, List<Z> v) { return \"Y\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<Object> box, T value, List<String> list) { return box.take((Object) value, list); }\n" +
+            "    public static String run() { return test(new Box<Object>(), \"x\", new java.util.ArrayList<String>()); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A concrete type argument which clashes rules an overload out, whatever inference does. */
+    @Test
+    public void passesTypeVariablesWithoutCastsPastOverloadsWithClashingTypeArguments() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.List;\n" +
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> {\n" +
+            "        void accept(I input, List<String> list) throws T;\n" +
+            "        default void accept(CharSequence input, List<Integer> list) { }\n" +
+            "    }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O extends CharSequence, T extends Throwable> void accept(Failable<O, T> consumer, O object, List<String> list) {\n" +
+            "        run(() -> consumer.accept(object, list));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s, List<String> l) -> out.append(s).append(l.size()), \"x\", new java.util.ArrayList<String>());\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An argument whose variable has several bounds may take an overload which only the second bound allows. */
+    @Test
+    public void keepsTheCastWhichSelectsWhereASecondBoundTakesTheOverload() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x) { return \"X\"; }\n" +
+            "        String take(CharSequence c) { return \"CharSequence\"; }\n" +
+            "    }\n" +
+            "    static <T extends Number & CharSequence> String test(Box<Object> box, T value) { return box.take((Object) value); }\n" +
+            "    static class Both extends Number implements CharSequence {\n" +
+            "        public int intValue() { return 1; } public long longValue() { return 1; }\n" +
+            "        public float floatValue() { return 1; } public double doubleValue() { return 1; }\n" +
+            "        public int length() { return 0; } public char charAt(int i) { return 'x'; }\n" +
+            "        public CharSequence subSequence(int a, int b) { return this; }\n" +
+            "    }\n" +
+            "    public static String run() { return test(new Box<Object>(), new Both()); }\n" +
+            "}\n",
+            "-g");
+    }
 }

@@ -3210,7 +3210,8 @@ public class AstMethodBodyBuilder {
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
-                     !hasUnwritableLowerBound(pType)) {
+                     !hasUnwritableLowerBound(pType) &&
+                     !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver, argumentTypes)) {
 
                 arguments.set(
                     i,
@@ -4320,6 +4321,77 @@ public class AstMethodBodyBuilder {
     }
 
     @SuppressWarnings("SameParameterValue")
+    /**
+     * Tells whether a type variable is passed to a parameter which the method declares as a type variable of
+     * a parameterized receiver: a descriptor names {@code Object} for a parameter {@code I}, and the variable
+     * which the receiver was given for it is no less right than the cast to {@code Object}, which would not
+     * take its place.  A parameter which is declared as {@code Object} keeps its cast, as it may select an
+     * overload.
+     */
+    private static boolean isTypeVariableForErasedParameter(
+        final MethodReference method,
+        final int position,
+        final TypeReference argumentType,
+        final ResolveResult receiver,
+        final Map<Integer, TypeReference> argumentTypes) {
+
+        if (!argumentType.isGenericParameter() || receiver == null || !(receiver.getType() instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final MethodDefinition definition = method.resolve();
+
+        return definition != null &&
+               definition.getParameters().get(position).getParameterType().isGenericParameter() &&
+               !hasCompetingOverload(method, argumentTypes);
+    }
+
+    /** Tells whether another method of the same name and arity takes the arguments, so that the cast may select. */
+    private static boolean hasCompetingOverload(final MethodReference method, final Map<Integer, TypeReference> argumentTypes) {
+        for (final MethodReference candidate : overloads(method)) {
+            if (!StringUtilities.equals(candidate.getErasedSignature(), method.getErasedSignature()) &&
+                takesArguments(candidate, argumentTypes)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean takesArguments(final MethodReference candidate, final Map<Integer, TypeReference> argumentTypes) {
+        final MethodDefinition definition = candidate.resolve();
+
+        for (final Map.Entry<Integer, TypeReference> argument : argumentTypes.entrySet()) {
+            final TypeReference parameter = upperBoundOf(candidate.getParameters().get(argument.getKey()).getParameterType());
+
+            // What inference makes of the type variables of the overload is not weighed, but a concrete type
+            // argument which clashes still rules it out.
+            final TypeReference target = definition == null || mentionsVariableOf(definition, parameter)
+                                         ? MetadataHelper.erase(parameter)
+                                         : parameter;
+
+            if (!MetadataHelper.isAssignableFrom(target, argument.getValue())) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean mentionsVariableOf(final MethodDefinition method, final TypeReference type) {
+        return any(method.getGenericParameters(), variable -> mentions(type, variable.getSimpleName()));
+    }
+
+    /** What a type variable of an overload may be inferred as: its bound, or {@code Object}. */
+    private static TypeReference upperBoundOf(final TypeReference type) {
+        if (!type.isGenericParameter()) {
+            return type;
+        }
+
+        return type.hasExtendsBound() ? type.getExtendsBound() : BuiltinTypes.Object;
+    }
+
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {
         if (targetType == null || sourceType == null) {
             return false;
