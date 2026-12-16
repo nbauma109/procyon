@@ -781,4 +781,18 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** Where the class of the receiver is missing, the declaration is unknown and the cast stays. */
+    @Test
+    public void keepsTheCastWhereTheReceiverClassIsMissing() throws Exception {
+        final File classes = compile("missing-receiver", "-g",
+            "public class Sample {\n" +
+            "    public static class Box<X> { public void take(X x) { } }\n" +
+            "    static <T> void test(Box<T> box, T value) { box.take(value); }\n" +
+            "}\n");
+
+        assertTrue(new File(classes, "Sample$Box.class").delete());
+
+        assertTrue(decompile(new File(classes, "Sample.class").getAbsolutePath()).contains("take("));
+    }
 }

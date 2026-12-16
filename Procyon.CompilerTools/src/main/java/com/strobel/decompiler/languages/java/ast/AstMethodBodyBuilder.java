@@ -3211,7 +3211,7 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
-                     !isTypeVariableForErasedParameter(method, method.getParameters().indexOf(p), aType, resolvedReceiver)) {
+                     !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver)) {
 
                 arguments.set(
                     i,
@@ -4340,10 +4340,7 @@ public class AstMethodBodyBuilder {
 
         final MethodDefinition definition = method.resolve();
 
-        return definition != null &&
-               position >= 0 &&
-               position < definition.getParameters().size() &&
-               definition.getParameters().get(position).getParameterType().isGenericParameter();
+        return definition != null && definition.getParameters().get(position).getParameterType().isGenericParameter();
     }
 
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {
