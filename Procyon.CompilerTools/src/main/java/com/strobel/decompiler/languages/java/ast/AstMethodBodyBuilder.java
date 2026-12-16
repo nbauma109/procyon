@@ -4340,7 +4340,9 @@ public class AstMethodBodyBuilder {
 
         final MethodDefinition definition = method.resolve();
 
-        return definition != null && definition.getParameters().get(position).getParameterType().isGenericParameter();
+        return definition != null &&
+               !isOverloaded(method) &&
+               definition.getParameters().get(position).getParameterType().isGenericParameter();
     }
 
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {

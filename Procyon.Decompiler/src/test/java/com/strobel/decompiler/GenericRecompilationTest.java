@@ -795,4 +795,19 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(decompile(new File(classes, "Sample.class").getAbsolutePath()).contains("take("));
     }
+
+    /** A cast to Object selects the overload of a type variable, which the variable alone would not. */
+    @Test
+    public void keepsTheCastWhichSelectsAnOverloadOfATypeVariable() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Box<X> {\n" +
+            "        String take(X x) { return \"X\"; }\n" +
+            "        String take(CharSequence c) { return \"CharSequence\"; }\n" +
+            "    }\n" +
+            "    static <T extends CharSequence> String test(Box<Object> box, T value) { return box.take((Object) value); }\n" +
+            "    public static String run() { return test(new Box<Object>(), \"x\"); }\n" +
+            "}\n",
+            "-g");
+    }
 }
