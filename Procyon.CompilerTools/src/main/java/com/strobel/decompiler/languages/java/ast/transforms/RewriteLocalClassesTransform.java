@@ -121,13 +121,7 @@ public class RewriteLocalClassesTransform extends ContextTrackingVisitor<Void> {
 
             if (type != null && (isLocalOrAnonymous(type) || type.isAnonymous())) {
                 // A lambda which is inlined leaves the class of its body in the tree once more.
-                List<TypeDeclaration> declarations = _localTypes.get(type);
-
-                if (declarations == null) {
-                    _localTypes.put(type, declarations = new ArrayList<>());
-                }
-
-                declarations.add(typeDeclaration);
+                _localTypes.computeIfAbsent(type, key -> new ArrayList<>()).add(typeDeclaration);
             }
 
             return super.visitTypeDeclarationOverride(typeDeclaration, p);
