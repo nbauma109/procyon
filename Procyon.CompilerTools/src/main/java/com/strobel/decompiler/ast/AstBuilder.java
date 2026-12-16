@@ -139,6 +139,18 @@ public final class AstBuilder {
                StringUtilities.equals(p.<MethodReference>getOperand(0).getName(), "getClass");
     }
 
+    private static boolean isRequireNonNullInvocation(final Instruction p) {
+        if (p == null || p.getOpCode() != OpCode.INVOKESTATIC) {
+            return false;
+        }
+
+        final MethodReference method = p.getOperand(0);
+
+        // Between a dup and a pop, the call takes the one value which is duplicated.
+        return StringUtilities.equals(method.getName(), "requireNonNull") &&
+               StringUtilities.equals(method.getDeclaringType().getInternalName(), "java/util/Objects");
+    }
+
     private void removeGetClassCallsForInvokeDynamic() {
         for (final Instruction i : _instructions) {
             if (i.getOpCode() != OpCode.INVOKEDYNAMIC) {
@@ -153,7 +165,7 @@ public final class AstBuilder {
 
             final Instruction p2 = p1.getPrevious();
 
-            if (!isGetClassInvocation(p2)) {
+            if (!isGetClassInvocation(p2) && !isRequireNonNullInvocation(p2)) {
                 continue;
             }
 
