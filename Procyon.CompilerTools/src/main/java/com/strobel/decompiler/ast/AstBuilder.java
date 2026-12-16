@@ -4544,6 +4544,125 @@ public final class AstBuilder {
             _processedNodes.clear();
 
             processNodes(handlerInfo, first, last, instructionCount, toProcess, forbiddenNodes);
+            removeCopiesAtProtectedRangeEnds(handlerInfo, first, last, instructionCount, forbiddenNodes);
+        }
+
+        private static final Set<OpCode> SUBROUTINE_CALLS = EnumSet.of(OpCode.JSR, OpCode.JSR_W);
+        private static final Set<OpCode> NOT_STRAIGHT_LINE = EnumSet.of(OpCode.INVOKEDYNAMIC, OpCode.IINC, OpCode.IINC_W);
+
+        /**
+         * Normal cleanup may be followed by another cleanup before a return.  The original exception
+         * table splits the protected ranges immediately before the inlined finally copies.  After
+         * merging these ranges the copies can occur in the middle of a CFG block, rather than at an exit.
+         * Restrict this fallback to straight-line, exact-local matches with no alternate entry.
+         */
+        private void removeCopiesAtProtectedRangeEnds(
+            final HandlerInfo info,
+            final Instruction first,
+            final Instruction last,
+            final int count,
+            final Set<ControlFlowNode> forbiddenNodes) {
+
+            if (info.handler.getHandlerBlock().getLastInstruction().getOpCode() != OpCode.ENDFINALLY) {
+                return;
+            }
+
+            // Subroutine inlining can change the instruction offsets used by the original table.
+            if (any(_body.getInstructions(), p -> SUBROUTINE_CALLS.contains(p.getOpCode()))) {
+                return;
+            }
+
+            if (!isStraightLineCleanup(first, last)) {
+                return;
+            }
+
+            final int handlerOffset = info.handler.getHandlerBlock().getFirstInstruction().getOffset();
+            final List<ExceptionHandler> protectedRanges = new ArrayList<>();
+
+            for (final ExceptionHandler original : _body.getExceptionHandlers()) {
+                if (original.isFinally() && original.getHandlerBlock().getFirstInstruction().getOffset() == handlerOffset) {
+                    protectedRanges.add(original);
+                }
+            }
+
+            if (protectedRanges.size() < 2) {
+                return;
+            }
+
+            for (final ExceptionHandler original : protectedRanges) {
+                removeCopyAtProtectedRangeEnd(info, original, first, last, count, forbiddenNodes);
+            }
+        }
+
+        private boolean isStraightLineCleanup(final Instruction first, final Instruction last) {
+            for (Instruction p = first; p.getOffset() <= last.getOffset(); p = p.getNext()) {
+                if (_removed.contains(p) || p.getOpCode().isBranch() || p.getOpCode().isLeave() ||
+                    NOT_STRAIGHT_LINE.contains(p.getOpCode())) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void removeCopyAtProtectedRangeEnd(
+            final HandlerInfo info,
+            final ExceptionHandler original,
+            final Instruction first,
+            final Instruction last,
+            final int count,
+            final Set<ControlFlowNode> forbiddenNodes) {
+
+            final Instruction candidate = _instructions.tryGetAtOffset(original.getTryBlock().getLastInstruction().getEndOffset());
+            final ControlFlowNode node = _nodeMap.get(candidate);
+
+            if (node == null || node.getStart() == candidate ||
+                forbiddenNodes.contains(node) || !info.tryNodes.contains(node) ||
+                !info.handler.getTryBlock().contains(candidate)) {
+                return;
+            }
+
+            final Instruction end = matchCleanupCopy(candidate, node, first, last, count);
+
+            if (end != null) {
+                for (Instruction p = candidate; p != end; p = p.getNext()) {
+                    _removed.add(p);
+                }
+                _removed.add(end);
+            }
+        }
+
+        private Instruction matchCleanupCopy(
+            final Instruction candidate,
+            final ControlFlowNode node,
+            final Instruction first,
+            final Instruction last,
+            final int count) {
+
+            Instruction end = candidate;
+            Instruction template = first;
+
+            for (int i = 0; i < count; i++) {
+                if (end == null || _nodeMap.get(end) != node ||
+                    _removed.contains(end) || !sameCleanupInstruction(end, template)) {
+                    return null;
+                }
+                if (i + 1 < count) {
+                    end = end.getNext();
+                    template = template.getNext();
+                }
+            }
+
+            return template == last && opCodesMatch(last, end, count, _previous) ? end : null;
+        }
+
+        private static boolean sameCleanupInstruction(final Instruction candidate, final Instruction template) {
+            if (candidate.getOpCode() != template.getOpCode()) {
+                return false;
+            }
+
+            return !(candidate.getOpCode().isLoad() || candidate.getOpCode().isStore()) ||
+                   InstructionHelper.getLoadOrStoreSlot(candidate) == InstructionHelper.getLoadOrStoreSlot(template);
         }
 
         @SuppressWarnings("ConstantConditions")

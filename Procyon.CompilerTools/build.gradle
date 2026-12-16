@@ -7,7 +7,7 @@ dependencies {
     testImplementation files('src/test/resources')
 
     // Published classes which the tests decompile, for exception handler shapes that real compilers emitted.
-    testRuntimeOnly('org.apache.maven.resolver:maven-resolver-impl:1.0.3') { transitive = false }
+    testRuntimeOnly('org.apache.maven.resolver:maven-resolver-impl:2.0.27') { transitive = false }
 }
 
 test {
