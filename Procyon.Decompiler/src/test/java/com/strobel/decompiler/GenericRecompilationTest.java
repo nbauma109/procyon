@@ -745,4 +745,25 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("$assertionsDisabled"));
     }
+
+    /** A descriptor erases the parameter of a generic interface, and a type variable still goes there as it is. */
+    @Test
+    public void passesTypeVariablesToGenericInterfacesInLambdasWithoutCasts() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    interface Failable<I, T extends Throwable> { void accept(I input) throws T; }\n" +
+            "    interface Action<T extends Throwable> { void run() throws T; }\n" +
+            "    static <T extends Throwable> void run(Action<T> action) { try { action.run(); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <O, T extends Throwable> void accept(Failable<O, T> consumer, O object) {\n" +
+            "        run(() -> consumer.accept(object));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        accept((String s) -> out.append(s), \"x\");\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

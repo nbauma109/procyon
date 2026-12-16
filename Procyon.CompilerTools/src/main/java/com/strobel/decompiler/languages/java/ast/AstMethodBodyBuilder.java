@@ -3210,7 +3210,8 @@ public class AstMethodBodyBuilder {
                      !isForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
-                     !hasUnwritableLowerBound(pType)) {
+                     !hasUnwritableLowerBound(pType) &&
+                     !isTypeVariableForErasedParameter(pType, aType, resolvedReceiver)) {
 
                 arguments.set(
                     i,
@@ -4320,6 +4321,22 @@ public class AstMethodBodyBuilder {
     }
 
     @SuppressWarnings("SameParameterValue")
+    /**
+     * Tells whether a type variable is passed to the erased parameter of a method of a parameterized receiver:
+     * a descriptor names {@code Object} for a parameter {@code I}, and the variable which the receiver was
+     * given for it is no less right than the cast to {@code Object}, which would not take its place.
+     */
+    private static boolean isTypeVariableForErasedParameter(
+        final TypeReference parameterType,
+        final TypeReference argumentType,
+        final ResolveResult receiver) {
+
+        return argumentType.isGenericParameter() &&
+               "java/lang/Object".equals(parameterType.getInternalName()) &&
+               receiver != null &&
+               receiver.getType() instanceof IGenericInstance;
+    }
+
     private boolean isCastRequired(final TypeReference targetType, final TypeReference sourceType, final boolean exactMatch) {
         if (targetType == null || sourceType == null) {
             return false;
