@@ -271,6 +271,58 @@ public class RenameShadowedCatchVariablesTransformTests {
         assertEquals("e", inLoop.getIdentifier());
     }
 
+    /** The iterable of a loop is outside the scope of its variable: it still refers to the catch variable. */
+    @Test
+    public void renamesTheIterableOfALoopWhichDeclaresTheName() {
+        final IdentifierExpression iterable = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression body = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final ForEachStatement loop = new ForEachStatement(Expression.MYSTERY_OFFSET);
+
+        loop.setVariableName("e");
+        loop.setInExpression(iterable);
+        loop.setEmbeddedStatement(new BlockStatement(new ExpressionStatement(body)));
+
+        final MethodDeclaration method = new MethodDeclaration();
+
+        method.setName("read");
+        method.setBody(new BlockStatement(loop));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e2", iterable.getIdentifier());
+        assertEquals("e", body.getIdentifier());
+    }
+
+    /** A resource of the name hides the catch variable in the try block, and not in the handlers or finally. */
+    @Test
+    public void renamesWhatLiesOutsideTheScopeOfAResourceOfTheName() {
+        final IdentifierExpression inBlock = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression inHandler = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression inFinally = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression inOther = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final TryCatchStatement statement = new TryCatchStatement();
+        final MethodDeclaration method = new MethodDeclaration();
+
+        statement.getDeclaredResources().add(new VariableDeclarationStatement(new SimpleType("Reader"), "other"));
+        statement.getDeclaredResources().add(new VariableDeclarationStatement(new SimpleType("Reader"), "e"));
+        statement.setTryBlock(new BlockStatement(new ExpressionStatement(inBlock)));
+        statement.getCatchClauses().add(catching("failure", inHandler));
+        statement.setFinallyBlock(new BlockStatement(new ExpressionStatement(inFinally)));
+        method.setName("read");
+        method.setBody(new BlockStatement(statement, new ExpressionStatement(inOther)));
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(nestedCatchesAround(declarationWith(method), inner));
+
+        assertEquals("e", inBlock.getIdentifier());
+        assertEquals("e2", inHandler.getIdentifier());
+        assertEquals("e2", inFinally.getIdentifier());
+        assertEquals("e2", inOther.getIdentifier());
+    }
+
     private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {
         final com.strobel.decompiler.languages.java.ast.TypeDeclaration type = new com.strobel.decompiler.languages.java.ast.TypeDeclaration();
 

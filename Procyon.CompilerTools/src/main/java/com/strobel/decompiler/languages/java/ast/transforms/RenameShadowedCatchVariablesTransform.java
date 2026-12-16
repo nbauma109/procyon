@@ -12,6 +12,7 @@ import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
+import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
@@ -65,7 +66,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             return;
         }
 
-        if (redeclares(node, name)) {
+        if (renameBeyondDeclaration(node, name, renamed) || redeclares(node, name)) {
             return;
         }
 
@@ -77,6 +78,51 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
 
             renameReferences(child, name, renamed);
         }
+    }
+
+    /**
+     * Handles the statements which declare the name for only a part of themselves: the iterable of a loop
+     * and the catch and finally blocks of a try with resources are outside the scope of the variable.
+     * Tells whether the node was handled.
+     */
+    private static boolean renameBeyondDeclaration(final AstNode node, final String name, final String renamed) {
+        if (node instanceof ForEachStatement && name.equals(((ForEachStatement) node).getVariableName())) {
+            renameReferences(((ForEachStatement) node).getInExpression(), name, renamed);
+
+            return true;
+        }
+
+        if (node instanceof TryCatchStatement && declaresResource((TryCatchStatement) node, name)) {
+            final TryCatchStatement statement = (TryCatchStatement) node;
+
+            for (final VariableDeclarationStatement resource : statement.getDeclaredResources()) {
+                if (anyDeclares(resource.getVariables(), name)) {
+                    break;
+                }
+
+                renameReferences(resource, name, renamed);
+            }
+
+            for (final CatchClause clause : statement.getCatchClauses()) {
+                renameReferences(clause, name, renamed);
+            }
+
+            renameReferences(statement.getFinallyBlock(), name, renamed);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static boolean declaresResource(final TryCatchStatement statement, final String name) {
+        for (final VariableDeclarationStatement resource : statement.getDeclaredResources()) {
+            if (anyDeclares(resource.getVariables(), name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Tells whether one of the nodes declares the name, as a parameter, a variable, a field or a catch variable. */
