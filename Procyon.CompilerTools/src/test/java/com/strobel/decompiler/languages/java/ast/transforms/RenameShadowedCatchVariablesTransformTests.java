@@ -5,7 +5,10 @@ import com.strobel.decompiler.languages.java.ast.BlockStatement;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.Expression;
 import com.strobel.decompiler.languages.java.ast.ExpressionStatement;
+import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
+import com.strobel.decompiler.languages.java.ast.ForEachStatement;
+import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
@@ -147,6 +150,10 @@ public class RenameShadowedCatchVariablesTransformTests {
 
         reader.setName("read");
         reader.setBody(new BlockStatement(new ExpressionStatement(fieldUse)));
+        final FieldDeclaration other = new FieldDeclaration();
+
+        other.getVariables().add(new VariableInitializer("other"));
+        local.getMembers().add(other);
         field.getVariables().add(new VariableInitializer("e"));
         local.getMembers().add(field);
         innerTry.setTryBlock(new BlockStatement());
@@ -215,6 +222,7 @@ public class RenameShadowedCatchVariablesTransformTests {
         method.setName("read");
         method.setBody(new BlockStatement(
             new ExpressionStatement(before),
+            new VariableDeclarationStatement(new SimpleType("Object"), "other"),
             new VariableDeclarationStatement(new SimpleType("Object"), "e"),
             new ExpressionStatement(after)));
 
@@ -224,6 +232,43 @@ public class RenameShadowedCatchVariablesTransformTests {
 
         assertEquals("e2", before.getIdentifier());
         assertEquals("e", after.getIdentifier());
+    }
+
+    /** What a constructor, a lambda or a loop declares by the name is not the catch variable. */
+    @Test
+    public void leavesAloneWhatAConstructorALambdaOrALoopDeclares() {
+        final IdentifierExpression inConstructor = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression inLambda = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final IdentifierExpression inLoop = new IdentifierExpression(Expression.MYSTERY_OFFSET, "e");
+        final ConstructorDeclaration constructor = new ConstructorDeclaration();
+        final LambdaExpression lambda = new LambdaExpression(Expression.MYSTERY_OFFSET);
+        final ForEachStatement loop = new ForEachStatement(Expression.MYSTERY_OFFSET);
+
+        constructor.setName("Local");
+        constructor.getParameters().add(new ParameterDeclaration("e", new SimpleType("Object")));
+        constructor.setBody(new BlockStatement(new ExpressionStatement(inConstructor)));
+        lambda.getParameters().add(new ParameterDeclaration("e", null));
+        lambda.setBody(inLambda);
+        loop.setVariableName("e");
+        loop.setInExpression(new IdentifierExpression(Expression.MYSTERY_OFFSET, "items"));
+        loop.setEmbeddedStatement(new BlockStatement(new ExpressionStatement(inLoop)));
+
+        final com.strobel.decompiler.languages.java.ast.TypeDeclaration local = declarationWith(new MethodDeclaration());
+
+        local.getMembers().add(constructor);
+
+        final CatchClause inner = catching("e", new IdentifierExpression(Expression.MYSTERY_OFFSET, "e"));
+        final BlockStatement host = nestedCatchesAround(local, inner);
+
+        inner.getBody().add(new ExpressionStatement(lambda));
+        inner.getBody().add(loop);
+
+        new RenameShadowedCatchVariablesTransform(new DecompilerContext()).run(host);
+
+        assertEquals("e2", inner.getVariableName());
+        assertEquals("e", inConstructor.getIdentifier());
+        assertEquals("e", inLambda.getIdentifier());
+        assertEquals("e", inLoop.getIdentifier());
     }
 
     private static com.strobel.decompiler.languages.java.ast.TypeDeclaration declarationWith(final MethodDeclaration method) {
