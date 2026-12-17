@@ -244,7 +244,8 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
         final NameResolveResult result;
 
         if (mode == NameResolveMode.TYPE) {
-            result = JavaNameResolver.resolveAsType(name, scope);
+            result = declaring != null ? JavaNameResolver.resolveAsTypeInHeader(name, scope)
+                                       : JavaNameResolver.resolveAsType(name, scope);
         }
         else {
             result = JavaNameResolver.resolve(name, scope);
