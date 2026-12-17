@@ -10,6 +10,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Retention;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.Objects;
 import java.util.Comparator;
@@ -435,7 +436,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
                 final Rectangle rectangle = (Rectangle)shape;
                 yield rectangle.area();
             }
-            default -> throw new MatchException(null, null);
+            default -> throw new MatchException((String)null, (Throwable)null);
         };
     }
     abstract static sealed class Result<T> permits Success, Failure
@@ -474,7 +475,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
                 final Failure<T> failure = (Failure)result;
                 yield "failure:" + failure.exception().getClass().getSimpleName();
             }
-            default -> throw new MatchException(null, null);
+            default -> throw new MatchException((String)null, (Throwable)null);
         };
     }
     class Inner
@@ -499,7 +500,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
     record Rec(String s, List<String> l) {
         public Rec {
             s = ((s == null) ? "" : s);
-            l = ((l == null) ? List.of() : List.copyOf(l));
+            l = ((l == null) ? List.of() : List.copyOf((Collection)l));
         }
     }
     enum Day
