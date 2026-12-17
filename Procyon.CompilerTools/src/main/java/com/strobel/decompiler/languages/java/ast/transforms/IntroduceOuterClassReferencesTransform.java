@@ -25,6 +25,7 @@ import com.strobel.decompiler.languages.java.ast.*;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.strobel.core.CollectionUtilities.*;
@@ -544,10 +545,7 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             final ParameterDeclaration declaration = firstOrDefault(node.getParameters());
             final ParameterDefinition parameter = declaration != null ? declaration.getUserData(Keys.PARAMETER_DEFINITION) : null;
 
-            if (parameter == null ||
-                _parametersToRemove.contains(parameter) ||
-                !MetadataResolver.areEquivalent(parameter.getParameterType(), currentType.getDeclaringType())) {
-
+            if (parameter == null || _parametersToRemove.contains(parameter)) {
                 return null;
             }
 
@@ -573,10 +571,11 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
                 return;
             }
 
-            final Expression argument = firstOrDefault(((InvocationExpression) call).getArguments());
-            final Variable variable = argument != null ? argument.getUserData(Keys.VARIABLE) : null;
+            // The call passes the enclosing instance on as its first argument.
+            final Expression argument = ((InvocationExpression) call).getArguments().firstOrNullObject();
+            final Variable variable = argument.getUserData(Keys.VARIABLE);
 
-            if (variable != null && variable.getOriginalParameter() == parameter) {
+            if (Optional.ofNullable(variable).map(Variable::getOriginalParameter).orElse(null) == parameter) {
                 // At once: the identifier would otherwise be written as Outer.this before the nodes are removed.
                 argument.remove();
             }

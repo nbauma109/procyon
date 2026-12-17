@@ -18,7 +18,7 @@ public class EnclosingInstanceParameterTest extends RoundTripSupport {
     public void removesTheParameterWhichNothingStores() throws Exception {
         final File classes = folder.newFolder("compiled");
 
-        for (final String name : new String[] { "Sample", "Sample$Building", "Sample$Uses" }) {
+        for (final String name : new String[] { "Sample", "Sample$Building", "Sample$Derived", "Sample$Branch", "Sample$Uses" }) {
             Files.copy(
                 getClass().getResourceAsStream("/class/enclosinginstance/" + name + ".class"),
                 new File(classes, name + ".class").toPath()
@@ -31,9 +31,11 @@ public class EnclosingInstanceParameterTest extends RoundTripSupport {
         assertTrue(code, code.contains("public Uses(final int value) {"));
         assertTrue(code, code.contains("this.value = value + Sample.this.count;"));
         assertTrue(code, code.contains("this(value + more);"));
+        assertTrue(code, code.contains("super(1, 2);"));
+        assertTrue(code, code.contains("public Branch(final int value) {"));
         assertFalse(code, code.contains("(final Sample "));
 
         // It compiles again, and does what the original does.
-        assertEquals(code, "1 2 8 12", run(compile("recompiled", "-g", code)));
+        assertEquals(code, "1 2 8 12 2 7", run(compile("recompiled", "-g", code)));
     }
 }
