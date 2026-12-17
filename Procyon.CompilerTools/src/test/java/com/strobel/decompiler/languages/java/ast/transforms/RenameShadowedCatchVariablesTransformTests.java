@@ -10,6 +10,8 @@ import com.strobel.decompiler.languages.java.ast.ExpressionStatement;
 import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
+import com.strobel.decompiler.languages.java.ast.ForStatement;
+import com.strobel.decompiler.languages.java.ast.IfElseStatement;
 import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.Identifier;
@@ -377,6 +379,42 @@ public class RenameShadowedCatchVariablesTransformTests {
 
         assertEquals("e", label.getIdentifier());
         assertEquals("e2", result.getIdentifier());
+    }
+
+    /** The variable of the initializer of a loop is in scope in all of the loop, whatever the order of the parts of the loop in the tree. */
+    @Test
+    public void leavesTheVariableOfTheInitializerOfALoopAlone() {
+        final IdentifierExpression before = new IdentifierExpression(Expression.MYSTERY_OFFSET, "i");
+        final IdentifierExpression condition = new IdentifierExpression(Expression.MYSTERY_OFFSET, "i");
+        final IdentifierExpression body = new IdentifierExpression(Expression.MYSTERY_OFFSET, "i");
+        final ForStatement loop = new ForStatement(Expression.MYSTERY_OFFSET);
+
+        loop.getInitializers().add(new VariableDeclarationStatement(new SimpleType("int"), "i", new IdentifierExpression(Expression.MYSTERY_OFFSET, "zero")));
+        loop.getInitializers().add(new ExpressionStatement(new IdentifierExpression(Expression.MYSTERY_OFFSET, "other")));
+        loop.setCondition(condition);
+        loop.setEmbeddedStatement(new ExpressionStatement(body));
+
+        RenameShadowedCatchVariablesTransform.renameReferences(new BlockStatement(new ExpressionStatement(before), loop), "i", "i2", null);
+
+        assertEquals("i2", before.getIdentifier());
+        assertEquals("i", condition.getIdentifier());
+        assertEquals("i", body.getIdentifier());
+    }
+
+    /** The operand of a pattern test is evaluated before the variable is bound, so it names the variable of the outer scope. */
+    @Test
+    public void renamesTheOperandOfAPatternTestButNotTheUsesOfTheVariable() {
+        final IdentifierExpression operand = new IdentifierExpression(Expression.MYSTERY_OFFSET, "i");
+        final IdentifierExpression use = new IdentifierExpression(Expression.MYSTERY_OFFSET, "i");
+        final InstanceOfExpression test = new InstanceOfExpression(operand, new SimpleType("Integer"));
+
+        test.setIdentifier(Identifier.create("i"));
+
+        RenameShadowedCatchVariablesTransform.renameReferences(
+            new BlockStatement(new IfElseStatement(test, new BlockStatement(new ExpressionStatement(use)))), "i", "i2", null);
+
+        assertEquals("i2", operand.getIdentifier());
+        assertEquals("i", use.getIdentifier());
     }
 
     /** The binding of a pattern is only an identifier, and its name is no more free than another. */

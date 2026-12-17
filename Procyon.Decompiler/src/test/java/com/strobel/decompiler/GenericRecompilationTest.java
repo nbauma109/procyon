@@ -1144,4 +1144,55 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("Tree<N extends Tree.Node<N>>"));
         assertTrue(code, code.contains("RNode extends Tree.Node<RNode>"));
     }
+
+    /** A lambda parameter may not hide a local variable, which the decompiled method may declare ahead of its loop. */
+    @Test(timeout = 60000)
+    public void renamesALambdaParameterWhichHidesALocalVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static int run() {\n" +
+            "        final int nodes = 4;\n" +
+            "        final int[] captain = new int[nodes];\n" +
+            "        final List<Integer> group = new ArrayList<Integer>();\n" +
+            "        for (int i = 0; i < nodes; ++i) {\n" +
+            "            captain[i] = i;\n" +
+            "            group.add(i);\n" +
+            "        }\n" +
+            "        int rounds = 0;\n" +
+            "        while (rounds < nodes) {\n" +
+            "            group.forEach(i -> captain[i] = captain[0] + 1 + new java.util.function.IntUnaryOperator() {\n" +
+            "                public int applyAsInt(final int i) { return i * 2; }\n" +
+            "            }.applyAsInt(3) + new java.util.function.IntSupplier() {\n" +
+            "                public int getAsInt() { int r = i; { int i = 3; r += i; } return r; }\n" +
+            "            }.getAsInt());\n" +
+            "            rounds++;\n" +
+            "        }\n" +
+            "        return captain[nodes - 1];\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("forEach("));
+    }
+
+    /** The pattern variable of a nested method is another variable than the lambda parameter of the same name. */
+    @Test(timeout = 60000)
+    public void keepsThePatternVariableOfANestedMethodWhichHasTheNameOfARenamedLambdaParameter() throws Exception {
+        final File copy = new File(folder.newFolder("pattern"), "Sample.class");
+
+        Files.copy(getClass().getResourceAsStream("/class/lambdashadow/Sample.class"), copy.toPath());
+        Files.copy(getClass().getResourceAsStream("/class/lambdashadow/Sample$1.class"), new File(copy.getParentFile(), "Sample$1.class").toPath());
+
+        final String code = decompile(copy.getAbsolutePath());
+
+        assertTrue(code, code.contains("instanceof final Integer i)"));
+        // The capture ahead of the pattern variable is the lambda parameter, which was renamed.
+        assertTrue(code, code.contains("int r = i2;"));
+        assertTrue(code, code.contains("r += i;"));
+        // After the statement which binds the pattern variable, the name is the lambda parameter again, until a negated test binds it for the rest of the block.
+        assertTrue(code, code.contains("r += i2 + 10;"));
+        assertTrue(code, code.contains("r += i2;"));
+        assertTrue(code, code.contains("return r + i;"));
+    }
 }

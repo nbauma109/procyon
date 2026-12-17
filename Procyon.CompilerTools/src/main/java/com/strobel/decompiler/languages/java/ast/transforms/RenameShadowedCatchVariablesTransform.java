@@ -3,18 +3,22 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.AstNode;
+import com.strobel.decompiler.languages.java.ast.BlockStatement;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.ContextTrackingVisitor;
 import com.strobel.decompiler.languages.java.ast.EntityDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
+import com.strobel.decompiler.languages.java.ast.ForStatement;
 import com.strobel.decompiler.languages.java.ast.Identifier;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.InstanceOfExpression;
 import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
+import com.strobel.decompiler.languages.java.ast.Statement;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
@@ -73,14 +77,16 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return bound == null || variable == null || variable == bound;
     }
 
-    /** Renames what refers to the catch variable, leaving alone the scopes which declare the name anew. */
-    private static void renameReferences(final AstNode node, final String name, final String renamed, final Variable bound) {
-        if (node instanceof IdentifierExpression) {
-            final IdentifierExpression identifier = (IdentifierExpression) node;
+    private static void renameIdentifier(final IdentifierExpression identifier, final String name, final String renamed, final Variable bound) {
+        if (name.equals(identifier.getIdentifier()) && isBoundTo(identifier, bound)) {
+            identifier.setIdentifier(renamed);
+        }
+    }
 
-            if (name.equals(identifier.getIdentifier()) && isBoundTo(identifier, bound)) {
-                identifier.setIdentifier(renamed);
-            }
+    /** Renames what refers to a variable, whose binding is {@code null} when not known, leaving alone the scopes which declare the name anew. */
+    static void renameReferences(final AstNode node, final String name, final String renamed, final Variable bound) {
+        if (node instanceof IdentifierExpression) {
+            renameIdentifier((IdentifierExpression) node, name, renamed, bound);
 
             return;
         }
@@ -90,13 +96,41 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         }
 
         for (final AstNode child : node.getChildren()) {
-            // A local variable of the name hides the catch variable from its declaration to the end of its block.
             if (child instanceof VariableDeclarationStatement && anyDeclares(((VariableDeclarationStatement) child).getVariables(), name)) {
                 return;
             }
 
-            renameReferences(child, name, renamed, bound);
+            final InstanceOfExpression pattern = node instanceof BlockStatement && child instanceof Statement ? PatternBindingScopes.binding(child, name) : null;
+
+            if (pattern == null) {
+                renameReferences(child, name, renamed, bound);
+            } else if (renameAroundPattern(child, pattern, name, renamed, bound)) {
+                return;
+            }
         }
+    }
+
+    /**
+     * Renames in the part of a statement which is outside the scope of the pattern variable it binds.  Tells whether
+     * the variable is in scope in the statements which follow, which then keep the name.
+     */
+    private static boolean renameAroundPattern(
+        final AstNode statement,
+        final InstanceOfExpression pattern,
+        final String name,
+        final String renamed,
+        final Variable bound) {
+
+        // The operand of the test is evaluated before the variable is bound.
+        renameReferences(pattern.getExpression(), name, renamed, bound);
+
+        final AstNode outside = PatternBindingScopes.outsideScope(statement, pattern);
+
+        if (outside != null) {
+            renameReferences(outside, name, renamed, bound);
+        }
+
+        return PatternBindingScopes.reachesFollowingStatements(statement, pattern);
     }
 
     /**
@@ -172,7 +206,22 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             return hasFieldNamed((TypeDeclaration) node, name);
         }
 
+        if (node instanceof ForStatement) {
+            return declaresInInitializer((ForStatement) node, name);
+        }
+
         return name.equals(declaredName(node));
+    }
+
+    /** A variable of the initializer of a loop is in scope in all of the loop. */
+    private static boolean declaresInInitializer(final ForStatement loop, final String name) {
+        for (final Statement initializer : loop.getInitializers()) {
+            if (initializer instanceof VariableDeclarationStatement && anyDeclares(((VariableDeclarationStatement) initializer).getVariables(), name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean hasFieldNamed(final TypeDeclaration type, final String name) {
@@ -206,7 +255,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return null;
     }
 
-    private static String unusedNameLike(final CatchClause node, final String name) {
+    static String unusedNameLike(final AstNode node, final String name) {
         final Set<String> used = new HashSet<>();
         AstNode root = node;
 
