@@ -3,6 +3,7 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.AstNode;
+import com.strobel.decompiler.languages.java.ast.BlockStatement;
 import com.strobel.decompiler.languages.java.ast.CatchClause;
 import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.ContextTrackingVisitor;
@@ -98,7 +99,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             }
 
             // The scope of a pattern variable depends on the flow, so the statement which binds one hides the name too.
-            if (child instanceof Statement && bindsPattern(child, name)) {
+            if (node instanceof BlockStatement && child instanceof Statement && bindsPattern(child, name)) {
                 return;
             }
 

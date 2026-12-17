@@ -1187,6 +1187,8 @@ public class GenericRecompilationTest extends RoundTripSupport {
         final String code = decompile(copy.getAbsolutePath());
 
         assertTrue(code, code.contains("instanceof final Integer i)"));
-        assertTrue(code, code.contains("return i;"));
+        // The capture ahead of the pattern variable is the lambda parameter, which was renamed.
+        assertTrue(code, code.contains("int r = i2;"));
+        assertTrue(code, code.contains("r += i;"));
     }
 }
