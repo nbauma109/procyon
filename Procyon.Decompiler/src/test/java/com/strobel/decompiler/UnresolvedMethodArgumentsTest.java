@@ -12,7 +12,7 @@ import static org.junit.Assert.assertTrue;
  * overload, and it makes javac infer {@code Object} for the elements.
  */
 public class UnresolvedMethodArgumentsTest extends RoundTripSupport {
-    /** A class compiled by javac 17 for Java 17 which calls {@code Set.of} and {@code List.of}. */
+    /** A class compiled by javac 17 for Java 17 which calls {@code Set.of} and {@code List.of}, with scalars, an array and null. */
     @Test
     public void castsNoArgumentToTheObjectOfAMethodWhichIsNotFound() throws Exception {
         final File classes = folder.newFolder("compiled");
@@ -24,7 +24,10 @@ public class UnresolvedMethodArgumentsTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("Set.of(\"+\", \"-\", \"*\", \"/\")"));
         assertTrue(code, code.contains("List.of(\"\")"));
-        assertFalse(code, code.contains("(Object)"));
+        // What could be spread over the elements of a variable arity parameter keeps its cast.
+        assertTrue(code, code.contains("List.of((Object)array)"));
+        assertTrue(code, code.contains("List.of((Object)null)"));
+        assertFalse(code, code.contains("(Object)\"") || code.contains("(Object)Integer") || code.contains("(Object)3"));
     }
 
     /** The cast to Object selects an overload of a class which is not found, as it may have one for a narrower type. */

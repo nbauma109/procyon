@@ -3221,7 +3221,8 @@ public class AstMethodBodyBuilder {
                      !takesDescriptorTypes &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
-                     !(definition == null && BuiltinTypes.Object.isEquivalentTo(pType) && isNewerThanRuntime(method)) &&
+                     !(definition == null && BuiltinTypes.Object.isEquivalentTo(pType) && isNewerThanRuntime(method) &&
+                       !mayBeSpreadByVarargs(argument, aType)) &&
                      !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
@@ -3969,6 +3970,15 @@ public class AstMethodBodyBuilder {
         return type.isGenericParameter() &&
                ((GenericParameter) type).getOwner() instanceof IMethodSignature &&
                _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) != type;
+    }
+
+    /**
+     * Tells whether an argument could bind to a parameter of variable arity, whose elements it would then
+     * be: an array of references, and null.  A cast to Object keeps it as the one element it was.
+     */
+    private static boolean mayBeSpreadByVarargs(final Expression argument, final TypeReference argumentType) {
+        return argument instanceof NullReferenceExpression ||
+               argumentType.isArray() && !argumentType.getElementType().isPrimitive();
     }
 
     /**
