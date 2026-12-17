@@ -2,9 +2,11 @@ package com.strobel.decompiler.languages.java.ast;
 
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.CommonTypeReferences;
+import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.GenericParameter;
 import com.strobel.assembler.metadata.ParameterDefinition;
+import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
@@ -617,6 +619,127 @@ public final class AstCases {
             fieldDeclaration.remove();
 
             assertSame(parameter, JavaNameResolver.resolve("T", use).getCandidates().get(0));
+        }
+
+        /** A class for the tests, which can be made a member type of another one. */
+        private static final class StubType extends TypeDefinition {
+            StubType(final String name, final StubType owner, final long flags, final TypeReference base) {
+                setName(name);
+                setSimpleName(name);
+                setPackageName("");
+                setFlags(flags);
+
+                if (base != null) {
+                    setBaseType(base);
+                }
+
+                if (owner != null) {
+                    setDeclaringType(owner);
+                    owner.getDeclaredTypesInternal().add(this);
+                }
+            }
+        }
+
+        private static TypeDeclaration declarationOf(final StubType type) {
+            final TypeDeclaration declaration = new TypeDeclaration();
+
+            declaration.setName(type.getSimpleName());
+            declaration.putUserData(Keys.TYPE_DEFINITION, type);
+
+            return declaration;
+        }
+
+        @Test
+        public void theHeaderOfAClassSeesItsNameAndTypeParametersButNotItsMemberTypes() {
+            final StubType outer = new StubType("Outer", null, 0L, null);
+            final StubType member = new StubType("Member", outer, Flags.STATIC, null);
+            final GenericParameter variable = new GenericParameter("E");
+            final TypeDeclaration declaration = declarationOf(outer);
+            final TypeParameterDeclaration parameter = new TypeParameterDeclaration("E");
+            final SimpleType bound = new SimpleType("Member");
+
+            parameter.setExtendsBound(bound);
+            parameter.putUserData(Keys.TYPE_DEFINITION, variable);
+            declaration.getTypeParameters().add(parameter);
+            declaration.getMembers().add(declarationOf(member));
+
+            assertFalse(JavaNameResolver.resolveAsType("Member", bound).hasMatch());
+            assertSame(outer, JavaNameResolver.resolveAsType("Outer", bound).getCandidates().get(0));
+            assertSame(variable, JavaNameResolver.resolveAsType("E", bound).getCandidates().get(0));
+            assertFalse(JavaNameResolver.resolveAsType("Other", bound).hasMatch());
+
+            // In the body of the class, its member types are in scope.
+            final IdentifierExpression use = new IdentifierExpression("use");
+            final MethodDeclaration method = new MethodDeclaration();
+
+            method.setBody(new BlockStatement(new ExpressionStatement(use)));
+            declaration.getMembers().add(method);
+
+            assertSame(member, JavaNameResolver.resolveAsType("Member", use).getCandidates().get(0));
+        }
+
+        @Test
+        public void theHeaderOfAMemberClassSeesTheMemberTypesWhichTheClassesAroundItDeclare() {
+            final StubType outer = new StubType("Outer", null, 0L, null);
+            final StubType sibling = new StubType("Sibling", outer, Flags.STATIC, null);
+            final StubType inner = new StubType("Inner", outer, Flags.STATIC, null);
+            final TypeDeclaration declaration = declarationOf(outer);
+            final TypeDeclaration innerDeclaration = declarationOf(inner);
+            final SimpleType supertype = new SimpleType("Sibling");
+
+            innerDeclaration.addChild(supertype, Roles.BASE_TYPE);
+            declaration.getMembers().add(declarationOf(sibling));
+            declaration.getMembers().add(innerDeclaration);
+
+            assertSame(sibling, JavaNameResolver.resolveAsType("Sibling", supertype).getCandidates().get(0));
+            assertFalse(JavaNameResolver.resolveAsType("Missing", supertype).hasMatch());
+        }
+
+        @Test
+        public void theHeaderOfAMemberClassSeesTheInnerClassesWhichTheClassesAroundItInheritButNotTheStaticOnes() {
+            final StubType base = new StubType("Base", null, 0L, null);
+            final StubType node = new StubType("Node", base, Flags.STATIC, null);
+            final StubType wrapped = new StubType("Wrapped", base, 0L, null);
+            final StubType outer = new StubType("Outer", null, 0L, base);
+            final StubType inner = new StubType("Inner", outer, Flags.STATIC, null);
+            final TypeDeclaration declaration = declarationOf(outer);
+            final TypeDeclaration innerDeclaration = declarationOf(inner);
+            final SimpleType staticSupertype = new SimpleType("Node");
+            final SimpleType innerSupertype = new SimpleType("Wrapped");
+
+            innerDeclaration.addChild(staticSupertype, Roles.BASE_TYPE);
+            innerDeclaration.addChild(innerSupertype, Roles.IMPLEMENTED_INTERFACE);
+            declaration.getMembers().add(innerDeclaration);
+
+            // A static member type which an enclosing class inherits has to be qualified, an inner class keeps its name.
+            assertFalse(JavaNameResolver.resolveAsType("Node", staticSupertype).hasMatch());
+            assertSame(wrapped, JavaNameResolver.resolveAsType("Wrapped", innerSupertype).getCandidates().get(0));
+
+            // In the body, both are inherited.
+            final IdentifierExpression use = new IdentifierExpression("use");
+            final MethodDeclaration method = new MethodDeclaration();
+
+            method.setBody(new BlockStatement(new ExpressionStatement(use)));
+            declaration.getMembers().add(method);
+
+            assertSame(node, JavaNameResolver.resolveAsType("Node", use).getCandidates().get(0));
+        }
+
+        @Test
+        public void aLocalClassWhichPrecedesTheLocationIsNotTakenForOneWhichHasTheLocationInItsHeader() {
+            final StubType local = new StubType("Local", null, 0L, null);
+            final IdentifierExpression use = new IdentifierExpression("use");
+            final TypeDeclaration declaration = declarationOf(local);
+            final MethodDeclaration method = new MethodDeclaration();
+
+            declaration.getMembers().add(method);
+            method.setBody(new BlockStatement(
+                new LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, declarationOf(new StubType("Earlier", null, 0L, null))),
+                new ExpressionStatement(use)
+            ));
+
+            assertFalse(JavaNameResolver.resolveAsType("Missing", use).hasMatch());
+            assertSame(local, JavaNameResolver.resolveAsType("Local", use).getCandidates().get(0));
         }
     }
 }

@@ -149,6 +149,9 @@ public final class JavaNameResolver {
 
             TypeDeclaration lastTypeDeclaration = null;
 
+            // Whether the location is in the header of a class, as its type parameters and supertypes are.
+            boolean inHeader = false;
+
             // Whether n is a statement before the location, not one around it: a loop which is over declares nothing.
             boolean precedesLocation = false;
 
@@ -191,7 +194,13 @@ public final class JavaNameResolver {
                     }
                 }
                 else if (n instanceof TypeDeclaration) {
-                    final Set<Object> typeResults = n.acceptVisitor(visitor, name);
+                    final boolean declaresHeader = mode == NameResolveMode.TYPE && !inHeader && isInHeader(node, (TypeDeclaration) n);
+                    final boolean headerScope = declaresHeader || inHeader && mode == NameResolveMode.TYPE;
+
+                    inHeader = headerScope;
+
+                    final Set<Object> typeResults = headerScope ? visitor.visitHeaderScope((TypeDeclaration) n, name, declaresHeader)
+                                                                : n.acceptVisitor(visitor, name);
 
                     if (!typeResults.isEmpty()) {
                         if (results == null) {
@@ -269,7 +278,8 @@ public final class JavaNameResolver {
                 return results;
             }
 
-            if (lastTypeDeclaration != null) {
+            // What the classes inherit is not in scope in the header of a class either.
+            if (lastTypeDeclaration != null && !inHeader) {
                 return visitor.searchUpScope(
                     name,
                     lastTypeDeclaration.getUserData(Keys.TYPE_DEFINITION),
@@ -279,6 +289,84 @@ public final class JavaNameResolver {
             }
 
             return Collections.emptySet();
+        }
+
+        /**
+         * Tells whether a node is in the header of a class: its type parameters and the clauses which name
+         * its supertypes (not the permits clause of a sealed class, where its member types are in scope).
+         * The member types of the class are not in scope there, and javac does not find
+         * the ones which the class inherits, nor those which the class around it inherits, while it works out
+         * what the supertypes are.
+         */
+        private static boolean isInHeader(final AstNode node, final TypeDeclaration declaration) {
+            AstNode child = node;
+
+            while (child != null && child.getParent() != declaration) {
+                child = child.getParent();
+            }
+
+            return child != null &&
+                   (child.getRole() == Roles.TYPE_PARAMETER ||
+                    child.getRole() == Roles.BASE_TYPE ||
+                    child.getRole() == Roles.IMPLEMENTED_INTERFACE);
+        }
+
+        /**
+         * The names which a class declaration makes known to its header, or to a header which it encloses: its
+         * own name, its type parameters, and the member types which it declares unless the header is its own.
+         */
+        private Set<Object> visitHeaderScope(final TypeDeclaration node, final String name, final boolean ownHeader) {
+            final Set<Object> results = new LinkedHashSet<>();
+            final TypeDefinition definition = node.getUserData(Keys.TYPE_DEFINITION);
+
+            if (definition != null && StringUtilities.equals(node.getName(), name)) {
+                results.add(definition);
+            }
+
+            addTypeParameters(node, name, results);
+
+            if (!ownHeader) {
+                addDeclaredTypes(node, name, results);
+
+                // An inner class which is inherited carries the type arguments of its owner, and only its simple
+                // name does: Outer.Inner would be raw.
+                if (results.isEmpty()) {
+                    addInheritedInnerClasses(definition, name, results);
+                }
+            }
+
+            return results;
+        }
+
+        private static void addTypeParameters(final TypeDeclaration node, final String name, final Set<Object> results) {
+            for (final TypeParameterDeclaration parameter : node.getTypeParameters()) {
+                final TypeDefinition variable = parameter.getUserData(Keys.TYPE_DEFINITION);
+
+                if (variable != null && StringUtilities.equals(variable.getName(), name)) {
+                    results.add(variable);
+                }
+            }
+        }
+
+        private static void addDeclaredTypes(final TypeDeclaration node, final String name, final Set<Object> results) {
+            for (final EntityDeclaration member : node.getMembers()) {
+                if (member instanceof TypeDeclaration) {
+                    final TypeDeclaration declaration = (TypeDeclaration) member;
+                    final TypeDefinition declared = declaration.getUserData(Keys.TYPE_DEFINITION);
+
+                    if (declared != null && StringUtilities.equals(declaration.getName(), name)) {
+                        results.add(declared);
+                    }
+                }
+            }
+        }
+
+        private void addInheritedInnerClasses(final TypeDefinition definition, final String name, final Set<Object> results) {
+            for (final Object inherited : searchUpScope(name, definition, new LinkedHashSet<>(), false)) {
+                if (inherited instanceof TypeDefinition && ((TypeDefinition) inherited).isInnerClass() && !((TypeDefinition) inherited).isStatic()) {
+                    results.add(inherited);
+                }
+            }
         }
 
         /** The parameters of a method or constructor are in scope in its body, not in the annotations around it. */

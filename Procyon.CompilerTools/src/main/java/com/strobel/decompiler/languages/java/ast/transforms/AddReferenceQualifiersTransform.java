@@ -224,34 +224,29 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
+        final TypeParameterDeclaration parameter = typeParameterOfSupertypeClause(location, name);
+
+        if (parameter != null) {
+            return parameter;
+        }
+
+        // From the location itself: the resolver leaves out of a header what is not in scope there.
+        final NameResolveResult result = mode == NameResolveMode.TYPE ? JavaNameResolver.resolveAsType(name, location)
+                                                                      : JavaNameResolver.resolve(name, location);
+
+        return result.hasMatch() && !result.isAmbiguous() ? first(result.getCandidates()) : null;
+    }
+
+    /** The type parameters of a type, unlike its members, are in scope in its supertype clauses. */
+    private static TypeParameterDeclaration typeParameterOfSupertypeClause(final AstNode location, final String name) {
         final TypeDeclaration declaring = declarationWithSupertype(location);
-        final AstNode scope = declaring != null ? declaring.getParent() : location;
 
         if (declaring != null) {
-            // The type parameters of a type, unlike its members, are in scope in its supertype clauses.
             for (final TypeParameterDeclaration parameter : declaring.getTypeParameters()) {
                 if (parameter.getName().equals(name)) {
                     return parameter;
                 }
             }
-        }
-
-        // A declaration which is not in a tree has nothing around it in which a name could be found.
-        if (scope == null || scope.isNull()) {
-            return null;
-        }
-
-        final NameResolveResult result;
-
-        if (mode == NameResolveMode.TYPE) {
-            result = JavaNameResolver.resolveAsType(name, scope);
-        }
-        else {
-            result = JavaNameResolver.resolve(name, scope);
-        }
-
-        if (result.hasMatch() && !result.isAmbiguous()) {
-            return first(result.getCandidates());
         }
 
         return null;

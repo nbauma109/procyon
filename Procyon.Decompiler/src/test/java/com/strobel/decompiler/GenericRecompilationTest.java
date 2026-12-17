@@ -1104,4 +1104,44 @@ public class GenericRecompilationTest extends RoundTripSupport {
         // javac 8 takes the call without the cast, which later compilers reject.
         assertTrue(code, code.contains("(T[])this.sort(unsorted.toArray("));
     }
+
+    /** The member types of a class are not in scope in its header, nor are the ones an enclosing class inherits. */
+    @Test(timeout = 60000)
+    public void qualifiesTheMemberTypesWhichTheHeaderOfAClassNames() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static abstract class Connector<E extends Connector.Element<E>> {\n" +
+            "        abstract static class Element<E extends Element<E>> implements Comparable<E> {\n" +
+            "            public int compareTo(E other) { return 0; }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    interface Mesh<F extends Mesh.Face> {\n" +
+            "        interface Face { int id(); }\n" +
+            "        F first();\n" +
+            "    }\n" +
+            "    static abstract class Tree<N extends Tree.Node<N>> {\n" +
+            "        abstract static class Node<N extends Node<N>> { String name() { return \"node\"; } }\n" +
+            "    }\n" +
+            "    static final class Region extends Tree<Region.RNode> {\n" +
+            "        static final class RNode extends Tree.Node<RNode> { }\n" +
+            "    }\n" +
+            "    static abstract class Multi<K, V> {\n" +
+            "        class Wrapped { V last; }\n" +
+            "    }\n" +
+            "    static abstract class SetMulti<K, V> extends Multi<K, V> {\n" +
+            "        class WrappedSet extends Wrapped implements Iterable<V> {\n" +
+            "            public java.util.Iterator<V> iterator() { return null; }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() { return new Region.RNode().name(); }\n" +
+            "}\n",
+            "-g");
+
+        // An inner class of a generic owner is inherited with the type arguments of the owner.
+        assertTrue(code, code.contains("WrappedSet extends Wrapped"));
+        assertTrue(code, code.contains("Connector<E extends Connector.Element<E>>"));
+        assertTrue(code, code.contains("Mesh<F extends Mesh.Face>"));
+        assertTrue(code, code.contains("Tree<N extends Tree.Node<N>>"));
+        assertTrue(code, code.contains("RNode extends Tree.Node<RNode>"));
+    }
 }
