@@ -3220,7 +3220,9 @@ public class AstMethodBodyBuilder {
             else if (!ambiguous &&
                      !takesDescriptorTypes &&
                      !rawArguments.contains(i) &&
-                     isCastRequired(pType, aType, true) &&
+                     // A method which cannot be found, as List.of is for a decompiler running on Java 8, has no
+                     // overloads which a cast could select: what the parameter accepts needs none.
+                     isCastRequired(pType, aType, definition != null) &&
                      !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
