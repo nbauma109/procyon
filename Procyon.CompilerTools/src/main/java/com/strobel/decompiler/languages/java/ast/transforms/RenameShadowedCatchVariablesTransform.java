@@ -206,7 +206,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return null;
     }
 
-    private static String unusedNameLike(final CatchClause node, final String name) {
+    static String unusedNameLike(final AstNode node, final String name) {
         final Set<String> used = new HashSet<>();
         AstNode root = node;
 

@@ -1144,4 +1144,31 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("Tree<N extends Tree.Node<N>>"));
         assertTrue(code, code.contains("RNode extends Tree.Node<RNode>"));
     }
+
+    /** A lambda parameter may not hide a local variable, which the decompiled method may declare ahead of its loop. */
+    @Test(timeout = 60000)
+    public void renamesALambdaParameterWhichHidesALocalVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static int run() {\n" +
+            "        final int nodes = 4;\n" +
+            "        final int[] captain = new int[nodes];\n" +
+            "        final List<Integer> group = new ArrayList<Integer>();\n" +
+            "        for (int i = 0; i < nodes; ++i) {\n" +
+            "            captain[i] = i;\n" +
+            "            group.add(i);\n" +
+            "        }\n" +
+            "        int rounds = 0;\n" +
+            "        while (rounds < nodes) {\n" +
+            "            group.forEach(i -> captain[i] = captain[0] + 1);\n" +
+            "            rounds++;\n" +
+            "        }\n" +
+            "        return captain[nodes - 1];\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("forEach("));
+    }
 }
