@@ -73,8 +73,8 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return bound == null || variable == null || variable == bound;
     }
 
-    /** Renames what refers to the catch variable, leaving alone the scopes which declare the name anew. */
-    private static void renameReferences(final AstNode node, final String name, final String renamed, final Variable bound) {
+    /** Renames what refers to a variable, whose binding is {@code null} when not known, leaving alone the scopes which declare the name anew. */
+    static void renameReferences(final AstNode node, final String name, final String renamed, final Variable bound) {
         if (node instanceof IdentifierExpression) {
             final IdentifierExpression identifier = (IdentifierExpression) node;
 

@@ -1163,7 +1163,9 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "        while (rounds < nodes) {\n" +
             "            group.forEach(i -> captain[i] = captain[0] + 1 + new java.util.function.IntUnaryOperator() {\n" +
             "                public int applyAsInt(final int i) { return i * 2; }\n" +
-            "            }.applyAsInt(3));\n" +
+            "            }.applyAsInt(3) + new java.util.function.IntSupplier() {\n" +
+            "                public int getAsInt() { int r = i; { int i = 3; r += i; } return r; }\n" +
+            "            }.getAsInt());\n" +
             "            rounds++;\n" +
             "        }\n" +
             "        return captain[nodes - 1];\n" +
