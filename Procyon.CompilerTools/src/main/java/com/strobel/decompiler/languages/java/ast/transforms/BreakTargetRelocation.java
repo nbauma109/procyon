@@ -102,6 +102,10 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             }
         }
 
+        for (final LabelInfo labelInfo : labels.values()) {
+            moveLabelOfEntryToDoWhileBeforeIt(labelInfo);
+        }
+
         final Map<String, LabelInfo> oldLabels = _labels;
         _labels = labels;
         try {
@@ -115,6 +119,39 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
 
         removeUnreachableBreaks(node);
         relocateDanglingContinues(node, labels);
+    }
+
+    /**
+     * A {@code do} loop is entered at the first statement of its body, so a label which opens that body
+     * is the same as a label before the loop, provided that no jump to it comes from inside the loop.
+     * Placed before the loop, the label is a place where the code to jump to can be found in the enclosing
+     * block, which a label in the body of a loop is not.
+     */
+    private static void moveLabelOfEntryToDoWhileBeforeIt(final LabelInfo labelInfo) {
+        final LabelStatement label = labelInfo.label;
+
+        if (label == null || labelInfo.gotoStatements.isEmpty() || !(label.getParent() instanceof BlockStatement)) {
+            return;
+        }
+
+        final BlockStatement body = (BlockStatement) label.getParent();
+        final AstNode loop = body.getParent();
+
+        if (body.getStatements().firstOrNullObject() != label ||
+            !(loop instanceof DoWhileStatement) ||
+            !(loop.getParent() instanceof BlockStatement)) {
+
+            return;
+        }
+
+        for (final GotoStatement gotoStatement : labelInfo.gotoStatements) {
+            if (isAncestorOrSelf(loop, gotoStatement)) {
+                return;
+            }
+        }
+
+        label.remove();
+        loop.getParent().insertChildBefore(loop, label, BlockStatement.STATEMENT_ROLE);
     }
 
     private static void relocateDanglingContinues(final AstNode method, final Map<String, LabelInfo> labels) {
