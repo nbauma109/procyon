@@ -4362,7 +4362,7 @@ public class AstMethodBodyBuilder {
      * receiver, and for an array of such a variable.  A parameter which is declared as {@code Object} keeps its
      * cast, as it may select an overload.
      */
-    private static boolean isTypeVariableForErasedParameter(
+    private boolean isTypeVariableForErasedParameter(
         final MethodReference method,
         final int position,
         final TypeReference argumentType,
@@ -4389,10 +4389,11 @@ public class AstMethodBodyBuilder {
         }
 
         // The variable of a generic method is inferred whoever the receiver is, and the descriptor of a call
-        // to the method being decompiled names its bound, which a cast of the argument would write.
+        // to the method being decompiled names its bound, which a cast of the argument would write.  The
+        // variable has to be one which the method being decompiled can name: that of another call is not.
         return declared.isGenericParameter() &&
                (receiver != null && receiver.getType() instanceof IGenericInstance ||
-                ((GenericParameter) declared).getOwner() instanceof IMethodSignature) &&
+                ((GenericParameter) declared).getOwner() instanceof IMethodSignature && !isForeignTypeVariable(argument)) &&
                !hasCompetingOverload(method, argumentTypes);
     }
 

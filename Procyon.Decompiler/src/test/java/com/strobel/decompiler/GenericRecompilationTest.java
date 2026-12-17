@@ -1080,4 +1080,28 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertFalse(code, code.contains("(Supplier<T>"));
         assertFalse(code, code.contains("(List<? extends T>"));
     }
+
+    /** The variable of an argument which another call infers is not one the method can name: the cast of the argument stays. */
+    @Test(timeout = 60000)
+    public void keepsTheCastOfAnArgumentTypedByAnotherGenericCall() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    interface SortAlgorithm {\n" +
+            "        <T extends Comparable<T>> T[] sort(T[] unsorted);\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        default <T extends Comparable<T>> List<T> sort(List<T> unsorted) {\n" +
+            "            return Arrays.asList(sort(unsorted.toArray((T[]) new Comparable[unsorted.size()])));\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static class Reverse implements SortAlgorithm {\n" +
+            "        public <T extends Comparable<T>> T[] sort(T[] unsorted) { Arrays.sort(unsorted, Collections.reverseOrder()); return unsorted; }\n" +
+            "    }\n" +
+            "    public static String run() { return new Reverse().sort(Arrays.asList(3, 1, 2)).toString(); }\n" +
+            "}\n",
+            "-g");
+
+        // javac 8 takes the call without the cast, which later compilers reject.
+        assertTrue(code, code.contains("(T[])this.sort(unsorted.toArray("));
+    }
 }
