@@ -3,10 +3,12 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.AstNode;
 import com.strobel.decompiler.languages.java.ast.BlockStatement;
+import com.strobel.decompiler.languages.java.ast.ConstructorDeclaration;
 import com.strobel.decompiler.languages.java.ast.ContextTrackingVisitor;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
+import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
@@ -38,15 +40,41 @@ public class RenameShadowingLambdaParametersTransform extends ContextTrackingVis
     }
 
     private static void renameReferences(final AstNode node, final String name, final String renamed) {
-        for (final AstNode descendant : node.getDescendantsAndSelf()) {
-            if (descendant instanceof IdentifierExpression) {
-                final IdentifierExpression identifier = (IdentifierExpression) descendant;
-                // The parameter hides every variable of the name within the lambda, so no binding has to be checked.
-                if (name.equals(identifier.getIdentifier()) && identifier.getUserData(Keys.MEMBER_REFERENCE) == null) {
-                    identifier.setIdentifier(renamed);
-                }
+        if (node instanceof IdentifierExpression) {
+            final IdentifierExpression identifier = (IdentifierExpression) node;
+
+            // The parameter hides every variable of the name within the lambda, so no binding has to be checked.
+            if (name.equals(identifier.getIdentifier()) && identifier.getUserData(Keys.MEMBER_REFERENCE) == null) {
+                identifier.setIdentifier(renamed);
+            }
+
+            return;
+        }
+
+        // A method of a nested class which declares the name anew refers to its own variable.
+        if (isMethodDeclaringName(node, name)) {
+            return;
+        }
+
+        for (final AstNode child : node.getChildren()) {
+            renameReferences(child, name, renamed);
+        }
+    }
+
+    private static boolean isMethodDeclaringName(final AstNode node, final String name) {
+        if (!(node instanceof MethodDeclaration || node instanceof ConstructorDeclaration)) {
+            return false;
+        }
+
+        for (final AstNode descendant : node.getDescendants()) {
+            if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())
+                || descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName())) {
+
+                return true;
             }
         }
+
+        return false;
     }
 
     /** Tells whether a local variable of the name, declared in a block around the lambda, is in scope at it. */
