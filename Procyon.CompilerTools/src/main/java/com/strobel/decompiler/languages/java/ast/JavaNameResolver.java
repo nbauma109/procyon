@@ -79,25 +79,14 @@ public final class JavaNameResolver {
     public static NameResolveResult resolve(final String name, final AstNode node) {
         return new Result(
             NameResolveMode.EXPRESSION,
-            resolveCore(node, name, NameResolveMode.EXPRESSION, false)
+            resolveCore(node, name, NameResolveMode.EXPRESSION)
         );
     }
 
     public static NameResolveResult resolveAsType(final String name, final AstNode node) {
         return new Result(
             NameResolveMode.TYPE,
-            resolveCore(node, name, NameResolveMode.TYPE, false)
-        );
-    }
-
-    /**
-     * Resolves a name which the header of a class uses, from the scope around the class: what the classes
-     * around it inherit is not in scope there, and the ones they declare are.
-     */
-    public static NameResolveResult resolveAsTypeInHeader(final String name, final AstNode node) {
-        return new Result(
-            NameResolveMode.TYPE,
-            resolveCore(node, name, NameResolveMode.TYPE, true)
+            resolveCore(node, name, NameResolveMode.TYPE)
         );
     }
 
@@ -121,10 +110,9 @@ public final class JavaNameResolver {
     private static List<Object> resolveCore(
         final AstNode location,
         final String name,
-        final NameResolveMode mode,
-        final boolean inHeader) {
+        final NameResolveMode mode) {
 
-        final Set<Object> results = FindDeclarationVisitor.resolveName(location, name, mode, inHeader);
+        final Set<Object> results = FindDeclarationVisitor.resolveName(location, name, mode);
 
         if (results.isEmpty()) {
             return ReadOnlyList.emptyList();
@@ -142,7 +130,7 @@ public final class JavaNameResolver {
             _isStaticContext = isStaticContext;
         }
 
-        static Set<Object> resolveName(final AstNode node, final String name, final NameResolveMode mode, final boolean startsInHeader) {
+        static Set<Object> resolveName(final AstNode node, final String name, final NameResolveMode mode) {
             VerifyArgument.notNull(node, "node");
             VerifyArgument.notNull(name, "name");
             VerifyArgument.notNull(mode, "mode");
@@ -162,7 +150,7 @@ public final class JavaNameResolver {
             TypeDeclaration lastTypeDeclaration = null;
 
             // Whether the location is in the header of a class, as its type parameters and supertypes are.
-            boolean inHeader = startsInHeader && mode == NameResolveMode.TYPE;
+            boolean inHeader = false;
 
             // Whether n is a statement before the location, not one around it: a loop which is over declares nothing.
             boolean precedesLocation = false;
@@ -331,39 +319,54 @@ public final class JavaNameResolver {
             final Set<Object> results = new LinkedHashSet<>();
             final TypeDefinition definition = node.getUserData(Keys.TYPE_DEFINITION);
 
-            if (StringUtilities.equals(node.getName(), name) && definition != null) {
+            if (definition != null && StringUtilities.equals(node.getName(), name)) {
                 results.add(definition);
             }
 
-            for (final TypeParameterDeclaration tp : node.getTypeParameters()) {
-                final TypeDefinition gp = tp.getUserData(Keys.TYPE_DEFINITION);
-
-                if (gp != null && StringUtilities.equals(gp.getName(), name)) {
-                    results.add(gp);
-                }
-            }
+            addTypeParameters(node, name, results);
 
             if (!ownHeader) {
-                for (final EntityDeclaration member : node.getMembers()) {
-                    final TypeDefinition declared = member instanceof TypeDeclaration ? member.<TypeDefinition>getUserData(Keys.TYPE_DEFINITION) : null;
-
-                    if (declared != null && StringUtilities.equals(((TypeDeclaration) member).getName(), name)) {
-                        results.add(declared);
-                    }
-                }
+                addDeclaredTypes(node, name, results);
 
                 // An inner class which is inherited carries the type arguments of its owner, and only its simple
                 // name does: Outer.Inner would be raw.
                 if (results.isEmpty()) {
-                    for (final Object inherited : searchUpScope(name, definition, new LinkedHashSet<>(), false)) {
-                        if (inherited instanceof TypeDefinition && ((TypeDefinition) inherited).isInnerClass() && !((TypeDefinition) inherited).isStatic()) {
-                            results.add(inherited);
-                        }
-                    }
+                    addInheritedInnerClasses(definition, name, results);
                 }
             }
 
             return results;
+        }
+
+        private static void addTypeParameters(final TypeDeclaration node, final String name, final Set<Object> results) {
+            for (final TypeParameterDeclaration parameter : node.getTypeParameters()) {
+                final TypeDefinition variable = parameter.getUserData(Keys.TYPE_DEFINITION);
+
+                if (variable != null && StringUtilities.equals(variable.getName(), name)) {
+                    results.add(variable);
+                }
+            }
+        }
+
+        private static void addDeclaredTypes(final TypeDeclaration node, final String name, final Set<Object> results) {
+            for (final EntityDeclaration member : node.getMembers()) {
+                if (member instanceof TypeDeclaration) {
+                    final TypeDeclaration declaration = (TypeDeclaration) member;
+                    final TypeDefinition declared = declaration.getUserData(Keys.TYPE_DEFINITION);
+
+                    if (declared != null && StringUtilities.equals(declaration.getName(), name)) {
+                        results.add(declared);
+                    }
+                }
+            }
+        }
+
+        private void addInheritedInnerClasses(final TypeDefinition definition, final String name, final Set<Object> results) {
+            for (final Object inherited : searchUpScope(name, definition, new LinkedHashSet<>(), false)) {
+                if (inherited instanceof TypeDefinition && ((TypeDefinition) inherited).isInnerClass() && !((TypeDefinition) inherited).isStatic()) {
+                    results.add(inherited);
+                }
+            }
         }
 
         /** The parameters of a method or constructor are in scope in its body, not in the annotations around it. */
