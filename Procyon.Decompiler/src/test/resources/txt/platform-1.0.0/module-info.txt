@@ -1,5 +1,4 @@
 module com.example.platform {
-    requires java.base mandated;
     requires java.sql;
     requires transitive java.xml;
     requires static java.compiler;

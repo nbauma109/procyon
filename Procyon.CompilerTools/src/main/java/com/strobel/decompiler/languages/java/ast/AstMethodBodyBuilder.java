@@ -3221,7 +3221,9 @@ public class AstMethodBodyBuilder {
                      !takesDescriptorTypes &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
-                     !isForeignTypeVariable(pType) &&
+                     !(definition == null && BuiltinTypes.Object.isEquivalentTo(pType) && isNewerThanRuntime(method) &&
+                       !mayBeSpreadByVarargs(argument, aType)) &&
+                     !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
@@ -3971,6 +3973,49 @@ public class AstMethodBodyBuilder {
     }
 
     /**
+     * Tells whether an argument could bind to a parameter of variable arity, whose elements it would then
+     * be: an array of references, and null.  A cast to Object keeps it as the one element it was.
+     */
+    private static boolean mayBeSpreadByVarargs(final Expression argument, final TypeReference argumentType) {
+        final TypeReference element = argumentType.getElementType();
+
+        return argument instanceof NullReferenceExpression || element != null && !element.isPrimitive();
+    }
+
+    /**
+     * Tells whether a method belongs to a class of the Java platform, of which the runtime has no method by
+     * that name: it is newer than the Java which the decompiler runs on, as List.of is for Java 8.  A cast to
+     * Object of its arguments selects none of the overloads of the newer API, and it makes javac infer Object.
+     * A class which is not found at all may have overloads which the cast selects, and keeps it.
+     */
+    private static boolean isNewerThanRuntime(final MethodReference method) {
+        final TypeReference declaringType = method.getDeclaringType();
+
+        return declaringType.resolve() != null &&
+               declaringType.getFullName().startsWith("java.") &&
+               overloads(method).isEmpty();
+    }
+
+    /** Tells whether a type is, or has among its type arguments, a type variable which cannot be named here. */
+    private boolean mentionsForeignTypeVariable(final TypeReference type) {
+        if (isForeignTypeVariable(type)) {
+            return true;
+        }
+
+        if (type.isArray()) {
+            return mentionsForeignTypeVariable(type.getElementType());
+        }
+
+        if (type.isWildcardType()) {
+            return type.hasExtendsBound() && mentionsForeignTypeVariable(type.getExtendsBound()) ||
+                   type.hasSuperBound() && mentionsForeignTypeVariable(type.getSuperBound());
+        }
+
+        return type instanceof IGenericInstance &&
+               any(((IGenericInstance) type).getTypeArguments(), this::mentionsForeignTypeVariable);
+    }
+
+    /**
      * Returns the type to which an argument of a generic parameter must be cast to select the invoked
      * method, or {@code null} if no cast is needed: the argument may be accepted by the corresponding
      * parameter of another overload, which the compiler would then prefer, e.g. when
@@ -4339,24 +4384,42 @@ public class AstMethodBodyBuilder {
      * Tells whether a type variable is passed to a parameter which the method declares as a type variable of
      * a parameterized receiver: a descriptor names {@code Object} for a parameter {@code I}, and the variable
      * which the receiver was given for it is no less right than the cast to {@code Object}, which would not
-     * take its place.  A parameter which is declared as {@code Object} keeps its cast, as it may select an
-     * overload.
+     * take its place.  The same goes for a type variable which the method declares for itself, whatever its
+     * receiver, and for an array of such a variable.  A parameter which is declared as {@code Object} keeps its
+     * cast, as it may select an overload.
      */
-    private static boolean isTypeVariableForErasedParameter(
+    private boolean isTypeVariableForErasedParameter(
         final MethodReference method,
         final int position,
         final TypeReference argumentType,
         final ResolveResult receiver,
         final Map<Integer, TypeReference> argumentTypes) {
 
-        if (!argumentType.isGenericParameter() || receiver == null || !(receiver.getType() instanceof IGenericInstance)) {
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null) {
             return false;
         }
 
-        final MethodDefinition definition = method.resolve();
+        TypeReference declared = definition.getParameters().get(position).getParameterType();
+        TypeReference argument = argumentType;
 
-        return definition != null &&
-               definition.getParameters().get(position).getParameterType().isGenericParameter() &&
+        // An array of the variable, as in T[], is passed as the variable is.
+        while (argument.isArray() && declared.isArray()) {
+            argument = argument.getElementType();
+            declared = declared.getElementType();
+        }
+
+        if (!argument.isGenericParameter()) {
+            return false;
+        }
+
+        // The variable of a generic method is inferred whoever the receiver is, and the descriptor of a call
+        // to the method being decompiled names its bound, which a cast of the argument would write.  The
+        // variable has to be one which the method being decompiled can name: that of another call is not.
+        return declared.isGenericParameter() &&
+               (receiver != null && receiver.getType() instanceof IGenericInstance ||
+                ((GenericParameter) declared).getOwner() instanceof IMethodSignature && !isForeignTypeVariable(argument)) &&
                !hasCompetingOverload(method, argumentTypes);
     }
 

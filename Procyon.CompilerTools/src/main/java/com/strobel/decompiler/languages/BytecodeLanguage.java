@@ -164,8 +164,7 @@ public class BytecodeLanguage extends Language {
         boolean lastHadMultiple = false;
 
         for (int i = 0, n = requires.size(); i < n; i++) {
-            writeModuleDependency(output, requires.get(i));
-            needNewLine = true;
+            needNewLine |= writeModuleDependency(output, requires.get(i), useDottedNames);
         }
 
         needNewLine = newlineIfNeeded(output, needNewLine);
@@ -237,8 +236,16 @@ public class BytecodeLanguage extends Language {
         }
     }
 
-    private static void writeModuleDependency(final ITextOutput output, final ModuleDependency dependency) {
+    /**
+     * Writes a dependency, unless it is one which the source does not have: javac adds the requirement of
+     * {@code java.base}, which the class file then flags as mandated.  Returns whether it wrote anything.
+     */
+    private static boolean writeModuleDependency(final ITextOutput output, final ModuleDependency dependency, final boolean asSource) {
         final EnumSet<Flags.Flag> flags = dependency.getFlags();
+
+        if (asSource && flags.contains(Flags.Flag.MANDATED)) {
+            return false;
+        }
 
         output.writeKeyword("requires");
         output.write(' ');
@@ -262,6 +269,8 @@ public class BytecodeLanguage extends Language {
 
         output.writeDelimiter(";");
         output.writeLine();
+
+        return true;
     }
 
     private static void writePackageInfo(final ITextOutput output, final PackageInfo export, final boolean useDottedNames, final boolean isExport) {
@@ -285,7 +294,7 @@ public class BytecodeLanguage extends Language {
 
         output.writeReference(packageName, export.getPackage());
 
-        if (flags.contains(Flags.Flag.MANDATED)) {
+        if (flags.contains(Flags.Flag.MANDATED) && !useDottedNames) {
             output.write(' ');
             output.writeKeyword(Flags.Flag.MANDATED.name);
         }
