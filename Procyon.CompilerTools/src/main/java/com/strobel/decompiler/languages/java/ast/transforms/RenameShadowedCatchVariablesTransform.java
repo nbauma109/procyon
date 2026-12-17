@@ -11,10 +11,12 @@ import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
 import com.strobel.decompiler.languages.java.ast.Identifier;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
+import com.strobel.decompiler.languages.java.ast.InstanceOfExpression;
 import com.strobel.decompiler.languages.java.ast.Keys;
 import com.strobel.decompiler.languages.java.ast.LambdaExpression;
 import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
+import com.strobel.decompiler.languages.java.ast.Statement;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
@@ -95,6 +97,11 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
                 return;
             }
 
+            // The scope of a pattern variable depends on the flow, so the statement which binds one hides the name too.
+            if (child instanceof Statement && bindsPattern(child, name)) {
+                return;
+            }
+
             renameReferences(child, name, renamed, bound);
         }
     }
@@ -129,6 +136,16 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             renameReferences(statement.getFinallyBlock(), name, renamed, bound);
 
             return true;
+        }
+
+        return false;
+    }
+
+    private static boolean bindsPattern(final AstNode statement, final String name) {
+        for (final AstNode node : statement.getDescendants()) {
+            if (node instanceof InstanceOfExpression && name.equals(((InstanceOfExpression) node).getIdentifier().getName())) {
+                return true;
+            }
         }
 
         return false;

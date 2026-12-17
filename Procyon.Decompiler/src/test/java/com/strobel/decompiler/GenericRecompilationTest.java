@@ -1175,4 +1175,18 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("forEach("));
     }
+
+    /** The pattern variable of a nested method is another variable than the lambda parameter of the same name. */
+    @Test(timeout = 60000)
+    public void keepsThePatternVariableOfANestedMethodWhichHasTheNameOfARenamedLambdaParameter() throws Exception {
+        final File copy = new File(folder.newFolder("pattern"), "Sample.class");
+
+        Files.copy(getClass().getResourceAsStream("/class/lambdashadow/Sample.class"), copy.toPath());
+        Files.copy(getClass().getResourceAsStream("/class/lambdashadow/Sample$1.class"), new File(copy.getParentFile(), "Sample$1.class").toPath());
+
+        final String code = decompile(copy.getAbsolutePath());
+
+        assertTrue(code, code.contains("instanceof final Integer i)"));
+        assertTrue(code, code.contains("return i;"));
+    }
 }
