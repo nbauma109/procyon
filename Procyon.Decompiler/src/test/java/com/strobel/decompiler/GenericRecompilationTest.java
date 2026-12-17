@@ -987,4 +987,46 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** Two exits of a loop lead to the same loop, entered from its start: the second exit must not go back up. */
+    @Test(timeout = 60000)
+    public void entersALoopFromTwoExitsOfAnotherOne() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static boolean marker(Object o) { return o == null; }\n" +
+            "    static void rebuild(List<Object> list, int ceil, StringBuilder out) {\n" +
+            "        int size = list.size();\n" +
+            "        Object entry = list.get(size - 1);\n" +
+            "        int pos = size - 1;\n" +
+            "        boolean skip = false;\n" +
+            "        while (true) {\n" +
+            "            if (pos == ceil) {\n" +
+            "                skip = true;\n" +
+            "                break;\n" +
+            "            }\n" +
+            "            entry = list.get(--pos);\n" +
+            "            if (entry == null || marker(entry))\n" +
+            "                break;\n" +
+            "        }\n" +
+            "        while (true) {\n" +
+            "            if (!skip)\n" +
+            "                entry = list.get(++pos);\n" +
+            "            skip = false;\n" +
+            "            out.append(entry).append(pos).append(';');\n" +
+            "            list.set(pos, \"done\");\n" +
+            "            if (pos == size - 1)\n" +
+            "                break;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        rebuild(new ArrayList<Object>(Arrays.<Object>asList(\"a\", null, \"c\")), 2, out);\n" +
+            "        rebuild(new ArrayList<Object>(Arrays.<Object>asList(\"a\", \"b\", \"c\", \"d\")), 0, out);\n" +
+            "        rebuild(new ArrayList<Object>(Arrays.<Object>asList(\"a\", \"b\", \"c\", \"d\")), 3, out);\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
