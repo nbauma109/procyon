@@ -3062,11 +3062,11 @@ public class AstMethodBodyBuilder {
      * static initializer, whose first parameter is then an argument of its superclass.
      */
     private static boolean takesEnclosingInstance(final TypeDefinition type, final List<ParameterDefinition> parameters) {
-        final TypeReference enclosing = type.getDeclaringType();
-
-        return enclosing != null &&
-               !parameters.isEmpty() &&
-               MetadataResolver.areEquivalent(MetadataHelper.erase(parameters.get(0).getParameterType()), MetadataHelper.erase(enclosing));
+        // The type is nested and not local, so that it has an enclosing class; and a call has arguments to adjust.
+        return MetadataResolver.areEquivalent(
+            MetadataHelper.erase(parameters.get(0).getParameterType()),
+            MetadataHelper.erase(type.getDeclaringType())
+        );
     }
 
     /**
