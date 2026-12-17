@@ -76,14 +76,16 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return bound == null || variable == null || variable == bound;
     }
 
+    private static void renameIdentifier(final IdentifierExpression identifier, final String name, final String renamed, final Variable bound) {
+        if (name.equals(identifier.getIdentifier()) && isBoundTo(identifier, bound)) {
+            identifier.setIdentifier(renamed);
+        }
+    }
+
     /** Renames what refers to a variable, whose binding is {@code null} when not known, leaving alone the scopes which declare the name anew. */
     static void renameReferences(final AstNode node, final String name, final String renamed, final Variable bound) {
         if (node instanceof IdentifierExpression) {
-            final IdentifierExpression identifier = (IdentifierExpression) node;
-
-            if (name.equals(identifier.getIdentifier()) && isBoundTo(identifier, bound)) {
-                identifier.setIdentifier(renamed);
-            }
+            renameIdentifier((IdentifierExpression) node, name, renamed, bound);
 
             return;
         }
