@@ -523,8 +523,10 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
         }
 
         /**
-         * A constructor of an inner class which delegates to another one passes the enclosing instance on
-         * instead of keeping it, and neither of them shows it in the source.
+         * The first parameter of a constructor of an inner class is the enclosing instance, which the source does
+         * not show.  Most of the time the constructor stores it in a field, which is what removes it; but javac 18
+         * and later keeps no field for an instance which the class does not use outside of its constructors, and
+         * a constructor which delegates to another one passes it on instead of keeping it.
          */
         @Override
         public Void visitConstructorDeclaration(final ConstructorDeclaration node, final Void p) {
@@ -541,11 +543,26 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
 
             final ParameterDeclaration declaration = firstOrDefault(node.getParameters());
             final ParameterDefinition parameter = declaration != null ? declaration.getUserData(Keys.PARAMETER_DEFINITION) : null;
-            final Statement first = firstOrDefault(node.getBody().getStatements());
 
-            if (parameter == null || !(first instanceof ExpressionStatement)) {
+            if (parameter == null ||
+                _parametersToRemove.contains(parameter) ||
+                !MetadataResolver.areEquivalent(parameter.getParameterType(), currentType.getDeclaringType())) {
 
                 return null;
+            }
+
+            _parametersToRemove.add(parameter);
+            _nodesToRemove.add(declaration);
+            removePassedOnEnclosingInstance(node, parameter);
+
+            return null;
+        }
+
+        private void removePassedOnEnclosingInstance(final ConstructorDeclaration node, final ParameterDefinition parameter) {
+            final Statement first = firstOrDefault(node.getBody().getStatements());
+
+            if (!(first instanceof ExpressionStatement)) {
+                return;
             }
 
             final Expression call = ((ExpressionStatement) first).getExpression();
@@ -553,20 +570,16 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             if (!(call instanceof InvocationExpression) ||
                 !(((InvocationExpression) call).getTarget() instanceof ThisReferenceExpression)) {
 
-                return null;
+                return;
             }
 
             final Expression argument = firstOrDefault(((InvocationExpression) call).getArguments());
             final Variable variable = argument != null ? argument.getUserData(Keys.VARIABLE) : null;
 
             if (variable != null && variable.getOriginalParameter() == parameter) {
-                _parametersToRemove.add(parameter);
-                _nodesToRemove.add(declaration);
                 // At once: the identifier would otherwise be written as Outer.this before the nodes are removed.
                 argument.remove();
             }
-
-            return null;
         }
 
         @Override
