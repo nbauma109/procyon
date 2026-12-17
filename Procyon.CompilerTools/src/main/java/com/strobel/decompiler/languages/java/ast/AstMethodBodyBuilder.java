@@ -3221,9 +3221,7 @@ public class AstMethodBodyBuilder {
                      !takesDescriptorTypes &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
-                     // A method which cannot be found, as List.of is for a decompiler running on Java 8, has no
-                     // overloads which a cast to Object could select, and it makes javac infer Object.
-                     !(definition == null && BuiltinTypes.Object.isEquivalentTo(pType)) &&
+                     !(definition == null && BuiltinTypes.Object.isEquivalentTo(pType) && isNewerThanRuntime(method)) &&
                      !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
@@ -3971,6 +3969,20 @@ public class AstMethodBodyBuilder {
         return type.isGenericParameter() &&
                ((GenericParameter) type).getOwner() instanceof IMethodSignature &&
                _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) != type;
+    }
+
+    /**
+     * Tells whether a method belongs to a class of the Java platform, of which the runtime has no method by
+     * that name: it is newer than the Java which the decompiler runs on, as List.of is for Java 8.  A cast to
+     * Object of its arguments selects none of the overloads of the newer API, and it makes javac infer Object.
+     * A class which is not found at all may have overloads which the cast selects, and keeps it.
+     */
+    private static boolean isNewerThanRuntime(final MethodReference method) {
+        final TypeReference declaringType = method.getDeclaringType();
+
+        return declaringType.resolve() != null &&
+               declaringType.getFullName().startsWith("java.") &&
+               overloads(method).isEmpty();
     }
 
     /** Tells whether a type is, or has among its type arguments, a type variable which cannot be named here. */

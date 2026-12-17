@@ -26,4 +26,27 @@ public class UnresolvedMethodArgumentsTest extends RoundTripSupport {
         assertTrue(code, code.contains("List.of(\"\")"));
         assertFalse(code, code.contains("(Object)"));
     }
+
+    /** The cast to Object selects an overload of a class which is not found, as it may have one for a narrower type. */
+    @Test
+    public void keepsTheCastToObjectForAClassWhichIsNotFound() throws Exception {
+        final File compiled = compile(
+            "compiled",
+            "-g",
+            "public class Sample {\n" +
+            "    public static String run() { return Lib.choose((Object) \"x\") + Lib.choose(\"x\"); }\n" +
+            "}\n" +
+            "class Lib {\n" +
+            "    static String choose(Object value) { return \"object\"; }\n" +
+            "    static String choose(String value) { return \"string\"; }\n" +
+            "}\n"
+        );
+        final File alone = new File(folder.newFolder("alone"), "Sample.class");
+
+        Files.copy(new File(compiled, "Sample.class").toPath(), alone.toPath());
+
+        final String code = decompile(alone.getAbsolutePath());
+
+        assertTrue(code, code.contains("Lib.choose((Object)\"x\")"));
+    }
 }
