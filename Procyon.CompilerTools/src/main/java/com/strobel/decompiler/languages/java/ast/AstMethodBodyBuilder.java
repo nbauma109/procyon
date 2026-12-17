@@ -3035,7 +3035,8 @@ public class AstMethodBodyBuilder {
 
                     if (resolvedType.isNested() &&
                         !resolvedType.isStatic() &&
-                        !_context.getSettings().getShowSyntheticMembers()) {
+                        !_context.getSettings().getShowSyntheticMembers() &&
+                        takesEnclosingInstance(resolvedType, parameters)) {
 
                         ++start;
                     }
@@ -3053,6 +3054,19 @@ public class AstMethodBodyBuilder {
         }
 
         return adjustArgumentsForMethodCallCore(method, receiver, method.getParameters(), arguments);
+    }
+
+    /**
+     * Tells whether the first parameter of a constructor is the instance of the enclosing class.  A class which
+     * is not marked static may still have none: javac 9 and later no longer marks an anonymous class of a
+     * static initializer, whose first parameter is then an argument of its superclass.
+     */
+    private static boolean takesEnclosingInstance(final TypeDefinition type, final List<ParameterDefinition> parameters) {
+        // The type is nested and not local, so that it has an enclosing class; and a call has arguments to adjust.
+        return MetadataResolver.areEquivalent(
+            MetadataHelper.erase(parameters.get(0).getParameterType()),
+            MetadataHelper.erase(type.getDeclaringType())
+        );
     }
 
     /**
