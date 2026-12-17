@@ -1191,6 +1191,7 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("int r = i2;"));
         assertTrue(code, code.contains("r += i;"));
         // After the statement which binds the pattern variable, the name is the lambda parameter again, until a negated test binds it for the rest of the block.
+        assertTrue(code, code.contains("r += i2 + 10;"));
         assertTrue(code, code.contains("r += i2;"));
         assertTrue(code, code.contains("return r + i;"));
     }

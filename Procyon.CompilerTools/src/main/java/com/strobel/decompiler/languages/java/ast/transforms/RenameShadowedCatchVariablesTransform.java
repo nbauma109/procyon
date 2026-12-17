@@ -19,8 +19,6 @@ import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.Statement;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
-import com.strobel.decompiler.languages.java.ast.UnaryOperatorExpression;
-import com.strobel.decompiler.languages.java.ast.UnaryOperatorType;
 import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
@@ -95,31 +93,38 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         }
 
         for (final AstNode child : node.getChildren()) {
-            if (hidesFollowingStatements(node, child, name)) {
+            if (child instanceof VariableDeclarationStatement && anyDeclares(((VariableDeclarationStatement) child).getVariables(), name)) {
                 return;
             }
 
-            // The statement which binds a pattern variable of the name is left alone, as the variable is in scope in it.
-            if (!bindsPatternIn(node, child, name)) {
+            final InstanceOfExpression pattern = node instanceof BlockStatement && child instanceof Statement ? PatternBindingScopes.binding(child, name) : null;
+
+            if (pattern == null) {
                 renameReferences(child, name, renamed, bound);
+            } else if (renameAroundPattern(child, pattern, name, renamed, bound)) {
+                return;
             }
         }
     }
 
     /**
-     * Tells whether the child declares the name for the statements which follow it in the block: a local variable does, and
-     * so does a statement which binds a pattern variable and negates the test, as an {@code if} which leaves the block does.
+     * Renames in the part of a statement which is outside the scope of the pattern variable it binds.  Tells whether
+     * the variable is in scope in the statements which follow, which then keep the name.
      */
-    private static boolean hidesFollowingStatements(final AstNode node, final AstNode child, final String name) {
-        if (child instanceof VariableDeclarationStatement) {
-            return anyDeclares(((VariableDeclarationStatement) child).getVariables(), name);
+    private static boolean renameAroundPattern(
+        final AstNode statement,
+        final InstanceOfExpression pattern,
+        final String name,
+        final String renamed,
+        final Variable bound) {
+
+        final AstNode outside = PatternBindingScopes.outsideScope(statement, pattern);
+
+        if (outside != null) {
+            renameReferences(outside, name, renamed, bound);
         }
 
-        return bindsPatternIn(node, child, name) && negates(child);
-    }
-
-    private static boolean bindsPatternIn(final AstNode node, final AstNode child, final String name) {
-        return node instanceof BlockStatement && child instanceof Statement && bindsPattern(child, name);
+        return PatternBindingScopes.reachesFollowingStatements(statement, pattern);
     }
 
     /**
@@ -152,31 +157,6 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             renameReferences(statement.getFinallyBlock(), name, renamed, bound);
 
             return true;
-        }
-
-        return false;
-    }
-
-    /** Tells whether the node binds a pattern variable of the name outside the blocks it contains, which have their own statements. */
-    private static boolean bindsPattern(final AstNode node, final String name) {
-        for (final AstNode child : node.getChildren()) {
-            if (child instanceof BlockStatement) {
-                continue;
-            }
-
-            if (child instanceof InstanceOfExpression && name.equals(((InstanceOfExpression) child).getIdentifier().getName()) || bindsPattern(child, name)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static boolean negates(final AstNode node) {
-        for (final AstNode descendant : node.getDescendants()) {
-            if (descendant instanceof UnaryOperatorExpression && ((UnaryOperatorExpression) descendant).getOperator() == UnaryOperatorType.NOT) {
-                return true;
-            }
         }
 
         return false;
