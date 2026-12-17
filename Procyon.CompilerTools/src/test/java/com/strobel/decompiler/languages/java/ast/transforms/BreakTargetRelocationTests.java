@@ -11,6 +11,7 @@ import com.strobel.decompiler.languages.java.ast.SwitchSection;
 import com.strobel.decompiler.languages.java.ast.ReturnStatement;
 import com.strobel.decompiler.languages.java.ast.IfElseStatement;
 import com.strobel.decompiler.languages.java.ast.CaseLabel;
+import com.strobel.decompiler.languages.java.ast.DoWhileStatement;
 import com.strobel.decompiler.languages.java.ast.ContinueStatement;
 import com.strobel.decompiler.languages.java.ast.Expression;
 import com.strobel.decompiler.languages.java.ast.GotoStatement;
@@ -381,5 +382,46 @@ public class BreakTargetRelocationTests {
         m2.setBody(new BlockStatement(directLoop, directContinue));
         new BreakTargetRelocation(new DecompilerContext()).run(m2);
         assertSame("L_direct", directContinue.getLabel());
+    }
+
+    @Test
+    public void entersADoLoopFromOutsideItsWhileLoopWithoutJumpingToTheWrongPlace() {
+        final LabelStatement entry = new LabelStatement(Expression.MYSTERY_OFFSET, "L_entry");
+        final GotoStatement outerGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_entry");
+        final DoWhileStatement doLoop = new DoWhileStatement(Expression.MYSTERY_OFFSET);
+        final WhileStatement whileLoop = new WhileStatement(new IdentifierExpression("cond"));
+        final MethodDeclaration method = new MethodDeclaration();
+
+        doLoop.setCondition(new IdentifierExpression("again"));
+        doLoop.setEmbeddedStatement(new BlockStatement(entry, new ExpressionStatement(new IdentifierExpression("work"))));
+        whileLoop.setEmbeddedStatement(new BlockStatement(new IfElseStatement(
+            Expression.MYSTERY_OFFSET,
+            new IdentifierExpression("found"),
+            new BlockStatement(doLoop, new ReturnStatement(Expression.MYSTERY_OFFSET)))));
+        method.setBody(new BlockStatement(whileLoop, new ExpressionStatement(new IdentifierExpression("flag")), outerGoto));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        // The code after the loop does what the jump did: the loop is run from its start, and nothing loops back to the top.
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+        assertFalse(any(method.getDescendantsAndSelf(), ContinueStatement.class::isInstance));
+        assertTrue(any(method.getBody().getStatements(), DoWhileStatement.class::isInstance));
+    }
+
+    @Test
+    public void keepsTheLabelInTheBodyOfADoLoopWhenTheLoopJumpsToIt() {
+        final LabelStatement entry = new LabelStatement(Expression.MYSTERY_OFFSET, "L_entry");
+        final GotoStatement innerGoto = new GotoStatement(Expression.MYSTERY_OFFSET, "L_entry");
+        final DoWhileStatement doLoop = new DoWhileStatement(Expression.MYSTERY_OFFSET);
+        final MethodDeclaration method = new MethodDeclaration();
+
+        doLoop.setCondition(new IdentifierExpression("again"));
+        doLoop.setEmbeddedStatement(new BlockStatement(entry, new ExpressionStatement(new IdentifierExpression("work")), innerGoto));
+        method.setBody(new BlockStatement(doLoop));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertTrue(any(method.getDescendantsAndSelf(), DoWhileStatement.class::isInstance));
+        assertSame(doLoop, method.getBody().getStatements().firstOrNullObject());
     }
 }
