@@ -19,6 +19,8 @@ import com.strobel.decompiler.languages.java.ast.MethodDeclaration;
 import com.strobel.decompiler.languages.java.ast.ParameterDeclaration;
 import com.strobel.decompiler.languages.java.ast.Statement;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
+import com.strobel.decompiler.languages.java.ast.UnaryOperatorExpression;
+import com.strobel.decompiler.languages.java.ast.UnaryOperatorType;
 import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
@@ -98,9 +100,14 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
                 return;
             }
 
-            // The scope of a pattern variable depends on the flow, so the statement which binds one hides the name too.
+            // A pattern variable is in scope in the statement which binds it, and in the statements which follow
+            // only when the statement negates the test, such as {@code if (!(o instanceof T t)) return;}.
             if (node instanceof BlockStatement && child instanceof Statement && bindsPattern(child, name)) {
-                return;
+                if (negates(child)) {
+                    return;
+                }
+
+                continue;
             }
 
             renameReferences(child, name, renamed, bound);
@@ -142,9 +149,24 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         return false;
     }
 
-    private static boolean bindsPattern(final AstNode statement, final String name) {
-        for (final AstNode node : statement.getDescendants()) {
-            if (node instanceof InstanceOfExpression && name.equals(((InstanceOfExpression) node).getIdentifier().getName())) {
+    /** Tells whether the node binds a pattern variable of the name outside the blocks it contains, which have their own statements. */
+    private static boolean bindsPattern(final AstNode node, final String name) {
+        for (final AstNode child : node.getChildren()) {
+            if (child instanceof BlockStatement) {
+                continue;
+            }
+
+            if (child instanceof InstanceOfExpression && name.equals(((InstanceOfExpression) child).getIdentifier().getName()) || bindsPattern(child, name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean negates(final AstNode node) {
+        for (final AstNode descendant : node.getDescendants()) {
+            if (descendant instanceof UnaryOperatorExpression && ((UnaryOperatorExpression) descendant).getOperator() == UnaryOperatorType.NOT) {
                 return true;
             }
         }
