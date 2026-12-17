@@ -1029,4 +1029,55 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** The descriptor of a recursive call names the bound of the type variables: a cast to it would not compile. */
+    @Test(timeout = 60000)
+    public void passesTheTypeVariablesOfAGenericMethodToItselfWithoutCasts() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    private <T extends Comparable<T>> int search(T[] array, T key, int left, int right) {\n" +
+            "        if (right < left) { return -1; }\n" +
+            "        int median = (left + right) >>> 1;\n" +
+            "        int comp = key.compareTo(array[median]);\n" +
+            "        if (comp == 0) { return median; }\n" +
+            "        if (comp < 0) { return search(array, key, left, median - 1); }\n" +
+            "        return search(array, key, median + 1, right);\n" +
+            "    }\n" +
+            "    public <T extends Comparable<T>> int find(T[] array, T key) { return search(array, key, 0, array.length - 1); }\n" +
+            "    public static String run() {\n" +
+            "        Sample sample = new Sample();\n" +
+            "        return sample.find(new Integer[] { 1, 3, 5, 7 }, 5) + \" \" + sample.find(new String[] { \"a\", \"c\" }, \"b\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(Comparable"));
+    }
+
+    /** The type variable of a method which is called cannot be written in the cast of an argument, whatever surrounds it. */
+    @Test(timeout = 60000)
+    public void keepsTheVariablesOfTheCalleeOutOfTheCastsOfArguments() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    static <T> T first(Supplier<T> supplier) { return supplier.get(); }\n" +
+            "    static <T> int size(List<? extends T> list) { return list.size(); }\n" +
+            "    static <T> int length(Supplier<T>[] suppliers) { return suppliers.length; }\n" +
+            "    static <T> int bound(List<? super T> list, T value) { list.add(value); return list.size(); }\n" +
+            "    static String use(Supplier<String> supplier, List<String> list, Supplier<String>[] suppliers) {\n" +
+            "        String text = Objects.requireNonNull(first(supplier), \"text\");\n" +
+            "        return text + size(list) + length(suppliers) + bound(new ArrayList<Object>(), text);\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    public static String run() {\n" +
+            "        Supplier<String>[] suppliers = (Supplier<String>[]) java.lang.reflect.Array.newInstance(Supplier.class, 2);\n" +
+            "        return use(() -> \"x\", Arrays.asList(\"a\", \"b\"), suppliers);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(Supplier<T>"));
+        assertFalse(code, code.contains("(List<? extends T>"));
+    }
 }

@@ -3221,7 +3221,7 @@ public class AstMethodBodyBuilder {
                      !takesDescriptorTypes &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
-                     !isForeignTypeVariable(pType) &&
+                     !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
@@ -3970,6 +3970,25 @@ public class AstMethodBodyBuilder {
                _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) != type;
     }
 
+    /** Tells whether a type is, or has among its type arguments, a type variable which cannot be named here. */
+    private boolean mentionsForeignTypeVariable(final TypeReference type) {
+        if (isForeignTypeVariable(type)) {
+            return true;
+        }
+
+        if (type.isArray()) {
+            return mentionsForeignTypeVariable(type.getElementType());
+        }
+
+        if (type.isWildcardType()) {
+            return type.hasExtendsBound() && mentionsForeignTypeVariable(type.getExtendsBound()) ||
+                   type.hasSuperBound() && mentionsForeignTypeVariable(type.getSuperBound());
+        }
+
+        return type instanceof IGenericInstance &&
+               any(((IGenericInstance) type).getTypeArguments(), this::mentionsForeignTypeVariable);
+    }
+
     /**
      * Returns the type to which an argument of a generic parameter must be cast to select the invoked
      * method, or {@code null} if no cast is needed: the argument may be accepted by the corresponding
@@ -4339,8 +4358,9 @@ public class AstMethodBodyBuilder {
      * Tells whether a type variable is passed to a parameter which the method declares as a type variable of
      * a parameterized receiver: a descriptor names {@code Object} for a parameter {@code I}, and the variable
      * which the receiver was given for it is no less right than the cast to {@code Object}, which would not
-     * take its place.  A parameter which is declared as {@code Object} keeps its cast, as it may select an
-     * overload.
+     * take its place.  The same goes for a type variable which the method declares for itself, whatever its
+     * receiver, and for an array of such a variable.  A parameter which is declared as {@code Object} keeps its
+     * cast, as it may select an overload.
      */
     private static boolean isTypeVariableForErasedParameter(
         final MethodReference method,
@@ -4349,14 +4369,30 @@ public class AstMethodBodyBuilder {
         final ResolveResult receiver,
         final Map<Integer, TypeReference> argumentTypes) {
 
-        if (!argumentType.isGenericParameter() || receiver == null || !(receiver.getType() instanceof IGenericInstance)) {
+        final MethodDefinition definition = method.resolve();
+
+        if (definition == null) {
             return false;
         }
 
-        final MethodDefinition definition = method.resolve();
+        TypeReference declared = definition.getParameters().get(position).getParameterType();
+        TypeReference argument = argumentType;
 
-        return definition != null &&
-               definition.getParameters().get(position).getParameterType().isGenericParameter() &&
+        // An array of the variable, as in T[], is passed as the variable is.
+        while (argument.isArray() && declared.isArray()) {
+            argument = argument.getElementType();
+            declared = declared.getElementType();
+        }
+
+        if (!argument.isGenericParameter()) {
+            return false;
+        }
+
+        // The variable of a generic method is inferred whoever the receiver is, and the descriptor of a call
+        // to the method being decompiled names its bound, which a cast of the argument would write.
+        return declared.isGenericParameter() &&
+               (receiver != null && receiver.getType() instanceof IGenericInstance ||
+                ((GenericParameter) declared).getOwner() instanceof IMethodSignature) &&
                !hasCompetingOverload(method, argumentTypes);
     }
 
