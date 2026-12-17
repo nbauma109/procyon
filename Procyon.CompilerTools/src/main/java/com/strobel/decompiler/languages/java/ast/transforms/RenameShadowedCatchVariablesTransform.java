@@ -10,6 +10,7 @@ import com.strobel.decompiler.languages.java.ast.ContextTrackingVisitor;
 import com.strobel.decompiler.languages.java.ast.EntityDeclaration;
 import com.strobel.decompiler.languages.java.ast.FieldDeclaration;
 import com.strobel.decompiler.languages.java.ast.ForEachStatement;
+import com.strobel.decompiler.languages.java.ast.ForStatement;
 import com.strobel.decompiler.languages.java.ast.Identifier;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
 import com.strobel.decompiler.languages.java.ast.InstanceOfExpression;
@@ -120,6 +121,9 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         final String renamed,
         final Variable bound) {
 
+        // The operand of the test is evaluated before the variable is bound.
+        renameReferences(pattern.getExpression(), name, renamed, bound);
+
         final AstNode outside = PatternBindingScopes.outsideScope(statement, pattern);
 
         if (outside != null) {
@@ -202,7 +206,22 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
             return hasFieldNamed((TypeDeclaration) node, name);
         }
 
+        if (node instanceof ForStatement) {
+            return declaresInInitializer((ForStatement) node, name);
+        }
+
         return name.equals(declaredName(node));
+    }
+
+    /** A variable of the initializer of a loop is in scope in all of the loop. */
+    private static boolean declaresInInitializer(final ForStatement loop, final String name) {
+        for (final Statement initializer : loop.getInitializers()) {
+            if (initializer instanceof VariableDeclarationStatement && anyDeclares(((VariableDeclarationStatement) initializer).getVariables(), name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean hasFieldNamed(final TypeDeclaration type, final String name) {
