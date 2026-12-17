@@ -95,23 +95,31 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         }
 
         for (final AstNode child : node.getChildren()) {
-            // A local variable of the name hides the catch variable from its declaration to the end of its block.
-            if (child instanceof VariableDeclarationStatement && anyDeclares(((VariableDeclarationStatement) child).getVariables(), name)) {
+            if (hidesFollowingStatements(node, child, name)) {
                 return;
             }
 
-            // A pattern variable is in scope in the statement which binds it, and in the statements which follow
-            // only when the statement negates the test, such as {@code if (!(o instanceof T t)) return;}.
-            if (node instanceof BlockStatement && child instanceof Statement && bindsPattern(child, name)) {
-                if (negates(child)) {
-                    return;
-                }
-
-                continue;
+            // The statement which binds a pattern variable of the name is left alone, as the variable is in scope in it.
+            if (!bindsPatternIn(node, child, name)) {
+                renameReferences(child, name, renamed, bound);
             }
-
-            renameReferences(child, name, renamed, bound);
         }
+    }
+
+    /**
+     * Tells whether the child declares the name for the statements which follow it in the block: a local variable does, and
+     * so does a statement which binds a pattern variable and negates the test, as an {@code if} which leaves the block does.
+     */
+    private static boolean hidesFollowingStatements(final AstNode node, final AstNode child, final String name) {
+        if (child instanceof VariableDeclarationStatement) {
+            return anyDeclares(((VariableDeclarationStatement) child).getVariables(), name);
+        }
+
+        return bindsPatternIn(node, child, name) && negates(child);
+    }
+
+    private static boolean bindsPatternIn(final AstNode node, final AstNode child, final String name) {
+        return node instanceof BlockStatement && child instanceof Statement && bindsPattern(child, name);
     }
 
     /**
