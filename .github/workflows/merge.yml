@@ -66,6 +66,6 @@ jobs:
           workflows-token: ${{ secrets.PAT_TOKEN }}
           delete-branch: true
           # Seconds to wait after the verdict, so that the monitor of a session sees it before the merge.
-          delay: 240
+          delay: 5
           # A merge made with the token of a workflow starts no workflow.
           start-workflows: coverage.yml roundtrip.yml jitpack.yml gradle-wrapper-validation.yml update-pull-requests.yml
