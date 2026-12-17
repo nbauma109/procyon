@@ -3977,8 +3977,9 @@ public class AstMethodBodyBuilder {
      * be: an array of references, and null.  A cast to Object keeps it as the one element it was.
      */
     private static boolean mayBeSpreadByVarargs(final Expression argument, final TypeReference argumentType) {
-        return argument instanceof NullReferenceExpression ||
-               argumentType.isArray() && !argumentType.getElementType().isPrimitive();
+        final TypeReference element = argumentType.getElementType();
+
+        return argument instanceof NullReferenceExpression || element != null && !element.isPrimitive();
     }
 
     /**
