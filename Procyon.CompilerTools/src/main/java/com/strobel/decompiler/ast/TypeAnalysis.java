@@ -1941,6 +1941,7 @@ public final class TypeAnalysis {
 
         if (inferredType instanceof IGenericInstance) {
             boolean typeArgumentsChanged = false;
+            boolean selfBounded = false;
             List<TypeReference> typeArguments = ((IGenericInstance) inferredType).getTypeArguments();
             final List<GenericParameter> genericParameters = inferredType.getGenericParameters();
 
@@ -1950,6 +1951,8 @@ public final class TypeAnalysis {
                 while (t.isWildcardType()) {
                     if (!t.hasExtendsBound() && i < genericParameters.size() && genericParameters.get(i).hasExtendsBound()) {
                         final TypeReference bound = genericParameters.get(i).getExtendsBound();
+                        // The erasure of a bound which names a type variable is not within the bound.
+                        selfBounded |= bound.containsGenericParameters();
                         t = bound.containsGenericParameters() ? MetadataHelper.eraseRecursive(bound) : bound;
                     }
                     else {
@@ -1998,6 +2001,13 @@ public final class TypeAnalysis {
 
                     typeArguments.set(i, t);
                 }
+            }
+
+            if (selfBounded) {
+                // There is no type argument to write, so the creation is raw.
+                expression.putUserData(AstKeys.TYPE_ARGUMENTS, null);
+
+                return MetadataHelper.erase(inferredType);
             }
 
             expression.putUserData(AstKeys.TYPE_ARGUMENTS, typeArguments);

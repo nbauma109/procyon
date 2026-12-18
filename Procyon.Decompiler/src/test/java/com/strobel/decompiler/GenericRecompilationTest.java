@@ -1195,4 +1195,28 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("r += i2;"));
         assertTrue(code, code.contains("return r + i;"));
     }
+
+    /** A raw creation of a class whose type variable is bounded by itself must stay free of type arguments which are out of bounds. */
+    @Test(timeout = 60000)
+    public void doesNotInventTypeArgumentsOutOfTheBoundsOfARawCreation() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Nat<T extends Comparable<T>> implements Comparator<Comparable<T>> {\n" +
+            "        @SuppressWarnings(\"unchecked\") public int compare(Comparable<T> a, Comparable<T> b) { return a.compareTo((T) b); }\n" +
+            "    }\n" +
+            "    @SuppressWarnings({\"unchecked\", \"rawtypes\"})\n" +
+            "    static int order(final Comparator<Comparable<?>> given, final Comparable<?> first, final Comparable<?> second) {\n" +
+            "        Comparator<Comparable<?>> c = given;\n" +
+            "        if (c == null) {\n" +
+            "            c = (Comparator<Comparable<?>>) new Nat();\n" +
+            "        }\n" +
+            "        return c.compare(first, second);\n" +
+            "    }\n" +
+            "    public static int run() { return order(null, \"a\", \"b\"); }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Nat<Comparable>"));
+    }
 }
