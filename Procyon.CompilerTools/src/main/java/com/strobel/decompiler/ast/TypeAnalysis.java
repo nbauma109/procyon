@@ -2038,15 +2038,34 @@ public final class TypeAnalysis {
         for (int i = erased.nextSetBit(0); i >= 0; i = erased.nextSetBit(i + 1)) {
             final TypeReference bound = TypeSubstitutionVisitor.instance().visit(parameters.get(i).getExtendsBound(), mappings);
 
-            final TypeReference argument = arguments.get(i);
-
-            // A raw type is a subtype of the parameterized ones, but it is not within the bound for the compiler.
-            if (MetadataHelper.isRawType(argument) && bound instanceof IGenericInstance || !MetadataHelper.isSubType(argument, bound)) {
+            if (!isWithinBound(arguments.get(i), bound)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /** Tells whether the argument satisfies the bound, or every component of it when the bound is an intersection. */
+    private static boolean isWithinBound(final TypeReference argument, final TypeReference bound) {
+        if (bound instanceof ICompoundType) {
+            final ICompoundType intersection = (ICompoundType) bound;
+
+            if (intersection.getBaseType() != null && !isWithinBound(argument, intersection.getBaseType())) {
+                return false;
+            }
+
+            for (final TypeReference component : intersection.getInterfaces()) {
+                if (!isWithinBound(argument, component)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // A raw type is a subtype of the parameterized ones, but it is not within the bound for the compiler.
+        return !(MetadataHelper.isRawType(argument) && bound instanceof IGenericInstance) && MetadataHelper.isSubType(argument, bound);
     }
 
     private TypeReference cleanTypeArguments(final TypeReference newType, final TypeReference alternateType) {

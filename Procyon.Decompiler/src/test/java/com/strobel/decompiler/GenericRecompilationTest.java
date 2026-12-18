@@ -1260,4 +1260,24 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("new Wrap<Number, Number>("));
     }
+
+    /** The raw erasure is not within an intersection bound either when one of its components is parameterized. */
+    @Test(timeout = 60000)
+    public void writesARawCreationWhenAComponentOfAnIntersectionBoundIsParameterized() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.Supplier;\n" +
+            "public class Sample {\n" +
+            "    static class Wrap<E, L extends ArrayList<E> & RandomAccess> implements Supplier<E> {\n" +
+            "        public E get() { return null; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<String> supplier = new Wrap<String, ArrayList<String>>();\n" +
+            "        return supplier.get() == null ? 1 : 2;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Wrap<String, ArrayList>"));
+    }
 }
