@@ -1280,4 +1280,27 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("Wrap<String, ArrayList>"));
     }
+
+    /** An intersection of interfaces has no class to check, and the parameterized interface is the one which rules out the raw erasure. */
+    @Test(timeout = 60000)
+    public void writesARawCreationWhenAnInterfaceOfAnIntersectionBoundIsParameterized() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.function.Supplier;\n" +
+            "public class Sample {\n" +
+            "    static class Task implements Runnable, Comparable<String> {\n" +
+            "        public void run() { }\n" +
+            "        public int compareTo(String other) { return 0; }\n" +
+            "    }\n" +
+            "    static class Wrap<E, L extends Runnable & Comparable<E>> implements Supplier<E> {\n" +
+            "        public E get() { return null; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<String> supplier = new Wrap<String, Task>();\n" +
+            "        return supplier.get() == null ? 1 : 2;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Wrap<String, Runnable>"));
+    }
 }
