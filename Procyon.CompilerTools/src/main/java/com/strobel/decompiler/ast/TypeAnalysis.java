@@ -1951,8 +1951,8 @@ public final class TypeAnalysis {
                 while (t.isWildcardType()) {
                     if (!t.hasExtendsBound() && i < genericParameters.size() && genericParameters.get(i).hasExtendsBound()) {
                         final TypeReference bound = genericParameters.get(i).getExtendsBound();
-                        // The erasure of a bound which names a type variable is not within the bound.
-                        selfBounded |= bound.containsGenericParameters();
+                        // The erasure of a bound which names the variable itself is not within the bound.
+                        selfBounded |= mentionsVariable(bound, genericParameters.get(i));
                         t = bound.containsGenericParameters() ? MetadataHelper.eraseRecursive(bound) : bound;
                     }
                     else {
@@ -2018,6 +2018,28 @@ public final class TypeAnalysis {
         }
 
         return inferredType;
+    }
+
+    /** Tells whether the type has the type variable among its type arguments or bounds, at any depth. */
+    private static boolean mentionsVariable(final TypeReference type, final GenericParameter variable) {
+        if (type.isGenericParameter()) {
+            return MetadataHelper.isSameType(type, variable);
+        }
+
+        if (type.isWildcardType()) {
+            return type.hasExtendsBound() && mentionsVariable(type.getExtendsBound(), variable) ||
+                   type.hasSuperBound() && mentionsVariable(type.getSuperBound(), variable);
+        }
+
+        if (type instanceof IGenericInstance) {
+            for (final TypeReference argument : ((IGenericInstance) type).getTypeArguments()) {
+                if (mentionsVariable(argument, variable)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private TypeReference cleanTypeArguments(final TypeReference newType, final TypeReference alternateType) {
