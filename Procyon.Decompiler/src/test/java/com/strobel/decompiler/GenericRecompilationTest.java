@@ -1195,4 +1195,112 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("r += i2;"));
         assertTrue(code, code.contains("return r + i;"));
     }
+
+    /** A raw creation of a class whose type variable is bounded by itself must stay free of type arguments which are out of bounds. */
+    @Test(timeout = 60000)
+    public void doesNotInventTypeArgumentsOutOfTheBoundsOfARawCreation() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Nat<T extends Comparable<T>> implements Comparator<Comparable<T>> {\n" +
+            "        @SuppressWarnings(\"unchecked\") public int compare(Comparable<T> a, Comparable<T> b) { return a.compareTo((T) b); }\n" +
+            "    }\n" +
+            "    @SuppressWarnings({\"unchecked\", \"rawtypes\"})\n" +
+            "    static int order(final Comparator<Comparable<?>> given, final Comparable<?> first, final Comparable<?> second) {\n" +
+            "        Comparator<Comparable<?>> c = given;\n" +
+            "        if (c == null) {\n" +
+            "            c = (Comparator<Comparable<?>>) new Nat();\n" +
+            "        }\n" +
+            "        return c.compare(first, second);\n" +
+            "    }\n" +
+            "    public static int run() { return order(null, \"a\", \"b\"); }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Nat<Comparable>"));
+    }
+
+    /** The erasure of a bound which names another variable, as in {@code L extends List<E>}, is not within the bound either. */
+    @Test(timeout = 60000)
+    public void writesARawCreationWhenTheBoundNamesAnotherTypeVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.Supplier;\n" +
+            "public class Sample {\n" +
+            "    static class Wrap<E, L extends List<E>> implements Supplier<List<?>> {\n" +
+            "        public List<?> get() { return new ArrayList<Object>(); }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<List<?>> supplier = new Wrap<String, ArrayList<String>>();\n" +
+            "        return supplier.get().size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Wrap<String, List>"));
+    }
+
+    /** The erasure of the bound of a variable which names another variable may be within the bound, and then it stays a type argument. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeArgumentsWhenTheErasedBoundIsWithinTheBound() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    static class Wrap<E extends Number, L extends E> implements Supplier<E> {\n" +
+            "        private final Function<E, Integer> function;\n" +
+            "        Wrap(final Function<E, Integer> function) { this.function = function; }\n" +
+            "        public E get() { return null; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<Number> supplier = new Wrap<Number, Integer>(n -> n.intValue() + 1);\n" +
+            "        return supplier == null ? 1 : 2;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("new Wrap<Number, Number>("));
+    }
+
+    /** The raw erasure is not within an intersection bound either when one of its components is parameterized. */
+    @Test(timeout = 60000)
+    public void writesARawCreationWhenAComponentOfAnIntersectionBoundIsParameterized() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.Supplier;\n" +
+            "public class Sample {\n" +
+            "    static class Wrap<E, L extends ArrayList<E> & RandomAccess> implements Supplier<E> {\n" +
+            "        public E get() { return null; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<String> supplier = new Wrap<String, ArrayList<String>>();\n" +
+            "        return supplier.get() == null ? 1 : 2;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Wrap<String, ArrayList>"));
+    }
+
+    /** An intersection of interfaces has no class to check, and the parameterized interface is the one which rules out the raw erasure. */
+    @Test(timeout = 60000)
+    public void writesARawCreationWhenAnInterfaceOfAnIntersectionBoundIsParameterized() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.function.Supplier;\n" +
+            "public class Sample {\n" +
+            "    static class Task implements Runnable, Comparable<String> {\n" +
+            "        public void run() { }\n" +
+            "        public int compareTo(String other) { return 0; }\n" +
+            "    }\n" +
+            "    static class Wrap<E, L extends Runnable & Comparable<E>> implements Supplier<E> {\n" +
+            "        public E get() { return null; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<String> supplier = new Wrap<String, Task>();\n" +
+            "        return supplier.get() == null ? 1 : 2;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Wrap<String, Runnable>"));
+    }
 }

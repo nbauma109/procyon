@@ -1941,6 +1941,7 @@ public final class TypeAnalysis {
 
         if (inferredType instanceof IGenericInstance) {
             boolean typeArgumentsChanged = false;
+            final BitSet erased = new BitSet();
             List<TypeReference> typeArguments = ((IGenericInstance) inferredType).getTypeArguments();
             final List<GenericParameter> genericParameters = inferredType.getGenericParameters();
 
@@ -1950,6 +1951,7 @@ public final class TypeAnalysis {
                 while (t.isWildcardType()) {
                     if (!t.hasExtendsBound() && i < genericParameters.size() && genericParameters.get(i).hasExtendsBound()) {
                         final TypeReference bound = genericParameters.get(i).getExtendsBound();
+                        erased.set(i, bound.containsGenericParameters());
                         t = bound.containsGenericParameters() ? MetadataHelper.eraseRecursive(bound) : bound;
                     }
                     else {
@@ -2000,6 +2002,13 @@ public final class TypeAnalysis {
                 }
             }
 
+            if (!erased.isEmpty() && !isWithinBounds(genericParameters, typeArguments, erased)) {
+                // There is no type argument to write, so the creation is raw.
+                expression.putUserData(AstKeys.TYPE_ARGUMENTS, null);
+
+                return MetadataHelper.erase(inferredType);
+            }
+
             expression.putUserData(AstKeys.TYPE_ARGUMENTS, typeArguments);
 
             if (typeArgumentsChanged) {
@@ -2008,6 +2017,44 @@ public final class TypeAnalysis {
         }
 
         return inferredType;
+    }
+
+    /**
+     * Tells whether the type arguments which stand for an erased bound satisfy the bound once the type variables
+     * which it names are replaced by their arguments: {@code Number} does for {@code L extends E} with
+     * {@code E} being {@code Number}, and the raw {@code Comparable} does not for {@code T extends Comparable<T>}.
+     */
+    private static boolean isWithinBounds(
+        final List<GenericParameter> parameters,
+        final List<TypeReference> arguments,
+        final BitSet erased) {
+
+        final Map<TypeReference, TypeReference> mappings = new HashMap<>();
+
+        for (int i = 0; i < arguments.size(); i++) {
+            mappings.put(parameters.get(i), arguments.get(i));
+        }
+
+        for (int i = erased.nextSetBit(0); i >= 0; i = erased.nextSetBit(i + 1)) {
+            final TypeReference bound = TypeSubstitutionVisitor.instance().visit(parameters.get(i).getExtendsBound(), mappings);
+
+            if (!isWithinBound(arguments.get(i), bound)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Tells whether the argument satisfies the bound.  The erasure of an intersection is its first component, which
+     * does not satisfy the others once they are parameterized, so an intersection is taken as not satisfied.
+     */
+    private static boolean isWithinBound(final TypeReference argument, final TypeReference bound) {
+        // A raw type is a subtype of the parameterized ones, but it is not within the bound for the compiler.
+        return !(bound instanceof ICompoundType) &&
+               !(MetadataHelper.isRawType(argument) && bound instanceof IGenericInstance) &&
+               MetadataHelper.isSubType(argument, bound);
     }
 
     private TypeReference cleanTypeArguments(final TypeReference newType, final TypeReference alternateType) {
