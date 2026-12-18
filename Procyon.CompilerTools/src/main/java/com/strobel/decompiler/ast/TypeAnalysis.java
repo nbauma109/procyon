@@ -2031,7 +2031,7 @@ public final class TypeAnalysis {
 
         final Map<TypeReference, TypeReference> mappings = new HashMap<>();
 
-        for (int i = 0; i < arguments.size() && i < parameters.size(); i++) {
+        for (int i = 0; i < arguments.size(); i++) {
             mappings.put(parameters.get(i), arguments.get(i));
         }
 
@@ -2046,26 +2046,15 @@ public final class TypeAnalysis {
         return true;
     }
 
-    /** Tells whether the argument satisfies the bound, or every component of it when the bound is an intersection. */
+    /**
+     * Tells whether the argument satisfies the bound.  The erasure of an intersection is its first component, which
+     * does not satisfy the others once they are parameterized, so an intersection is taken as not satisfied.
+     */
     private static boolean isWithinBound(final TypeReference argument, final TypeReference bound) {
-        if (bound instanceof ICompoundType) {
-            final ICompoundType intersection = (ICompoundType) bound;
-
-            if (intersection.getBaseType() != null && !isWithinBound(argument, intersection.getBaseType())) {
-                return false;
-            }
-
-            for (final TypeReference component : intersection.getInterfaces()) {
-                if (!isWithinBound(argument, component)) {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
         // A raw type is a subtype of the parameterized ones, but it is not within the bound for the compiler.
-        return !(MetadataHelper.isRawType(argument) && bound instanceof IGenericInstance) && MetadataHelper.isSubType(argument, bound);
+        return !(bound instanceof ICompoundType) &&
+               !(MetadataHelper.isRawType(argument) && bound instanceof IGenericInstance) &&
+               MetadataHelper.isSubType(argument, bound);
     }
 
     private TypeReference cleanTypeArguments(final TypeReference newType, final TypeReference alternateType) {
