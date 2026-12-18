@@ -237,7 +237,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         while (true) {
             final Statement s = iteratorSites[0];
 
-            if (s != null && !s.isNull() && s.isEmbeddable() && isSimpleIterator(s)/* && areCorrelated(condition, s)*/) {
+            if (s != null && !s.isNull() && s.isEmbeddable() && isSimpleIterator(s) && !namesVariableOfBody(s, body)/* && areCorrelated(condition, s)*/) {
                 for (int i = 1; i < iteratorSites.length; i++) {
                     final Statement o = iteratorSites[i];
 
@@ -399,6 +399,53 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                node instanceof SynchronizedStatement ||
                node instanceof IfElseStatement ||
                node instanceof SwitchSection;
+    }
+
+    /**
+     * Tells whether the statement names a variable which only the body of the loop assigns.  The variable is declared
+     * in the body, where the update of a {@code for} loop does not see it, and moving its declaration out of the
+     * loop would keep a lambda from capturing it.
+     */
+    private static boolean namesVariableOfBody(final Statement statement, final AstNode body) {
+        // The method which holds the loop: the parameters of the other methods, as those of a lambda, are other variables.
+        final EntityDeclaration method = body.getParent(EntityDeclaration.class);
+        final AstNode root = method != null ? method : body;
+
+        for (final AstNode node : statement.getDescendants()) {
+            if (node instanceof IdentifierExpression) {
+                final String name = ((IdentifierExpression) node).getIdentifier();
+                final int inBody = countAssignments(body, name);
+
+                if (inBody > 0 && inBody == countAssignments(root, name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** Counts what gives a value to the variable: assignments, declarations with an initializer and parameters. */
+    private static int countAssignments(final AstNode node, final String name) {
+        int count = 0;
+
+        for (final AstNode descendant : node.getDescendantsAndSelf()) {
+            if (descendant instanceof AssignmentExpression) {
+                final Expression left = descendant.getChildByRole(AssignmentExpression.LEFT_ROLE);
+
+                if (left instanceof IdentifierExpression && name.equals(((IdentifierExpression) left).getIdentifier())) {
+                    count++;
+                }
+            }
+            else if (descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName()) && !((VariableInitializer) descendant).getInitializer().isNull()) {
+                count++;
+            }
+            else if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())) {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private static boolean isSimpleIterator(final Statement statement) {

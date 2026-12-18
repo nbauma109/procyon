@@ -1303,4 +1303,30 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("Wrap<String, Runnable>"));
     }
+
+    /** A variable of the body of a loop is not in scope in the update of a for loop, and a lambda may capture only an effectively final one. */
+    @Test(timeout = 60000)
+    public void keepsAWhileLoopWhoseLastStatementUsesAVariableOfItsBody() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static int run() {\n" +
+            "        final PriorityQueue<int[]> edges = new PriorityQueue<int[]>((a, b) -> a[0] - b[0]);\n" +
+            "        edges.add(new int[] {3, 1});\n" +
+            "        edges.add(new int[] {1, 2});\n" +
+            "        edges.add(new int[] {2, 3});\n" +
+            "        final int[] total = new int[1];\n" +
+            "        int connected = 0;\n" +
+            "        while (connected != 3 && !edges.isEmpty()) {\n" +
+            "            final int[] edge = edges.poll();\n" +
+            "            Arrays.asList(1, 2).forEach(i -> total[0] += edge[0] + i);\n" +
+            "            connected = connected + edge[1];\n" +
+            "        }\n" +
+            "        return total[0] + connected;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("for ("));
+    }
 }
