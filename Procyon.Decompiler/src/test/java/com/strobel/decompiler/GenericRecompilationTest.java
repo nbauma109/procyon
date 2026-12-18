@@ -1219,4 +1219,24 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("Nat<Comparable>"));
     }
+
+    /** The erasure of a bound which names another variable, as in {@code L extends List<E>}, is not within the bound either. */
+    @Test(timeout = 60000)
+    public void writesARawCreationWhenTheBoundNamesAnotherTypeVariable() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.Supplier;\n" +
+            "public class Sample {\n" +
+            "    static class Wrap<E, L extends List<E>> implements Supplier<List<?>> {\n" +
+            "        public List<?> get() { return new ArrayList<Object>(); }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<List<?>> supplier = new Wrap<String, ArrayList<String>>();\n" +
+            "        return supplier.get().size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Wrap<String, List>"));
+    }
 }
