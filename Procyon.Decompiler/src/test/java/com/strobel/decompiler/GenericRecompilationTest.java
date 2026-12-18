@@ -1239,4 +1239,25 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("Wrap<String, List>"));
     }
+
+    /** The erasure of the bound of a variable which names another variable may be within the bound, and then it stays a type argument. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeArgumentsWhenTheErasedBoundIsWithinTheBound() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    static class Wrap<E extends Number, L extends E> implements Supplier<E> {\n" +
+            "        private final Function<E, Integer> function;\n" +
+            "        Wrap(final Function<E, Integer> function) { this.function = function; }\n" +
+            "        public E get() { return null; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Supplier<Number> supplier = new Wrap<Number, Integer>(n -> n.intValue() + 1);\n" +
+            "        return supplier == null ? 1 : 2;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("new Wrap<Number, Number>("));
+    }
 }
