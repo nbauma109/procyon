@@ -135,7 +135,7 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
         final TypeReference declaring = MetadataHelper.asSuper(method.getDeclaringType(), type);
 
         // The call was typed by the cast, but the receiver only gives what its type arguments say: {@code (Constant) entries.get(i)} on a List<Entry>.
-        return declaring instanceof IGenericInstance && !isSatisfiedBy(castType, ((IGenericInstance) declaring).getTypeArguments().get(variable.getPosition()));
+        return declaring instanceof IGenericInstance && isDowncastFrom(castType, ((IGenericInstance) declaring).getTypeArguments().get(variable.getPosition()));
     }
 
     private static boolean isLambdaParameter(final Expression expression) {
@@ -169,7 +169,9 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
         return result;
     }
 
-    private static boolean isSatisfiedBy(final TypeReference castType, final TypeReference argument) {
-        return !"java/lang/Object".equals(argument.getInternalName()) && MetadataHelper.isAssignableFrom(castType, argument);
+    /** Tells whether the cast narrows what the receiver returns: to a subtype of the type argument, or from an Object. */
+    private static boolean isDowncastFrom(final TypeReference castType, final TypeReference argument) {
+        return "java/lang/Object".equals(argument.getInternalName()) ||
+               !MetadataHelper.isAssignableFrom(castType, argument) && MetadataHelper.isAssignableFrom(argument, castType);
     }
 }

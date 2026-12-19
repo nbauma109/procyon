@@ -1543,4 +1543,32 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("Two"));
     }
+
+    /** A cast to a type which the type argument of the receiver has no relation to is not a narrowing, and stays out. */
+    @Test(timeout = 60000)
+    public void doesNotKeepACastBetweenUnrelatedTypeArguments() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.io.IOException;\n" +
+            "import java.util.*;\n" +
+            "import java.util.concurrent.atomic.AtomicReference;\n" +
+            "import java.util.function.BiFunction;\n" +
+            "import java.util.stream.Stream;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings({\"unchecked\", \"rawtypes\"})\n" +
+            "    public static int run() {\n" +
+            "        final AtomicReference<List<IOException>> causeList = new AtomicReference<List<IOException>>();\n" +
+            "        final BiFunction<Integer, IOException, IOException> exSupplier = (i, e) -> e;\n" +
+            "        Stream.of(\"a\", \"b\").forEach(e -> {\n" +
+            "            if (causeList.get() == null) {\n" +
+            "                causeList.set(new ArrayList());\n" +
+            "            }\n" +
+            "            causeList.get().add(exSupplier.apply(1, new IOException(e)));\n" +
+            "        });\n" +
+            "        return causeList.get().size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(List<Object>)"));
+    }
 }
