@@ -715,7 +715,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         for (int i = 0; i < parameters.size(); i++) {
             final int position = typeParams.indexOf(given.get(i).getParameterType());
-            final TypeReference actual = position >= 0 ? boundOf(typeArgs.get(position)) : null;
+            final TypeReference known = position >= 0 ? typeArgs.get(position) : null;
+            final TypeReference actual = known != null ? boundOf(known) : null;
 
             if (actual != null) {
                 matchTypeArguments(parameters.get(i).getParameterType(), actual, arguments);
@@ -727,7 +728,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         for (final GenericParameter variable : constructed.getGenericParameters()) {
             final TypeReference argument = arguments.get(variable);
 
-            if (argument == null) {
+            // A variable which two parameters give different types is not found.
+            if (argument == null || argument == BuiltinTypes.Null) {
                 return null;
             }
 
@@ -752,7 +754,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     /** Learns what the type variables of a declared parameter stand for from the type of the argument: Collection of E from a List of String. */
     private static void matchTypeArguments(final TypeReference declared, final TypeReference actual, final Map<TypeReference, TypeReference> arguments) {
         if (declared.isGenericParameter()) {
-            arguments.putIfAbsent(declared, actual);
+            arguments.merge(declared, actual, (first, second) -> MetadataHelper.isSameType(first, second) ? first : BuiltinTypes.Null);
             return;
         }
 

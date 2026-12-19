@@ -1316,6 +1316,10 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "        edges.add(new int[] {1, 2});\n" +
             "        edges.add(new int[] {2, 3});\n" +
             "        final int[] total = new int[1];\n" +
+            "        {\n" +
+            "            final int[] edge = { 9 };\n" +
+            "            total[0] += edge[0];\n" +
+            "        }\n" +
             "        int connected = 0;\n" +
             "        while (connected != 3 && !edges.isEmpty()) {\n" +
             "            final int[] edge = edges.poll();\n" +
@@ -1359,7 +1363,9 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
 
-        assertTrue(code, code.contains("PrivilegedAction"));
+        // Every one of the four calls states the interface which the source chose.
+        assertEquals(code, 4, code.split("doPrivileged\\(\\(PrivilegedAction<", -1).length - 1);
+        assertFalse(code, code.contains("PrivilegedExceptionAction"));
     }
 
     /** Boxing an int into a Long goes through a widening to long, which a cast to the wrapper alone does not do. */
@@ -1497,5 +1503,45 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "-g", "--compiler-target", "1.7");
 
         assertTrue(code, code.contains("new Function<Map<String, Integer>, HashMap<String, Integer>>()"));
+    }
+
+    /** A lambda whose body is a call fits an interface which returns nothing as well as one which returns a value. */
+    @Test(timeout = 60000)
+    public void castsALambdaWhichFitsTwoInterfacesWithoutTypeArguments() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Task { void perform(); }\n" +
+            "    interface Job { int perform(); }\n" +
+            "    static int count;\n" +
+            "    static int work() { return ++count; }\n" +
+            "    static String exec(final Task task) { task.perform(); return \"task\"; }\n" +
+            "    static String exec(final Job job) { return \"job\" + job.perform(); }\n" +
+            "    public static String run() { return exec((Task) () -> work()) + exec((Job) () -> work()); }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("(Task)") && code.contains("(Job)"));
+    }
+
+    /** A variable which two parameters of the constructor give different types has no type argument to write. */
+    @Test(timeout = 60000)
+    public void givesUpWhereTwoParametersGiveOneVariableDifferentTypes() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    static final class Two<E> { Two(final Collection<? extends E> first, final Collection<? extends E> second) { } }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final List<String>[] strings = new List[] { Arrays.asList(\"a\") };\n" +
+            "    long both() {\n" +
+            "        final BiFunction<List<String>, List<Integer>, Two<?>> make = Two::new;\n" +
+            "        return Stream.of(strings).map(list -> make.apply(list, Arrays.asList(1))).count();\n" +
+            "    }\n" +
+            "    public static long run() { return new Sample().both(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("Two"));
     }
 }

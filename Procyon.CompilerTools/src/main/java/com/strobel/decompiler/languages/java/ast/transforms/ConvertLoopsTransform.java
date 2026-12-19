@@ -402,21 +402,16 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
     }
 
     /**
-     * Tells whether the statement names a variable which only the body of the loop assigns.  The variable is declared
+     * Tells whether the statement names a variable which only the body of the loop gives a value to.  The variable is declared
      * in the body, where the update of a {@code for} loop does not see it, and moving its declaration out of the
      * loop would keep a lambda from capturing it.
      */
     private static boolean namesVariableOfBody(final Statement statement, final AstNode body) {
-        // The method which holds the loop: the parameters of the other methods, as those of a lambda, are other variables.
-        final EntityDeclaration method = body.getParent(EntityDeclaration.class);
-        final AstNode root = method != null ? method : body;
-
         for (final AstNode node : statement.getDescendants()) {
             if (node instanceof IdentifierExpression) {
                 final String name = ((IdentifierExpression) node).getIdentifier();
-                final int inBody = countAssignments(body, name);
 
-                if (inBody > 0 && inBody == countAssignments(root, name)) {
+                if (assignsWithin(body, name) && !isGivenValueBefore(body.getParent(), name)) {
                     return true;
                 }
             }
@@ -425,27 +420,66 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         return false;
     }
 
-    /** Counts what gives a value to the variable: assignments, declarations with an initializer and parameters. */
-    private static int countAssignments(final AstNode node, final String name) {
-        int count = 0;
+    private static boolean assignsWithin(final AstNode node, final String name) {
+        for (final AstNode descendant : node.getDescendants()) {
+            if (descendant instanceof AssignmentExpression && isNamed(descendant.getChildByRole(AssignmentExpression.LEFT_ROLE), name) ||
+                descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName()) &&
+                !((VariableInitializer) descendant).getInitializer().isNull()) {
 
-        for (final AstNode descendant : node.getDescendantsAndSelf()) {
-            if (descendant instanceof AssignmentExpression) {
-                final Expression left = descendant.getChildByRole(AssignmentExpression.LEFT_ROLE);
-
-                if (left instanceof IdentifierExpression && name.equals(((IdentifierExpression) left).getIdentifier())) {
-                    count++;
-                }
-            }
-            else if (descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName()) && !((VariableInitializer) descendant).getInitializer().isNull()) {
-                count++;
-            }
-            else if (descendant instanceof ParameterDeclaration && name.equals(((ParameterDeclaration) descendant).getName())) {
-                count++;
+                return true;
             }
         }
 
-        return count;
+        return false;
+    }
+
+    /**
+     * Tells whether the variable has a value where the loop starts: by a parameter, or by a statement of the block of the loop, or of
+     * a block around it, which comes before it.  What other blocks assign to a variable of the same name is another variable.
+     */
+    private static boolean isGivenValueBefore(final AstNode loop, final String name) {
+        for (AstNode node = loop; node != null; node = node.getParent()) {
+            if (node instanceof EntityDeclaration && declaresParameter(node, name) || node instanceof LambdaExpression && declaresParameter(node, name)) {
+                return true;
+            }
+
+            for (AstNode previous = node.getPreviousSibling(); previous != null; previous = previous.getPreviousSibling()) {
+                if (givesValue(previous, name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean declaresParameter(final AstNode node, final String name) {
+        for (final ParameterDeclaration parameter : node.getChildrenByRole(Roles.PARAMETER)) {
+            if (name.equals(parameter.getName())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean givesValue(final AstNode statement, final String name) {
+        if (statement instanceof VariableDeclarationStatement) {
+            for (final VariableInitializer variable : ((VariableDeclarationStatement) statement).getVariables()) {
+                // A declaration alone gives no value.
+                if (name.equals(variable.getName()) && !variable.getInitializer().isNull()) {
+                    return true;
+                }
+            }
+        }
+
+        return statement instanceof ExpressionStatement &&
+               statement.getChildByRole(Roles.EXPRESSION) instanceof AssignmentExpression &&
+               isNamed(statement.getChildByRole(Roles.EXPRESSION).getChildByRole(AssignmentExpression.LEFT_ROLE), name);
+    }
+
+    private static boolean isNamed(final AstNode expression, final String name) {
+        return expression instanceof IdentifierExpression && name.equals(((IdentifierExpression) expression).getIdentifier());
     }
 
     private static boolean isSimpleIterator(final Statement statement) {

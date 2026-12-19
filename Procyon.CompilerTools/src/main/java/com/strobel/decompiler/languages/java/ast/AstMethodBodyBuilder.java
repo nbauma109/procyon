@@ -3158,7 +3158,7 @@ public class AstMethodBodyBuilder {
 
             final boolean castsMethodReference =
                 (argument instanceof MethodGroupExpression || isLambdaWithKnownTarget(argument, parameters.get(i).getParameterType())) &&
-                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression);
+                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression ? (LambdaExpression) argument : null);
 
             if (castsMethodReference) {
                 // The compiler cannot choose between functional interfaces by a method reference or a lambda alone.
@@ -3292,7 +3292,12 @@ public class AstMethodBodyBuilder {
     /** Tells whether the value of a lambda is another lambda, as in {@code () -> () -> work()}. */
     private static boolean returnsLambda(final LambdaExpression lambda) {
         return lambda.getBody() instanceof LambdaExpression ||
-               any(lambda.getBody().getDescendants(), d -> d instanceof ReturnStatement && ((ReturnStatement) d).getExpression() instanceof LambdaExpression);
+               any(
+                   lambda.getBody().getDescendants(),
+                   d -> d instanceof ReturnStatement &&
+                        ((ReturnStatement) d).getExpression() instanceof LambdaExpression &&
+                        d.getParent(LambdaExpression.class) == lambda
+               );
     }
 
     /**
@@ -3324,7 +3329,14 @@ public class AstMethodBodyBuilder {
     }
 
     private static boolean hasKnownArguments(final TypeReference type, final LambdaExpression lambda) {
-        return type instanceof IGenericInstance &&
+        if (type != null && !(type instanceof IGenericInstance)) {
+            // An interface without type arguments, such as Runnable, is all there is to know.
+            final TypeDefinition resolved = type.resolve();
+
+            return resolved != null && resolved.getGenericParameters().isEmpty();
+        }
+
+        return type != null &&
                !any(
                    ((IGenericInstance) type).getTypeArguments(),
                    t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() ||
@@ -3340,7 +3352,7 @@ public class AstMethodBodyBuilder {
         final MethodReference method,
         final int position,
         final TypeReference parameterType,
-        final boolean lambda) {
+        final LambdaExpression lambda) {
 
         final TypeDefinition resolved = parameterType.resolve();
 
@@ -3366,8 +3378,10 @@ public class AstMethodBodyBuilder {
                        !MetadataHelper.isAssignableFrom(otherType, parameterType) &&
                        !MetadataHelper.isAssignableFrom(parameterType, otherType) &&
                        sameShape(functionalMethod(resolved), functionalMethod(resolvedOther)) &&
-                       // A lambda is compatible with an interface by the number of its parameters and by returning a value or not.
-                       (!lambda || returnsValue(functionalMethod(resolved)) == returnsValue(functionalMethod(resolvedOther)));
+                       // A lambda is compatible with an interface by the number of its parameters and by returning a value or not,
+                       // and the call of a method, which is a statement as well as a value, is compatible with both.
+                       (lambda == null || isStatementExpression(lambda.getBody()) ||
+                        returnsValue(functionalMethod(resolved)) == returnsValue(functionalMethod(resolvedOther)));
             }
         );
     }
@@ -3458,6 +3472,27 @@ public class AstMethodBodyBuilder {
     }
 
     /** Tells whether a method reference may fit both functional methods: those take as many arguments (one which returns a value also fits a function which returns nothing). */
+    /** Tells whether the body of a lambda is only a call, an assignment or a creation, which is printed as an expression whatever the interface returns. */
+    private static boolean isStatementExpression(final AstNode body) {
+        final AstNode expression = singleExpressionOf(body);
+
+        return expression instanceof InvocationExpression || expression instanceof AssignmentExpression || expression instanceof ObjectCreationExpression;
+    }
+
+    private static AstNode singleExpressionOf(final AstNode body) {
+        if (!(body instanceof BlockStatement) || ((BlockStatement) body).getStatements().size() != 1) {
+            return body;
+        }
+
+        final Statement only = ((BlockStatement) body).getStatements().firstOrNullObject();
+
+        if (only instanceof ReturnStatement) {
+            return ((ReturnStatement) only).getExpression();
+        }
+
+        return only instanceof ExpressionStatement ? ((ExpressionStatement) only).getExpression() : only;
+    }
+
     private static boolean returnsValue(final MethodDefinition method) {
         return method.getReturnType().getSimpleType() != JvmType.Void;
     }
