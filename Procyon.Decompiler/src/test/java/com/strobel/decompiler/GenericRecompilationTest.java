@@ -1341,7 +1341,12 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "        final String viaBlock = AccessController.doPrivileged((PrivilegedAction<String>) () -> {\n" +
             "            return viaAction + \"b\";\n" +
             "        });\n" +
-            "        return viaBlock;\n" +
+            "        final java.util.SortedMap<String, String> map = AccessController.doPrivileged((PrivilegedAction<java.util.SortedMap<String, String>>) () -> {\n" +
+            "            final java.util.TreeMap<String, String> tree = new java.util.TreeMap<String, String>();\n" +
+            "            tree.put(viaBlock, viaAction);\n" +
+            "            return tree;\n" +
+            "        });\n" +
+            "        return viaBlock + map.size();\n" +
             "    }\n" +
             "}\n",
             "-g");

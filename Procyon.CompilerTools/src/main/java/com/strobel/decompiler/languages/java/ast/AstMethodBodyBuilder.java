@@ -3157,8 +3157,8 @@ public class AstMethodBodyBuilder {
             final Expression argument = arguments.get(i);
 
             final boolean castsMethodReference =
-                (argument instanceof MethodGroupExpression || argument instanceof LambdaExpression && !returnsLambda((LambdaExpression) argument)) &&
-                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType());
+                (argument instanceof MethodGroupExpression || isLambdaWithKnownTarget(argument)) &&
+                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression);
 
             if (castsMethodReference) {
                 // The compiler cannot choose between functional interfaces by a method reference or a lambda alone.
@@ -3286,9 +3286,28 @@ public class AstMethodBodyBuilder {
         );
     }
 
-    /** Tells whether a lambda has another in its body, whose own casts already tell the overloads apart. */
+    /** Tells whether the value of a lambda is another lambda, as in {@code () -> () -> work()}. */
     private static boolean returnsLambda(final LambdaExpression lambda) {
-        return any(lambda.getDescendants(), LambdaExpression.class::isInstance);
+        return lambda.getBody() instanceof LambdaExpression ||
+               any(lambda.getBody().getDescendants(), d -> d instanceof ReturnStatement && ((ReturnStatement) d).getExpression() instanceof LambdaExpression);
+    }
+
+    /**
+     * Tells whether a lambda is made for a functional interface whose type arguments are all known, whose body is not another lambda
+     * (whose own casts already tell the overloads apart): casting it to anything less would change what the compiler infers.
+     */
+    private static boolean isLambdaWithKnownTarget(final Expression argument) {
+        if (!(argument instanceof LambdaExpression) || returnsLambda((LambdaExpression) argument)) {
+            return false;
+        }
+
+        final TypeReference target = argument.getUserData(Keys.TYPE_REFERENCE);
+
+        return target instanceof IGenericInstance &&
+               !any(
+                   ((IGenericInstance) target).getTypeArguments(),
+                   t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() || BuiltinTypes.Object.isEquivalentTo(t)
+               );
     }
 
     /** The functional interface a lambda was made for, which has the type arguments the parameter of the method lacks, or the parameter type. */
@@ -3302,7 +3321,12 @@ public class AstMethodBodyBuilder {
      * Tells whether another overload takes a different functional interface at a position, so that a
      * method reference passed there is ambiguous without a cast: {@code each(consumer::accept)}.
      */
-    private boolean competesWithFunctionalOverload(final MethodReference method, final int position, final TypeReference parameterType) {
+    private boolean competesWithFunctionalOverload(
+        final MethodReference method,
+        final int position,
+        final TypeReference parameterType,
+        final boolean lambda) {
+
         final TypeDefinition resolved = parameterType.resolve();
 
         if (method == null || resolved == null || !resolved.isInterface() || !isOverloaded(method)) {
@@ -3323,7 +3347,9 @@ public class AstMethodBodyBuilder {
                        resolvedOther.isInterface() &&
                        !MetadataHelper.isAssignableFrom(otherType, parameterType) &&
                        !MetadataHelper.isAssignableFrom(parameterType, otherType) &&
-                       sameShape(functionalMethod(resolved), functionalMethod(resolvedOther));
+                       sameShape(functionalMethod(resolved), functionalMethod(resolvedOther)) &&
+                       // A lambda is compatible with an interface by the number of its parameters and by returning a value or not.
+                       (!lambda || returnsValue(functionalMethod(resolved)) == returnsValue(functionalMethod(resolvedOther)));
             }
         );
     }
@@ -3414,6 +3440,10 @@ public class AstMethodBodyBuilder {
     }
 
     /** Tells whether a method reference may fit both functional methods: those take as many arguments (one which returns a value also fits a function which returns nothing). */
+    private static boolean returnsValue(final MethodDefinition method) {
+        return method.getReturnType().getSimpleType() != JvmType.Void;
+    }
+
     private static boolean sameShape(final MethodDefinition first, final MethodDefinition second) {
         return first != null &&
                second != null &&
