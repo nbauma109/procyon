@@ -3157,7 +3157,7 @@ public class AstMethodBodyBuilder {
             final Expression argument = arguments.get(i);
 
             final boolean castsMethodReference =
-                (argument instanceof MethodGroupExpression || argument instanceof LambdaExpression) &&
+                (argument instanceof MethodGroupExpression || argument instanceof LambdaExpression && !returnsLambda((LambdaExpression) argument)) &&
                 competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType());
 
             if (castsMethodReference) {
@@ -3227,6 +3227,7 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
+                     !leavesResultUnknown(argument, pType) &&
                      !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver, argumentTypes)) {
 
                 arguments.set(
@@ -3258,6 +3259,36 @@ public class AstMethodBodyBuilder {
         }
 
         return arguments.subList(first, last + 1);
+    }
+
+    /**
+     * Tells whether casting a constructor reference of a generic class to the parameter type would give the compiler no result type: javac takes
+     * {@code Function<? super T, ?>} as a function to Object, and what the call collects is then typed by that.
+     */
+    private static boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
+        if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance)) {
+            return false;
+        }
+
+        // The type arguments of a generic class, as in ArrayList::new, come from the target; the result of other references is what the cast tells.
+        final MemberReference referenced = argument.getUserData(Keys.MEMBER_REFERENCE);
+        final TypeDefinition declaring = referenced instanceof MethodReference && ((MethodReference) referenced).isConstructor()
+                                         ? referenced.getDeclaringType().resolve()
+                                         : null;
+
+        if (declaring == null || !declaring.isGenericDefinition()) {
+            return false;
+        }
+
+        return any(
+            ((IGenericInstance) parameterType).getTypeArguments(),
+            t -> t.isWildcardType() && !t.hasExtendsBound() && !t.hasSuperBound()
+        );
+    }
+
+    /** Tells whether a lambda has another in its body, whose own casts already tell the overloads apart. */
+    private static boolean returnsLambda(final LambdaExpression lambda) {
+        return any(lambda.getDescendants(), LambdaExpression.class::isInstance);
     }
 
     /** The functional interface a lambda was made for, which has the type arguments the parameter of the method lacks, or the parameter type. */

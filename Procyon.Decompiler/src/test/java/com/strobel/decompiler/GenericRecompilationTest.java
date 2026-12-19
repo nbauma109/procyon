@@ -1391,4 +1391,38 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("layouts"));
     }
+
+    /**
+     * IcBands of commons-compress reads {@code (ConstantPoolEntry) entries.get(eIndex)} from a variable which was declared as a raw list
+     * and is given the type arguments of the {@code List<ClassFileEntry>} assigned to it: the cast is not redundant.
+     */
+    @Test(timeout = 60000)
+    public void keepsTheCastOfAnElementReadFromAListOfASuperType() throws Exception {
+        final File jar = new File(folder.newFolder("entries"), "entries.jar");
+
+        Files.copy(getClass().getResourceAsStream("/class/rawentries/entries.jar"), jar.toPath());
+
+        final String code = decompile("-jar", jar.getAbsolutePath());
+
+        assertTrue(code, code.contains("(ConstantPoolEntry)entries.get(eIndex)"));
+    }
+
+    /** A constructor reference which is mapped over a stream keeps the type its elements are collected as. */
+    @Test(timeout = 60000)
+    public void doesNotCastAConstructorReferenceToAFunctionOfAnUnknownResult() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final List<String>[] attributes = new List[] { Arrays.asList(\"a\", \"b\"), Arrays.asList(\"c\") };\n" +
+            "    ArrayList<List<String>> ordered() {\n" +
+            "        return Stream.of(attributes).map(ArrayList::new).collect(Collectors.toCollection(ArrayList::new));\n" +
+            "    }\n" +
+            "    public static int run() { return new Sample().ordered().size(); }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Function<? super List<String>, ?>"));
+    }
 }
