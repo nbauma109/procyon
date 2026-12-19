@@ -109,5 +109,17 @@
     "build": "gradle",
     "module": "RSyntaxTextArea",
     "java": "17"
+  },
+  "commons-lang3": {
+    "repo": "https://github.com/apache/commons-lang",
+    "ref": "rel/commons-lang-3.22.0"
+  },
+  "commons-collections4": {
+    "repo": "https://github.com/apache/commons-collections",
+    "ref": "rel/commons-collections-4.6.0"
+  },
+  "commons-io": {
+    "repo": "https://github.com/apache/commons-io",
+    "ref": "rel/commons-io-2.22.0"
   }
 }
