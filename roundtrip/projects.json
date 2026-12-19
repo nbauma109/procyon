@@ -3,14 +3,6 @@
     "repo": "https://github.com/apache/commons-codec",
     "ref": "rel/commons-codec-1.17.1"
   },
-  "commons-lang": {
-    "repo": "https://github.com/apache/commons-lang",
-    "ref": "rel/commons-lang-3.17.0"
-  },
-  "commons-collections": {
-    "repo": "https://github.com/apache/commons-collections",
-    "ref": "commons-commons-collections-4.4"
-  },
   "commons-text": {
     "repo": "https://github.com/apache/commons-text",
     "ref": "rel/commons-text-1.12.0"
@@ -68,9 +60,9 @@
     "ref": "rel/commons-codec-1.17.1",
     "ecj": "3.16.0"
   },
-  "commons-collections-ecj": {
+  "commons-collections4-ecj": {
     "repo": "https://github.com/apache/commons-collections",
-    "ref": "commons-commons-collections-4.4",
+    "ref": "rel/commons-collections-4.6.0",
     "ecj": "3.16.0"
   },
   "commons-math3": {
@@ -109,5 +101,17 @@
     "build": "gradle",
     "module": "RSyntaxTextArea",
     "java": "17"
+  },
+  "commons-lang3": {
+    "repo": "https://github.com/apache/commons-lang",
+    "ref": "rel/commons-lang-3.22.0"
+  },
+  "commons-collections4": {
+    "repo": "https://github.com/apache/commons-collections",
+    "ref": "rel/commons-collections-4.6.0"
+  },
+  "commons-io": {
+    "repo": "https://github.com/apache/commons-io",
+    "ref": "rel/commons-io-2.22.0"
   }
 }
