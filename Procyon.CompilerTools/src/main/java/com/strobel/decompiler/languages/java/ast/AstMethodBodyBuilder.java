@@ -3157,12 +3157,12 @@ public class AstMethodBodyBuilder {
             final Expression argument = arguments.get(i);
 
             final boolean castsMethodReference =
-                argument instanceof MethodGroupExpression &&
+                (argument instanceof MethodGroupExpression || argument instanceof LambdaExpression) &&
                 competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType());
 
             if (castsMethodReference) {
-                // The compiler cannot choose between functional interfaces by a method reference alone.
-                final Expression cast = new CastExpression(_astBuilder.convertType(parameters.get(i).getParameterType(), options), argument);
+                // The compiler cannot choose between functional interfaces by a method reference or a lambda alone.
+                final Expression cast = new CastExpression(_astBuilder.convertType(functionalTarget(argument, parameters.get(i).getParameterType()), options), argument);
 
                 cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
                 arguments.set(i, cast);
@@ -3258,6 +3258,13 @@ public class AstMethodBodyBuilder {
         }
 
         return arguments.subList(first, last + 1);
+    }
+
+    /** The functional interface a lambda was made for, which has the type arguments the parameter of the method lacks, or the parameter type. */
+    private static TypeReference functionalTarget(final Expression argument, final TypeReference parameterType) {
+        final TypeReference target = argument instanceof LambdaExpression ? argument.getUserData(Keys.TYPE_REFERENCE) : null;
+
+        return target instanceof IGenericInstance ? target : parameterType;
     }
 
     /**

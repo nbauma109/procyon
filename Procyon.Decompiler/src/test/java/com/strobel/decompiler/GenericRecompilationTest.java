@@ -1329,4 +1329,66 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("for ("));
     }
+
+    /** An implicitly typed lambda passed to an overloaded method of two functional interfaces needs the type of the one chosen. */
+    @Test(timeout = 60000)
+    public void castsALambdaWhichTwoOverloadsAccept() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.security.*;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final String viaAction = AccessController.doPrivileged((PrivilegedAction<String>) () -> \"a\");\n" +
+            "        final String viaBlock = AccessController.doPrivileged((PrivilegedAction<String>) () -> {\n" +
+            "            return viaAction + \"b\";\n" +
+            "        });\n" +
+            "        return viaBlock;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("PrivilegedAction"));
+    }
+
+    /** Boxing an int into a Long goes through a widening to long, which a cast to the wrapper alone does not do. */
+    @Test(timeout = 60000)
+    public void keepsTheWideningOfAnIntBoxedIntoALong() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static long run() {\n" +
+            "        final List<Long> flags = new ArrayList<Long>();\n" +
+            "        flags.add(5L);\n" +
+            "        final Long latest = flags.remove(flags.size() - 1);\n" +
+            "        final Long newFlag = Long.valueOf(latest.intValue() | 0x20000);\n" +
+            "        flags.add(newFlag);\n" +
+            "        return flags.get(0);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(Long)(latest.intValue()"));
+    }
+
+    /** An array of a parameterized type cannot be created, whether by new or by an initializer; the raw array is what the source has. */
+    @Test(timeout = 60000)
+    public void createsTheArrayOfAParameterizedTypeRaw() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    private final Map<Integer, String> first = new HashMap<Integer, String>();\n" +
+            "    private final Map<Integer, String> second = new HashMap<Integer, String>();\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final Map<Integer, String>[] layouts = new Map[] { first, second };\n" +
+            "    public static int run() {\n" +
+            "        final Sample sample = new Sample();\n" +
+            "        sample.first.put(1, \"a\");\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        final Map<Integer, String>[] local = new Map[] { sample.second, sample.first };\n" +
+            "        return sample.layouts.length + sample.layouts[0].size() + local[1].size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("layouts"));
+    }
 }

@@ -276,7 +276,9 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
             convertTypeOptions.setAllowWildcards(false);
 
-            final AstType castToType = astBuilder.convertType(targetResult.getType(), convertTypeOptions);
+            // A primitive becomes a wrapper of another type by widening to the primitive: (long) 3 is boxed, (Long) 3 is not allowed.
+            final boolean widensBeforeBoxing = valueResult.getType().isPrimitive() && unboxedTargetType.isPrimitive();
+            final AstType castToType = astBuilder.convertType(widensBeforeBoxing ? unboxedTargetType : targetResult.getType(), convertTypeOptions);
 
             replacement = right.replaceWith(
                 e -> new CastExpression(castToType, right)
