@@ -3471,7 +3471,6 @@ public class AstMethodBodyBuilder {
                ("hashCode".equals(name) || "toString".equals(name)) && parameters.isEmpty();
     }
 
-    /** Tells whether a method reference may fit both functional methods: those take as many arguments (one which returns a value also fits a function which returns nothing). */
     /** Tells whether the body of a lambda is only a call, an assignment or a creation, which is printed as an expression whatever the interface returns. */
     private static boolean isStatementExpression(final AstNode body) {
         final AstNode expression = singleExpressionOf(body);
@@ -3497,6 +3496,7 @@ public class AstMethodBodyBuilder {
         return method.getReturnType().getSimpleType() != JvmType.Void;
     }
 
+    /** Tells whether a method reference may fit both functional methods: those take as many arguments (one which returns a value also fits a function which returns nothing). */
     private static boolean sameShape(final MethodDefinition first, final MethodDefinition second) {
         return first != null &&
                second != null &&

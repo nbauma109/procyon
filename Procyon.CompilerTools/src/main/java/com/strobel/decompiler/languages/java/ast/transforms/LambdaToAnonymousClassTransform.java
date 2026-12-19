@@ -702,33 +702,36 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         // The reference of the call site only has the erased parameter types of the constructor.
-        final MethodDefinition resolvedConstructor = reference.target.resolve();
-        final TypeDefinition constructed = resolvedConstructor != null ? resolvedConstructor.getDeclaringType() : null;
-        final List<ParameterDefinition> parameters = resolvedConstructor != null ? resolvedConstructor.getParameters() : null;
-        final List<ParameterDefinition> given = declaration.getParameters();
+        final MethodDefinition constructor = reference.target.resolve();
 
-        if (constructed == null || !constructed.isGenericDefinition() || parameters.size() != given.size()) {
+        if (constructor == null || !constructor.getDeclaringType().isGenericDefinition() ||
+            constructor.getParameters().size() != declaration.getParameters().size()) {
+
             return null;
         }
 
         final Map<TypeReference, TypeReference> arguments = new HashMap<>();
+        final List<ParameterDefinition> given = declaration.getParameters();
 
-        for (int i = 0; i < parameters.size(); i++) {
+        for (int i = 0; i < given.size(); i++) {
             final int position = typeParams.indexOf(given.get(i).getParameterType());
             final TypeReference known = position >= 0 ? typeArgs.get(position) : null;
-            final TypeReference actual = known != null ? boundOf(known) : null;
 
-            if (actual != null) {
-                matchTypeArguments(parameters.get(i).getParameterType(), actual, arguments);
+            if (known != null && boundOf(known) != null) {
+                matchTypeArguments(constructor.getParameters().get(i).getParameterType(), boundOf(known), arguments);
             }
         }
 
+        return instantiate(constructor.getDeclaringType(), arguments);
+    }
+
+    /** The class with the type arguments which were found for each of its variables, or null when one is missing or two parameters disagree. */
+    private static TypeReference instantiate(final TypeDefinition constructed, final Map<TypeReference, TypeReference> arguments) {
         final List<TypeReference> inferred = new ArrayList<>();
 
         for (final GenericParameter variable : constructed.getGenericParameters()) {
             final TypeReference argument = arguments.get(variable);
 
-            // A variable which two parameters give different types is not found.
             if (argument == null || argument == BuiltinTypes.Null) {
                 return null;
             }
