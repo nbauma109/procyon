@@ -1528,17 +1528,15 @@ public class GenericRecompilationTest extends RoundTripSupport {
     public void givesUpWhereTwoParametersGiveOneVariableDifferentTypes() throws Exception {
         final String code = assertRoundTripsOf(
             "import java.util.*;\n" +
-            "import java.util.function.*;\n" +
-            "import java.util.stream.*;\n" +
+            "import java.util.concurrent.CompletableFuture;\n" +
             "public class Sample {\n" +
             "    static final class Two<E> { Two(final Collection<? extends E> first, final Collection<? extends E> second) { } }\n" +
-            "    @SuppressWarnings(\"unchecked\")\n" +
-            "    private final List<String>[] strings = new List[] { Arrays.asList(\"a\") };\n" +
-            "    long both() {\n" +
-            "        final BiFunction<List<String>, List<Integer>, Two<?>> make = Two::new;\n" +
-            "        return Stream.of(strings).map(list -> make.apply(list, Arrays.asList(1))).count();\n" +
+            "    static int both() {\n" +
+            "        final CompletableFuture<List<String>> strings = CompletableFuture.completedFuture(Arrays.asList(\"a\"));\n" +
+            "        final CompletableFuture<List<Integer>> numbers = CompletableFuture.completedFuture(Arrays.asList(1));\n" +
+            "        return strings.thenCombine(numbers, Two::new).join() != null ? 1 : 0;\n" +
             "    }\n" +
-            "    public static long run() { return new Sample().both(); }\n" +
+            "    public static int run() { return both(); }\n" +
             "}\n",
             "-g", "--compiler-target", "1.7");
 

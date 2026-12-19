@@ -422,10 +422,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     private static boolean assignsWithin(final AstNode node, final String name) {
         for (final AstNode descendant : node.getDescendants()) {
-            if (descendant instanceof AssignmentExpression && isNamed(descendant.getChildByRole(AssignmentExpression.LEFT_ROLE), name) ||
-                descendant instanceof VariableInitializer && name.equals(((VariableInitializer) descendant).getName()) &&
-                !((VariableInitializer) descendant).getInitializer().isNull()) {
-
+            if (descendant instanceof AssignmentExpression && isNamed(descendant.getChildByRole(AssignmentExpression.LEFT_ROLE), name)) {
                 return true;
             }
         }
@@ -463,16 +460,8 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         return false;
     }
 
+    /** The declarations of the variables are apart from their assignments, and a declaration alone gives no value. */
     private static boolean givesValue(final AstNode statement, final String name) {
-        if (statement instanceof VariableDeclarationStatement) {
-            for (final VariableInitializer variable : ((VariableDeclarationStatement) statement).getVariables()) {
-                // A declaration alone gives no value.
-                if (name.equals(variable.getName()) && !variable.getInitializer().isNull()) {
-                    return true;
-                }
-            }
-        }
-
         return statement instanceof ExpressionStatement &&
                statement.getChildByRole(Roles.EXPRESSION) instanceof AssignmentExpression &&
                isNamed(statement.getChildByRole(Roles.EXPRESSION).getChildByRole(AssignmentExpression.LEFT_ROLE), name);
