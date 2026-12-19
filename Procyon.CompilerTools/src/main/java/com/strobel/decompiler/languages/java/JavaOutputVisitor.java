@@ -3026,11 +3026,17 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     /** Tells whether the creation initializes a variable whose array type has type arguments, as the shorthand of the initializer would then create a generic array, which is not allowed. */
     private static boolean isInitializerOfGenericArray(final ArrayCreationExpression node) {
         final AstNode declaration = node.getParent() instanceof VariableInitializer ? node.getParent().getParent() : null;
-        final AstType declared = declaration instanceof FieldDeclaration ? ((FieldDeclaration) declaration).getReturnType()
-                                 : declaration instanceof VariableDeclarationStatement ? ((VariableDeclarationStatement) declaration).getType()
-                                 : null;
+        final AstType declared = declaredTypeOf(declaration);
 
         return declared != null && hasTypeArguments(declared);
+    }
+
+    private static AstType declaredTypeOf(final AstNode declaration) {
+        if (declaration instanceof FieldDeclaration) {
+            return ((FieldDeclaration) declaration).getReturnType();
+        }
+
+        return declaration instanceof VariableDeclarationStatement ? ((VariableDeclarationStatement) declaration).getType() : null;
     }
 
     private static boolean hasTypeArguments(final AstType type) {
