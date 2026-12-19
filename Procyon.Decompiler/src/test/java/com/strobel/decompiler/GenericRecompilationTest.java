@@ -1430,4 +1430,22 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("Function<? super List<String>, ?>"));
     }
+
+    /** A method is not its own overload: the lambda passed to a generic method whose type variable is only a thrown type is not cast. */
+    @Test(timeout = 60000)
+    public void doesNotTakeAMethodForItsOwnCompetitor() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Failable<E extends Throwable> { void run() throws E; }\n" +
+            "    static <E extends Throwable> int call(final Failable<E> failable) throws E { failable.run(); return 1; }\n" +
+            "    static int call(final String name) { return name.length(); }\n" +
+            "    static <E extends Throwable> int wrap(final Failable<E> inner) throws E { return call(() -> inner.run()); }\n" +
+            "    public static int run() throws Throwable {\n" +
+            "        return wrap(() -> { }) + call(\"ab\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(Failable<Throwable>)"));
+    }
 }

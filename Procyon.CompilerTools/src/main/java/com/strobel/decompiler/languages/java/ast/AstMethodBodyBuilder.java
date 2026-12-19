@@ -3157,7 +3157,7 @@ public class AstMethodBodyBuilder {
             final Expression argument = arguments.get(i);
 
             final boolean castsMethodReference =
-                (argument instanceof MethodGroupExpression || isLambdaWithKnownTarget(argument)) &&
+                (argument instanceof MethodGroupExpression || isLambdaWithKnownTarget(argument, parameters.get(i).getParameterType())) &&
                 competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression);
 
             if (castsMethodReference) {
@@ -3296,7 +3296,7 @@ public class AstMethodBodyBuilder {
      * Tells whether a lambda is made for a functional interface whose type arguments are all known, whose body is not another lambda
      * (whose own casts already tell the overloads apart): casting it to anything less would change what the compiler infers.
      */
-    private static boolean isLambdaWithKnownTarget(final Expression argument) {
+    private static boolean isLambdaWithKnownTarget(final Expression argument, final TypeReference parameterType) {
         if (!(argument instanceof LambdaExpression) || returnsLambda((LambdaExpression) argument)) {
             return false;
         }
@@ -3307,7 +3307,28 @@ public class AstMethodBodyBuilder {
                !any(
                    ((IGenericInstance) target).getTypeArguments(),
                    t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() || BuiltinTypes.Object.isEquivalentTo(t)
-               );
+               ) &&
+               !erasesVariableOf(parameterType, (IGenericInstance) target);
+    }
+
+    /** Tells whether an argument of the target is the bound of a type variable which the parameter has there: it is the erasure of the variable, and not what the variable stands for. */
+    private static boolean erasesVariableOf(final TypeReference parameterType, final IGenericInstance target) {
+        if (!(parameterType instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> declared = ((IGenericInstance) parameterType).getTypeArguments();
+        final List<TypeReference> known = target.getTypeArguments();
+
+        for (int i = 0; i < declared.size() && i < known.size(); i++) {
+            if (declared.get(i).isGenericParameter() && MetadataHelper.isSameType(MetadataHelper.eraseRecursive(declared.get(i)), known.get(i))
+                && !BuiltinTypes.Object.isEquivalentTo(known.get(i))) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The functional interface a lambda was made for, which has the type arguments the parameter of the method lacks, or the parameter type. */
@@ -3336,7 +3357,10 @@ public class AstMethodBodyBuilder {
         return any(
             overloads(method),
             other -> {
-                if (other.getParameters().size() != method.getParameters().size() || !isAccessible(other)) {
+                // The method itself is listed among its overloads, with the type variables of its parameters.
+                if (other.getErasedSignature().equals(method.getErasedSignature()) ||
+                    other.getParameters().size() != method.getParameters().size() ||
+                    !isAccessible(other)) {
                     return false;
                 }
 
