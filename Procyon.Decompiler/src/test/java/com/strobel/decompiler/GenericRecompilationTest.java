@@ -1571,4 +1571,33 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("(List<Object>)"));
     }
+
+    /** A wildcard collection is passed on as a collection of the type variable, which is an unchecked cast of the source. */
+    @Test(timeout = 60000)
+    public void keepsTheUncheckedCastOfAWildcardCollectionPassedToASuperConstructor() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Base<E> {\n" +
+            "        final List<E> list;\n" +
+            "        Base(final List<E> list) { this.list = list; }\n" +
+            "    }\n" +
+            "    static final class Sub<E> extends Base<E> {\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        private Sub(final List<? extends E> list) { super((List<E>) list); }\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        static <E> List<E> of(final List<? extends E> list) {\n" +
+            "            if (list instanceof RandomAccess) {\n" +
+            "                final List<E> same = (List<E>) list;\n" +
+            "                return same;\n" +
+            "            }\n" +
+            "            return new Sub<E>(list).list;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static int run() { return Sub.<String>of(new LinkedList<String>(Arrays.asList(\"a\"))).size(); }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("super((List<E>)list)"));
+    }
 }

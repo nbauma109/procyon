@@ -1617,7 +1617,7 @@ public class AstMethodBodyBuilder {
             invocation = new InvocationExpression(
                 byteCode.getOffset(),
                 target,
-                adjustArgumentsForMethodCall(methodReference, null, arguments)
+                adjustArgumentsForMethodCall(seenFromThisClass(methodReference), null, arguments)
             );
         }
         else {
@@ -2992,6 +2992,28 @@ public class AstMethodBodyBuilder {
     }
 
     @SuppressWarnings("UnusedParameters")
+    /**
+     * The constructor of {@code super(...)} or {@code this(...)} with the types its parameters have for the class which calls it:
+     * {@code Base(List<E>)} takes a {@code List<E>} of the subclass {@code Sub<E> extends Base<E>}, and an argument of another
+     * type needs the cast of the source.
+     */
+    private MethodReference seenFromThisClass(final MethodReference constructor) {
+        final TypeDefinition current = _context.getCurrentType();
+        final MethodDefinition definition = constructor.resolve();
+
+        if (current == null || definition == null || constructor.getParameters().isEmpty()) {
+            return constructor;
+        }
+
+        final TypeReference owner = MetadataHelper.isSameType(MetadataHelper.erase(current), MetadataHelper.erase(constructor.getDeclaringType()))
+                                    ? current
+                                    : MetadataHelper.asSuper(constructor.getDeclaringType(), current);
+
+        return owner instanceof IGenericInstance || owner == current && current.isGenericDefinition()
+               ? MetadataHelper.asMemberOf(definition, owner)
+               : constructor;
+    }
+
     private List<Expression> adjustArgumentsForMethodCall(
         final MethodReference method,
         final Expression receiver,
