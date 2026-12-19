@@ -90,6 +90,16 @@ public class SyncTests extends DecompilerTest {
         }
     }
 
+    private static class G {
+        Object lock;
+
+        public int test() {
+            synchronized (this.lock) {
+                return this.lock.hashCode();
+            }
+        }
+    }
+
     @Test
     public void testSimpleSynchronized() throws Throwable {
         verifyOutput(
@@ -209,6 +219,22 @@ public class SyncTests extends DecompilerTest {
             "                    return \"\";\n" +
             "                }\n" +
             "            }\n" +
+            "        }\n" +
+            "    }\n" +
+            "}"
+        );
+    }
+
+    @Test
+    public void testSynchronizedOnFieldReturningValue() throws Throwable {
+        verifyOutput(
+            G.class,
+            defaultSettings(),
+            "private static class G {\n" +
+            "    Object lock;\n" +
+            "    public int test() {\n" +
+            "        synchronized (this.lock) {\n" +
+            "            return this.lock.hashCode();\n" +
             "        }\n" +
             "    }\n" +
             "}"

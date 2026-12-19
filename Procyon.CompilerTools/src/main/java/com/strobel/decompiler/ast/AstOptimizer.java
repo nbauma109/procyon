@@ -561,7 +561,7 @@ public final class AstOptimizer {
                         if (finallyBody.size() == 3 &&
                             matchUnlock(finallyBody.get(1), lockInfo)) {
 
-                            if (rewriteSynchronizedCore(tryCatch, lockInfo.operationCount)) {
+                            if (rewriteSynchronizedCore(tryCatch, 1)) {
                                 tryCatch.setSynchronized(true);
                             }
                             else {
