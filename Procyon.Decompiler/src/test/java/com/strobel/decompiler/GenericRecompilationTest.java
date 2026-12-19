@@ -1516,11 +1516,12 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "    static int work() { return ++count; }\n" +
             "    static String exec(final Task task) { task.perform(); return \"task\"; }\n" +
             "    static String exec(final Job job) { return \"job\" + job.perform(); }\n" +
-            "    public static String run() { return exec((Task) () -> work()) + exec((Job) () -> work()); }\n" +
+            "    public static String run() { return exec((Task) () -> work()) + exec((Job) () -> work()) + exec((Task) () -> count++) + exec((Job) () -> count++); }\n" +
             "}\n",
             "-g");
 
         assertTrue(code, code.contains("(Task)") && code.contains("(Job)"));
+        assertEquals(code, 4, code.split("exec\\(\\(", -1).length - 1);
     }
 
     /** A variable which two parameters of the constructor give different types has no type argument to write. */

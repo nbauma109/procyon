@@ -3475,7 +3475,25 @@ public class AstMethodBodyBuilder {
     private static boolean isStatementExpression(final AstNode body) {
         final AstNode expression = singleExpressionOf(body);
 
-        return expression instanceof InvocationExpression || expression instanceof AssignmentExpression || expression instanceof ObjectCreationExpression;
+        return expression instanceof InvocationExpression || expression instanceof AssignmentExpression ||
+               expression instanceof ObjectCreationExpression || isIncrementOrDecrement(expression);
+    }
+
+    private static boolean isIncrementOrDecrement(final AstNode expression) {
+        if (!(expression instanceof UnaryOperatorExpression)) {
+            return false;
+        }
+
+        switch (((UnaryOperatorExpression) expression).getOperator()) {
+            case INCREMENT:
+            case DECREMENT:
+            case POST_INCREMENT:
+            case POST_DECREMENT:
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     private static AstNode singleExpressionOf(final AstNode body) {
