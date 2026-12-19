@@ -1456,4 +1456,24 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("(Failable<Throwable>)"));
     }
+
+    /** Where lambdas become anonymous classes, a constructor reference of a generic class is a function to the class with the type arguments its parameter gives. */
+    @Test(timeout = 60000)
+    public void givesAnAnonymousClassTheTypeArgumentsOfAConstructedClass() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final List<String>[] attributes = new List[] { Arrays.asList(\"a\", \"b\"), Arrays.asList(\"c\") };\n" +
+            "    ArrayList<List<String>> ordered() {\n" +
+            "        return Stream.of(attributes).map(ArrayList::new).collect(Collectors.toCollection(ArrayList::new));\n" +
+            "    }\n" +
+            "    public static int run() { return new Sample().ordered().size(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertTrue(code, code.contains("new Function<List<String>, ArrayList<String>>()"));
+    }
 }
