@@ -3265,8 +3265,11 @@ public class AstMethodBodyBuilder {
      * Tells whether casting a constructor reference of a generic class to the parameter type would give the compiler no result type: javac takes
      * {@code Function<? super T, ?>} as a function to Object, and what the call collects is then typed by that.
      */
-    private static boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
-        if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance)) {
+    private boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
+        // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
+        if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance) ||
+            !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
+
             return false;
         }
 
