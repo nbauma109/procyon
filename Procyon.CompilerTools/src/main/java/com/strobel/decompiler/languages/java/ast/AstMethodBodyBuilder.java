@@ -3162,7 +3162,7 @@ public class AstMethodBodyBuilder {
 
             if (castsMethodReference) {
                 // The compiler cannot choose between functional interfaces by a method reference or a lambda alone.
-                final Expression cast = new CastExpression(_astBuilder.convertType(functionalTarget(argument, parameters.get(i).getParameterType()), options), argument);
+                final Expression cast = new CastExpression(_astBuilder.convertType(castTargetOf(argument, parameters.get(i).getParameterType()), options), argument);
 
                 cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
                 arguments.set(i, cast);
@@ -3297,47 +3297,36 @@ public class AstMethodBodyBuilder {
      * (whose own casts already tell the overloads apart): casting it to anything less would change what the compiler infers.
      */
     private static boolean isLambdaWithKnownTarget(final Expression argument, final TypeReference parameterType) {
-        if (!(argument instanceof LambdaExpression) || returnsLambda((LambdaExpression) argument)) {
-            return false;
+        return argument instanceof LambdaExpression &&
+               !returnsLambda((LambdaExpression) argument) &&
+               functionalTarget((LambdaExpression) argument, parameterType) != null;
+    }
+
+    /**
+     * The functional interface a lambda is cast to: the one it was made for, or else the parameter it is passed to when that one has
+     * all its type arguments.  An Object may only be what a lambda without parameters returns.
+     */
+    private static TypeReference functionalTarget(final LambdaExpression lambda, final TypeReference parameterType) {
+        final TypeReference target = lambda.getUserData(Keys.TYPE_REFERENCE);
+
+        if (hasKnownArguments(target, lambda)) {
+            return target;
         }
 
-        final TypeReference target = argument.getUserData(Keys.TYPE_REFERENCE);
+        return hasKnownArguments(parameterType, lambda) ? parameterType : null;
+    }
 
-        return target instanceof IGenericInstance &&
+    private static TypeReference castTargetOf(final Expression argument, final TypeReference parameterType) {
+        return argument instanceof LambdaExpression ? functionalTarget((LambdaExpression) argument, parameterType) : parameterType;
+    }
+
+    private static boolean hasKnownArguments(final TypeReference type, final LambdaExpression lambda) {
+        return type instanceof IGenericInstance &&
                !any(
-                   ((IGenericInstance) target).getTypeArguments(),
+                   ((IGenericInstance) type).getTypeArguments(),
                    t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() ||
-                        // Without parameters, an Object can only be what is returned.
-                        !((LambdaExpression) argument).getParameters().isEmpty() && BuiltinTypes.Object.isEquivalentTo(t)
-               ) &&
-               !erasesVariableOf(parameterType, (IGenericInstance) target);
-    }
-
-    /** Tells whether an argument of the target is the bound of a type variable which the parameter has there: it is the erasure of the variable, and not what the variable stands for. */
-    private static boolean erasesVariableOf(final TypeReference parameterType, final IGenericInstance target) {
-        if (!(parameterType instanceof IGenericInstance)) {
-            return false;
-        }
-
-        final List<TypeReference> declared = ((IGenericInstance) parameterType).getTypeArguments();
-        final List<TypeReference> known = target.getTypeArguments();
-
-        for (int i = 0; i < declared.size() && i < known.size(); i++) {
-            if (declared.get(i).isGenericParameter() && MetadataHelper.isSameType(MetadataHelper.eraseRecursive(declared.get(i)), known.get(i))
-                && !BuiltinTypes.Object.isEquivalentTo(known.get(i))) {
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** The functional interface a lambda was made for, which has the type arguments the parameter of the method lacks, or the parameter type. */
-    private static TypeReference functionalTarget(final Expression argument, final TypeReference parameterType) {
-        final TypeReference target = argument instanceof LambdaExpression ? argument.getUserData(Keys.TYPE_REFERENCE) : null;
-
-        return target instanceof IGenericInstance ? target : parameterType;
+                        !lambda.getParameters().isEmpty() && BuiltinTypes.Object.isEquivalentTo(t)
+               );
     }
 
     /**

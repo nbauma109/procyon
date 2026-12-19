@@ -1347,8 +1347,12 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "            return tree;\n" +
             "        });\n" +
             "        final Object instance = AccessController.doPrivileged((PrivilegedAction<Object>) () -> {\n" +
-            "            final String name = System.getProperty(\"java.version\", \"none\");\n" +
-            "            return name.length() > 100 ? null : new StringBuilder(name);\n" +
+            "            final String name = System.getProperty(\"no.such.property\", \"java.lang.StringBuilder\");\n" +
+            "            try {\n" +
+            "                return Class.forName(name).getConstructor(new Class[0]).newInstance(new Object[0]);\n" +
+            "            } catch (final Exception e) {\n" +
+            "                throw new Error(name, e);\n" +
+            "            }\n" +
             "        });\n" +
             "        return viaBlock + map.size() + (instance != null);\n" +
             "    }\n" +
