@@ -3306,7 +3306,9 @@ public class AstMethodBodyBuilder {
         return target instanceof IGenericInstance &&
                !any(
                    ((IGenericInstance) target).getTypeArguments(),
-                   t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() || BuiltinTypes.Object.isEquivalentTo(t)
+                   t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() ||
+                        // Without parameters, an Object can only be what is returned.
+                        !((LambdaExpression) argument).getParameters().isEmpty() && BuiltinTypes.Object.isEquivalentTo(t)
                ) &&
                !erasesVariableOf(parameterType, (IGenericInstance) target);
     }
