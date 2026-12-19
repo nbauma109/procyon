@@ -108,10 +108,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final TypeReference contextType = contextType(node, definition);
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
-        final TypeReference stated = parameterize(contextType != null ? contextType : functionType, definition);
-        final TypeReference initialParameterized = stated != null || contextType == null
-                                                   ? stated
-                                                   : parameterizeByConstruction(node, contextType, definition, declaration);
+        final TypeReference initialParameterized = statedInterface(node, contextType, functionType, definition, declaration);
         final TypeReference parameterized = contextType == null
                                             ? adjustParameterizedType(node, initialParameterized, definition, declaration, (IMethodSignature) instantiated)
                                             : initialParameterized;
@@ -633,6 +630,23 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return specializedTarget(reference).getReturnType();
     }
 
+    /** The interface which the context or the call site states, with the result of a constructor reference found when the context leaves it open. */
+    private TypeReference statedInterface(
+        final Expression node,
+        final TypeReference contextType,
+        final TypeReference functionType,
+        final TypeDefinition definition,
+        final MethodReference declaration) {
+
+        final TypeReference stated = parameterize(contextType != null ? contextType : functionType, definition);
+
+        if (stated != null || contextType == null) {
+            return stated;
+        }
+
+        return parameterizeByConstruction(node, contextType, definition, declaration);
+    }
+
     /**
      * The interface of a constructor reference whose result is stated as a wildcard: {@code Function<? super List<String>, ?>} for
      * {@code ArrayList::new} is a Function from List of String to ArrayList of String.
@@ -728,7 +742,11 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return argument;
         }
 
-        return argument.hasSuperBound() ? argument.getSuperBound() : argument.hasExtendsBound() ? argument.getExtendsBound() : null;
+        if (argument.hasSuperBound()) {
+            return argument.getSuperBound();
+        }
+
+        return argument.hasExtendsBound() ? argument.getExtendsBound() : null;
     }
 
     /** Learns what the type variables of a declared parameter stand for from the type of the argument: Collection of E from a List of String. */
