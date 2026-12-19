@@ -1303,4 +1303,272 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("Wrap<String, Runnable>"));
     }
+
+    /** A variable of the body of a loop is not in scope in the update of a for loop, and a lambda may capture only an effectively final one. */
+    @Test(timeout = 60000)
+    public void keepsAWhileLoopWhoseLastStatementUsesAVariableOfItsBody() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static int run() {\n" +
+            "        final PriorityQueue<int[]> edges = new PriorityQueue<int[]>((a, b) -> a[0] - b[0]);\n" +
+            "        edges.add(new int[] {3, 1});\n" +
+            "        edges.add(new int[] {1, 2});\n" +
+            "        edges.add(new int[] {2, 3});\n" +
+            "        final int[] total = new int[1];\n" +
+            "        {\n" +
+            "            final int[] edge = { 9 };\n" +
+            "            total[0] += edge[0];\n" +
+            "        }\n" +
+            "        int connected = 0;\n" +
+            "        while (connected != 3 && !edges.isEmpty()) {\n" +
+            "            final int[] edge = edges.poll();\n" +
+            "            Arrays.asList(1, 2).forEach(i -> total[0] += edge[0] + i);\n" +
+            "            connected = connected + edge[1];\n" +
+            "        }\n" +
+            "        return total[0] + connected;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("for ("));
+    }
+
+    /** An implicitly typed lambda passed to an overloaded method of two functional interfaces needs the type of the one chosen. */
+    @Test(timeout = 60000)
+    public void castsALambdaWhichTwoOverloadsAccept() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.security.*;\n" +
+            "public class Sample {\n" +
+            "    public static String run() {\n" +
+            "        final String viaAction = AccessController.doPrivileged((PrivilegedAction<String>) () -> \"a\");\n" +
+            "        final String viaBlock = AccessController.doPrivileged((PrivilegedAction<String>) () -> {\n" +
+            "            return viaAction + \"b\";\n" +
+            "        });\n" +
+            "        final java.util.SortedMap<String, String> map = AccessController.doPrivileged((PrivilegedAction<java.util.SortedMap<String, String>>) () -> {\n" +
+            "            final java.util.TreeMap<String, String> tree = new java.util.TreeMap<String, String>();\n" +
+            "            tree.put(viaBlock, viaAction);\n" +
+            "            return tree;\n" +
+            "        });\n" +
+            "        final Object instance = AccessController.doPrivileged((PrivilegedAction<Object>) () -> {\n" +
+            "            final String name = System.getProperty(\"no.such.property\", \"java.lang.StringBuilder\");\n" +
+            "            try {\n" +
+            "                return Class.forName(name).getConstructor(new Class[0]).newInstance(new Object[0]);\n" +
+            "            } catch (final Exception e) {\n" +
+            "                throw new Error(name, e);\n" +
+            "            }\n" +
+            "        });\n" +
+            "        return viaBlock + map.size() + (instance != null);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        // Every one of the four calls states the interface which the source chose.
+        assertEquals(code, 4, code.split("doPrivileged\\(\\(PrivilegedAction<", -1).length - 1);
+        assertFalse(code, code.contains("PrivilegedExceptionAction"));
+    }
+
+    /** Boxing an int into a Long goes through a widening to long, which a cast to the wrapper alone does not do. */
+    @Test(timeout = 60000)
+    public void keepsTheWideningOfAnIntBoxedIntoALong() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    public static long run() {\n" +
+            "        final List<Long> flags = new ArrayList<Long>();\n" +
+            "        flags.add(5L);\n" +
+            "        final Long latest = flags.remove(flags.size() - 1);\n" +
+            "        final Long newFlag = Long.valueOf(latest.intValue() | 0x20000);\n" +
+            "        flags.add(newFlag);\n" +
+            "        return flags.get(0);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(Long)(latest.intValue()"));
+    }
+
+    /** An array of a parameterized type cannot be created, whether by new or by an initializer; the raw array is what the source has. */
+    @Test(timeout = 60000)
+    public void createsTheArrayOfAParameterizedTypeRaw() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    private final Map<Integer, String> first = new HashMap<Integer, String>();\n" +
+            "    private final Map<Integer, String> second = new HashMap<Integer, String>();\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final Map<Integer, String>[] layouts = new Map[] { first, second };\n" +
+            "    public static int run() {\n" +
+            "        final Sample sample = new Sample();\n" +
+            "        sample.first.put(1, \"a\");\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        final Map<Integer, String>[] local = new Map[] { sample.second, sample.first };\n" +
+            "        return sample.layouts.length + sample.layouts[0].size() + local[1].size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("layouts"));
+    }
+
+    /**
+     * IcBands of commons-compress reads {@code (ConstantPoolEntry) entries.get(eIndex)} from a variable which was declared as a raw list
+     * and is given the type arguments of the {@code List<ClassFileEntry>} assigned to it: the cast is not redundant.
+     */
+    @Test(timeout = 60000)
+    public void keepsTheCastOfAnElementReadFromAListOfASuperType() throws Exception {
+        final File jar = new File(folder.newFolder("entries"), "entries.jar");
+
+        Files.copy(getClass().getResourceAsStream("/class/rawentries/entries.jar"), jar.toPath());
+
+        final String code = decompile("-jar", jar.getAbsolutePath());
+
+        assertTrue(code, code.contains("(ConstantPoolEntry)entries.get(eIndex)"));
+    }
+
+    /** A constructor reference which is mapped over a stream keeps the type its elements are collected as. */
+    @Test(timeout = 60000)
+    public void doesNotCastAConstructorReferenceToAFunctionOfAnUnknownResult() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final List<String>[] attributes = new List[] { Arrays.asList(\"a\", \"b\"), Arrays.asList(\"c\") };\n" +
+            "    ArrayList<List<String>> ordered() {\n" +
+            "        return Stream.of(attributes).map(ArrayList::new).collect(Collectors.toCollection(ArrayList::new));\n" +
+            "    }\n" +
+            "    public static int run() { return new Sample().ordered().size(); }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("Function<? super List<String>, ?>"));
+    }
+
+    /** A method is not its own overload: the lambda passed to a generic method whose type variable is only a thrown type is not cast. */
+    @Test(timeout = 60000)
+    public void doesNotTakeAMethodForItsOwnCompetitor() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Failable<E extends Throwable> { void run() throws E; }\n" +
+            "    static <E extends Throwable> int call(final Failable<E> failable) throws E { failable.run(); return 1; }\n" +
+            "    static int call(final String name) { return name.length(); }\n" +
+            "    static <E extends Throwable> int wrap(final Failable<E> inner) throws E { return call(() -> inner.run()); }\n" +
+            "    public static int run() throws Throwable {\n" +
+            "        return wrap(() -> { }) + call(\"ab\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(Failable<Throwable>)"));
+    }
+
+    /** Where lambdas become anonymous classes, a constructor reference of a generic class is a function to the class with the type arguments its parameter gives. */
+    @Test(timeout = 60000)
+    public void givesAnAnonymousClassTheTypeArgumentsOfAConstructedClass() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final List<String>[] attributes = new List[] { Arrays.asList(\"a\", \"b\"), Arrays.asList(\"c\") };\n" +
+            "    ArrayList<List<String>> ordered() {\n" +
+            "        return Stream.of(attributes).map(ArrayList::new).collect(Collectors.toCollection(ArrayList::new));\n" +
+            "    }\n" +
+            "    public static int run() { return new Sample().ordered().size(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+
+        assertFalse(code, code.contains("->"));
+        assertTrue(code, code.contains("new Function<List<String>, ArrayList<String>>()"));
+    }
+
+    /** The type arguments of the class which a constructor reference creates come from as many parameters as it has, and may not follow from them. */
+    @Test(timeout = 60000)
+    public void infersTheTypeArgumentsOfSeveralVariablesAndGivesUpWhereTheyAreNotGiven() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final Map<String, Integer>[] maps = new Map[] { new HashMap<String, Integer>() };\n" +
+            "    long copies() {\n" +
+            "        return Stream.of(maps).map(HashMap::new).count();\n" +
+            "    }\n" +
+            "    long sized() {\n" +
+            "        return Stream.of(1, 2).map(ArrayList::new).count();\n" +
+            "    }\n" +
+            "    public static long run() { return new Sample().copies() + new Sample().sized(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("new Function<Map<String, Integer>, HashMap<String, Integer>>()"));
+    }
+
+    /** A lambda whose body is a call fits an interface which returns nothing as well as one which returns a value. */
+    @Test(timeout = 60000)
+    public void castsALambdaWhichFitsTwoInterfacesWithoutTypeArguments() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Task { void perform(); }\n" +
+            "    interface Job { int perform(); }\n" +
+            "    static int count;\n" +
+            "    static int work() { return ++count; }\n" +
+            "    static String exec(final Task task) { task.perform(); return \"task\"; }\n" +
+            "    static String exec(final Job job) { return \"job\" + job.perform(); }\n" +
+            "    public static String run() { return exec((Task) () -> work()) + exec((Job) () -> work()) + exec((Task) () -> count++) + exec((Job) () -> count++); }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("(Task)") && code.contains("(Job)"));
+        assertEquals(code, 4, code.split("exec\\(\\(", -1).length - 1);
+    }
+
+    /** A variable which two parameters of the constructor give different types has no type argument to write. */
+    @Test(timeout = 60000)
+    public void givesUpWhereTwoParametersGiveOneVariableDifferentTypes() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.concurrent.CompletableFuture;\n" +
+            "public class Sample {\n" +
+            "    static final class Two<E> { Two(final Collection<? extends E> first, final Collection<? extends E> second) { } }\n" +
+            "    static int both() {\n" +
+            "        final CompletableFuture<List<String>> strings = CompletableFuture.completedFuture(Arrays.asList(\"a\"));\n" +
+            "        final CompletableFuture<List<Integer>> numbers = CompletableFuture.completedFuture(Arrays.asList(1));\n" +
+            "        return strings.thenCombine(numbers, Two::new).join() != null ? 1 : 0;\n" +
+            "    }\n" +
+            "    public static int run() { return both(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("Two"));
+    }
+
+    /** A cast to a type which the type argument of the receiver has no relation to is not a narrowing, and stays out. */
+    @Test(timeout = 60000)
+    public void doesNotKeepACastBetweenUnrelatedTypeArguments() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.io.IOException;\n" +
+            "import java.util.*;\n" +
+            "import java.util.concurrent.atomic.AtomicReference;\n" +
+            "import java.util.function.BiFunction;\n" +
+            "import java.util.stream.Stream;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings({\"unchecked\", \"rawtypes\"})\n" +
+            "    public static int run() {\n" +
+            "        final AtomicReference<List<IOException>> causeList = new AtomicReference<List<IOException>>();\n" +
+            "        final BiFunction<Integer, IOException, IOException> exSupplier = (i, e) -> e;\n" +
+            "        Stream.of(\"a\", \"b\").forEach(e -> {\n" +
+            "            if (causeList.get() == null) {\n" +
+            "                causeList.set(new ArrayList());\n" +
+            "            }\n" +
+            "            causeList.get().add(exSupplier.apply(1, new IOException(e)));\n" +
+            "        });\n" +
+            "        return causeList.get().size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("(List<Object>)"));
+    }
 }

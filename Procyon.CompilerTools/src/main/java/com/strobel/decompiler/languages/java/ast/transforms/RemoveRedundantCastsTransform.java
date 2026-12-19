@@ -83,10 +83,10 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
         final TypeReference type = cast.getType().toTypeReference();
 
         return type != null && !"java/lang/Object".equals(type.getInternalName()) &&
-               isResultOfRawReceiver(resolver, cast.getExpression());
+               isResultOfRawReceiver(resolver, cast.getExpression(), type);
     }
 
-    private static boolean isResultOfRawReceiver(final JavaResolver resolver, final Expression value) {
+    private static boolean isResultOfRawReceiver(final JavaResolver resolver, final Expression value, final TypeReference castType) {
         // There are no parentheses yet: they are inserted after the transformations.
         if (!(value instanceof InvocationExpression) ||
             !(((InvocationExpression) value).getTarget() instanceof MemberReferenceExpression)) {
@@ -134,10 +134,8 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
 
         final TypeReference declaring = MetadataHelper.asSuper(method.getDeclaringType(), type);
 
-        return declaring instanceof IGenericInstance &&
-               "java/lang/Object".equals(((IGenericInstance) declaring).getTypeArguments()
-                                                                      .get(variable.getPosition())
-                                                                      .getInternalName());
+        // The call was typed by the cast, but the receiver only gives what its type arguments say: {@code (Constant) entries.get(i)} on a List<Entry>.
+        return declaring instanceof IGenericInstance && isDowncastFrom(castType, ((IGenericInstance) declaring).getTypeArguments().get(variable.getPosition()));
     }
 
     private static boolean isLambdaParameter(final Expression expression) {
@@ -169,5 +167,11 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
         }
 
         return result;
+    }
+
+    /** Tells whether the cast narrows what the receiver returns: to a subtype of the type argument, or from an Object. */
+    private static boolean isDowncastFrom(final TypeReference castType, final TypeReference argument) {
+        return "java/lang/Object".equals(argument.getInternalName()) ||
+               !MetadataHelper.isAssignableFrom(castType, argument) && MetadataHelper.isAssignableFrom(argument, castType);
     }
 }

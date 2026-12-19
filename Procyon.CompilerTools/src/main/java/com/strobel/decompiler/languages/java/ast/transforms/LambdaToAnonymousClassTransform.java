@@ -18,6 +18,8 @@ import com.strobel.decompiler.languages.java.ast.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
@@ -104,9 +106,9 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final TypeReference contextType = contextType(node, definition);
-        final TypeReference initialParameterized = parameterize(contextType != null ? contextType : functionType, definition);
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
+        final TypeReference initialParameterized = statedInterface(node, contextType, functionType, definition, declaration);
         final TypeReference parameterized = contextType == null
                                             ? adjustParameterizedType(node, initialParameterized, definition, declaration, (IMethodSignature) instantiated)
                                             : initialParameterized;
@@ -626,6 +628,155 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 : null;
         }
         return specializedTarget(reference).getReturnType();
+    }
+
+    /** The interface which the context or the call site states, with the result of a constructor reference found when the context leaves it open. */
+    private TypeReference statedInterface(
+        final Expression node,
+        final TypeReference contextType,
+        final TypeReference functionType,
+        final TypeDefinition definition,
+        final MethodReference declaration) {
+
+        final TypeReference stated = parameterize(contextType != null ? contextType : functionType, definition);
+
+        if (stated != null || contextType == null) {
+            return stated;
+        }
+
+        return parameterizeByConstruction(node, contextType, definition, declaration);
+    }
+
+    /**
+     * The interface of a constructor reference whose result is stated as a wildcard: {@code Function<? super List<String>, ?>} for
+     * {@code ArrayList::new} is a Function from List of String to ArrayList of String.
+     */
+    private TypeReference parameterizeByConstruction(
+        final Expression node,
+        final TypeReference stated,
+        final TypeDefinition definition,
+        final MethodReference declaration) {
+
+        if (declaration == null || !(stated instanceof IGenericInstance) || !declaration.getReturnType().isGenericParameter()) {
+            return null;
+        }
+
+        final List<GenericParameter> typeParams = definition.getGenericParameters();
+        final int returnIndex = typeParams.indexOf(declaration.getReturnType());
+        final List<TypeReference> arguments = new ArrayList<>();
+
+        for (final TypeReference argument : ((IGenericInstance) stated).getTypeArguments()) {
+            arguments.add(argument.isWildcardType() ? boundOf(argument) : argument);
+        }
+
+        // Only the result is to be found.
+        if (returnIndex < 0 || returnIndex >= arguments.size() || arguments.get(returnIndex) != null) {
+            return null;
+        }
+
+        final TypeReference constructed = constructedType(node, arguments, typeParams, declaration);
+
+        if (constructed == null) {
+            return null;
+        }
+
+        arguments.set(returnIndex, constructed);
+
+        return arguments.contains(null) ? null : definition.makeGenericType(arguments);
+    }
+
+    /**
+     * The type which a reference to the constructor of a generic class creates, when the type arguments of the class follow from the
+     * types of the parameters of the function: {@code ArrayList::new} with a List of Attribute creates an ArrayList of Attribute.
+     */
+    private TypeReference constructedType(
+        final Expression node,
+        final List<TypeReference> typeArgs,
+        final List<GenericParameter> typeParams,
+        final MethodReference declaration) {
+
+        final Reference reference = node instanceof MethodGroupExpression ? referenceOf((MethodGroupExpression) node) : null;
+
+        if (reference == null || !reference.isConstructor || reference.isArray || reference.target == null) {
+            return null;
+        }
+
+        // The reference of the call site only has the erased parameter types of the constructor.
+        final MethodDefinition constructor = reference.target.resolve();
+
+        if (constructor == null || !constructor.getDeclaringType().isGenericDefinition() ||
+            constructor.getParameters().size() != declaration.getParameters().size()) {
+
+            return null;
+        }
+
+        final Map<TypeReference, TypeReference> arguments = new HashMap<>();
+        final List<ParameterDefinition> given = declaration.getParameters();
+
+        for (int i = 0; i < given.size(); i++) {
+            final int position = typeParams.indexOf(given.get(i).getParameterType());
+            final TypeReference known = position >= 0 ? typeArgs.get(position) : null;
+
+            if (known != null && boundOf(known) != null) {
+                matchTypeArguments(constructor.getParameters().get(i).getParameterType(), boundOf(known), arguments);
+            }
+        }
+
+        return instantiate(constructor.getDeclaringType(), arguments);
+    }
+
+    /** The class with the type arguments which were found for each of its variables, or null when one is missing or two parameters disagree. */
+    private static TypeReference instantiate(final TypeDefinition constructed, final Map<TypeReference, TypeReference> arguments) {
+        final List<TypeReference> inferred = new ArrayList<>();
+
+        for (final GenericParameter variable : constructed.getGenericParameters()) {
+            final TypeReference argument = arguments.get(variable);
+
+            if (argument == null || argument == BuiltinTypes.Null) {
+                return null;
+            }
+
+            inferred.add(argument);
+        }
+
+        return constructed.makeGenericType(inferred);
+    }
+
+    private static TypeReference boundOf(final TypeReference argument) {
+        if (!argument.isWildcardType()) {
+            return argument;
+        }
+
+        if (argument.hasSuperBound()) {
+            return argument.getSuperBound();
+        }
+
+        return argument.hasExtendsBound() ? argument.getExtendsBound() : null;
+    }
+
+    /** Learns what the type variables of a declared parameter stand for from the type of the argument: Collection of E from a List of String. */
+    private static void matchTypeArguments(final TypeReference declared, final TypeReference actual, final Map<TypeReference, TypeReference> arguments) {
+        if (declared.isGenericParameter()) {
+            arguments.merge(declared, actual, (first, second) -> MetadataHelper.isSameType(first, second) ? first : BuiltinTypes.Null);
+            return;
+        }
+
+        final TypeReference viewed = declared instanceof IGenericInstance ? MetadataHelper.asSuper(declared, actual) : null;
+
+        if (!(viewed instanceof IGenericInstance)) {
+            return;
+        }
+
+        final List<TypeReference> declaredArguments = ((IGenericInstance) declared).getTypeArguments();
+        final List<TypeReference> actualArguments = ((IGenericInstance) viewed).getTypeArguments();
+
+        for (int i = 0; i < declaredArguments.size() && i < actualArguments.size(); i++) {
+            final TypeReference variable = boundOf(declaredArguments.get(i));
+
+            if (variable != null) {
+                matchTypeArguments(variable, actualArguments.get(i), arguments);
+            }
+        }
     }
 
     TypeReference lambdaReturnType(final Expression node) {

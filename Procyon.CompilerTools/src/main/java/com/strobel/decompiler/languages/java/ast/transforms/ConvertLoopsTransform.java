@@ -237,7 +237,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         while (true) {
             final Statement s = iteratorSites[0];
 
-            if (s != null && !s.isNull() && s.isEmbeddable() && isSimpleIterator(s)/* && areCorrelated(condition, s)*/) {
+            if (s != null && !s.isNull() && s.isEmbeddable() && isSimpleIterator(s) && !namesVariableOfBody(s, body)/* && areCorrelated(condition, s)*/) {
                 for (int i = 1; i < iteratorSites.length; i++) {
                     final Statement o = iteratorSites[i];
 
@@ -399,6 +399,76 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                node instanceof SynchronizedStatement ||
                node instanceof IfElseStatement ||
                node instanceof SwitchSection;
+    }
+
+    /**
+     * Tells whether the statement names a variable which only the body of the loop gives a value to.  The variable is declared
+     * in the body, where the update of a {@code for} loop does not see it, and moving its declaration out of the
+     * loop would keep a lambda from capturing it.
+     */
+    private static boolean namesVariableOfBody(final Statement statement, final AstNode body) {
+        for (final AstNode node : statement.getDescendants()) {
+            if (node instanceof IdentifierExpression) {
+                final String name = ((IdentifierExpression) node).getIdentifier();
+
+                if (assignsWithin(body, name) && !isGivenValueBefore(body.getParent(), name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean assignsWithin(final AstNode node, final String name) {
+        for (final AstNode descendant : node.getDescendants()) {
+            if (descendant instanceof AssignmentExpression && isNamed(descendant.getChildByRole(AssignmentExpression.LEFT_ROLE), name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Tells whether the variable has a value where the loop starts: by a parameter, or by a statement of the block of the loop, or of
+     * a block around it, which comes before it.  What other blocks assign to a variable of the same name is another variable.
+     */
+    private static boolean isGivenValueBefore(final AstNode loop, final String name) {
+        for (AstNode node = loop; node != null; node = node.getParent()) {
+            if (node instanceof EntityDeclaration && declaresParameter(node, name) || node instanceof LambdaExpression && declaresParameter(node, name)) {
+                return true;
+            }
+
+            for (AstNode previous = node.getPreviousSibling(); previous != null; previous = previous.getPreviousSibling()) {
+                if (givesValue(previous, name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean declaresParameter(final AstNode node, final String name) {
+        for (final ParameterDeclaration parameter : node.getChildrenByRole(Roles.PARAMETER)) {
+            if (name.equals(parameter.getName())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The declarations of the variables are apart from their assignments, and a declaration alone gives no value. */
+    private static boolean givesValue(final AstNode statement, final String name) {
+        return statement instanceof ExpressionStatement &&
+               statement.getChildByRole(Roles.EXPRESSION) instanceof AssignmentExpression &&
+               isNamed(statement.getChildByRole(Roles.EXPRESSION).getChildByRole(AssignmentExpression.LEFT_ROLE), name);
+    }
+
+    private static boolean isNamed(final AstNode expression, final String name) {
+        return expression instanceof IdentifierExpression && name.equals(((IdentifierExpression) expression).getIdentifier());
     }
 
     private static boolean isSimpleIterator(final Statement statement) {

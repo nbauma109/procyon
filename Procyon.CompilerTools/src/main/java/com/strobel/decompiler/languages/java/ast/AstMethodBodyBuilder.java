@@ -3157,12 +3157,12 @@ public class AstMethodBodyBuilder {
             final Expression argument = arguments.get(i);
 
             final boolean castsMethodReference =
-                argument instanceof MethodGroupExpression &&
-                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType());
+                (argument instanceof MethodGroupExpression || isLambdaWithKnownTarget(argument, parameters.get(i).getParameterType())) &&
+                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression ? (LambdaExpression) argument : null);
 
             if (castsMethodReference) {
-                // The compiler cannot choose between functional interfaces by a method reference alone.
-                final Expression cast = new CastExpression(_astBuilder.convertType(parameters.get(i).getParameterType(), options), argument);
+                // The compiler cannot choose between functional interfaces by a method reference or a lambda alone.
+                final Expression cast = new CastExpression(_astBuilder.convertType(castTargetOf(argument, parameters.get(i).getParameterType()), options), argument);
 
                 cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
                 arguments.set(i, cast);
@@ -3227,6 +3227,7 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
+                     !leavesResultUnknown(argument, pType) &&
                      !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver, argumentTypes)) {
 
                 arguments.set(
@@ -3261,10 +3262,98 @@ public class AstMethodBodyBuilder {
     }
 
     /**
+     * Tells whether casting a constructor reference of a generic class to the parameter type would give the compiler no result type: javac takes
+     * {@code Function<? super T, ?>} as a function to Object, and what the call collects is then typed by that.
+     */
+    private boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
+        // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
+        if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance) ||
+            !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
+
+            return false;
+        }
+
+        // The type arguments of a generic class, as in ArrayList::new, come from the target; the result of other references is what the cast tells.
+        final MemberReference referenced = argument.getUserData(Keys.MEMBER_REFERENCE);
+        final TypeDefinition declaring = referenced instanceof MethodReference && ((MethodReference) referenced).isConstructor()
+                                         ? referenced.getDeclaringType().resolve()
+                                         : null;
+
+        if (declaring == null || !declaring.isGenericDefinition()) {
+            return false;
+        }
+
+        return any(
+            ((IGenericInstance) parameterType).getTypeArguments(),
+            t -> t.isWildcardType() && !t.hasExtendsBound() && !t.hasSuperBound()
+        );
+    }
+
+    /** Tells whether the value of a lambda is another lambda, as in {@code () -> () -> work()}. */
+    private static boolean returnsLambda(final LambdaExpression lambda) {
+        return lambda.getBody() instanceof LambdaExpression ||
+               any(
+                   lambda.getBody().getDescendants(),
+                   d -> d instanceof ReturnStatement &&
+                        ((ReturnStatement) d).getExpression() instanceof LambdaExpression &&
+                        d.getParent(LambdaExpression.class) == lambda
+               );
+    }
+
+    /**
+     * Tells whether a lambda is made for a functional interface whose type arguments are all known, whose body is not another lambda
+     * (whose own casts already tell the overloads apart): casting it to anything less would change what the compiler infers.
+     */
+    private static boolean isLambdaWithKnownTarget(final Expression argument, final TypeReference parameterType) {
+        return argument instanceof LambdaExpression &&
+               !returnsLambda((LambdaExpression) argument) &&
+               functionalTarget((LambdaExpression) argument, parameterType) != null;
+    }
+
+    /**
+     * The functional interface a lambda is cast to: the one it was made for, or else the parameter it is passed to when that one has
+     * all its type arguments.  An Object may only be what a lambda without parameters returns.
+     */
+    private static TypeReference functionalTarget(final LambdaExpression lambda, final TypeReference parameterType) {
+        final TypeReference target = lambda.getUserData(Keys.TYPE_REFERENCE);
+
+        if (hasKnownArguments(target, lambda)) {
+            return target;
+        }
+
+        return hasKnownArguments(parameterType, lambda) ? parameterType : null;
+    }
+
+    private static TypeReference castTargetOf(final Expression argument, final TypeReference parameterType) {
+        return argument instanceof LambdaExpression ? functionalTarget((LambdaExpression) argument, parameterType) : parameterType;
+    }
+
+    private static boolean hasKnownArguments(final TypeReference type, final LambdaExpression lambda) {
+        if (type != null && !(type instanceof IGenericInstance)) {
+            // An interface without type arguments, such as Runnable, is all there is to know.
+            final TypeDefinition resolved = type.resolve();
+
+            return resolved != null && resolved.getGenericParameters().isEmpty();
+        }
+
+        return type != null &&
+               !any(
+                   ((IGenericInstance) type).getTypeArguments(),
+                   t -> t.isWildcardType() || t.isGenericParameter() || t.containsGenericParameters() ||
+                        !lambda.getParameters().isEmpty() && BuiltinTypes.Object.isEquivalentTo(t)
+               );
+    }
+
+    /**
      * Tells whether another overload takes a different functional interface at a position, so that a
      * method reference passed there is ambiguous without a cast: {@code each(consumer::accept)}.
      */
-    private boolean competesWithFunctionalOverload(final MethodReference method, final int position, final TypeReference parameterType) {
+    private boolean competesWithFunctionalOverload(
+        final MethodReference method,
+        final int position,
+        final TypeReference parameterType,
+        final LambdaExpression lambda) {
+
         final TypeDefinition resolved = parameterType.resolve();
 
         if (method == null || resolved == null || !resolved.isInterface() || !isOverloaded(method)) {
@@ -3274,7 +3363,10 @@ public class AstMethodBodyBuilder {
         return any(
             overloads(method),
             other -> {
-                if (other.getParameters().size() != method.getParameters().size() || !isAccessible(other)) {
+                // The method itself is listed among its overloads, with the type variables of its parameters.
+                if (other.getErasedSignature().equals(method.getErasedSignature()) ||
+                    other.getParameters().size() != method.getParameters().size() ||
+                    !isAccessible(other)) {
                     return false;
                 }
 
@@ -3285,7 +3377,11 @@ public class AstMethodBodyBuilder {
                        resolvedOther.isInterface() &&
                        !MetadataHelper.isAssignableFrom(otherType, parameterType) &&
                        !MetadataHelper.isAssignableFrom(parameterType, otherType) &&
-                       sameShape(functionalMethod(resolved), functionalMethod(resolvedOther));
+                       sameShape(functionalMethod(resolved), functionalMethod(resolvedOther)) &&
+                       // A lambda is compatible with an interface by the number of its parameters and by returning a value or not,
+                       // and the call of a method, which is a statement as well as a value, is compatible with both.
+                       (lambda == null || isStatementExpression(lambda.getBody()) ||
+                        returnsValue(functionalMethod(resolved)) == returnsValue(functionalMethod(resolvedOther)));
             }
         );
     }
@@ -3373,6 +3469,49 @@ public class AstMethodBodyBuilder {
         return "equals".equals(name) && parameters.size() == 1 &&
                CommonTypeReferences.Object.isEquivalentTo(parameters.get(0).getParameterType()) ||
                ("hashCode".equals(name) || "toString".equals(name)) && parameters.isEmpty();
+    }
+
+    /** Tells whether the body of a lambda is only a call, an assignment or a creation, which is printed as an expression whatever the interface returns. */
+    private static boolean isStatementExpression(final AstNode body) {
+        final AstNode expression = singleExpressionOf(body);
+
+        return expression instanceof InvocationExpression || expression instanceof AssignmentExpression ||
+               expression instanceof ObjectCreationExpression || isIncrementOrDecrement(expression);
+    }
+
+    private static boolean isIncrementOrDecrement(final AstNode expression) {
+        if (!(expression instanceof UnaryOperatorExpression)) {
+            return false;
+        }
+
+        switch (((UnaryOperatorExpression) expression).getOperator()) {
+            case INCREMENT:
+            case DECREMENT:
+            case POST_INCREMENT:
+            case POST_DECREMENT:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private static AstNode singleExpressionOf(final AstNode body) {
+        if (!(body instanceof BlockStatement) || ((BlockStatement) body).getStatements().size() != 1) {
+            return body;
+        }
+
+        final Statement only = ((BlockStatement) body).getStatements().firstOrNullObject();
+
+        if (only instanceof ReturnStatement) {
+            return ((ReturnStatement) only).getExpression();
+        }
+
+        return only instanceof ExpressionStatement ? ((ExpressionStatement) only).getExpression() : only;
+    }
+
+    private static boolean returnsValue(final MethodDefinition method) {
+        return method.getReturnType().getSimpleType() != JvmType.Void;
     }
 
     /** Tells whether a method reference may fit both functional methods: those take as many arguments (one which returns a value also fits a function which returns nothing). */

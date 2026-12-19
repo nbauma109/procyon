@@ -2994,6 +2994,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         // noinspection RedundantIfStatement
         if (node.getDimensions().isEmpty() &&
             node.getType() != null &&
+            !isInitializerOfGenericArray(node) &&
             (node.getParent() instanceof ArrayInitializerExpression ||
              node.getParent() instanceof VariableInitializer)) {
 
@@ -3020,6 +3021,32 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         node.getInitializer().acceptVisitor(this, ignored);
         endNode(node);
         return null;
+    }
+
+    /** Tells whether the creation initializes a variable whose array type has type arguments, as the shorthand of the initializer would then create a generic array, which is not allowed. */
+    private static boolean isInitializerOfGenericArray(final ArrayCreationExpression node) {
+        final AstNode declaration = node.getParent() instanceof VariableInitializer ? node.getParent().getParent() : null;
+        final AstType declared = declaredTypeOf(declaration);
+
+        return declared != null && hasTypeArguments(declared);
+    }
+
+    private static AstType declaredTypeOf(final AstNode declaration) {
+        if (declaration instanceof FieldDeclaration) {
+            return ((FieldDeclaration) declaration).getReturnType();
+        }
+
+        return declaration instanceof VariableDeclarationStatement ? ((VariableDeclarationStatement) declaration).getType() : null;
+    }
+
+    private static boolean hasTypeArguments(final AstType type) {
+        for (final AstNode node : type.getDescendantsAndSelf()) {
+            if (!node.getChildrenByRole(Roles.TYPE_ARGUMENT).isEmpty()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     @Override
