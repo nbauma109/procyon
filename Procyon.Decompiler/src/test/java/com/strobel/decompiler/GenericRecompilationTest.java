@@ -1476,4 +1476,26 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertFalse(code, code.contains("->"));
         assertTrue(code, code.contains("new Function<List<String>, ArrayList<String>>()"));
     }
+
+    /** The type arguments of the class which a constructor reference creates come from as many parameters as it has, and may not follow from them. */
+    @Test(timeout = 60000)
+    public void infersTheTypeArgumentsOfSeveralVariablesAndGivesUpWhereTheyAreNotGiven() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private final Map<String, Integer>[] maps = new Map[] { new HashMap<String, Integer>() };\n" +
+            "    long copies() {\n" +
+            "        return Stream.of(maps).map(HashMap::new).count();\n" +
+            "    }\n" +
+            "    long sized() {\n" +
+            "        return Stream.of(1, 2).map(ArrayList::new).count();\n" +
+            "    }\n" +
+            "    public static long run() { return new Sample().copies() + new Sample().sized(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+
+        assertTrue(code, code.contains("new Function<Map<String, Integer>, HashMap<String, Integer>>()"));
+    }
 }
