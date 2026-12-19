@@ -1600,4 +1600,20 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("super((List<E>)list)"));
     }
+
+    /** A constructor which delegates to the generic overload of its own class names the type argument, or the call would be its own. */
+    @Test(timeout = 60000)
+    public void keepsTheCastOfAConstructorWhichDelegatesToAGenericOverload() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample<E> {\n" +
+            "    int size;\n" +
+            "    <T> Sample(final List<T> values) { this.size = values.size(); }\n" +
+            "    Sample(final ArrayList<String> values) { this((List<String>) values); }\n" +
+            "    public static int run() { return new Sample<Object>(new ArrayList<String>(Arrays.asList(\"a\", \"b\"))).size; }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("this((List<String>)values)"));
+    }
 }

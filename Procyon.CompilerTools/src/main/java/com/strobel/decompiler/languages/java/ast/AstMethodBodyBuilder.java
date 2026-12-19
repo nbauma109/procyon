@@ -2993,25 +2993,24 @@ public class AstMethodBodyBuilder {
 
     @SuppressWarnings("UnusedParameters")
     /**
-     * The constructor of {@code super(...)} or {@code this(...)} with the types its parameters have for the class which calls it:
-     * {@code Base(List<E>)} takes a {@code List<E>} of the subclass {@code Sub<E> extends Base<E>}, and an argument of another
-     * type needs the cast of the source.
+     * The constructor of {@code super(...)} with the types its parameters have for the class which calls it: {@code Base(List<E>)}
+     * takes a {@code List<E>} of the subclass {@code Sub<E> extends Base<E>}, and an argument of another type needs the cast
+     * of the source.  The constructor of {@code this(...)} is left as it is, since the type arguments inferred for it, which
+     * a cast may have to name, are those of the call.
      */
     private MethodReference seenFromThisClass(final MethodReference constructor) {
         final TypeDefinition current = _context.getCurrentType();
         final MethodDefinition definition = constructor.resolve();
 
-        if (current == null || definition == null || constructor.getParameters().isEmpty()) {
+        if (current == null || definition == null || constructor.getParameters().isEmpty() ||
+            MetadataHelper.isSameType(MetadataHelper.erase(current), MetadataHelper.erase(constructor.getDeclaringType()))) {
+
             return constructor;
         }
 
-        final TypeReference owner = MetadataHelper.isSameType(MetadataHelper.erase(current), MetadataHelper.erase(constructor.getDeclaringType()))
-                                    ? current
-                                    : MetadataHelper.asSuper(constructor.getDeclaringType(), current);
+        final TypeReference owner = MetadataHelper.asSuper(constructor.getDeclaringType(), current);
 
-        return owner instanceof IGenericInstance || owner == current && current.isGenericDefinition()
-               ? MetadataHelper.asMemberOf(definition, owner)
-               : constructor;
+        return owner instanceof IGenericInstance ? MetadataHelper.asMemberOf(definition, owner) : constructor;
     }
 
     private List<Expression> adjustArgumentsForMethodCall(
