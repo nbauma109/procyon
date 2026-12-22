@@ -1616,4 +1616,23 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("this((List<String>)values)"));
     }
+
+    /** A super call needs its cast to select the generic overload instead of a more specific one. */
+    @Test(timeout = 60000)
+    public void keepsTheCastOfASuperConstructorWhichSelectsAGenericOverload() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Base<E> {\n" +
+            "        final int selected;\n" +
+            "        <T> Base(final List<T> values) { this.selected = values.size(); }\n" +
+            "        Base(final ArrayList<String> values) { this.selected = values.size() + 1; }\n" +
+            "    }\n" +
+            "    static final class Sub<E> extends Base<E> {\n" +
+            "        Sub(final ArrayList<String> values) { super((List<String>) values); }\n" +
+            "    }\n" +
+            "    public static int run() { return new Sub<Integer>(new ArrayList<String>()).selected; }\n" +
+            "}\n",
+            "-g");
+    }
 }
