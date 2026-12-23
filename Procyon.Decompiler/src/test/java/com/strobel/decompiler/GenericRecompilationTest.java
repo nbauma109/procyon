@@ -1672,4 +1672,18 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** In the arguments of super(...), the enclosing instance is a parameter of the constructor, which qualifies nothing. */
+    @Test(timeout = 60000)
+    public void dropsTheEnclosingInstanceParameterFromACreationInASuperCall() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 3;\n" +
+            "    class Base { final Object held; Base(Object held) { this.held = held; } }\n" +
+            "    private class Target { private Target() { } public String toString() { return \"t\" + base; } }\n" +
+            "    class Inner extends Base { Inner() { super(new Target()); } }\n" +
+            "    public static String run() { return new Sample().new Inner().held.toString(); }\n" +
+            "}\n",
+            "-g");
+    }
 }

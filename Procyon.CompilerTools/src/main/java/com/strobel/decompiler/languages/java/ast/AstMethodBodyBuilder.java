@@ -3088,10 +3088,28 @@ public class AstMethodBodyBuilder {
         return adjustArgumentsForMethodCallCore(method, receiver, method.getParameters(), arguments);
     }
 
-    /** Tells whether an expression is {@code this}, or the field which holds the instance of an enclosing class. */
-    private static boolean isEnclosingInstance(final Expression instance) {
+    /** Tells whether an expression is {@code this}, or what holds the instance of an enclosing class. */
+    private boolean isEnclosingInstance(final Expression instance) {
         return instance instanceof ThisReferenceExpression ||
-               instance instanceof MemberReferenceExpression && ((MemberReferenceExpression) instance).getMemberName().startsWith("this$");
+               instance instanceof MemberReferenceExpression && ((MemberReferenceExpression) instance).getMemberName().startsWith("this$") ||
+               isEnclosingInstanceParameter(instance);
+    }
+
+    /** Before the call of {@code super(...)}, the enclosing instance is read from the parameter which the constructor takes it by. */
+    private boolean isEnclosingInstanceParameter(final Expression instance) {
+        final Variable variable = instance.getUserData(Keys.VARIABLE);
+        final ParameterDefinition parameter = variable != null ? variable.getOriginalParameter() : null;
+        final MethodDefinition method = _context.getCurrentMethod();
+
+        return parameter != null &&
+               parameter.getPosition() == 0 &&
+               method.isConstructor() &&
+               method.getDeclaringType().isInnerClass() &&
+               !method.getDeclaringType().isStatic() &&
+               MetadataResolver.areEquivalent(
+                   MetadataHelper.erase(parameter.getParameterType()),
+                   MetadataHelper.erase(method.getDeclaringType().getDeclaringType())
+               );
     }
 
     private static List<Expression> prepend(final Expression first, final List<Expression> rest) {
