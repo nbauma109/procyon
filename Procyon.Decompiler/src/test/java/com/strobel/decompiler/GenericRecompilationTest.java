@@ -1635,4 +1635,41 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /**
+     * ECJ lets a class of the nest call a private constructor through an accessor which takes one more parameter, of the class
+     * itself, and is passed null.  javac marks such an accessor with an anonymous class instead.
+     */
+    @Test(timeout = 60000)
+    public void dropsTheNullWhichEcjPassesToTheAccessorOfAPrivateConstructor() throws Exception {
+        final File classes = folder.newFolder("ecj");
+
+        for (final String name : new String[] { "Sample", "Sample$Node", "Sample$Inner" }) {
+            Files.copy(getClass().getResourceAsStream("/class/ecjaccessor/" + name + ".class"), new File(classes, name + ".class").toPath());
+        }
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecj-recompiled", "-g", code)));
+        assertFalse(code, code.contains("null"));
+    }
+
+    /** The instance which qualifies the creation of a member class stays when the call goes through the accessor of its private constructor. */
+    @Test(timeout = 60000)
+    public void keepsTheInstanceWhichQualifiesTheCreationThroughAnAccessor() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 3;\n" +
+            "    private final class Inner {\n" +
+            "        private Inner() { }\n" +
+            "        int value() { return base + 1; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Sample other = new Sample();\n" +
+            "        other.base = 10;\n" +
+            "        return other.new Inner().value();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
