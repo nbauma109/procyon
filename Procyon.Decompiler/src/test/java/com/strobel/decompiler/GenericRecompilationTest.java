@@ -1691,4 +1691,18 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** From a member class, the enclosing instance passed to the accessor of a sibling is read from a field of the class. */
+    @Test(timeout = 60000)
+    public void dropsTheEnclosingInstanceFieldFromACreationInAMemberClass() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 3;\n" +
+            "    private class Target { private Target() { } int value() { return base + 1; } }\n" +
+            "    private static class Nested { private Nested(final Sample sample) { } int value() { return 5; } }\n" +
+            "    class Inner { int make() { return new Target().value() + new Nested(Sample.this).value(); } }\n" +
+            "    public static int run() { return new Sample().new Inner().make(); }\n" +
+            "}\n",
+            "-g");
+    }
 }

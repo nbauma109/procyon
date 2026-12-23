@@ -3108,7 +3108,6 @@ public class AstMethodBodyBuilder {
         return parameter != null &&
                parameter.getPosition() == 0 &&
                method.isConstructor() &&
-               method.getDeclaringType().isInnerClass() &&
                !method.getDeclaringType().isStatic() &&
                MetadataResolver.areEquivalent(
                    MetadataHelper.erase(parameter.getParameterType()),
@@ -3132,8 +3131,7 @@ public class AstMethodBodyBuilder {
     private static boolean isEcjAccessor(final TypeDefinition type, final List<ParameterDefinition> parameters) {
         final int count = parameters.size() - 1;
 
-        return count >= 0 &&
-               MetadataResolver.areEquivalent(
+        return MetadataResolver.areEquivalent(
                    MetadataHelper.erase(parameters.get(count).getParameterType()),
                    MetadataHelper.erase(type)
                ) &&
