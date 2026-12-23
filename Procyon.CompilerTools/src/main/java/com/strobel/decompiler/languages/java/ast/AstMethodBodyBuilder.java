@@ -1617,7 +1617,7 @@ public class AstMethodBodyBuilder {
             invocation = new InvocationExpression(
                 byteCode.getOffset(),
                 target,
-                adjustArgumentsForMethodCall(methodReference, null, arguments)
+                adjustArgumentsForMethodCall(seenFromThisClass(methodReference), null, arguments)
             );
         }
         else {
@@ -2992,6 +2992,29 @@ public class AstMethodBodyBuilder {
     }
 
     @SuppressWarnings("UnusedParameters")
+    /**
+     * The constructor of {@code super(...)} with the types its parameters have for the class which calls it: {@code Base(List<E>)}
+     * takes a {@code List<E>} of the subclass {@code Sub<E> extends Base<E>}, and an argument of another type needs the cast
+     * of the source.  The constructor of {@code this(...)} is left as it is, since the type arguments inferred for it, which
+     * a cast may have to name, are those of the call. Generic super constructors are likewise left as they are: viewing
+     * their declaration through the superclass would lose their own type arguments and could change overload selection.
+     */
+    private MethodReference seenFromThisClass(final MethodReference constructor) {
+        final TypeDefinition current = _context.getCurrentType();
+        final MethodDefinition definition = constructor.resolve();
+
+        if (current == null || definition == null || constructor.getParameters().isEmpty() ||
+            !definition.getGenericParameters().isEmpty() ||
+            MetadataHelper.isSameType(MetadataHelper.erase(current), MetadataHelper.erase(constructor.getDeclaringType()))) {
+
+            return constructor;
+        }
+
+        final TypeReference owner = MetadataHelper.asSuper(constructor.getDeclaringType(), current);
+
+        return owner instanceof IGenericInstance ? MetadataHelper.asMemberOf(definition, owner) : constructor;
+    }
+
     private List<Expression> adjustArgumentsForMethodCall(
         final MethodReference method,
         final Expression receiver,

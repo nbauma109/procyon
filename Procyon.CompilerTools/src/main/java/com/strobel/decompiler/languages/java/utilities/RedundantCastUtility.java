@@ -697,6 +697,21 @@ public final class RedundantCastUtility {
         }
 
         @SuppressWarnings("ConstantConditions")
+        /** Tells whether the cast gives a type without wildcard arguments to a value of the same type with some. */
+        private boolean isNarrowingOfWildcards(final TypeReference castType, final TypeReference operandType) {
+            if (!(castType instanceof IGenericInstance) || !(operandType instanceof IGenericInstance) ||
+                !MetadataHelper.isSameType(MetadataHelper.erase(castType), MetadataHelper.erase(operandType))) {
+
+                return false;
+            }
+
+            return !hasWildcard(castType) && hasWildcard(operandType);
+        }
+
+        private boolean hasWildcard(final TypeReference type) {
+            return any(((IGenericInstance) type).getTypeArguments(), TypeReference::isWildcardType);
+        }
+
         protected void processCall(@NotNull final Expression e) {
             final AstNodeCollection<Expression> arguments = e.getChildrenByRole(Roles.ARGUMENT);
 
@@ -818,6 +833,11 @@ public final class RedundantCastUtility {
                 final TypeReference operandType = getType(castOperand);
 
                 if (castType == null || operandType == null) {
+                    continue;
+                }
+
+                // The cast of the source from List<? extends E> to List<E> leaves nothing in the bytecode, and the call needs it.
+                if (isNarrowingOfWildcards(castType, operandType)) {
                     continue;
                 }
 
