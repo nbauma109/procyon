@@ -1652,6 +1652,11 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertEquals(code, run(classes), run(compile("ecj-recompiled", "-g", code)));
         assertFalse(code, code.contains("null"));
+
+        // Shown, the accessor is declared with its marker, so its calls keep passing it.
+        final String shown = decompile("--show-synthetic", new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(shown, shown.contains("new Node(1, null)"));
     }
 
     /** The instance which qualifies the creation of a member class stays when the call goes through the accessor of its private constructor. */

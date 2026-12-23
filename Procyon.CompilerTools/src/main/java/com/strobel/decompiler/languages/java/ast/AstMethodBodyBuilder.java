@@ -3065,7 +3065,11 @@ public class AstMethodBodyBuilder {
                     }
 
                     // ECJ marks its accessor with one more parameter of the class itself, instead of an anonymous one.
-                    if (end == parameters.size() && isEcjAccessor(resolvedType, parameters)) {
+                    // With synthetic members shown, the accessor is declared with its marker, which its calls then pass.
+                    if (end == parameters.size() &&
+                        !_context.getSettings().getShowSyntheticMembers() &&
+                        isEcjAccessor(resolvedType, parameters)) {
+
                         --end;
                     }
 
