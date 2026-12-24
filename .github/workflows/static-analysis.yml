@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:

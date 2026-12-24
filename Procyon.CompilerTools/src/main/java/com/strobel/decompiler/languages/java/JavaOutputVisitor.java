@@ -1155,7 +1155,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         closeBrace(style, indentBody);
 
         if (!(parent instanceof Expression || parent instanceof DoWhileStatement)) {
-            if ((parent.getNextSibling() != null && parent.getNextSibling().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) || (node.getRole() == TryCatchStatement.TRY_BLOCK_ROLE && node.getNextSibling().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE)) {
+            if ((parent.getNextSibling() != null && parent.getNextSibling().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) || (node.getRole() == TryCatchStatement.TRY_BLOCK_ROLE && node.getNextSibling() != null && node.getNextSibling().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE)) {
                 if (policy.PlaceFinallyOnNewLine) {
                     newLine();
                 } else {

@@ -1878,6 +1878,24 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertEquals(code, run(classes), run(compile("ecjanon-recompiled", "-g", code)));
     }
 
+    /**
+     * ECJ keeps the exceptions of a try-with-resources statement in variables, copies a finally block after the handlers
+     * which follow a try block, and passes what only a field initializer reads to an anonymous class.
+     */
+    @Test(timeout = 60000)
+    public void rebuildsTheStatementsAndAnonymousClassesOfEcj() throws Exception {
+        final File classes = folder.newFolder("ecjtwr");
+
+        for (final String name : new String[] { "Sample", "Sample$1", "Sample$2", "Sample$Check", "Sample$Res" }) {
+            Files.copy(getClass().getResourceAsStream("/class/ecjtwr/" + name + ".class"), new File(classes, name + ".class").toPath());
+        }
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(code, !code.contains("addSuppressed"));
+        assertEquals(code, run(classes), run(compile("ecjtwr-recompiled", "-g", code)));
+    }
+
     /** A creation in a class with a type variable of the same name as one of the created class has no tie to it. */
     @Test(timeout = 60000)
     public void castsARawCreationToRawTypesWhereAVariableOfTheSameNameIsDeclared() throws Exception {
