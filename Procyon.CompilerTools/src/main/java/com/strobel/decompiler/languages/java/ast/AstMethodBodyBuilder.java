@@ -3269,20 +3269,11 @@ public class AstMethodBodyBuilder {
                 arguments.set(i, cast);
             }
 
-            // javac casts what a method infers to the erasure of the parameter, which the source does not do.
-            if (argument instanceof CastExpression &&
-                isArrayOfInferredElements(parameters.get(i).getParameterType(), ((CastExpression) argument).getExpression())) {
+            final boolean removedCast = removeInferredArrayCast(parameters.get(i).getParameterType(), arguments, i);
+            final ResolveResult resolvedArgument = resolver.apply(arguments.get(i));
 
-                final Expression operand = ((CastExpression) argument).getExpression();
-
-                operand.remove();
-                arguments.set(i, operand);
-                continue;
-            }
-
-            final ResolveResult resolvedArgument = resolver.apply(argument);
-
-            if (castsMethodReference ||
+            if (removedCast ||
+                castsMethodReference ||
                 resolvedArgument == null ||
                 argument instanceof LambdaExpression /*||
                 argument instanceof MethodGroupExpression*/) {
@@ -4252,7 +4243,23 @@ public class AstMethodBodyBuilder {
                overloads(method).isEmpty();
     }
 
-    /** Tells whether a type is, or has among its type arguments, a type variable which cannot be named here. */
+    /** javac casts what a method infers to the erasure of the parameter, which the source does not do. */
+    private static boolean removeInferredArrayCast(final TypeReference parameterType, final List<Expression> arguments, final int index) {
+        final Expression argument = arguments.get(index);
+
+        if (!(argument instanceof CastExpression) ||
+            !isArrayOfInferredElements(parameterType, ((CastExpression) argument).getExpression())) {
+
+            return false;
+        }
+
+        final Expression operand = ((CastExpression) argument).getExpression();
+
+        operand.remove();
+        arguments.set(index, operand);
+        return true;
+    }
+
     /**
      * Tells whether a value is what a method infers its return type for, passed where an array of objects is wanted: an
      * {@code Object[]} cast would tell the compiler to infer no more than that for the elements.
@@ -4293,6 +4300,7 @@ public class AstMethodBodyBuilder {
                any(((IGenericInstance) type).getTypeArguments(), this::mentionsUnnameableVariable);
     }
 
+    /** Tells whether a type is, or has among its type arguments, a type variable which cannot be named here. */
     private boolean mentionsForeignTypeVariable(final TypeReference type) {
         if (isForeignTypeVariable(type)) {
             return true;
