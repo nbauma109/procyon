@@ -4782,6 +4782,11 @@ public final class AstBuilder {
 
                 startingPoints.clear();
 
+                if (!matchFound && removeCopyAfterHandler(handlerInfo, node.getEnd(), first, last, instructionCount)) {
+                    _processedNodes.add(node);
+                    continue;
+                }
+
                 if (!matchFound) {
                     if (last.getOpCode() == OpCode.JSR) {
                         //
@@ -4870,6 +4875,56 @@ public final class AstBuilder {
 
                 _processedNodes.add(node);
             }
+        }
+
+        /**
+         * The Eclipse compiler does not put the copy of a {@code finally} block which follows the
+         * {@code try} block before the {@code goto} which leaves it, but at its target, right after
+         * the handler of the block.
+         */
+        private boolean removeCopyAfterHandler(
+            final HandlerInfo info,
+            final Instruction jump,
+            final Instruction first,
+            final Instruction last,
+            final int count) {
+
+            if (jump.getOpCode() != OpCode.GOTO && jump.getOpCode() != OpCode.GOTO_W) {
+                return false;
+            }
+
+            final Instruction target = jump.getOperand(0);
+
+            if (info.handler.getHandlerBlock().getLastInstruction().getOpCode() != OpCode.ENDFINALLY ||
+                target != info.handler.getHandlerBlock().getLastInstruction().getNext() ||
+                _removed.contains(target)) {
+
+                return false;
+            }
+
+            Instruction end = target;
+            Instruction template = first;
+
+            for (int i = 0; i < count; i++) {
+                if (end == null || !sameCleanupInstruction(end, template)) {
+                    return false;
+                }
+                if (i + 1 < count) {
+                    end = end.getNext();
+                    template = template.getNext();
+                }
+            }
+
+            if (!opCodesMatch(last, end, count, _previous)) {
+                return false;
+            }
+
+            for (Instruction p = target; p != end; p = p.getNext()) {
+                _removed.add(p);
+            }
+
+            _removed.add(end);
+            return true;
         }
 
         @SuppressWarnings("ConstantConditions")

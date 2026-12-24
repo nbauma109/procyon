@@ -256,30 +256,10 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
         this.log("finally");
     }
     void tryWithResources(final Path path) {
-        try {
-            Throwable t = null;
-            try {
-                final BufferedReader br = Files.newBufferedReader(path);
-                try {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        this.log(line);
-                    }
-                } finally {
-                    if (br != null) {
-                        br.close();
-                    }
-                }
-            } finally {
-                if (t == null) {
-                    final Throwable t2;
-                    t = t2;
-                } else {
-                    final Throwable t2;
-                    if (t != t2) {
-                        t.addSuppressed(t2);
-                    }
-                }
+        try (final BufferedReader br = Files.newBufferedReader(path)) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                this.log(line);
             }
         } catch (final IOException exception) {
             this.log(exception.getMessage());

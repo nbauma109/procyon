@@ -42,6 +42,7 @@ public final class TransformationPipeline {
             new TryWithResourcesTransform(context),
             new NewTryWithResourcesTransform(context),
             new DeclareVariablesTransform(context),
+            new EclipseTryWithResourcesTransform(context),
             new MergeResourceTryStatementsVisitor(context),
             new StringSwitchRewriterTransform(context),
             new EclipseStringSwitchRewriterTransform(context),
