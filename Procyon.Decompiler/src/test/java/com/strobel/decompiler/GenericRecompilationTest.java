@@ -1705,4 +1705,25 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A member class keeps its type arguments when its creation is qualified by another instance. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeArgumentsOfAQualifiedCreation() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    private final class Inner<T> {\n" +
+            "        T held;\n" +
+            "        private Inner() { }\n" +
+            "        T get() { return held; }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Sample other = new Sample();\n" +
+            "        final String got = other.new Inner<String>().get();\n" +
+            "        return String.valueOf(got);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("new Inner<String>()"));
+    }
 }

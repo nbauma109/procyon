@@ -76,6 +76,12 @@ public class RewriteInnerClassConstructorCalls extends ContextTrackingVisitor<Vo
                             final SimpleType type = new SimpleType(resolvedCreatedType.getSimpleName());
 
                             type.putUserData(Keys.TYPE_REFERENCE, resolvedCreatedType);
+
+                            // Only the qualification goes from the name of the type, not its type arguments.
+                            for (final AstType argument : node.getType().getChildrenByRole(Roles.TYPE_ARGUMENT)) {
+                                type.addChild(argument.clone(), Roles.TYPE_ARGUMENT);
+                            }
+
                             node.getType().replaceWith(type);
                         }
                     }
