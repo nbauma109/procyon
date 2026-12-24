@@ -86,14 +86,15 @@ public final class LocalClassHelper {
         for (final TypeDeclaration declaration : declarations) {
             final Map<String, Expression> initializers = new HashMap<>();
             final Map<String, Expression> replacements = new HashMap<>();
+            final Map<ParameterDefinition, Expression> capturedParameters = new HashMap<>();
             final List<AstNode> declarationNodes = new ArrayList<>();
             final List<ParameterDefinition> declarationParameters = new ArrayList<>();
 
-            new ClosureRewriterPhaseOneVisitor(context, originalArguments, replacements, initializers, declarationParameters, declarationNodes).run(declaration);
+            new ClosureRewriterPhaseOneVisitor(context, originalArguments, replacements, initializers, declarationParameters, declarationNodes, capturedParameters).run(declaration);
 
             rewriteThisReferences(context, declaration, initializers);
 
-            new ClosureRewriterPhaseTwoVisitor(context, replacements, initializers).run(declaration);
+            new ClosureRewriterPhaseTwoVisitor(context, replacements, initializers, capturedParameters).run(declaration);
 
             nodesToRemove.addAll(declarationNodes);
             parametersToRemove.addAll(declarationParameters);
@@ -157,6 +158,7 @@ public final class LocalClassHelper {
         private final List<ParameterDefinition> _parametersToRemove;
         private final Map<String, Expression> _initializers;
         private final List<AstNode> _nodesToRemove;
+        private final Map<ParameterDefinition, Expression> _capturedParameters;
 
         private boolean _baseConstructorCalled;
 
@@ -166,9 +168,12 @@ public final class LocalClassHelper {
             final Map<String, Expression> replacements,
             final Map<String, Expression> initializers,
             final List<ParameterDefinition> parametersToRemove,
-            final List<AstNode> nodesToRemove) {
+            final List<AstNode> nodesToRemove,
+            final Map<ParameterDefinition, Expression> capturedParameters) {
 
             super(context);
+
+            _capturedParameters = VerifyArgument.notNull(capturedParameters, "capturedParameters");
 
             _originalArguments = VerifyArgument.notNull(originalArguments, "originalArguments");
             _replacements = VerifyArgument.notNull(replacements, "replacements");
@@ -282,6 +287,8 @@ public final class LocalClassHelper {
 
                                 if (!hasSideEffects(argument)) {
                                     _replacements.put(fullName, argument);
+                                    // ECJ reads the parameter itself where it initializes a field.
+                                    _capturedParameters.put(parameter, argument);
                                 }
                                 else {
                                     context.getForcedVisibleMembers().add(resolvedField);
@@ -408,16 +415,37 @@ public final class LocalClassHelper {
     private static final class ClosureRewriterPhaseTwoVisitor extends ContextTrackingVisitor<Void> {
         private final Map<String, Expression> _replacements;
         private final Map<String, Expression> _initializers;
+        private final Map<ParameterDefinition, Expression> _capturedParameters;
 
         protected ClosureRewriterPhaseTwoVisitor(
             final DecompilerContext context,
             final Map<String, Expression> replacements,
-            final Map<String, Expression> initializers) {
+            final Map<String, Expression> initializers,
+            final Map<ParameterDefinition, Expression> capturedParameters) {
 
             super(context);
 
+            _capturedParameters = VerifyArgument.notNull(capturedParameters, "capturedParameters");
+
             _replacements = VerifyArgument.notNull(replacements, "replacements");
             _initializers = VerifyArgument.notNull(initializers, "initializers");
+        }
+
+        @Override
+        public Void visitIdentifierExpression(final IdentifierExpression node, final Void p) {
+            super.visitIdentifierExpression(node, p);
+
+            final Variable variable = node.getUserData(Keys.VARIABLE);
+
+            if (variable != null && variable.isParameter()) {
+                final Expression replacement = _capturedParameters.get(variable.getOriginalParameter());
+
+                if (replacement != null) {
+                    node.replaceWith(replacement.clone());
+                }
+            }
+
+            return null;
         }
 
         @Override

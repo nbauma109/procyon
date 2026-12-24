@@ -22,6 +22,28 @@ def write(path, content=b""):
         stream.write(content)
 
 
+class ReleaseOfOutputTest(unittest.TestCase):
+    def test_recompiles_for_the_later_of_the_class_and_the_requested_target(self):
+        self.assertEqual(roundtrip.release_for(47), roundtrip.release_of_output(47, []))
+        self.assertEqual("1.7", roundtrip.release_of_output(47, ["--compiler-target", "1.7"]))
+        self.assertEqual(roundtrip.release_for(61), roundtrip.release_of_output(61, ["--compiler-target", "1.7"]))
+        self.assertEqual("1.8", roundtrip.release_of_output(52, ["--compiler-target", "7"]))
+        self.assertEqual("9", roundtrip.release_of_output(52, ["--compiler-target", "1.9"]))
+
+
+class OptionsForTest(unittest.TestCase):
+    def test_drops_a_compiler_target_for_which_a_class_could_not_be_compiled(self):
+        options = ["--stretch-lines", "--compiler-target", "1.7"]
+        self.assertEqual(options, roundtrip.options_for(["a/enumeration/B"], options))
+        self.assertEqual(["--stretch-lines"], roundtrip.options_for(["a/enum/B.class"], options))
+
+
+class SourcePathTest(unittest.TestCase):
+    def test_only_the_sources_of_a_module_are_put_on_the_source_path(self):
+        self.assertEqual("decompiled", roundtrip.source_path(["module-info", "a/B"], "decompiled"))
+        self.assertEqual("", roundtrip.source_path(["a/B"], "decompiled"))
+
+
 class ClassFileTests(unittest.TestCase):
     def test_groups_nested_classes_with_their_outer_class(self):
         units = roundtrip.group_units([

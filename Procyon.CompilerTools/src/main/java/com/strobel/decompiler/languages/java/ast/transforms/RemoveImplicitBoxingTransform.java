@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.decompiler.languages.java.ast.AstNode;
+import com.strobel.assembler.metadata.LanguageFeature;
 import com.strobel.assembler.metadata.CompilerTarget;
 import com.strobel.assembler.metadata.ConversionType;
 import com.strobel.assembler.metadata.MemberReference;
@@ -90,6 +92,13 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
     public RemoveImplicitBoxingTransform(final DecompilerContext context) {
         super(context);
         _resolver = new JavaResolver(context);
+    }
+
+    @Override
+    public void run(final AstNode compilationUnit) {
+        if (context.isSupported(LanguageFeature.AUTOBOXING)) {
+            super.run(compilationUnit);
+        }
     }
 
     @Override

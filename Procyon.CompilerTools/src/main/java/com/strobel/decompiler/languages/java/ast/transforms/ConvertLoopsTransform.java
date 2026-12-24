@@ -107,7 +107,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         final ForStatement forLoop = transformFor(node);
 
         if (forLoop != null) {
-            if (!context.getSettings().getDisableForEachTransforms()) {
+            if (context.isSupported(LanguageFeature.FOR_EACH_LOOPS) &&
+                !context.getSettings().getDisableForEachTransforms()) {
+
                 final AstNode forEachInArray = transformForEachInArray(forLoop);
 
                 if (forEachInArray != null) {
@@ -205,6 +207,14 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
             if (from.getType() == ControlFlowNodeType.EndNode) {
                 if (previousStatement instanceof TryCatchStatement) {
+                    incoming.add(previousStatement);
+                    continue;
+                }
+
+                // Past an if without else, the loop goes on without what ends its block: there is no update to make of it.
+                if (previousStatement instanceof IfElseStatement &&
+                    isAbsent(((IfElseStatement) previousStatement).getFalseStatement())) {
+
                     incoming.add(previousStatement);
                     continue;
                 }
@@ -389,6 +399,12 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         }
 
         return forLoop;
+    }
+
+    /** Tells whether a branch does nothing, as one which is missing or is a block without statements. */
+    private static boolean isAbsent(final Statement branch) {
+        return branch.isNull() ||
+               branch instanceof BlockStatement && ((BlockStatement) branch).getStatements().isEmpty();
     }
 
     private static boolean hasNestedBlocks(final AstNode node) {

@@ -131,6 +131,14 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                 return null;
             }
 
+            // The type arguments of the member are those its arguments suggest.  The instance already has the member,
+            // and cannot be cast to other type arguments of its own supertype.
+            if (target instanceof ThisReferenceExpression &&
+                MetadataHelper.isSubType(MetadataHelper.erase(valueResult.getType()), MetadataHelper.erase(declaringType))) {
+
+                return null;
+            }
+
             declaringType = adjustDeclaringType(valueResult, declaringType);
         }
 
