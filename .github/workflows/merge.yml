@@ -34,6 +34,7 @@ jobs:
       (github.event.check_run.pull_requests[0] &&
        ((github.event.check_run.app.slug == 'cubic-dev-ai' ||
          github.event.check_run.app.slug == 'kaicontext' ||
+         github.event.check_run.app.slug == 'qodo-code-review' ||
          github.event.check_run.app.slug == 'qodo-free-for-open-source-projects' ||
          github.event.check_run.app.slug == 'qodo-merge-pro' ||
          github.event.check_run.app.slug == 'greptile-apps' ||
@@ -43,7 +44,8 @@ jobs:
         (github.event.check_run.app.slug == 'coderabbitai' &&
          contains(github.event.check_run.output.title, 'Review rate limited')))) ||
       (github.event.issue.pull_request &&
-       (((github.event.comment.user.login == 'qodo-free-for-open-source-projects[bot]' ||
+       (((github.event.comment.user.login == 'qodo-code-review[bot]' ||
+          github.event.comment.user.login == 'qodo-free-for-open-source-projects[bot]' ||
           github.event.comment.user.login == 'qodo-merge-pro[bot]') &&
          contains(github.event.comment.body, 'Code Review by Qodo')) ||
         (github.event.comment.user.login == 'greptile-apps[bot]' &&
