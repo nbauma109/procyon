@@ -100,32 +100,41 @@ public final class LocalClassHelper {
             parametersToRemove.addAll(declarationParameters);
         }
 
+        // find all of the arguments before removing any, which moves the positions of the others
+        final Set<Expression> argumentsToRemove = new LinkedHashSet<>();
+
         for (final ObjectCreationExpression instantiation : instantiations) {
             for (final ParameterDefinition p : parametersToRemove) {
-                final Expression argumentToRemove = getOrDefault(instantiation.getArguments(), p.getPosition());
+                final Expression argument = getOrDefault(instantiation.getArguments(), p.getPosition());
 
-                if (argumentToRemove != null) {
-                    instantiation.getArguments().remove(argumentToRemove);
+                if (argument != null) {
+                    argumentsToRemove.add(argument);
                 }
             }
         }
 
         for (final AstNode n : nodesToRemove) {
-            if (n instanceof Expression) {
-                final int argumentIndex = originalArguments.indexOf(n);
+            final int argumentIndex = n instanceof Expression ? originalArguments.indexOf(n) : -1;
 
-                if (argumentIndex >= 0) {
-                    for (final ObjectCreationExpression instantiation : instantiations) {
-                        final Expression argumentToRemove = getOrDefault(instantiation.getArguments(), argumentIndex);
+            if (argumentIndex >= 0) {
+                for (final ObjectCreationExpression instantiation : instantiations) {
+                    final Expression argument = getOrDefault(instantiation.getArguments(), argumentIndex);
 
-                        if (argumentToRemove != null) {
-                            argumentToRemove.remove();
-                        }
+                    if (argument != null) {
+                        argumentsToRemove.add(argument);
                     }
                 }
             }
+        }
 
-            n.remove();
+        for (final Expression argument : argumentsToRemove) {
+            argument.remove();
+        }
+
+        for (final AstNode n : nodesToRemove) {
+            if (!argumentsToRemove.contains(n) && !originalArguments.contains(n)) {
+                n.remove();
+            }
         }
     }
 
@@ -306,6 +315,7 @@ public final class LocalClassHelper {
                                  resolvedField != null &&
                                  context.getCurrentMethod().isConstructor() &&
                                  (!context.getCurrentMethod().isSynthetic() ||
+                                  context.getCurrentMethod().getDeclaringType().isAnonymous() ||
                                   context.getSettings().getShowSyntheticMembers())) {
 
                             final MemberReferenceExpression leftMemberReference = (MemberReferenceExpression) left;
@@ -380,7 +390,43 @@ public final class LocalClassHelper {
                 }
             }
 
+            if (_baseConstructorCalled &&
+                left instanceof MemberReferenceExpression &&
+                !(right instanceof IdentifierExpression) &&
+                context.getCurrentMethod().getDeclaringType().isAnonymous()) {
+
+                captureInitializerParameters(node, right);
+            }
+
             return null;
+        }
+
+        /**
+         * The Eclipse compiler passes a variable which only the initializer of a field reads to the
+         * constructor of an anonymous class, without keeping it in a synthetic field.
+         */
+        private void captureInitializerParameters(final AssignmentExpression node, final Expression value) {
+            for (final AstNode n : value.getDescendantsAndSelf()) {
+                final Variable variable = n.getUserData(Keys.VARIABLE);
+
+                if (!(n instanceof IdentifierExpression) || variable == null || !variable.isParameter()) {
+                    continue;
+                }
+
+                final ParameterDefinition parameter = variable.getOriginalParameter();
+
+                if (parameter == null || _parametersToRemove.contains(parameter)) {
+                    continue;
+                }
+
+                final Expression argument = getOrDefault(_originalArguments, parameter.getPosition());
+
+                if (argument != null && !hasSideEffects(argument)) {
+                    _capturedParameters.put(parameter, argument);
+                    _parametersToRemove.add(parameter);
+                    markConstructorParameterForRemoval(node, parameter);
+                }
+            }
         }
 
         private void markConstructorParameterForRemoval(final AssignmentExpression node, final ParameterDefinition parameter) {

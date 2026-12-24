@@ -1005,12 +1005,47 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             analysis.setAnalyzedRange(firstStatement, lastStatement);
             analysis.analyze(item.getIdentifier(), DefiniteAssignmentStatus.DEFINITELY_NOT_ASSIGNED);
 
-            if (!analysis.isPotentiallyAssigned()) {
+            if (!analysis.isPotentiallyAssigned() && !isUpdated(body, item.getIdentifier())) {
                 forEach.addVariableModifier(Flags.Flag.FINAL);
             }
         }
 
         return forEach;
+    }
+
+    /**
+     * Tells whether a variable is changed by a compound assignment or an increment, which the definite
+     * assignment analysis does not count as assignments.
+     */
+    private static boolean isUpdated(final AstNode body, final String name) {
+        for (final AstNode node : body.getDescendantsAndSelf()) {
+            Expression target = null;
+
+            if (node instanceof AssignmentExpression) {
+                target = ((AssignmentExpression) node).getLeft();
+            }
+            else if (node instanceof UnaryOperatorExpression) {
+                switch (((UnaryOperatorExpression) node).getOperator()) {
+                    case INCREMENT:
+                    case DECREMENT:
+                    case POST_INCREMENT:
+                    case POST_DECREMENT:
+                        target = ((UnaryOperatorExpression) node).getExpression();
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+
+            if (target instanceof IdentifierExpression &&
+                ((IdentifierExpression) target).getIdentifier().equals(name)) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // </editor-fold>
@@ -1465,7 +1500,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             else {
                 analysis.analyze(item.getIdentifier(), DefiniteAssignmentStatus.DEFINITELY_NOT_ASSIGNED);
 
-                if (!analysis.isPotentiallyAssigned()) {
+                if (!analysis.isPotentiallyAssigned() && !isUpdated(body, item.getIdentifier())) {
                     forEach.addVariableModifier(Flags.Flag.FINAL);
                 }
             }
