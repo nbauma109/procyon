@@ -421,7 +421,8 @@ public final class LocalClassHelper {
 
                 final Expression argument = getOrDefault(_originalArguments, parameter.getPosition());
 
-                if (argument != null && !hasSideEffects(argument)) {
+                // not the outer instance, which is rewritten later
+                if (argument != null && !hasSideEffects(argument) && !(argument instanceof ThisReferenceExpression)) {
                     _capturedParameters.put(parameter, argument);
                     _parametersToRemove.add(parameter);
                     markConstructorParameterForRemoval(node, parameter);
