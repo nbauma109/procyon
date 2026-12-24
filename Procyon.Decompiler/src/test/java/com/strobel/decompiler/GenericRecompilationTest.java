@@ -1726,4 +1726,116 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("new Inner<String>()"));
     }
+
+    /** A protected method inherited from another package is called through an accessor of the class which inherits it. */
+    @Test(timeout = 60000)
+    public void qualifiesAnInheritedProtectedMethodByTheEnclosingClass() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.ArrayList;\n" +
+            "public class Sample {\n" +
+            "    static class Trimmed extends ArrayList<String> {\n" +
+            "        class Trimmer {\n" +
+            "            void trim() { Trimmed.this.removeRange(0, 1); }\n" +
+            "            String plain() { return Trimmed.super.toString(); }\n" +
+            "        }\n" +
+            "        public String toString() { return \"trimmed\"; }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Trimmed list = new Trimmed();\n" +
+            "        list.add(\"a\");\n" +
+            "        list.add(\"b\");\n" +
+            "        list.new Trimmer().trim();\n" +
+            "        return list.new Trimmer().plain();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A raw creation has no name for the type variables of its class, so its arguments are cast to raw types. */
+    @Test(timeout = 60000)
+    public void castsTheArgumentsOfARawCreationToRawTypes() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings({\"rawtypes\",\"unchecked\"})\n" +
+            "    static int raw(Collection fields, Object[] items) {\n" +
+            "        final ArrayList list = new ArrayList(Arrays.asList(items));\n" +
+            "        final TreeSet sorted = new TreeSet(String.CASE_INSENSITIVE_ORDER);\n" +
+            "        final HashMap map = new HashMap((Map) new HashMap());\n" +
+            "        return new HashSet(fields).size() + list.size() + sorted.size() + map.size();\n" +
+            "    }\n" +
+            "    public static int run() { return raw(Arrays.asList(\"x\"), new Object[] { 1 }); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** javac casts the result of a generic method to Object[] for a variable arity parameter, which the source does not say. */
+    @Test(timeout = 60000)
+    public void doesNotCastAnInferredArrayToTheArrayOfTheVariableArityParameter() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    static String[] dotted(String[] extensions) {\n" +
+            "        return Stream.of(Objects.requireNonNull(extensions, \"e\"))\n" +
+            "            .map(s -> s.charAt(0) == '.' ? s : \".\" + s).toArray(String[]::new);\n" +
+            "    }\n" +
+            "    public static String run() { return String.join(\",\", dotted(new String[] { \"a\", \".b\" })); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An annotation declared by the superclass is not in scope for the annotations of the class which extends it. */
+    @Test(timeout = 60000)
+    public void qualifiesAnAnnotationWhichTheSuperclassDeclares() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Base { @interface Marker { } }\n" +
+            "    @Base.Marker static class Sub extends Base { }\n" +
+            "    public static String run() { return new Sub().getClass().getSimpleName(); }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("@Base.Marker"));
+    }
+
+    /**
+     * ECJ compiles a loop over an array with a local which is declared apart from it.  Cutting a static initializer by line
+     * numbers must not separate that declaration from the loop.
+     */
+    @Test(timeout = 60000)
+    public void keepsAVariableWithItsUsesWhenAStaticInitializerIsCutByLines() throws Exception {
+        final File classes = folder.newFolder("ecjinit");
+
+        for (final String name : new String[] { "Sample", "Sample$Kind", "Sample$Base", "Sample$Base$Marker", "Sample$Sub" }) {
+            Files.copy(getClass().getResourceAsStream("/class/ecjinit/" + name + ".class"), new File(classes, name + ".class").toPath());
+        }
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecjinit-recompiled", "-g", code)));
+    }
+
+    /** The constructor of an inherited inner class names the variables of the superclass, which are not to be erased. */
+    @Test(timeout = 60000)
+    public void doesNotEraseTheArgumentsOfAnInheritedInnerClassConstructor() throws Exception {
+        final File classes = compile(
+            "inherited",
+            "-g",
+            "public class Sample { }\n" +
+            "class Base<K, V> {\n" +
+            "    class Values {\n" +
+            "        Values(K key) { }\n" +
+            "    }\n" +
+            "}\n" +
+            "class Lists<K, V> extends Base<K, V> {\n" +
+            "    private final class ListValues extends Values {\n" +
+            "        ListValues(K key) { super(key); }\n" +
+            "    }\n" +
+            "}\n");
+
+        final String code = decompile(new File(classes, "Lists.class").getAbsolutePath());
+
+        assertTrue(code, code.contains("super(") && !code.contains("(Object)"));
+    }
 }

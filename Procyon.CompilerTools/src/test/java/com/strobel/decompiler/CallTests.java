@@ -137,7 +137,7 @@ public class CallTests extends DecompilerTest {
             "            this.f(\"C.f()\");\n" +
             "            B.this.f(\"B.f()\");\n" +
             "            B.this.g(\"B.g()\");\n" +
-            "            B.this.g(\"B.g()\");\n" +
+            "            C.super.g(\"B.g()\");\n" +
             "            this.g(\"C.g()\");\n" +
             "            this.g(\"C.g()\");\n" +
             "            super.g(\"B.g()\");\n" +
@@ -158,8 +158,8 @@ public class CallTests extends DecompilerTest {
             "                this.f(\"D.f()\");\n" +
             "                B.this.g(\"B.g()\");\n" +
             "                C.this.g(\"C.g()\");\n" +
-            "                B.this.g(\"B.g()\");\n" +
-            "                C.this.g(\"C.g()\");\n" +
+            "                C.super.g(\"B.g()\");\n" +
+            "                D.super.g(\"C.g()\");\n" +
             "                this.g(\"D.g()\");\n" +
             "                super.g(\"C.g()\");\n" +
             "                this.g(\"D.g()\");\n" +

@@ -81,7 +81,8 @@ public class RewriteInitForLineStretchTransform extends DepthFirstAstVisitor<Voi
                 if (lineNumberTable != null) {
                     LineNumberTableConverter lineNumberTableConverter = new LineNumberTableConverter(lineNumberTable);
                     int previousLineNumber = 0;
-                    int pivotLineNumber = 0;
+                    int pivotIndex = 0;
+                    int index = 0;
                     MethodDeclaration newMethodDeclaration = null;
                     for (AstNode child : node.getChildren()) {
                         MinMaxLineNumberVisitor minMaxLineNumberVisitor = new MinMaxLineNumberVisitor(lineNumberTableConverter);
@@ -94,32 +95,20 @@ public class RewriteInitForLineStretchTransform extends DepthFirstAstVisitor<Voi
                             newMethodDeclaration = (MethodDeclaration) methodDeclaration.clone();
                             newMethodDeclaration.setFirstKnownLineNumber(currentLineNumber);
                             methodDeclaration.getParent().insertChildAfter(methodDeclaration, newMethodDeclaration, Roles.TYPE_MEMBER);
-                            pivotLineNumber = currentLineNumber;
+                            pivotIndex = index;
                             break;
                         }
                         previousLineNumber = minMaxLineNumberVisitor.getMaxLineNumber();
-                    }
-                    if (pivotLineNumber > 0) {
-                        for (AstNode child : node.getChildren()) {
-                            MinMaxLineNumberVisitor minMaxLineNumberVisitor = new MinMaxLineNumberVisitor(lineNumberTableConverter);
-                            child.acceptVisitor(minMaxLineNumberVisitor, null);
-                            int currentLineNumber = minMaxLineNumberVisitor.getMinLineNumber();
-                            if (currentLineNumber >= pivotLineNumber) {
-                                child.remove();
-                            }
-                        }
+                        index++;
                     }
                     if (newMethodDeclaration != null) {
+                        // The block is cut where it was checked: a statement without a line number, such as a
+                        // declaration, stays on its side.
+                        removeChildren(node, pivotIndex, Integer.MAX_VALUE);
+
                         BlockStatement body = newMethodDeclaration.getBody();
                         if (body != null) {
-                            for (AstNode child : body.getChildren()) {
-                                MinMaxLineNumberVisitor minMaxLineNumberVisitor = new MinMaxLineNumberVisitor(lineNumberTableConverter);
-                                child.acceptVisitor(minMaxLineNumberVisitor, null);
-                                int currentLineNumber = minMaxLineNumberVisitor.getMinLineNumber();
-                                if (currentLineNumber < pivotLineNumber) {
-                                    child.remove();
-                                }
-                            }
+                            removeChildren(body, 0, pivotIndex);
                             visitBlockStatement(body, data);
                         }
                     }
@@ -127,6 +116,18 @@ public class RewriteInitForLineStretchTransform extends DepthFirstAstVisitor<Voi
             }
         }
         return super.visitBlockStatement(node, data);
+    }
+
+    private static void removeChildren(final BlockStatement block, final int from, final int to) {
+        int index = 0;
+
+        for (final AstNode child : block.getChildren()) {
+            if (index >= from && index < to) {
+                child.remove();
+            }
+
+            index++;
+        }
     }
 
     @Override
