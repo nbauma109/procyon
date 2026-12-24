@@ -36,7 +36,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: "8"
 
       - name: Restore prepared Gradle dependencies
@@ -118,7 +118,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           # Projects may name a newer JDK in projects.json; the last one, 8, runs the decompiler.
           java-version: |
             17
@@ -235,7 +235,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: "8"
 
       - name: Restore prepared Gradle dependencies
