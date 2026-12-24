@@ -247,33 +247,43 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
 
         for (final AstNode node : body.getDescendantsAndSelf()) {
             if (node instanceof Statement && isClose((Statement) node, name)) {
-                AstNode next = node.getNextSibling();
-
-                while (next instanceof IfElseStatement) {
-                    next = next.getNextSibling();
-                }
-
-                if (isJump(next)) {
+                if (isJump(nextAfterConditionals(node))) {
                     redundant.add((Statement) node);
                 }
             }
             else if (node instanceof IfElseStatement && isNullJump((IfElseStatement) node, name)) {
-                // the inverted form: if (r == null) { continue; } r.close(); continue;
-                final AstNode close = node.getNextSibling();
-
-                if (close instanceof Statement &&
-                    isCloseCall((Statement) close, name) &&
-                    close.getNextSibling() instanceof Statement &&
-                    close.getNextSibling().matches(onlyStatement(((IfElseStatement) node).getTrueStatement()))) {
-
-                    redundant.add((Statement) node);
-                    redundant.add((Statement) close);
-                }
+                addInvertedClose((IfElseStatement) node, name, redundant);
             }
         }
 
         for (final Statement statement : redundant) {
             statement.remove();
+        }
+    }
+
+    private static AstNode nextAfterConditionals(final AstNode node) {
+        AstNode next = node.getNextSibling();
+
+        while (next instanceof IfElseStatement) {
+            next = next.getNextSibling();
+        }
+
+        return next;
+    }
+
+    /**
+     * Handles the inverted form, where a null resource jumps out first and the close is followed by the same jump.
+     */
+    private static void addInvertedClose(final IfElseStatement nullJump, final String name, final List<Statement> redundant) {
+        final AstNode close = nullJump.getNextSibling();
+
+        if (close instanceof Statement &&
+            isCloseCall((Statement) close, name) &&
+            close.getNextSibling() instanceof Statement &&
+            close.getNextSibling().matches(onlyStatement(nullJump.getTrueStatement()))) {
+
+            redundant.add(nullJump);
+            redundant.add((Statement) close);
         }
     }
 

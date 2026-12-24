@@ -409,24 +409,24 @@ public final class LocalClassHelper {
             for (final AstNode n : value.getDescendantsAndSelf()) {
                 final Variable variable = n.getUserData(Keys.VARIABLE);
 
-                if (!(n instanceof IdentifierExpression) || variable == null || !variable.isParameter()) {
-                    continue;
+                if (n instanceof IdentifierExpression && variable != null && variable.isParameter()) {
+                    captureInitializerParameter(node, variable.getOriginalParameter());
                 }
+            }
+        }
 
-                final ParameterDefinition parameter = variable.getOriginalParameter();
+        private void captureInitializerParameter(final AssignmentExpression node, final ParameterDefinition parameter) {
+            if (parameter == null || _parametersToRemove.contains(parameter)) {
+                return;
+            }
 
-                if (parameter == null || _parametersToRemove.contains(parameter)) {
-                    continue;
-                }
+            final Expression argument = getOrDefault(_originalArguments, parameter.getPosition());
 
-                final Expression argument = getOrDefault(_originalArguments, parameter.getPosition());
-
-                // not the outer instance, which is rewritten later
-                if (argument != null && !hasSideEffects(argument) && !(argument instanceof ThisReferenceExpression)) {
-                    _capturedParameters.put(parameter, argument);
-                    _parametersToRemove.add(parameter);
-                    markConstructorParameterForRemoval(node, parameter);
-                }
+            // not the outer instance, which is rewritten later
+            if (argument != null && !hasSideEffects(argument) && !(argument instanceof ThisReferenceExpression)) {
+                _capturedParameters.put(parameter, argument);
+                _parametersToRemove.add(parameter);
+                markConstructorParameterForRemoval(node, parameter);
             }
         }
 
