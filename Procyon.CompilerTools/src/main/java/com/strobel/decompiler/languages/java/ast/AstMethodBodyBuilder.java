@@ -3269,6 +3269,17 @@ public class AstMethodBodyBuilder {
                 arguments.set(i, cast);
             }
 
+            // javac casts what a method infers to the erasure of the parameter, which the source does not do.
+            if (argument instanceof CastExpression &&
+                isArrayOfInferredElements(parameters.get(i).getParameterType(), ((CastExpression) argument).getExpression())) {
+
+                final Expression operand = ((CastExpression) argument).getExpression();
+
+                operand.remove();
+                arguments.set(i, operand);
+                continue;
+            }
+
             final ResolveResult resolvedArgument = resolver.apply(argument);
 
             if (castsMethodReference ||
@@ -3331,9 +3342,14 @@ public class AstMethodBodyBuilder {
                      !leavesResultUnknown(argument, pType) &&
                      !isTypeVariableForErasedParameter(method, p.getPosition(), aType, resolvedReceiver, argumentTypes)) {
 
+                // A raw creation has no type to name the variables of the class by, so its arguments are cast to the raw types.
+                final TypeReference castType = method.isConstructor() && mentionsUnnameableVariable(pType)
+                                               ? MetadataHelper.erase(pType)
+                                               : pType;
+
                 arguments.set(
                     i,
-                    new CastExpression(_astBuilder.convertType(pType, options), argument)
+                    new CastExpression(_astBuilder.convertType(castType, options), argument)
                 );
             }
         }
@@ -4237,6 +4253,46 @@ public class AstMethodBodyBuilder {
     }
 
     /** Tells whether a type is, or has among its type arguments, a type variable which cannot be named here. */
+    /**
+     * Tells whether a value is what a method infers its return type for, passed where an array of objects is wanted: an
+     * {@code Object[]} cast would tell the compiler to infer no more than that for the elements.
+     */
+    private static boolean isArrayOfInferredElements(final TypeReference parameterType, final Expression argument) {
+        final MemberReference invoked = argument.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (!parameterType.isArray() ||
+            !BuiltinTypes.Object.isEquivalentTo(parameterType.getElementType()) ||
+            !(argument instanceof InvocationExpression) ||
+            !(invoked instanceof MethodReference)) {
+
+            return false;
+        }
+
+        final MethodDefinition method = ((MethodReference) invoked).resolve();
+
+        return method != null && method.getReturnType().isGenericParameter() &&
+               ((GenericParameter) method.getReturnType()).getOwner() instanceof IMethodSignature;
+    }
+
+    /** Tells whether a type mentions a type variable which is not one of the method or class being written. */
+    private boolean mentionsUnnameableVariable(final TypeReference type) {
+        if (type.isGenericParameter()) {
+            return _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) != type;
+        }
+
+        if (type.isArray()) {
+            return mentionsUnnameableVariable(type.getElementType());
+        }
+
+        if (type.isWildcardType()) {
+            return type.hasExtendsBound() && mentionsUnnameableVariable(type.getExtendsBound()) ||
+                   type.hasSuperBound() && mentionsUnnameableVariable(type.getSuperBound());
+        }
+
+        return type instanceof IGenericInstance &&
+               any(((IGenericInstance) type).getTypeArguments(), this::mentionsUnnameableVariable);
+    }
+
     private boolean mentionsForeignTypeVariable(final TypeReference type) {
         if (isForeignTypeVariable(type)) {
             return true;

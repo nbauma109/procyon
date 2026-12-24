@@ -769,7 +769,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
         class Deep
         {
             String value() {
-                return SuperOuter.this.value();
+                return SuperInner.super.value();
             }
         }
     }

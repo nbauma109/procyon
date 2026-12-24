@@ -306,7 +306,8 @@ public final class JavaNameResolver {
             }
 
             return child != null &&
-                   (child.getRole() == Roles.TYPE_PARAMETER ||
+                   (child.getRole() == Roles.ANNOTATION ||
+                    child.getRole() == Roles.TYPE_PARAMETER ||
                     child.getRole() == Roles.BASE_TYPE ||
                     child.getRole() == Roles.IMPLEMENTED_INTERFACE);
         }
