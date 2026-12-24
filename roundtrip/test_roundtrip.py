@@ -27,6 +27,8 @@ class ReleaseOfOutputTest(unittest.TestCase):
         self.assertEqual(roundtrip.release_for(47), roundtrip.release_of_output(47, []))
         self.assertEqual("1.7", roundtrip.release_of_output(47, ["--compiler-target", "1.7"]))
         self.assertEqual(roundtrip.release_for(61), roundtrip.release_of_output(61, ["--compiler-target", "1.7"]))
+        self.assertEqual("1.8", roundtrip.release_of_output(52, ["--compiler-target", "7"]))
+        self.assertEqual("9", roundtrip.release_of_output(52, ["--compiler-target", "1.9"]))
 
 
 class OptionsForTest(unittest.TestCase):

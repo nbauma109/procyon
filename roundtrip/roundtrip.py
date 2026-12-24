@@ -78,7 +78,7 @@ def options_for(names, decompiler_options):
     options = list(decompiler_options)
     if "--compiler-target" in options and any("enum" in re.split(r"[/.$]", name) for name in names):
         at = options.index("--compiler-target")
-        if float(options[at + 1]) >= 1.5:
+        if float(release_named(options[at + 1])) >= 1.5:
             del options[at:at + 2]
     return options
 
@@ -89,7 +89,14 @@ def release_of_output(major, decompiler_options):
     if "--compiler-target" not in decompiler_options:
         return release
     target = decompiler_options[decompiler_options.index("--compiler-target") + 1]
-    return max(release, target, key=lambda name: float(name))
+    return max(release, release_named(target), key=float)
+
+
+def release_named(target):
+    """The release of a --compiler-target, which the decompiler also takes as 7 for 1.7, or as 1.9 for 9."""
+    major, _, minor = target.partition(".")
+    version = int(minor or 0) if major == "1" else int(major)
+    return release_for(version + 44)
 
 
 def source_path(units, decompiled):
