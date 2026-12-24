@@ -4284,7 +4284,8 @@ public class AstMethodBodyBuilder {
     /** Tells whether a type mentions a type variable which is not one of the method or class being written. */
     private boolean mentionsUnnameableVariable(final TypeReference type) {
         if (type.isGenericParameter()) {
-            return _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) != type;
+            // A variable of the same name can be written: a superclass constructor names those of its own class.
+            return _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) == null;
         }
 
         if (type.isArray()) {

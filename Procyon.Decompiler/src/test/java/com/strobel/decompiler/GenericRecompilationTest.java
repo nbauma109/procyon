@@ -1815,4 +1815,27 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertEquals(code, run(classes), run(compile("ecjinit-recompiled", "-g", code)));
     }
+
+    /** The constructor of an inherited inner class names the variables of the superclass, which are not to be erased. */
+    @Test(timeout = 60000)
+    public void doesNotEraseTheArgumentsOfAnInheritedInnerClassConstructor() throws Exception {
+        final File classes = compile(
+            "inherited",
+            "-g",
+            "public class Sample { }\n" +
+            "class Base<K, V> {\n" +
+            "    class Values {\n" +
+            "        Values(K key) { }\n" +
+            "    }\n" +
+            "}\n" +
+            "class Lists<K, V> extends Base<K, V> {\n" +
+            "    private final class ListValues extends Values {\n" +
+            "        ListValues(K key) { super(key); }\n" +
+            "    }\n" +
+            "}\n");
+
+        final String code = decompile(new File(classes, "Lists.class").getAbsolutePath());
+
+        assertTrue(code, code.contains("super(") && !code.contains("(Object)"));
+    }
 }
