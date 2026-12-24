@@ -29,6 +29,13 @@ class ReleaseOfOutputTest(unittest.TestCase):
         self.assertEqual(roundtrip.release_for(61), roundtrip.release_of_output(61, ["--compiler-target", "1.7"]))
 
 
+class OptionsForTest(unittest.TestCase):
+    def test_drops_a_compiler_target_for_which_a_class_could_not_be_compiled(self):
+        options = ["--stretch-lines", "--compiler-target", "1.7"]
+        self.assertEqual(options, roundtrip.options_for(["a/enumeration/B"], options))
+        self.assertEqual(["--stretch-lines"], roundtrip.options_for(["a/enum/B.class"], options))
+
+
 class SourcePathTest(unittest.TestCase):
     def test_only_the_sources_of_a_module_are_put_on_the_source_path(self):
         self.assertEqual("decompiled", roundtrip.source_path(["module-info", "a/B"], "decompiled"))

@@ -1909,4 +1909,29 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A statement which ends an if at the end of a loop is no update of it: the other branch does not run it. */
+    @Test(timeout = 60000)
+    public void doesNotMakeTheEndOfAnIfTheUpdateOfAForLoop() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String s; static int p;\n" +
+            "    static int ws() { int n = 0; while (p < s.length() && s.charAt(p) == ' ') { p++; n++; } return n; }\n" +
+            "    static int name() { int n = 0; while (p < s.length() && Character.isLetter(s.charAt(p))) { p++; n++; } return n; }\n" +
+            "    static boolean next(char c) { if (p < s.length() && s.charAt(p) == c) { p++; return true; } return false; }\n" +
+            "    static boolean tag() {\n" +
+            "        boolean whitespace = ws() >= 1;\n" +
+            "        while (whitespace && name() >= 1) {\n" +
+            "            whitespace = ws() >= 1;\n" +
+            "            if (next('=')) {\n" +
+            "                if (name() <= 0) return false;\n" +
+            "                whitespace = ws() >= 1;\n" +
+            "            }\n" +
+            "        }\n" +
+            "        return next('>');\n" +
+            "    }\n" +
+            "    public static String run() { p = 0; s = \" a b c=d e>\"; return \"\" + tag() + p; }\n" +
+            "}\n",
+            "-g");
+    }
 }

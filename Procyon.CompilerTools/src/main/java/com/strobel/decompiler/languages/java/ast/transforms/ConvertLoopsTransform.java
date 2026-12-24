@@ -211,6 +211,14 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
                     continue;
                 }
 
+                // Past an if without else, the loop goes on without what ends its block: there is no update to make of it.
+                if (previousStatement instanceof IfElseStatement &&
+                    ((IfElseStatement) previousStatement).getFalseStatement().isNull()) {
+
+                    incoming.add(previousStatement);
+                    continue;
+                }
+
                 if (previousStatement instanceof BlockStatement || hasNestedBlocks(previousStatement)) {
                     for (final ControlFlowEdge e : from.getIncoming()) {
                         if (visited.add(e)) {

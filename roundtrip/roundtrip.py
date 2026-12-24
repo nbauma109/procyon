@@ -70,6 +70,19 @@ allprojects {
 """
 
 
+def options_for(names, decompiler_options):
+    """The decompiler options without a --compiler-target for which the classes could not be compiled.
+
+    A package or a class named enum, as in commons-lang 2, cannot be written for Java 5 or later.
+    """
+    options = list(decompiler_options)
+    if "--compiler-target" in options and any("enum" in re.split(r"[/.$]", name) for name in names):
+        at = options.index("--compiler-target")
+        if float(options[at + 1]) >= 1.5:
+            del options[at:at + 2]
+    return options
+
+
 def release_of_output(major, decompiler_options):
     """The release to recompile for: that of the classes, or a later one which the decompiler was told to write for."""
     release = release_for(major)
@@ -460,7 +473,7 @@ class Project:
             command.append("-javaagent:%s=destfile=%s,append=true,includes=com.strobel.*" %
                            (self.options.coverage_agent, self.options.coverage_data))
         command.extend(["-cp", classpath, "com.strobel.decompiler.DecompilerDriver"])
-        command.extend(self.options.decompiler_options)
+        command.extend(options_for(list_classes(self.original), self.options.decompiler_options))
         command.extend(["-jar", archive, "-o", output])
         code, _ = run(command, log=self.log("decompile"), timeout=self.options.decompile_timeout)
         if code != 0:
@@ -489,7 +502,7 @@ class Project:
                 failures[relative] = {"status": "decompile-error", "message": "multi-release class not recompiled"}
         majors = [class_major_version(os.path.join(self.original, unit + ".class"))
                   for unit in units if unit.rsplit("/", 1)[-1] != "module-info"]
-        release = release_of_output(max(majors), self.options.decompiler_options)
+        release = release_of_output(max(majors), options_for(units, self.options.decompiler_options))
         arguments = os.path.join(self.work, "sources.txt")
         with open(arguments, "w", encoding="utf-8") as stream:
             stream.write("".join('"%s"\n' % source.replace("\\", "/") for source in sorted(sources)))
