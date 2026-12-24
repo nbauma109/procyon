@@ -899,6 +899,12 @@ final class GotoRemoval {
 
             upTraversal:
                 while (parent != null && parent != Node.NULL) {
+                    if (parent instanceof Loop) {
+                        // Without it, the loop would go on.
+                        isRedundant = false;
+                        break;
+                    }
+
                     if (parent instanceof BasicBlock || parent instanceof Block) {
                         final List<Node> body = parent instanceof BasicBlock ? ((BasicBlock) parent).getBody()
                                                                              : ((Block) parent).getBody();

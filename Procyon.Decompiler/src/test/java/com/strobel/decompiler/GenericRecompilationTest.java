@@ -1890,4 +1890,23 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A return which ends a loop at the end of a method is not redundant: without it, the loop would go on. */
+    @Test(timeout = 60000)
+    public void keepsAReturnWhichLeavesALoopAtTheEndOfAMethod() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int n; static String log = \"\";\n" +
+            "    static void parse() {\n" +
+            "        while (n < 9) {\n" +
+            "            boolean success = false;\n" +
+            "            switch (n) { case 1: success = step(); break; default: success = step(); }\n" +
+            "            if (!success) { log += n; return; }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static boolean step() { n++; return n % 3 != 0; }\n" +
+            "    public static String run() { n = 0; log = \"\"; parse(); return log; }\n" +
+            "}\n",
+            "-g");
+    }
 }

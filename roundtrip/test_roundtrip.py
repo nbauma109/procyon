@@ -22,6 +22,13 @@ def write(path, content=b""):
         stream.write(content)
 
 
+class ReleaseOfOutputTest(unittest.TestCase):
+    def test_recompiles_for_the_later_of_the_class_and_the_requested_target(self):
+        self.assertEqual(roundtrip.release_for(47), roundtrip.release_of_output(47, []))
+        self.assertEqual("1.7", roundtrip.release_of_output(47, ["--compiler-target", "1.7"]))
+        self.assertEqual(roundtrip.release_for(61), roundtrip.release_of_output(61, ["--compiler-target", "1.7"]))
+
+
 class SourcePathTest(unittest.TestCase):
     def test_only_the_sources_of_a_module_are_put_on_the_source_path(self):
         self.assertEqual("decompiled", roundtrip.source_path(["module-info", "a/B"], "decompiled"))

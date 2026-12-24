@@ -70,6 +70,15 @@ allprojects {
 """
 
 
+def release_of_output(major, decompiler_options):
+    """The release to recompile for: that of the classes, or a later one which the decompiler was told to write for."""
+    release = release_for(major)
+    if "--compiler-target" not in decompiler_options:
+        return release
+    target = decompiler_options[decompiler_options.index("--compiler-target") + 1]
+    return max(release, target, key=lambda name: float(name))
+
+
 def source_path(units, decompiled):
     """Where javac may look for sources: nowhere, except that the sources of a module have to be on the source path."""
     return decompiled if any(unit.rsplit("/", 1)[-1] == "module-info" for unit in units) else ""
@@ -480,7 +489,7 @@ class Project:
                 failures[relative] = {"status": "decompile-error", "message": "multi-release class not recompiled"}
         majors = [class_major_version(os.path.join(self.original, unit + ".class"))
                   for unit in units if unit.rsplit("/", 1)[-1] != "module-info"]
-        release = release_for(max(majors))
+        release = release_of_output(max(majors), self.options.decompiler_options)
         arguments = os.path.join(self.work, "sources.txt")
         with open(arguments, "w", encoding="utf-8") as stream:
             stream.write("".join('"%s"\n' % source.replace("\\", "/") for source in sorted(sources)))
