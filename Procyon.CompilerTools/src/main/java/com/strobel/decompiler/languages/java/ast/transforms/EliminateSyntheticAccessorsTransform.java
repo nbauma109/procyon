@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.ir.Instruction;
+import com.strobel.assembler.ir.OpCode;
 import com.strobel.assembler.metadata.*;
 import com.strobel.core.SafeCloseable;
 import com.strobel.core.StringUtilities;
@@ -135,7 +137,10 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                             !arguments.isEmpty() &&
                             isThisOrOuterThisReference(first(arguments))) {
 
-                            new ReplaceSuperReferencesVisitor(clone.getParameters().firstOrNullObject().getName()).run(clone.getBody());
+                            new ReplaceSuperReferencesVisitor(
+                                clone.getParameters().firstOrNullObject().getName(),
+                                definition
+                            ).run(clone.getBody());
                         }
 
                         final AstNode inlinedBody = InliningHelper.inlineMethod(clone, parameterMap);
@@ -264,9 +269,12 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
     private class ReplaceSuperReferencesVisitor extends ContextTrackingVisitor<Void> {
         private final IdentifierExpression _identifierPattern;
 
-        private ReplaceSuperReferencesVisitor(final String identifierName) {
+        private final MethodDefinition _accessor;
+
+        private ReplaceSuperReferencesVisitor(final String identifierName, final MethodDefinition accessor) {
             super(EliminateSyntheticAccessorsTransform.this.context);
             _identifierPattern = new IdentifierExpression(Expression.MYSTERY_OFFSET, identifierName);
+            _accessor = accessor;
         }
 
         @Override
@@ -287,15 +295,33 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                     return null;
                 }
 
+                final TypeReference instanceType = _accessor.getParameters().get(0).getParameterType();
+
+                // The accessor of a call of super.method() is the only way to make it from a nested class.
+                if (isCallOfSuperclassMethod(_accessor, memberReference)) {
+                    final SuperReferenceExpression superReference = new SuperReferenceExpression(node.getTarget().getOffset());
+                    final SimpleType outerType = new SimpleType(instanceType.getSimpleName());
+
+                    outerType.putUserData(Keys.TYPE_REFERENCE, instanceType);
+                    superReference.putUserData(Keys.TYPE_REFERENCE, declaringType);
+                    superReference.setTarget(new TypeReferenceExpression(node.getTarget().getOffset(), outerType));
+                    node.getTarget().replaceWith(superReference);
+
+                    return null;
+                }
+
+                // An inherited member is one of the enclosing class which takes it from its superclass or interface.
+                final TypeReference qualifier = MetadataHelper.isEnclosedBy(currentType, declaringType) ? declaringType : instanceType;
+
                 final ThisReferenceExpression s = new ThisReferenceExpression(
                     node.getTarget().getOffset(),
                     node.getTarget().getStartLocation()
                 );
 
-                final SimpleType type = new SimpleType(declaringType.getSimpleName());
+                final SimpleType type = new SimpleType(qualifier.getSimpleName());
 
-                s.putUserData(Keys.TYPE_REFERENCE, declaringType);
-                type.putUserData(Keys.TYPE_REFERENCE, declaringType);
+                s.putUserData(Keys.TYPE_REFERENCE, qualifier);
+                type.putUserData(Keys.TYPE_REFERENCE, qualifier);
 
                 s.setTarget(
                     new TypeReferenceExpression(
@@ -312,6 +338,27 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
     }
 
     // </editor-fold>
+
+    /** Tells whether the accessor calls the method as {@code super} does, without dispatching on the class of the instance. */
+    private static boolean isCallOfSuperclassMethod(final MethodDefinition accessor, final MemberReference member) {
+        if (!(member instanceof MethodReference) || accessor.getBody() == null) {
+            return false;
+        }
+
+        final MethodDefinition method = ((MethodReference) member).resolve();
+
+        if (method == null || method.isPrivate() || method.isConstructor()) {
+            return false;
+        }
+
+        for (final Instruction instruction : accessor.getBody().getInstructions()) {
+            if (instruction.getOpCode() == OpCode.INVOKESPECIAL) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // <editor-fold defaultstate="collapsed" desc="PhaseOneVisitor Class">
 

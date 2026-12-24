@@ -1726,4 +1726,28 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("new Inner<String>()"));
     }
+
+    /** A protected method inherited from another package is called through an accessor of the class which inherits it. */
+    @Test(timeout = 60000)
+    public void qualifiesAnInheritedProtectedMethodByTheEnclosingClass() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.ArrayList;\n" +
+            "public class Sample {\n" +
+            "    static class Trimmed extends ArrayList<String> {\n" +
+            "        class Trimmer {\n" +
+            "            void trim() { Trimmed.this.removeRange(0, 1); }\n" +
+            "            String plain() { return Trimmed.super.toString(); }\n" +
+            "        }\n" +
+            "        public String toString() { return \"trimmed\"; }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Trimmed list = new Trimmed();\n" +
+            "        list.add(\"a\");\n" +
+            "        list.add(\"b\");\n" +
+            "        list.new Trimmer().trim();\n" +
+            "        return list.new Trimmer().plain();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
