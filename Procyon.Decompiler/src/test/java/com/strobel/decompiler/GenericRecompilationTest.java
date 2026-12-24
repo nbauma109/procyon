@@ -1635,4 +1635,95 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /**
+     * ECJ lets a class of the nest call a private constructor through an accessor which takes one more parameter, of the class
+     * itself, and is passed null.  javac marks such an accessor with an anonymous class instead.
+     */
+    @Test(timeout = 60000)
+    public void dropsTheNullWhichEcjPassesToTheAccessorOfAPrivateConstructor() throws Exception {
+        final File classes = folder.newFolder("ecj");
+
+        for (final String name : new String[] { "Sample", "Sample$Node", "Sample$Inner" }) {
+            Files.copy(getClass().getResourceAsStream("/class/ecjaccessor/" + name + ".class"), new File(classes, name + ".class").toPath());
+        }
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecj-recompiled", "-g", code)));
+        assertFalse(code, code.contains("null"));
+
+        // Shown, the accessor is declared with its marker, so its calls keep passing it.
+        final String shown = decompile("--show-synthetic", new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(shown, shown.contains("new Node(1, null)"));
+    }
+
+    /** The instance which qualifies the creation of a member class stays when the call goes through the accessor of its private constructor. */
+    @Test(timeout = 60000)
+    public void keepsTheInstanceWhichQualifiesTheCreationThroughAnAccessor() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 3;\n" +
+            "    private final class Inner {\n" +
+            "        private Inner() { }\n" +
+            "        int value() { return base + 1; }\n" +
+            "    }\n" +
+            "    public static int run() {\n" +
+            "        final Sample other = new Sample();\n" +
+            "        other.base = 10;\n" +
+            "        return other.new Inner().value();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** In the arguments of super(...), the enclosing instance is a parameter of the constructor, which qualifies nothing. */
+    @Test(timeout = 60000)
+    public void dropsTheEnclosingInstanceParameterFromACreationInASuperCall() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 3;\n" +
+            "    class Base { final Object held; Base(Object held) { this.held = held; } }\n" +
+            "    private class Target { private Target() { } public String toString() { return \"t\" + base; } }\n" +
+            "    class Inner extends Base { Inner() { super(new Target()); } }\n" +
+            "    public static String run() { return new Sample().new Inner().held.toString(); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** From a member class, the enclosing instance passed to the accessor of a sibling is read from a field of the class. */
+    @Test(timeout = 60000)
+    public void dropsTheEnclosingInstanceFieldFromACreationInAMemberClass() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int base = 3;\n" +
+            "    private class Target { private Target() { } int value() { return base + 1; } }\n" +
+            "    private static class Nested { private Nested(final Sample sample) { } int value() { return 5; } }\n" +
+            "    class Inner { int make() { return new Target().value() + new Nested(Sample.this).value(); } }\n" +
+            "    public static int run() { return new Sample().new Inner().make(); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A member class keeps its type arguments when its creation is qualified by another instance. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeArgumentsOfAQualifiedCreation() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    private final class Inner<T> {\n" +
+            "        T held;\n" +
+            "        private Inner() { }\n" +
+            "        T get() { return held; }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Sample other = new Sample();\n" +
+            "        final String got = other.new Inner<String>().get();\n" +
+            "        return String.valueOf(got);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("new Inner<String>()"));
+    }
 }

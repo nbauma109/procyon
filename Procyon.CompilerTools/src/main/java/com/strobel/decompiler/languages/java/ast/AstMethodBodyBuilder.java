@@ -3064,19 +3064,97 @@ public class AstMethodBodyBuilder {
                         ++start;
                     }
 
+                    // ECJ marks its accessor with one more parameter of the class itself, instead of an anonymous one.
+                    // With synthetic members shown, the accessor is declared with its marker, which its calls then pass.
+                    if (end == parameters.size() &&
+                        !_context.getSettings().getShowSyntheticMembers() &&
+                        isEcjAccessor(resolvedType, parameters)) {
+
+                        --end;
+                    }
+
                     start = Math.min(start, end);
 
-                    return adjustArgumentsForMethodCallCore(
+                    // Another instance than the enclosing ones qualifies the creation, so it has to stay with the arguments.
+                    final boolean qualified = start == 1 && !isEnclosingInstance(arguments.get(0));
+                    final List<Expression> adjusted = adjustArgumentsForMethodCallCore(
                         method,
                         receiver,
                         method.getParameters().subList(start, end),
                         arguments.subList(start, end)
                     );
+
+                    return qualified ? prepend(arguments.get(0), adjusted) : adjusted;
                 }
             }
         }
 
         return adjustArgumentsForMethodCallCore(method, receiver, method.getParameters(), arguments);
+    }
+
+    /** Tells whether an expression is {@code this}, or what holds the instance of an enclosing class. */
+    private boolean isEnclosingInstance(final Expression instance) {
+        return instance instanceof ThisReferenceExpression ||
+               instance instanceof MemberReferenceExpression && ((MemberReferenceExpression) instance).getMemberName().startsWith("this$") ||
+               isEnclosingInstanceParameter(instance);
+    }
+
+    /** Before the call of {@code super(...)}, the enclosing instance is read from the parameter which the constructor takes it by. */
+    private boolean isEnclosingInstanceParameter(final Expression instance) {
+        final Variable variable = instance.getUserData(Keys.VARIABLE);
+        final ParameterDefinition parameter = variable != null ? variable.getOriginalParameter() : null;
+        final MethodDefinition method = _context.getCurrentMethod();
+
+        return parameter != null &&
+               parameter.getPosition() == 0 &&
+               method.isConstructor() &&
+               !method.getDeclaringType().isStatic() &&
+               MetadataResolver.areEquivalent(
+                   MetadataHelper.erase(parameter.getParameterType()),
+                   MetadataHelper.erase(method.getDeclaringType().getDeclaringType())
+               );
+    }
+
+    private static List<Expression> prepend(final Expression first, final List<Expression> rest) {
+        final List<Expression> result = new ArrayList<>(rest.size() + 1);
+
+        result.add(first);
+        result.addAll(rest);
+
+        return result;
+    }
+
+    /**
+     * Tells whether a synthetic constructor is the accessor which ECJ generates for a private one: it takes the parameters of
+     * the private constructor, followed by one of the class itself.
+     */
+    private static boolean isEcjAccessor(final TypeDefinition type, final List<ParameterDefinition> parameters) {
+        final int count = parameters.size() - 1;
+
+        return MetadataResolver.areEquivalent(
+                   MetadataHelper.erase(parameters.get(count).getParameterType()),
+                   MetadataHelper.erase(type)
+               ) &&
+               any(type.getDeclaredMethods(), m -> m.isConstructor() && m.isPrivate() && takesLeading(m, parameters, count));
+    }
+
+    private static boolean takesLeading(final MethodDefinition constructor, final List<ParameterDefinition> parameters, final int count) {
+        final List<ParameterDefinition> declared = constructor.getParameters();
+
+        if (declared.size() != count) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (!MetadataResolver.areEquivalent(
+                MetadataHelper.erase(declared.get(i).getParameterType()),
+                MetadataHelper.erase(parameters.get(i).getParameterType()))) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
