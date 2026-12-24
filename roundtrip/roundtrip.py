@@ -70,6 +70,11 @@ allprojects {
 """
 
 
+def source_path(units, decompiled):
+    """Where javac may look for sources: nowhere, except that the sources of a module have to be on the source path."""
+    return decompiled if any(unit.rsplit("/", 1)[-1] == "module-info" for unit in units) else ""
+
+
 class PipelineError(Exception):
     pass
 
@@ -483,7 +488,7 @@ class Project:
                    "-Xmaxerrs", "100000", "-Xpkginfo:always",
                    # Report all errors: by default javac skips the flow checks once types are wrong.
                    "-XDshouldStopPolicy=FLOW", "-XDshould-stop.at=FLOW", "-source", release, "-target", release,
-                   "-sourcepath", "", "-d", destination]
+                   "-sourcepath", source_path(units, decompiled), "-d", destination]
         if self.dependencies:
             command += ["-cp", os.pathsep.join(self.dependencies)]
         code, output = run(command + ["@" + arguments], log=self.log("recompile"), timeout=900)

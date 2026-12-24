@@ -1838,4 +1838,56 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("super(") && !code.contains("(Object)"));
     }
+
+    /**
+     * A class compiled for Java 1.3 has to be recompiled for it: without generics, autoboxing, variable arity or loops over
+     * arrays, and with the cast of a cloned array.
+     */
+    @Test(timeout = 60000)
+    public void writesNoLaterSyntaxForAClassCompiledForJava13() throws Exception {
+        final File classes = folder.newFolder("legacy13");
+
+        Files.copy(getClass().getResourceAsStream("/class/legacy13/Sample.class"), new File(classes, "Sample.class").toPath());
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertTrue(code, code.contains("new HashMap())"));
+        assertTrue(code, code.contains("(char[])a.clone()"));
+        assertTrue(code, code.contains("return (Object[])a.clone();"));
+        assertTrue(code, code.contains("b.booleanValue()"));
+        assertTrue(code, code.contains("c.charValue()"));
+        assertTrue(code, code.contains("new Class[] { Throwable.class }"));
+        assertTrue(code, !code.contains("<Object"));
+        assertTrue(code, !code.contains("for (final String s : "));
+    }
+
+    /**
+     * An instance of an anonymous class is not cast to other type arguments of its own supertype, and ECJ reads a captured
+     * parameter, not the field which holds it, where it initializes a field.
+     */
+    @Test(timeout = 60000)
+    public void writesInitializersOfAnonymousClassesWithoutCastsOfThisOrCapturedFields() throws Exception {
+        final File classes = folder.newFolder("ecjanon");
+
+        for (final String name : new String[] { "Sample", "Sample$1", "Sample$2", "Sample$Coder", "Sample$Copy", "Sample$Lzma", "Sample$Pattern" }) {
+            Files.copy(getClass().getResourceAsStream("/class/ecjanon/" + name + ".class"), new File(classes, name + ".class").toPath());
+        }
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecjanon-recompiled", "-g", code)));
+    }
+
+    /** A creation in a class with a type variable of the same name as one of the created class has no tie to it. */
+    @Test(timeout = 60000)
+    public void castsARawCreationToRawTypesWhereAVariableOfTheSameNameIsDeclared() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    @SuppressWarnings({\"rawtypes\",\"unchecked\"})\n" +
+            "    static <E extends Number> int size(Collection fields) { return new ArrayList(fields).size(); }\n" +
+            "    public static int run() { return Sample.<Integer>size(Arrays.asList(\"x\")); }\n" +
+            "}\n",
+            "-g");
+    }
 }

@@ -16,6 +16,8 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.decompiler.languages.java.ast.AstNode;
+import com.strobel.assembler.metadata.LanguageFeature;
 import com.strobel.assembler.metadata.MetadataFilters;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.MethodBinder;
@@ -36,6 +38,13 @@ public class VarArgsTransform extends ContextTrackingVisitor<Void> {
     public VarArgsTransform(final DecompilerContext context) {
         super(context);
         _resolver = new JavaResolver(context);
+    }
+
+    @Override
+    public void run(final AstNode compilationUnit) {
+        if (context.isSupported(LanguageFeature.VARARGS)) {
+            super.run(compilationUnit);
+        }
     }
 
     @Override

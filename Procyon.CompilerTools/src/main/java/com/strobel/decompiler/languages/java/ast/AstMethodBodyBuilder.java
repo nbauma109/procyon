@@ -56,7 +56,9 @@ import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.v
 import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorOf;
 import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorsOf;
 
-public class AstMethodBodyBuilder {
+public class AstMethodBodyBuilder {
+    /** Tells whether the arguments being adjusted are those of a creation, not of {@code this} or {@code super}. */
+    private boolean _adjustingCreation;
     private final AstBuilder _astBuilder;
     private final MethodDefinition _method;
     private final MetadataParser _parser;
@@ -1605,7 +1607,15 @@ public class AstMethodBodyBuilder {
                 creation = new ObjectCreationExpression( byteCode.getOffset(), _astBuilder.convertType(declaringType, options));
             }
 
-            creation.getArguments().addAll(adjustArgumentsForMethodCall(methodReference, null, arguments));
+            _adjustingCreation = true;
+
+            try {
+                creation.getArguments().addAll(adjustArgumentsForMethodCall(methodReference, null, arguments));
+            }
+            finally {
+                _adjustingCreation = false;
+            }
+
             creation.putUserData(Keys.MEMBER_REFERENCE, methodReference);
 
             return creation;
@@ -4284,8 +4294,11 @@ public class AstMethodBodyBuilder {
     /** Tells whether a type mentions a type variable which is not one of the method or class being written. */
     private boolean mentionsUnnameableVariable(final TypeReference type) {
         if (type.isGenericParameter()) {
-            // A variable of the same name can be written: a superclass constructor names those of its own class.
-            return _context.getCurrentMethod().findTypeVariable(type.getSimpleName()) == null;
+            // A superclass constructor names the variables of its own class, which can be written where the class
+            // which extends it declares them by the same name.  Another creation has no such tie.
+            final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(type.getSimpleName());
+
+            return _adjustingCreation ? inScope != type : inScope == null;
         }
 
         if (type.isArray()) {

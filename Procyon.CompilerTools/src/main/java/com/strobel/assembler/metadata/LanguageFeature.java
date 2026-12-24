@@ -4,6 +4,9 @@ import com.strobel.core.Comparer;
 import com.strobel.core.VerifyArgument;
 
 public enum LanguageFeature {
+    GENERICS(CompilerTarget.JDK1_5),
+    AUTOBOXING(CompilerTarget.JDK1_5),
+    VARARGS(CompilerTarget.JDK1_5),
     ENUM_CLASSES(CompilerTarget.JDK1_5),
     FOR_EACH_LOOPS(CompilerTarget.JDK1_5),
     TRY_WITH_RESOURCES(CompilerTarget.JDK1_7),

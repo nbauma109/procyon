@@ -22,6 +22,12 @@ def write(path, content=b""):
         stream.write(content)
 
 
+class SourcePathTest(unittest.TestCase):
+    def test_only_the_sources_of_a_module_are_put_on_the_source_path(self):
+        self.assertEqual("decompiled", roundtrip.source_path(["module-info", "a/B"], "decompiled"))
+        self.assertEqual("", roundtrip.source_path(["a/B"], "decompiled"))
+
+
 class ClassFileTests(unittest.TestCase):
     def test_groups_nested_classes_with_their_outer_class(self):
         units = roundtrip.group_units([

@@ -107,7 +107,9 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         final ForStatement forLoop = transformFor(node);
 
         if (forLoop != null) {
-            if (!context.getSettings().getDisableForEachTransforms()) {
+            if (context.isSupported(LanguageFeature.FOR_EACH_LOOPS) &&
+                !context.getSettings().getDisableForEachTransforms()) {
+
                 final AstNode forEachInArray = transformForEachInArray(forLoop);
 
                 if (forEachInArray != null) {
