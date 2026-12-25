@@ -1318,13 +1318,13 @@ public class AstMethodBodyBuilder {
             case CmpNe:
                 return new BinaryOperatorExpression(arg1, BinaryOperatorType.INEQUALITY, arg2);
             case CmpLt:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.LESS_THAN, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.LESS_THAN, arg2);
             case CmpGe:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.GREATER_THAN_OR_EQUAL, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.GREATER_THAN_OR_EQUAL, arg2);
             case CmpGt:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.GREATER_THAN, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.GREATER_THAN, arg2);
             case CmpLe:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.LESS_THAN_OR_EQUAL, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.LESS_THAN_OR_EQUAL, arg2);
 
             case Return:
                 return new ReturnStatement(byteCode.getOffset(), arg1 != null ? eraseConsumedResult(arg1) : null);
@@ -1436,6 +1436,18 @@ public class AstMethodBodyBuilder {
      * declaring the inherited member must be used instead, as in the body of an enum constant accessing
      * another constant.
      */
+    private static BinaryOperatorExpression comparison(
+        final com.strobel.decompiler.ast.Expression byteCode,
+        final Expression left,
+        final BinaryOperatorType operator,
+        final Expression right) {
+
+        final BinaryOperatorExpression result = new BinaryOperatorExpression(left, operator, right);
+
+        result.putUserData(AstKeys.FLOATING_COMPARISON, byteCode.getUserData(AstKeys.FLOATING_COMPARISON));
+        return result;
+    }
+
     private static <T extends MemberReference> T sourceReference(final T member, final IMemberDefinition definition) {
         final TypeDefinition qualifier = member.getDeclaringType().resolve();
 

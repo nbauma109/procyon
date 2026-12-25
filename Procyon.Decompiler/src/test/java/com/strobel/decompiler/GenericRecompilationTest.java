@@ -1896,6 +1896,81 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertEquals(code, run(classes), run(compile("ecjtwr-recompiled", "-g", code)));
     }
 
+    /** A comparison of floating-point values which NaN satisfies cannot be written with the opposite operator. */
+    @Test(timeout = 60000)
+    public void negatesFloatingPointComparisonsWithoutChangingWhatNaNDoes() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String check(double x, float f) {\n" +
+            "        StringBuilder b = new StringBuilder();\n" +
+            "        if (!(x > 0)) b.append('a');\n" +
+            "        if (!(x < 0)) b.append('b');\n" +
+            "        if (!(x >= 0 && x < 10)) b.append('c');\n" +
+            "        if (x <= 0 || x >= 10) b.append('d');\n" +
+            "        if (x > 0 && x < 10) b.append('e');\n" +
+            "        if (!(f > 0)) b.append('f'); else b.append('g');\n" +
+            "        b.append(x > 0).append(!(x > 0)).append(x <= 0).append(!(f <= 1)).append(f >= 1);\n" +
+            "        b.append(x < 1 ? 1 : 2).append(!(x >= 1) ? 3 : 4);\n" +
+            "        int i = 0;\n" +
+            "        while (!(x > i) && i < 2) i++;\n" +
+            "        b.append(i);\n" +
+            "        for (i = 0; x < 5 && i < 2; i++) b.append('h');\n" +
+            "        boolean n = !(x > 0) || !(x < 100);\n" +
+            "        return b.append(n).toString();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder b = new StringBuilder();\n" +
+            "        for (double d : new double[] { Double.NaN, -1, 0, 1, 20 }) b.append(check(d, (float) d)).append(';');\n" +
+            "        return b.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A variable which only the last operand of a conditional expression reads is declared before both. */
+    @Test(timeout = 60000)
+    public void declaresAVariableWhichTheFalseBranchOfAConditionalReads() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String best(int goal, int[] x) {\n" +
+            "        int i = 0;\n" +
+            "        int cur = 0;\n" +
+            "        String current;\n" +
+            "        while (true) {\n" +
+            "            final int before = cur;\n" +
+            "            cur += x[i++];\n" +
+            "            final String previous = \"p\" + before;\n" +
+            "            current = \"c\" + cur;\n" +
+            "            boolean stop = i >= x.length;\n" +
+            "            if (!stop) stop = cur > 100;\n" +
+            "            if (stop) {\n" +
+            "                if (goal == 0) return (cur < before) ? current : previous;\n" +
+            "                return (cur > before) ? current : previous;\n" +
+            "            }\n" +
+            "            if (cur % 2 == 0) continue;\n" +
+            "            if (x[i] > 50) continue;\n" +
+            "            cur++;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return best(0, new int[] { 3, 1, 2 }) + best(1, new int[] { 3, 1, 2 });\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The jump which continues a loop from a try block is not what leaving the block would do. */
+    @Test(timeout = 60000)
+    public void keepsTheContinueWhichFollowsAnEclipseTryWithResources() throws Exception {
+        final File classes = folder.newFolder("ecjcontinue");
+
+        Files.copy(getClass().getResourceAsStream("/class/ecjcontinue/Sample.class"), new File(classes, "Sample.class").toPath());
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecjcontinue-recompiled", "-g", code)));
+    }
+
     /** A creation in a class with a type variable of the same name as one of the created class has no tie to it. */
     @Test(timeout = 60000)
     public void castsARawCreationToRawTypesWhereAVariableOfTheSameNameIsDeclared() throws Exception {

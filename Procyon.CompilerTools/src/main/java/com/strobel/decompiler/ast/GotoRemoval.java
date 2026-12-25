@@ -623,7 +623,7 @@ final class GotoRemoval {
 
                 final Node exit = exit(e, new HashSet<>());
 
-                if (exit != null && matchLeaveHandler(exit)) {
+                if (exit != null && matchLeaveHandler(exit) && !continuesPastLeave(e, exit)) {
                     final Node parent = parentLookup.get(e);
                     final Node grandParent = parent != null ? parentLookup.get(parent) : null;
 
@@ -646,6 +646,26 @@ final class GotoRemoval {
                 }
             }
         }
+    }
+
+    /**
+     * Tells whether a jump continues a loop although falling through to the given {@code leave} would end up
+     * elsewhere, as after a {@code try} block which the statements following it are not part of.
+     */
+    private boolean continuesPastLeave(final Expression jump, final Node leave) {
+        final Node target = enter(jump, new HashSet<>());
+
+        if (target == null) {
+            return false;
+        }
+
+        for (final Loop loop : getParents(jump, Loop.class)) {
+            if (enter(loop, new HashSet<>()) == target) {
+                return exit(leave, new HashSet<>()) != target;
+            }
+        }
+
+        return false;
     }
 
     public static void removeRedundantCode(final Block method) {

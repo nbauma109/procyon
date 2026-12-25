@@ -771,7 +771,7 @@ public class DefiniteAssignmentAnalysis {
             }
 
             final DefiniteAssignmentStatus afterTrue = node.getTrueExpression().acceptVisitor(this, beforeTrue);
-            final DefiniteAssignmentStatus afterFalse = node.getTrueExpression().acceptVisitor(this, beforeFalse);
+            final DefiniteAssignmentStatus afterFalse = node.getFalseExpression().acceptVisitor(this, beforeFalse);
 
             return mergeStatus(cleanSpecialValues(afterTrue), cleanSpecialValues(afterFalse));
         }

@@ -20,6 +20,7 @@ import com.strobel.assembler.metadata.CommonTypeReferences;
 import com.strobel.assembler.metadata.MetadataResolver;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.ast.AstKeys;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.languages.java.utilities.RedundantCastUtility;
 import com.strobel.decompiler.semantics.ResolveResult;
@@ -137,6 +138,10 @@ public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode
             final BinaryOperatorExpression binary = (BinaryOperatorExpression) node.getExpression();
 
             boolean successful = true;
+
+            if (Boolean.TRUE.equals(binary.getUserData(AstKeys.FLOATING_COMPARISON))) {
+                return super.visitUnaryOperatorExpression(node, p);
+            }
 
             switch (binary.getOperator()) {
                 case EQUALITY:
