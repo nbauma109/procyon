@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.strobel.core.CollectionUtilities.any;
 import static com.strobel.core.CollectionUtilities.toList;
 
 /**
@@ -61,12 +62,20 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
      * in its body.  What the lambda reads has its type arguments again, and a cast would take them away.
      */
     private void removeErasedArgumentCasts(final MethodDefinition method, final InvocationExpression node) {
-        if (!isInLambda(node)) {
+        final LambdaExpression lambda = enclosingLambda(node);
+
+        if (lambda == null) {
             return;
         }
 
         final List<ParameterDefinition> parameters = method.getParameters();
         final List<Expression> arguments = toList(node.getArguments());
+
+        // A lambda passed to a call may have nothing to type its parameters by, and then only the casts give the
+        // variables of this call a type which those parameters fit.
+        if (argumentIndex(lambda) >= 0 && any(arguments, a -> isParameterOf(lambda, a))) {
+            return;
+        }
 
         for (int i = 0; i < arguments.size() && i < parameters.size(); i++) {
             final Expression argument = arguments.get(i);
@@ -107,14 +116,20 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         }
     }
 
-    private static boolean isInLambda(final AstNode node) {
+    private static LambdaExpression enclosingLambda(final AstNode node) {
         for (AstNode parent = node.getParent(); parent != null; parent = parent.getParent()) {
             if (parent instanceof LambdaExpression) {
-                return true;
+                return (LambdaExpression) parent;
             }
         }
 
-        return false;
+        return null;
+    }
+
+    private static boolean isParameterOf(final LambdaExpression lambda, final Expression value) {
+        return value instanceof IdentifierExpression &&
+               any(lambda.getParameters(),
+                   p -> p.getName().equals(((IdentifierExpression) value).getIdentifier()));
     }
 
     /**
