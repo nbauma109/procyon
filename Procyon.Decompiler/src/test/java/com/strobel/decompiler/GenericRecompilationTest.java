@@ -2027,4 +2027,136 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A cast to a wildcard of an argument captures it, and the variables of the method can no longer be inferred. */
+    @Test(timeout = 60000)
+    public void leavesToTheCompilerTheTypesWhichAWildcardCastWouldCapture() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    interface Move extends UnaryOperator<String> {}\n" +
+            "    static List<String> moved(List<String> in, Move move) { return in.stream().map(move).collect(Collectors.toList()); }\n" +
+            "    static Map<String, Long> counts(List<String> words) {\n" +
+            "        return words.stream().collect(Collectors.groupingBy(Function.identity(), LinkedHashMap::new, Collectors.counting()));\n" +
+            "    }\n" +
+            "    static Iterable<Integer> none(int n) { if (n == 0) { return Collections.emptyList(); } return Arrays.asList(n); }\n" +
+            "    static Iterable<? extends Number> frozen(List<Integer> in) { LinkedList<Integer> l = new LinkedList<>(); in.forEach(l::addLast); return Collections.unmodifiableList(l); }\n" +
+            "    static <T> List<T> joined(Iterable<? extends T> iter, T first) {\n" +
+            "        return Stream.concat(Stream.of(first), StreamSupport.stream(iter.spliterator(), false)).collect(Collectors.toList());\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return moved(Arrays.asList(\"a\"), s -> s + \"!\") + \" \" + counts(Arrays.asList(\"a\", \"a\")) + none(0) + frozen(Arrays.asList(1)) + joined(Arrays.asList(\"y\"), \"x\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The bytecode has no cast of a value to a type variable of the receiver, and the source needs it. */
+    @Test(timeout = 60000)
+    public void castsToTheTypeVariableOfTheReceiverWhatTheBytecodeErased() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static abstract class Safe<T> {\n" +
+            "        private final Class<?> type = String.class;\n" +
+            "        abstract boolean safely(T item);\n" +
+            "        public final boolean matches(Object item) { return item != null && type.isInstance(item) && safely((T) item); }\n" +
+            "    }\n" +
+            "    static class Node<K> {\n" +
+            "        K find(K key, boolean create) { return key; }\n" +
+            "        Node<K> byObject(Object key) { K k = key != null ? find((K) key, false) : null; return this; }\n" +
+            "    }\n" +
+            "    static Object value = 3;\n" +
+            "    static Number number() { return value instanceof String ? (Number) Integer.valueOf(1) : (Number) value; }\n" +
+            "    static <T extends Comparable<T>> int down(Object[] heap) { T c = (T) heap[0]; return c.compareTo((T) heap[1]); }\n" +
+            "    static Integer weight(Map<Integer, Integer> m, int k) { return m.getOrDefault(k, null); }\n" +
+            "    static List<List<List<String>>> table() { List<List<List<String>>> t = new ArrayList<>(); t.add(new ArrayList<>()); t.get(0).add(new ArrayList<>()); return t; }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + new Safe<String>() { boolean safely(String s) { return s.length() > 0; } }.matches(\"q\") + number()\n" +
+            "            + Sample.<String>down(new Object[] { \"a\", \"b\" }) + weight(new HashMap<Integer, Integer>(), 1) + table();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Before Java 8, javac types a generic call which is an argument or a branch from its arguments alone. */
+    @Test(timeout = 60000)
+    public void writesTheTypeArgumentsWhichAnOldCompilerCannotInfer() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Chain { final List<Runnable> rules; Chain(List<Runnable> r) { rules = r; } }\n" +
+            "    static final Chain EMPTY = new Chain(Collections.<Runnable>emptyList());\n" +
+            "    static List<Throwable> failures(Exception a, Exception b) { return new ArrayList<Throwable>(Arrays.<Throwable>asList(a, b)); }\n" +
+            "    static class Base {} static class Derived extends Base {}\n" +
+            "    static final List<Base> BASES = Collections.<Base>singletonList(new Derived());\n" +
+            "    static <T> List<T> members(Map<Class<?>, List<T>> map, Class<?> k) { List<T> m = map.get(k); return m == null ? Collections.<T>emptyList() : m; }\n" +
+            "    static Set<Class<?>> one(Class<?>... c) { return c.length == 1 ? Collections.<Class<?>>singleton(c[0]) : new LinkedHashSet<Class<?>>(Arrays.asList(c)); }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + EMPTY.rules + failures(null, null) + BASES.size() + members(new HashMap<Class<?>, List<String>>(), String.class) + one(String.class);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Booleans combined bit by bit are integers to the bytecode, which && does not take. */
+    @Test(timeout = 60000)
+    public void comparesWithZeroTheIntegerOperandsOfALogicalOperator() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Chrono {\n" +
+            "        final int flags;\n" +
+            "        Chrono(Object base, Object a, Object b) {\n" +
+            "            flags = (base != null && ((a == b && b == a ? 1 : 0) | (a == base ? 2 : 0)) != 0) ? 4 : 0;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() { return \"\" + new Chrono(\"x\", \"a\", \"a\").flags + new Chrono(\"x\", \"a\", \"b\").flags; }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** javac rejects a cast to other type arguments of a supertype, although the bytecode only checks the class. */
+    @Test(timeout = 60000)
+    public void castsThroughTheRawTypeOfASubclassWhoseTypeArgumentsClash() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Adapter<T> { String name() { return \"a\"; } }\n" +
+            "    static class DateAdapter extends Adapter<java.util.Date> {}\n" +
+            "    static Properties prefs;\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    public static String run() {\n" +
+            "        ((Hashtable<String, String>) (Hashtable) (prefs = new Properties())).put(\"a\", \"b\");\n" +
+            "        Adapter<java.sql.Date> a = (Adapter<java.sql.Date>) (Adapter) new DateAdapter();\n" +
+            "        Adapter<java.sql.Time> t = (Adapter<java.sql.Time>) (Adapter) new DateAdapter();\n" +
+            "        return prefs.getProperty(\"a\") + a.name() + t.name();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The synthetic method of a lambda names erased types, while the source still has the type arguments. */
+    @Test(timeout = 60000)
+    public void castsNothingInALambdaWhichTheErasedTypesOfItsMethodSuggest() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    interface F<I, O, X extends Throwable> { O apply(I i) throws X; }\n" +
+            "    static <I, O, X extends Throwable> O call(F<I, O, X> f, I i) { try { return f.apply(i); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <I, O> Function<I, O> wrap(F<I, O, ?> f) { return input -> call(f, input); }\n" +
+            "    static <T> Supplier<T> later(Supplier<T> s) { return () -> get(s); }\n" +
+            "    static <T> T get(Supplier<T> s) { return s.get(); }\n" +
+            "    interface G<T, R> extends F<T, R, RuntimeException> {\n" +
+            "        default Function<T, R> asFunction() { return t -> call(this, t); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        G<String, String> g = s -> s + \"g\";\n" +
+            "        return Sample.<String, String>wrap(s -> s + \"w\").apply(\"a\") + later(() -> \"l\").get() + g.asFunction().apply(\"b\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

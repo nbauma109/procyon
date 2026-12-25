@@ -509,6 +509,13 @@ public final class RedundantCastUtility {
                     final TypeReference operandType = getType(operand);
                     final TypeReference conditionalType = getType(parent);
 
+                    // A branch which is narrowed by the cast would widen the whole conditional without it.
+                    if (operandType != null && topCastType != null && !topCastType.isPrimitive() && !operandType.isPrimitive() &&
+                        operandType != BuiltinTypes.Null && !MetadataHelper.isAssignableFrom(topCastType, operandType)) {
+
+                        return null;
+                    }
+
                     if (!MetadataHelper.isSameType(operandType, conditionalType, true)) {
                         if (!checkResolveAfterRemoveCast(parent)) {
                             return null;
