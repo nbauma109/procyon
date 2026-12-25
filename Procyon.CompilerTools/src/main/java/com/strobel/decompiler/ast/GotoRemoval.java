@@ -660,7 +660,14 @@ final class GotoRemoval {
         }
 
         for (final Loop loop : getParents(jump, Loop.class)) {
-            if (enter(loop, new HashSet<>()) == target) {
+            final Node entry = enter(loop, new HashSet<>());
+
+            // A loop which starts with a try block may be continued at the first statement of that block.
+            final Node firstChild = entry instanceof TryCatchBlock ? firstOrDefault(entry.getChildren()) : null;
+
+            if (entry == target ||
+                firstChild != null && enter(firstChild, new HashSet<>()) == target) {
+
                 return exit(leave, new HashSet<>()) != target;
             }
         }
