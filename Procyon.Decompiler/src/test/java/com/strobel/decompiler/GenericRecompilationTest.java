@@ -2893,4 +2893,50 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertFalse(code, code.contains("class$("));
     }
+
+    /** Before Java 8, javac infers Throwable for an exception variable which no argument fixes. */
+    @Test(timeout = 60000)
+    public void namesTheExceptionWhichNoArgumentFixes() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    private static <T extends Throwable> void rethrow(Throwable e) throws T {\n" +
+            "        throw (T) e;\n" +
+            "    }\n" +
+            "    static Exception asException(Throwable e) throws Exception {\n" +
+            "        Sample.<Exception>rethrow(e);\n" +
+            "        return null;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        try {\n" +
+            "            asException(new IllegalStateException(\"x\"));\n" +
+            "        } catch (Exception e) {\n" +
+            "            return e.getMessage();\n" +
+            "        }\n" +
+            "        return \"\";\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A method which returns what an argument binds it to needs a cast where a variable is expected. */
+    @Test(timeout = 60000)
+    public void castsWhatAnArgumentBindsToTheExpectedVariable() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "import java.util.Objects;\n" +
+            "public class Sample {\n" +
+            "    private InputStream stream = new ByteArrayInputStream(new byte[] { 7 });\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private <T extends InputStream> T checked() {\n" +
+            "        return (T) Objects.requireNonNull(this.stream, \"stream\");\n" +
+            "    }\n" +
+            "    public static String run() throws IOException {\n" +
+            "        ByteArrayInputStream in = new Sample().checked();\n" +
+            "        return \"\" + in.read();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

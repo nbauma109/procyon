@@ -40,6 +40,7 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayDeque;
+import java.util.Iterator;
 
 import static com.strobel.core.CollectionUtilities.*;
 
@@ -440,7 +441,9 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
         final TypeReference unboxedTargetType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetResult.getType());
         final TypeReference erasedType = erasedThroughRawReceiver(right);
-        final TypeReference valueType = erasedType != null ? erasedType : valueResult.getType();
+        final TypeReference passedType = erasedType != null ? null : typeOfInferringArgument(targetResult.getType(), right);
+        final TypeReference valueType = erasedType != null ? erasedType
+                                                           : passedType != null ? passedType : valueResult.getType();
 
         if (right instanceof PrimitiveExpression &&
             TypeUtilities.isValidPrimitiveLiteralAssignment(unboxedTargetType, ((PrimitiveExpression) right).getValue())) {
@@ -511,6 +514,110 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         }
 
         return false;
+    }
+
+    /**
+     * A method which returns what its own type variable is bound to by an argument, such as
+     * {@code Objects.requireNonNull}, gives back the type of that argument: where a type variable of the
+     * caller is expected, javac cannot infer it from the target, and the cast which the bytecode does not
+     * show is needed.  Returns the type of such an argument, or {@code null}.
+     */
+    private TypeReference typeOfInferringArgument(final TypeReference targetType, final Expression value) {
+        if (!targetType.isGenericParameter() || !(value instanceof InvocationExpression)) {
+            return null;
+        }
+
+        final MethodDefinition method = definitionOf((InvocationExpression) value);
+
+        if (method == null || !isOwnVariable(method, method.getReturnType())) {
+            return null;
+        }
+
+        final Iterator<ParameterDefinition> parameters = method.getParameters().iterator();
+
+        for (final Expression argument : ((InvocationExpression) value).getArguments()) {
+            if (!parameters.hasNext()) {
+                break;
+            }
+
+            if (method.getReturnType().getSimpleName().equals(parameters.next().getParameterType().getSimpleName())) {
+                final ResolveResult result = _resolver.apply(argument);
+                final TypeReference type = result != null ? result.getType() : null;
+
+                // A call or null would be typed to suit the target.
+                if (type != null && !(argument instanceof InvocationExpression) &&
+                    !(argument instanceof NullReferenceExpression) &&
+                    !MetadataHelper.isAssignableFrom(targetType, type)) {
+
+                    return type;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static MethodDefinition definitionOf(final InvocationExpression invocation) {
+        final Object member = invocation.getUserData(Keys.MEMBER_REFERENCE);
+        return member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+    }
+
+    private static boolean isOwnVariable(final MethodDefinition method, final TypeReference type) {
+        return type.isGenericParameter() &&
+               any(method.getGenericParameters(), p -> p.getName().equals(type.getSimpleName()));
+    }
+
+    /**
+     * Names the unchecked exception which a method throws as a type variable that no argument fixes.  javac
+     * infers it by itself only from Java 8 on: before, the variable is bound to {@code Throwable}, and the call
+     * is reported to leave that unhandled.
+     */
+    @Override
+    public Void visitInvocationExpression(final InvocationExpression node, final Void data) {
+        super.visitInvocationExpression(node, data);
+
+        final MethodDefinition method = definitionOf(node);
+
+        if (method == null || method.getGenericParameters().size() != 1 || !(node.getTarget() instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        final GenericParameter variable = method.getGenericParameters().get(0);
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+        final MemberReferenceExpression target = (MemberReferenceExpression) node.getTarget();
+        final String bound = MetadataHelper.erase(variable).getInternalName();
+
+        if (astBuilder == null || !target.getTypeArguments().isEmpty() || !isThrownOnly(method, variable.getName()) ||
+            !("java/lang/Throwable".equals(bound) || "java/lang/Exception".equals(bound)) ||
+            target.getTarget().isNull() && !method.isStatic()) {
+
+            return null;
+        }
+
+        if (target.getTarget().isNull()) {
+            final ConvertTypeOptions options = new ConvertTypeOptions();
+
+            options.setIncludeTypeArguments(false);
+            options.setIncludeTypeParameterDefinitions(false);
+            target.setTarget(new TypeReferenceExpression(node.getOffset(), astBuilder.convertType(method.getDeclaringType(), options)));
+        }
+
+        final ConvertTypeOptions options = new ConvertTypeOptions();
+
+        options.setAllowWildcards(false);
+        final MetadataParser parser = new MetadataParser(context.getCurrentType().getResolver());
+
+        target.getTypeArguments().add(astBuilder.convertType(parser.parseTypeDescriptor("java/lang/RuntimeException"), options));
+
+        return null;
+    }
+
+    private static boolean isThrownOnly(final MethodDefinition method, final String variable) {
+        final String use = "T" + variable + ";";
+
+        return any(method.getThrownTypes(), t -> t.isGenericParameter() && t.getSimpleName().equals(variable)) &&
+               !method.getReturnType().getSignature().contains(use) &&
+               !any(method.getParameters(), p -> p.getParameterType().getSignature().contains(use));
     }
 
     @Override
