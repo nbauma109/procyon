@@ -550,20 +550,27 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
             }
 
             if (method.getReturnType().getSimpleName().equals(parameters.next().getParameterType().getSimpleName())) {
-                final ResolveResult result = _resolver.apply(argument);
-                final TypeReference type = result != null ? result.getType() : null;
+                final TypeReference type = unassignableType(targetType, argument);
 
-                // A call or null would be typed to suit the target.
-                if (type != null && !(argument instanceof InvocationExpression) &&
-                    !(argument instanceof NullReferenceExpression) &&
-                    !MetadataHelper.isAssignableFrom(targetType, type)) {
-
+                if (type != null) {
                     return type;
                 }
             }
         }
 
         return null;
+    }
+
+    /** The type of a value which the target does not take, unless javac would type it to suit the target. */
+    private TypeReference unassignableType(final TypeReference targetType, final Expression value) {
+        if (value instanceof InvocationExpression || value instanceof NullReferenceExpression) {
+            return null;
+        }
+
+        final ResolveResult result = _resolver.apply(value);
+        final TypeReference type = result != null ? result.getType() : null;
+
+        return type != null && !MetadataHelper.isAssignableFrom(targetType, type) ? type : null;
     }
 
     /**
