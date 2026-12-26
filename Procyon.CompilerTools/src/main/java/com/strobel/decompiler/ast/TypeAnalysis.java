@@ -1949,6 +1949,11 @@ public final class TypeAnalysis {
         if (expectedType != null && !MetadataHelper.isSameType(expectedType, BuiltinTypes.Object)) {
             final TypeReference asSubType = MetadataHelper.asSubType(type, expectedType);
             inferredType = asSubType != null ? asSubType : type;
+
+            // Inside the class, its own variables bound to themselves give its definition back.
+            if (inferredType.isGenericDefinition() && bindsOwnVariables(expectedType, inferredType)) {
+                inferredType = inferredType.makeGenericType(inferredType.getGenericParameters());
+            }
         }
         else {
             inferredType = type;
@@ -2069,6 +2074,28 @@ public final class TypeAnalysis {
         }
 
         return inferredType;
+    }
+
+    /** Tells whether a supertype names every type variable of a class, all of which are in scope. */
+    private boolean bindsOwnVariables(final TypeReference superType, final TypeReference definition) {
+        if (!(superType instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) superType).getTypeArguments();
+
+        for (final GenericParameter parameter : definition.getGenericParameters()) {
+            final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(parameter.getName());
+
+            if (inScope == null ||
+                !MetadataHelper.isSameType(parameter, inScope) ||
+                !any(arguments, a -> a.isGenericParameter() && MetadataHelper.isSameType(a, inScope))) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -3162,4 +3162,44 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A generic class which creates itself as one of its supertypes keeps its own type variable. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeVariableOfAClassCreatedAsItsSupertype() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Element<T> { T add(T other); }\n" +
+            "    static class Real implements Element<Real> {\n" +
+            "        final int v;\n" +
+            "        Real(int v) { this.v = v; }\n" +
+            "        public Real add(Real o) { return new Real(v + o.v); }\n" +
+            "    }\n" +
+            "    interface Holder<T> { T first(); }\n" +
+            "    static class Vec<T extends Element<T>> implements Holder<T> {\n" +
+            "        public T first() { return data[0]; }\n" +
+            "        Vec(Holder<T> other, boolean deep) { this.data = null; }\n" +
+            "        final T[] data;\n" +
+            "        Vec(T[] data) { this.data = data; }\n" +
+            "        Vec(Vec<T> other, boolean deep) { this.data = deep ? other.data.clone() : other.data; }\n" +
+            "        Vec<T> copy() { return new Vec<T>(this, true); }\n" +
+            "        T dot(Vec<T> v) {\n" +
+            "            T r = data[0];\n" +
+            "            for (int i = 0; i < data.length; i++) r = r.add(v.data[i]);\n" +
+            "            return r;\n" +
+            "        }\n" +
+            "        Holder<T> dup() { return new Vec<T>(this, true); }\n" +
+            "        T self() { return dot(this); }\n" +
+            "        T dot(Holder<T> h) { return h.first(); }\n" +
+            "        T[] pick(Vec<T> v) {\n" +
+            "            T[] d = (v instanceof Vec) ? ((Vec<T>) v).data : null;\n" +
+            "            return d;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Vec<Real> v = new Vec<Real>(new Real[] { new Real(1), new Real(2) });\n" +
+            "        return \"\" + v.copy().self().v + v.pick(v).length;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
