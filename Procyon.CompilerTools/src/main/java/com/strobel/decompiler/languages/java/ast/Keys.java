@@ -27,6 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class Keys {
+    /** Marks a cast which stands for a boxing call. */
+    public static final Key<Boolean> BOXING_CAST = Key.create("BoxingCast");
+
     public static final Key<Variable> VARIABLE = Key.create("Variable");
     public static final Key<VariableDefinition> VARIABLE_DEFINITION = Key.create("VariableDefinition");
     public static final Key<ParameterDefinition> PARAMETER_DEFINITION = Key.create("ParameterDefinition");

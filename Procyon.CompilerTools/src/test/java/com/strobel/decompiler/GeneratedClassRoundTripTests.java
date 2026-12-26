@@ -16,6 +16,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -58,6 +59,27 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
                 assertEquals(originalType.getMethod("read").invoke(expected),
                     recompiledType.getMethod("read").invoke(actual));
             }
+        }
+    }
+
+    /** The Eclipse compiler leaves the first of two consecutive loops through a block which only jumps on. */
+    @Test
+    public void keepsConsecutiveLoopsOfTheEclipseCompilerApart() throws Exception {
+        final String name = "ConsecutiveLoops";
+        final File original = temporaryFolder.newFolder();
+
+        try (final InputStream input = getClass().getResourceAsStream("/fixtures/ecj/" + name + ".class")) {
+            Files.copy(input, new File(original, name + ".class").toPath());
+        }
+
+        final String decompiled = decompile(name, Files.readAllBytes(new File(original, name + ".class").toPath()));
+        assertFalse(decompiled, decompiled.contains("while (true)"));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            assertEquals(first.loadClass(name).getMethod("run").invoke(null),
+                second.loadClass(name).getMethod("run").invoke(null));
         }
     }
 

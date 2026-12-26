@@ -418,19 +418,18 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
                 final BlockStatement parentBlock = (BlockStatement) label.getParent();
 
                 if (fallThroughBlock != null) {
-                    //
-                    // TODO: If end of parent block matches `{ if (...) { ...; goto L; } ...; goto L }, convert to
-                    //       `if/else` and remove the `goto` statements.  The alternative is ugly, but at least it's
-                    //       _correct_, unlike prior versions when we ended up skipping the fall-through entirely.
-                    //
-
                     label.remove();
 
-                    final GotoStatement firstGoto;
+                    final GotoStatement firstGoto = labelInfo.gotoStatements.get(0);
+                    final boolean isSingle = labelInfo.gotoStatements.size() == 1;
 
-                    if (labelInfo.gotoStatements.size() == 1 &&
-                        (firstGoto = labelInfo.gotoStatements.get(0)).getNextSibling() == null &&
-                        firstGoto.getParent() == fallThroughBlock) {
+                    if (isSingle && fallThroughAfterIf(firstGoto, parentSection)) {
+                        // The statements which followed the `if` are now the only ones skipped by falling through.
+                    }
+                    else if (isSingle &&
+                             firstGoto.getNextSibling() == null &&
+                             firstGoto.getParent() == fallThroughBlock &&
+                             isAtEndOf(firstGoto, parentSection)) {
 
                         //
                         // If we had a single `goto`, and it was at the end of the switch section, remove the `goto`.
@@ -450,6 +449,11 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
                         // statements to `break`.
                         //
                         final LabeledStatement replacement = new LabeledStatement(Expression.MYSTERY_OFFSET, labelInfo.name);
+
+                        // Breaking out of a block which statements follow would not fall through: label them too.
+                        if (!isAtEndOf(fallThroughBlock, parentSection)) {
+                            fallThroughBlock = blockOf(parentSection);
+                        }
 
                         fallThroughBlock.replaceWith(replacement);
                         replacement.setStatement(fallThroughBlock);
@@ -649,6 +653,92 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
                 }
             }
         }
+    }
+
+    /** Tells whether completing a statement normally completes the switch section which contains it. */
+    private static boolean isAtEndOf(final AstNode statement, final SwitchSection section) {
+        for (AstNode node = statement; node != null && node != section; node = node.getParent()) {
+            final AstNode next = node.getNextSibling();
+
+            if (AstNode.isLoop(node) || node instanceof SwitchStatement ||
+                next instanceof Statement && next.getRole() == node.getRole()) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Rewrites {@code if (c) { a; goto L; } b;} at the end of a switch section which falls through to {@code L}
+     * as {@code if (!c) { b; } a;}, when {@code b} cannot complete normally.
+     */
+    private static boolean fallThroughAfterIf(final GotoStatement jump, final SwitchSection section) {
+        if (jump.getNextSibling() != null ||
+            !(jump.getParent() instanceof BlockStatement) ||
+            !(jump.getParent().getParent() instanceof IfElseStatement)) {
+
+            return false;
+        }
+
+        final BlockStatement jumpBlock = (BlockStatement) jump.getParent();
+        final IfElseStatement ifElse = (IfElseStatement) jumpBlock.getParent();
+
+        if (ifElse.getTrueStatement() != jumpBlock ||
+            !ifElse.getFalseStatement().isNull() ||
+            !(ifElse.getParent() instanceof BlockStatement) ||
+            !isAtEndOf(ifElse.getParent(), section)) {
+
+            return false;
+        }
+
+        final BlockStatement parent = (BlockStatement) ifElse.getParent();
+        final Statement last = lastOrDefault(parent.getStatements());
+
+        if (last == ifElse || !AstNode.isUnconditionalBranch(last)) {
+            return false;
+        }
+
+        final BlockStatement rest = new BlockStatement();
+
+        for (AstNode next = ifElse.getNextSibling(); next != null; next = ifElse.getNextSibling()) {
+            next.remove();
+            rest.getStatements().add((Statement) next);
+        }
+
+        final Expression condition = ifElse.getCondition();
+
+        condition.remove();
+        ifElse.setCondition(new UnaryOperatorExpression(UnaryOperatorType.NOT, condition));
+        jump.remove();
+        jumpBlock.remove();
+        ifElse.setTrueStatement(rest);
+
+        for (final Statement statement : toList(jumpBlock.getStatements())) {
+            statement.remove();
+            parent.getStatements().add(statement);
+        }
+
+        return true;
+    }
+
+    private static BlockStatement blockOf(final SwitchSection section) {
+        if (section.getStatements().hasSingleElement() &&
+            section.getStatements().firstOrNullObject() instanceof BlockStatement) {
+
+            return (BlockStatement) section.getStatements().firstOrNullObject();
+        }
+
+        final BlockStatement block = new BlockStatement();
+
+        for (final Statement statement : toList(section.getStatements())) {
+            statement.remove();
+            block.getStatements().add(statement);
+        }
+
+        section.getStatements().add(block);
+        return block;
     }
 
     private void rebuildPaths(final List<Stack<AstNode>> paths, final LabelInfo labelInfo) {

@@ -4597,7 +4597,9 @@ public final class AstBuilder {
                 return;
             }
 
-            if (!isStraightLineCleanup(first, last)) {
+            final boolean straightLine = isStraightLineCleanup(first, last);
+
+            if (!straightLine && !hasOwnHandlers(first, last)) {
                 return;
             }
 
@@ -4615,8 +4617,132 @@ public final class AstBuilder {
             }
 
             for (final ExceptionHandler original : protectedRanges) {
-                removeCopyAtProtectedRangeEnd(info, original, first, last, count, forbiddenNodes);
+                if (straightLine) {
+                    removeCopyAtProtectedRangeEnd(info, original, first, last, count, forbiddenNodes);
+                }
+                else {
+                    removeStructuredCopy(original, first, last, count);
+                }
             }
+        }
+
+        private boolean hasOwnHandlers(final Instruction first, final Instruction last) {
+            return any(_body.getExceptionHandlers(), h -> isWithin(h.getTryBlock().getFirstInstruction(), first, last));
+        }
+
+        private static boolean isWithin(final Instruction instruction, final Instruction first, final Instruction last) {
+            return instruction.getOffset() >= first.getOffset() && instruction.getOffset() <= last.getOffset();
+        }
+
+        /**
+         * A {@code finally} block which handles exceptions of its own spans several blocks, so its copy
+         * cannot be matched as one: it must have the same instructions, jumps and handlers instead.
+         */
+        private void removeStructuredCopy(
+            final ExceptionHandler original,
+            final Instruction first,
+            final Instruction last,
+            final int count) {
+
+            final Instruction candidate = _instructions.tryGetAtOffset(original.getTryBlock().getLastInstruction().getEndOffset());
+            final List<Instruction> template = new ArrayList<>(count);
+            final List<Instruction> copy = new ArrayList<>(count);
+
+            Instruction t = first;
+            Instruction c = candidate;
+
+            for (int i = 0; i < count; i++) {
+                if (t == null || c == null || _removed.contains(c) || isWithin(c, first, last) ||
+                    NOT_STRAIGHT_LINE.contains(t.getOpCode())) {
+
+                    return;
+                }
+
+                template.add(t);
+                copy.add(c);
+                t = t.getNext();
+                c = c.getNext();
+            }
+
+            if (template.get(count - 1) == last && opCodesMatch(last, copy.get(count - 1), count, _previous) &&
+                sameJumps(template, copy) && sameHandlers(template, copy)) {
+
+                _removed.addAll(copy);
+            }
+        }
+
+        private static boolean sameJumps(final List<Instruction> template, final List<Instruction> copy) {
+            final Instruction after = copy.get(copy.size() - 1).getNext();
+
+            for (int i = 0; i < template.size(); i++) {
+                if (!template.get(i).getOpCode().isBranch()) {
+                    continue;
+                }
+
+                if (!(template.get(i).getOperand(0) instanceof Instruction)) {
+                    return false;
+                }
+
+                final Instruction target = template.get(i).getOperand(0);
+                final Instruction copied = copy.get(i).getOperand(0);
+                final int index = template.indexOf(target);
+
+                if (index >= 0) {
+                    if (copied != copy.get(index)) {
+                        return false;
+                    }
+                }
+                // Leaving the copy may go by way of the jump which follows it.
+                else if (target != template.get(template.size() - 1).getNext() ||
+                         copied != after && !leavesFor(after, copied)) {
+
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static boolean leavesFor(final Instruction jump, final Instruction target) {
+            return jump != null &&
+                   (jump.getOpCode() == OpCode.GOTO || jump.getOpCode() == OpCode.GOTO_W) &&
+                   jump.getOperand(0) == target;
+        }
+
+        private boolean sameHandlers(final List<Instruction> template, final List<Instruction> copy) {
+            for (final ExceptionHandler inner : _body.getExceptionHandlers()) {
+                // The handler table refers to the original instructions, not to the copies which are compared here.
+                final int start = indexOfOffset(template, inner.getTryBlock().getFirstInstruction());
+
+                if (start < 0) {
+                    continue;
+                }
+
+                final int handler = indexOfOffset(template, inner.getHandlerBlock().getFirstInstruction());
+
+                if (handler < 0 ||
+                    !any(_body.getExceptionHandlers(),
+                         other -> other.getTryBlock().getFirstInstruction().getOffset() == copy.get(start).getOffset() &&
+                                  other.getHandlerBlock().getFirstInstruction().getOffset() == copy.get(handler).getOffset() &&
+                                  other.isFinally() == inner.isFinally() &&
+                                  (inner.isFinally() ||
+                                   other.getCatchType().getInternalName().equals(inner.getCatchType().getInternalName())))) {
+
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int indexOfOffset(final List<Instruction> instructions, final Instruction instruction) {
+            for (int i = 0; i < instructions.size(); i++) {
+                if (instructions.get(i).getOffset() == instruction.getOffset()) {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private boolean isStraightLineCleanup(final Instruction first, final Instruction last) {

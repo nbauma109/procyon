@@ -16,6 +16,7 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.GenericParameter;
 import com.strobel.assembler.metadata.IGenericInstance;
 import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
@@ -67,11 +68,38 @@ public class RemoveRedundantCastsTransform extends ContextTrackingVisitor<Void> 
             skipParenthesesUp(node.getParent())
         );
 
-        if (redundantCasts.contains(node) && !isNeededOnResult(_resolver, node)) {
+        if (redundantCasts.contains(node) && !isNeededOnResult(_resolver, node) && !decidesBox(_resolver, node)) {
             RedundantCastUtility.removeCast(node);
         }
 
         return null;
+    }
+
+    /** Tells whether a cast which stands for a boxing call changes the type of its value, hence the class of the box. */
+    static boolean decidesBox(final JavaResolver resolver, final CastExpression cast) {
+        if (cast.getUserData(Keys.BOXING_CAST) == null) {
+            return false;
+        }
+
+        AstNode parent = cast.getParent();
+
+        while (parent instanceof ParenthesizedExpression) {
+            parent = parent.getParent();
+        }
+
+        // Nothing is boxed where the value is cast on to a primitive type.
+        if (parent instanceof CastExpression) {
+            final TypeReference outer = ((CastExpression) parent).getType().toTypeReference();
+
+            if (outer != null && outer.isPrimitive()) {
+                return false;
+            }
+        }
+
+        final ResolveResult value = resolver.apply(cast.getExpression());
+        final TypeReference type = cast.getType().toTypeReference();
+
+        return value != null && value.getType() != null && type != null && type != BuiltinTypes.Boolean && !MetadataHelper.isSameType(type, MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(value.getType()));
     }
 
     /**

@@ -453,12 +453,13 @@ public final class RedundantCastUtility {
 
                 if (!innerCastType.isPrimitive()) {
                     if (innerOperandType != null &&
-                        MetadataHelper.getConversionType(topCastType, innerOperandType).isDirect()) {
+                        MetadataHelper.getConversionType(topCastType, innerOperandType).isDirect() &&
+                        !(topCastType.isPrimitive() && checksAnotherBox(topCastType, innerCastType, innerOperandType))) {
 
                         addToResults(innerCast, false);
                     }
                 }
-                else if (!nullReferencePossible) {
+                else if (!nullReferencePossible && !checksAnotherBox(topCastType, innerCastType, innerOperandType)) {
                     final ConversionType valueToInner = getNumericConversion(innerCastType, innerOperandType, innerOperand);
                     final ConversionType outerToInner = getNumericConversion(innerCastType, topCastType, innerOperand);
 
@@ -586,6 +587,22 @@ public final class RedundantCastUtility {
         // </editor-fold>
 
         // <editor-fold defaultstate="collapsed" desc="Helper Methods">
+
+        /** Tells whether dropping the middle cast would check a reference against another wrapper class. */
+        private static boolean checksAnotherBox(
+            final TypeReference topType,
+            final TypeReference middleType,
+            final TypeReference valueType) {
+
+            if (valueType == null || valueType.isPrimitive()) {
+                return false;
+            }
+
+            final TypeReference middle = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(middleType);
+
+            return !MetadataHelper.isSameType(MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(valueType), middle) &&
+                   !MetadataHelper.isSameType(MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(topType), middle);
+        }
 
         protected TypeReference getType(final AstNode node) {
             final ResolveResult result = _resolver.apply(node);
@@ -748,6 +765,7 @@ public final class RedundantCastUtility {
             }
 
             TypeReference targetType = getType(target);
+            final TypeReference receiverType = targetType;
 
             if (targetType == null) {
                 targetType = method.getDeclaringType();
@@ -762,8 +780,14 @@ public final class RedundantCastUtility {
                 targetType = asSubType != null ? asSubType : targetType;
             }
 
+            // The receiver may overload an inherited method with one which its superclass does not have.
+            final boolean inherited = receiverType != null &&
+                                      !MetadataHelper.isRawType(receiverType) &&
+                                      receiverType.resolve() != null &&
+                                      !receiverType.resolve().equals(method.getDeclaringType().resolve());
+
             final List<MethodReference> candidates = MetadataHelper.findMethods(
-                targetType,
+                inherited ? receiverType : targetType,
                 MetadataFilters.matchName(method.getName())
             );
 

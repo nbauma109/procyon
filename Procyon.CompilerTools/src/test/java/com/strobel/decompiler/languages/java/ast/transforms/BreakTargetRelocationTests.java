@@ -9,6 +9,7 @@ import com.strobel.decompiler.languages.java.ast.ThrowStatement;
 import com.strobel.decompiler.languages.java.ast.TryCatchStatement;
 import com.strobel.decompiler.languages.java.ast.SwitchSection;
 import com.strobel.decompiler.languages.java.ast.ReturnStatement;
+import com.strobel.decompiler.languages.java.ast.Statement;
 import com.strobel.decompiler.languages.java.ast.IfElseStatement;
 import com.strobel.decompiler.languages.java.ast.CaseLabel;
 import com.strobel.decompiler.languages.java.ast.DoWhileStatement;
@@ -423,5 +424,74 @@ public class BreakTargetRelocationTests {
 
         assertTrue(any(method.getDescendantsAndSelf(), DoWhileStatement.class::isInstance));
         assertSame(doLoop, method.getBody().getStatements().firstOrNullObject());
+    }
+
+    @Test
+    public void labelsTheWholeSectionWhenStatementsFollowTheJumps() {
+        final ExpressionStatement after = new ExpressionStatement(new IdentifierExpression("after"));
+
+        // The section holds its statements directly in the first case, and in a block of their own in the second.
+        assertLabelsTheWholeSection(after, new BlockStatement(jumpsFromBothArms()), after);
+
+        final ExpressionStatement stillAfter = new ExpressionStatement(new IdentifierExpression("after"));
+
+        assertLabelsTheWholeSection(stillAfter, new BlockStatement(new BlockStatement(jumpsFromBothArms()), stillAfter));
+    }
+
+    private static IfElseStatement jumpsFromBothArms() {
+        return new IfElseStatement(
+            new IdentifierExpression("flag"),
+            new BlockStatement(new GotoStatement(Expression.MYSTERY_OFFSET, "L_next")),
+            new BlockStatement(new GotoStatement(Expression.MYSTERY_OFFSET, "L_next")));
+    }
+
+    @Test
+    public void labelsTheWholeSectionWhenTheIfCannotBeRearranged() {
+        final ExpressionStatement after = new ExpressionStatement(new IdentifierExpression("after"));
+
+        assertLabelsTheWholeSection(
+            after,
+            new IfElseStatement(
+                new IdentifierExpression("flag"),
+                new BlockStatement(new GotoStatement(Expression.MYSTERY_OFFSET, "L_next"))),
+            after);
+
+        final ExpressionStatement afterLoop = new ExpressionStatement(new IdentifierExpression("after"));
+        final WhileStatement loop = new WhileStatement(new IdentifierExpression("cond"));
+
+        loop.setEmbeddedStatement(new BlockStatement(new GotoStatement(Expression.MYSTERY_OFFSET, "L_next")));
+
+        assertLabelsTheWholeSection(afterLoop, loop, afterLoop);
+    }
+
+    private static void assertLabelsTheWholeSection(final Statement last, final Statement... statements) {
+        final SwitchStatement switchStatement = new SwitchStatement(new IdentifierExpression("value"));
+        final SwitchSection first = new SwitchSection();
+        final SwitchSection next = new SwitchSection();
+        final MethodDeclaration method = new MethodDeclaration();
+
+        first.getCaseLabels().add(new CaseLabel());
+
+        for (final Statement statement : statements) {
+            first.getStatements().add(statement);
+        }
+
+        next.getCaseLabels().add(new CaseLabel());
+        next.getStatements().add(new BlockStatement(
+            new LabelStatement(Expression.MYSTERY_OFFSET, "L_next"),
+            new ReturnStatement(Expression.MYSTERY_OFFSET)));
+        switchStatement.getSwitchSections().add(first);
+        switchStatement.getSwitchSections().add(next);
+        method.setBody(new BlockStatement(switchStatement));
+
+        new BreakTargetRelocation(new DecompilerContext()).run(method);
+
+        assertFalse(any(method.getDescendantsAndSelf(), GotoStatement.class::isInstance));
+        assertTrue(any(method.getDescendantsAndSelf(), BreakStatement.class::isInstance));
+
+        final Statement labeled = first.getStatements().firstOrNullObject();
+
+        assertTrue(labeled instanceof LabeledStatement);
+        assertTrue(any(labeled.getDescendantsAndSelf(), node -> node == last));
     }
 }

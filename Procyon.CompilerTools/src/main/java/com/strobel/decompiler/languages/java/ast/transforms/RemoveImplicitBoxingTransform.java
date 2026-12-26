@@ -438,6 +438,60 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
 //        }
 //    }
 
+    /** Writes {@code (double) (int) i} as {@code (double) i} for an {@code Integer i}: the outer cast unboxes it. */
+    private void removeWidenedUnboxing(final CastExpression cast) {
+        if (!(cast.getExpression() instanceof CastExpression)) {
+            return;
+        }
+
+        final CastExpression unboxing = (CastExpression) cast.getExpression();
+        final TypeReference middle = unboxing.getType().toTypeReference();
+        final TypeReference target = cast.getType().toTypeReference();
+        final ResolveResult value = _resolver.apply(unboxing.getExpression());
+
+        if (middle != null && target != null && value != null && value.getType() != null &&
+            !value.getType().isPrimitive() &&
+            MetadataHelper.isSameType(middle, MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(value.getType())) &&
+            MetadataHelper.getNumericConversionType(target, middle) == ConversionType.IMPLICIT) {
+
+            final Expression boxedValue = unboxing.getExpression();
+
+            boxedValue.remove();
+            unboxing.replaceWith(boxedValue);
+        }
+    }
+
+    private void replaceBoxing(
+        final InvocationExpression node,
+        final Expression underlyingValue,
+        final TypeReference sourceType,
+        final TypeReference targetType,
+        final ConversionType conversionType,
+        final AstBuilder astBuilder) {
+
+        final TypeReference boxedType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetType);
+        final boolean changesType = !MetadataHelper.isSameType(boxedType, MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(sourceType));
+
+        underlyingValue.remove();
+
+        if (!changesType && underlyingValue instanceof CastExpression) {
+            // Where a reference is expected, this cast is what decides the class of the box.
+            underlyingValue.putUserData(Keys.BOXING_CAST, Boolean.TRUE);
+            removeWidenedUnboxing((CastExpression) underlyingValue);
+            node.replaceWith(underlyingValue);
+            return;
+        }
+
+        final TypeReference castType = changesType || conversionType == ConversionType.EXPLICIT_TO_UNBOXED ? boxedType : targetType;
+        final CastExpression cast = new CastExpression(astBuilder.convertType(castType), underlyingValue);
+
+        if (changesType) {
+            cast.putUserData(Keys.BOXING_CAST, Boolean.TRUE);
+        }
+
+        node.replaceWith(cast);
+    }
+
     private void removeBoxing(final InvocationExpression node) {
         if (!isValidPrimitiveParent(node, node.getParent())) {
             return;
@@ -483,17 +537,7 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
                     return;
                 }
 
-                final TypeReference castType;
-
-                if (conversionType == ConversionType.EXPLICIT_TO_UNBOXED) {
-                    castType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetType);
-                }
-                else {
-                    castType = targetType;
-                }
-
-                underlyingValue.remove();
-                node.replaceWith(new CastExpression(astBuilder.convertType(castType), underlyingValue));
+                replaceBoxing(node, underlyingValue, sourceType, targetType, conversionType, astBuilder);
 
                 break;
             }

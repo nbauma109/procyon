@@ -281,6 +281,15 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
         }
     }
 
+    /** Replaces the operation which has the value as an operand with its other operand. */
+    private static void removeOperand(final Expression operand) {
+        final BinaryOperatorExpression operation = (BinaryOperatorExpression) operand.getParent();
+        final Expression other = operation.getLeft() == operand ? operation.getRight() : operation.getLeft();
+
+        other.remove();
+        operation.replaceWith(other);
+    }
+
     private AssertStatement transformAssert(final IfElseStatement ifElse) {
         final Match m = ASSERT_PATTERN.match(ifElse);
 
@@ -296,25 +305,20 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             condition = firstOrDefault(m.<Expression>get("invertedCondition"));
 
             if (condition != null) {
+                // The leading check of whether assertions are disabled goes, and every other operand of the chain stays.
+                if (assertionsDisabledCheck != null) {
+                    removeOperand((Expression) assertionsDisabledCheck.getParent());
+                    condition = ifElse.getCondition();
+                }
+
                 condition = condition.replaceWith(
                     input -> new UnaryOperatorExpression(UnaryOperatorType.NOT, (Expression) input)
                 );
             }
         }
-
-        if (condition != null &&
-            assertionsDisabledCheck != null &&
-            assertionsDisabledCheck.getParent() instanceof BinaryOperatorExpression &&
-            assertionsDisabledCheck.getParent().getParent() instanceof BinaryOperatorExpression) {
-
-            final BinaryOperatorExpression logicalOr = (BinaryOperatorExpression) assertionsDisabledCheck.getParent();
-            final Expression right = logicalOr.getRight();
-
-            right.remove();
-            assertionsDisabledCheck.replaceWith(right);
-            condition.remove();
-            logicalOr.setRight(condition);
-            condition = logicalOr;
+        else if (assertionsDisabledCheck != null) {
+            removeOperand(assertionsDisabledCheck);
+            condition = ((UnaryOperatorExpression) ifElse.getCondition()).getExpression();
         }
 
         final AssertStatement assertStatement = new AssertStatement(
