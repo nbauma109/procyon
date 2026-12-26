@@ -3331,24 +3331,12 @@ public class AstMethodBodyBuilder {
                                              ? receiverParameterType(definition, receiver, p.getPosition(), argumentTypes, resolver)
                                              : null;
 
-            if (memberType != null && aType != null) {
-                // The receiver says what the variable of its class stands for, which the erased parameter does not.
-                if (aType == BuiltinTypes.Null || takesAsIs(memberType, aType) ||
-                    (aType.isGenericDefinition() || MetadataHelper.isRawType(aType)) && !memberType.isGenericParameter() &&
-                    MetadataHelper.isAssignableFrom(MetadataHelper.erase(memberType), MetadataHelper.erase(aType))) {
-                    continue;
-                }
+            final Expression typed = typedByReceiver(memberType, aType, argument, options);
 
-                // Only an erased value needs the variable written: any other already has a type of its own.
-                if (memberType.isGenericParameter() && BuiltinTypes.Object.isEquivalentTo(aType)) {
-                    final CastExpression cast = new CastExpression(_astBuilder.convertType(memberType, options), argument);
-                    cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
-                    arguments.set(i, cast);
-                    continue;
-                }
+            if (typed != null) {
+                arguments.set(i, typed);
             }
-
-            if (ambiguous && !specifyTypeArgument(argument, pType)) {
+            else             if (ambiguous && !specifyTypeArgument(argument, pType)) {
                 final Expression cast = argument instanceof CastExpression && MetadataHelper.isSameType(aType, pType)
                                         ? argument
                                         : new CastExpression(_astBuilder.convertType(pType, options), argument);
@@ -3416,6 +3404,37 @@ public class AstMethodBodyBuilder {
         }
 
         return arguments.subList(first, last + 1);
+    }
+
+    /**
+     * Returns what to pass where the receiver says what the variable of its class stands for, which the erased parameter
+     * does not: the argument itself or a cast of it.  Returns nothing where the receiver does not settle it.
+     */
+    private Expression typedByReceiver(
+        final TypeReference memberType,
+        final TypeReference argumentType,
+        final Expression argument,
+        final ConvertTypeOptions options) {
+
+        if (memberType == null || argumentType == null) {
+            return null;
+        }
+
+        if (argumentType == BuiltinTypes.Null || takesAsIs(memberType, argumentType) ||
+            (argumentType.isGenericDefinition() || MetadataHelper.isRawType(argumentType)) && !memberType.isGenericParameter() &&
+            MetadataHelper.isAssignableFrom(MetadataHelper.erase(memberType), MetadataHelper.erase(argumentType))) {
+
+            return argument;
+        }
+
+        // Only an erased value needs the variable written: any other already has a type of its own.
+        if (!memberType.isGenericParameter() || !BuiltinTypes.Object.isEquivalentTo(argumentType)) {
+            return null;
+        }
+
+        final CastExpression cast = new CastExpression(_astBuilder.convertType(memberType, options), argument);
+        cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
+        return cast;
     }
 
     /**
