@@ -461,6 +461,37 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
         }
     }
 
+    private void replaceBoxing(
+        final InvocationExpression node,
+        final Expression underlyingValue,
+        final TypeReference sourceType,
+        final TypeReference targetType,
+        final ConversionType conversionType,
+        final AstBuilder astBuilder) {
+
+        final TypeReference boxedType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetType);
+        final boolean changesType = !MetadataHelper.isSameType(boxedType, MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(sourceType));
+
+        underlyingValue.remove();
+
+        if (!changesType && underlyingValue instanceof CastExpression) {
+            // Where a reference is expected, this cast is what decides the class of the box.
+            underlyingValue.putUserData(Keys.BOXING_CAST, Boolean.TRUE);
+            removeWidenedUnboxing((CastExpression) underlyingValue);
+            node.replaceWith(underlyingValue);
+            return;
+        }
+
+        final TypeReference castType = changesType || conversionType == ConversionType.EXPLICIT_TO_UNBOXED ? boxedType : targetType;
+        final CastExpression cast = new CastExpression(astBuilder.convertType(castType), underlyingValue);
+
+        if (changesType) {
+            cast.putUserData(Keys.BOXING_CAST, Boolean.TRUE);
+        }
+
+        node.replaceWith(cast);
+    }
+
     private void removeBoxing(final InvocationExpression node) {
         if (!isValidPrimitiveParent(node, node.getParent())) {
             return;
@@ -506,28 +537,7 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
                     return;
                 }
 
-                final TypeReference boxedType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetType);
-                final boolean changesType = !MetadataHelper.isSameType(boxedType, MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(sourceType));
-
-                underlyingValue.remove();
-
-                if (!changesType && underlyingValue instanceof CastExpression) {
-                    // Where a reference is expected, this cast is what decides the class of the box.
-                    underlyingValue.putUserData(Keys.BOXING_CAST, Boolean.TRUE);
-                    removeWidenedUnboxing((CastExpression) underlyingValue);
-                    node.replaceWith(underlyingValue);
-                }
-                else {
-                    final TypeReference castType = changesType || conversionType == ConversionType.EXPLICIT_TO_UNBOXED ? boxedType
-                                                                                                                  : targetType;
-                    final CastExpression cast = new CastExpression(astBuilder.convertType(castType), underlyingValue);
-
-                    if (changesType) {
-                        cast.putUserData(Keys.BOXING_CAST, Boolean.TRUE);
-                    }
-
-                    node.replaceWith(cast);
-                }
+                replaceBoxing(node, underlyingValue, sourceType, targetType, conversionType, astBuilder);
 
                 break;
             }
