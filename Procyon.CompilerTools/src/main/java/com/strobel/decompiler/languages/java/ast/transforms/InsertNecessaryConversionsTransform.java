@@ -357,12 +357,16 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             return null;
         }
 
-        final MethodDefinition method = first(
-            definition.getDeclaredMethods(),
-            m -> m.isAbstract() && m.getName().equals(callSite.getMethodName())
+        // The method may be inherited, and is then seen with the variables which the interface gives its parent.
+        final MethodReference method = LambdaToAnonymousClassTransform.asMemberOf(
+            LambdaToAnonymousClassTransform.findFunctionMethod(
+                LambdaToAnonymousClassTransform.abstractMethods(definition, callSite.getMethodName(), erased),
+                erased
+            ),
+            definition
         );
 
-        return parameterize(definition, method, instantiated);
+        return method != null ? parameterize(definition, method, instantiated) : null;
     }
 
     private static boolean narrows(final IMethodSignature erased, final IMethodSignature instantiated) {
@@ -380,7 +384,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
     private static TypeReference parameterize(
         final TypeDefinition definition,
-        final MethodDefinition method,
+        final MethodReference method,
         final IMethodSignature instantiated) {
 
         final List<GenericParameter> variables = definition.getGenericParameters();

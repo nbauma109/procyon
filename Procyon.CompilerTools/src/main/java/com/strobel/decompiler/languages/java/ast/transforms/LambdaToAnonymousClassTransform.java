@@ -185,7 +185,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     /**
      * Returns a method as seen from the given type arguments of its interface, if there are any.
      */
-    private static MethodReference asMemberOf(final MethodReference method, final TypeReference parameterized) {
+    static MethodReference asMemberOf(final MethodReference method, final TypeReference parameterized) {
         if (method == null || parameterized == null) {
             return method;
         }
@@ -1202,7 +1202,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return definition.makeGenericType(arguments);
     }
 
-    private static List<MethodReference> abstractMethods(
+    static List<MethodReference> abstractMethods(
         final TypeDefinition type,
         final String name,
         final IMethodSignature signature) {
@@ -1250,7 +1250,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
      * the call site, if there is one, and among several the one with the narrowest result, which
      * implements them all.
      */
-    private static MethodReference findFunctionMethod(final List<MethodReference> methods, final IMethodSignature signature) {
+    static MethodReference findFunctionMethod(final List<MethodReference> methods, final IMethodSignature signature) {
         final List<MethodReference> candidates = new ArrayList<>();
 
         for (final MethodReference method : methods) {

@@ -2812,4 +2812,45 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g:none");
     }
+
+    /** The method which a lambda implements may be one which its interface inherits. */
+    @Test(timeout = 60000)
+    public void parameterizesAnInterfaceWhichInheritsItsMethod() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.Consumer;\n" +
+            "public class Sample {\n" +
+            "    interface Child<T> extends Consumer<T> {}\n" +
+            "    static String result = \"\";\n" +
+            "    public static String run() {\n" +
+            "        Child<String> child = s -> { result += s.trim(); };\n" +
+            "        child.accept(\" a \");\n" +
+            "        child.accept(\" b \");\n" +
+            "        return result;\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** A variable of the invoked method is not the variable of the class which bears its name. */
+    @Test(timeout = 60000)
+    public void leavesAloneTheVariableWhichAMethodShadows() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.Consumer;\n" +
+            "public class Sample<T> {\n" +
+            "    static String result = \"\";\n" +
+            "    <T> void each(List<T> values, Consumer<T> action) {\n" +
+            "        for (T value : values) { action.accept(value); }\n" +
+            "    }\n" +
+            "    void use(List<String> values) {\n" +
+            "        each(values, s -> result += s.trim());\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        new Sample<Integer>().use(Arrays.asList(\" a \", \" b \"));\n" +
+            "        return result;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

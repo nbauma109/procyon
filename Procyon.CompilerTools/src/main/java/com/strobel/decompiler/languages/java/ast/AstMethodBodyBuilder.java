@@ -3539,7 +3539,9 @@ public class AstMethodBodyBuilder {
             final TypeReference variable = expected.get(i);
             final TypeReference actual = given.get(i);
 
+            // A variable of the invoked method is inferred, even where it is named like one of a class.
             if (variable.isGenericParameter() &&
+                !(((GenericParameter) variable).getOwner() instanceof MethodReference) &&
                 !actual.isGenericParameter() && !actual.isWildcardType() && !actual.containsGenericParameters() &&
                 _context.getCurrentMethod().getDeclaringType().findTypeVariable(variable.getSimpleName()) != null) {
 
