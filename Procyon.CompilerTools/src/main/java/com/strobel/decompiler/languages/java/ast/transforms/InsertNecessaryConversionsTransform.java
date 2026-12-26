@@ -441,7 +441,9 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
         final TypeReference unboxedTargetType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetResult.getType());
         final TypeReference erasedType = erasedThroughRawReceiver(right);
-        final TypeReference passedType = erasedType != null ? null : typeOfInferringArgument(targetResult.getType(), right);
+        final TypeReference passedType = erasedType != null ? null
+                                       : isCapturedFromBelow(targetResult.getType(), right) ? BuiltinTypes.Object
+                                       : typeOfInferringArgument(targetResult.getType(), right);
         final TypeReference valueType = erasedType != null ? erasedType
                                                            : passedType != null ? passedType : valueResult.getType();
 
@@ -557,6 +559,45 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         return null;
     }
 
+    /**
+     * What a receiver such as {@code Constructor<? super T>} returns by its variable is a capture to javac,
+     * which is no {@code T}, although it is bounded by it.
+     */
+    private boolean isCapturedFromBelow(final TypeReference targetType, final Expression value) {
+        if (!targetType.isGenericParameter() || !(value instanceof InvocationExpression)) {
+            return false;
+        }
+
+        final MethodDefinition method = definitionOf((InvocationExpression) value);
+        final Expression target = ((InvocationExpression) value).getTarget();
+
+        if (method == null || !method.getReturnType().isGenericParameter() ||
+            !(target instanceof MemberReferenceExpression) || ((MemberReferenceExpression) target).getTarget().isNull()) {
+
+            return false;
+        }
+
+        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) target).getTarget());
+        final TypeReference type = receiver != null ? receiver.getType() : null;
+
+        if (!(type instanceof IGenericInstance) ||
+            !type.getInternalName().equals(method.getDeclaringType().getInternalName())) {
+
+            return false;
+        }
+
+        final List<GenericParameter> variables = method.getDeclaringType().getGenericParameters();
+        final List<TypeReference> arguments = ((IGenericInstance) type).getTypeArguments();
+
+        for (int i = 0; i < Math.min(variables.size(), arguments.size()); i++) {
+            if (variables.get(i).getName().equals(method.getReturnType().getSimpleName())) {
+                return arguments.get(i).isWildcardType() && arguments.get(i).hasSuperBound();
+            }
+        }
+
+        return false;
+    }
+
     private static MethodDefinition definitionOf(final InvocationExpression invocation) {
         final Object member = invocation.getUserData(Keys.MEMBER_REFERENCE);
         return member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
@@ -578,7 +619,14 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
         final MethodDefinition method = definitionOf(node);
 
-        if (method == null || method.getGenericParameters().size() != 1 || !(node.getTarget() instanceof MemberReferenceExpression)) {
+        if (method == null || !(node.getTarget() instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        rawWildcardReceiver(node, method, (MemberReferenceExpression) node.getTarget());
+        rawWildcardCasts(node, method);
+
+        if (method.getGenericParameters().size() != 1) {
             return null;
         }
 
@@ -610,6 +658,216 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         target.getTypeArguments().add(astBuilder.convertType(parser.parseTypeDescriptor("java/lang/RuntimeException"), options));
 
         return null;
+    }
+
+    /**
+     * javac takes nothing for what a receiver such as {@code Adapter<?>} declares by its variable, so the
+     * value can only be passed to the raw type.  The bytecode does not show the cast which did so.
+     */
+    private void rawWildcardReceiver(
+        final InvocationExpression node,
+        final MethodDefinition method,
+        final MemberReferenceExpression target) {
+
+        final Expression receiver = target.getTarget();
+        final ResolveResult result = receiver.isNull() ? null : _resolver.apply(receiver);
+        final TypeReference type = result != null ? result.getType() : null;
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null || !(type instanceof IGenericInstance) || method.isStatic() ||
+            !type.getInternalName().equals(method.getDeclaringType().getInternalName()) ||
+            !passesValueToWildcard(node, method, ((IGenericInstance) type).getTypeArguments())) {
+
+            return;
+        }
+
+        final ConvertTypeOptions options = new ConvertTypeOptions();
+
+        options.setIncludeTypeArguments(false);
+        options.setIncludeTypeParameterDefinitions(false);
+
+        final AstType rawType = astBuilder.convertType(method.getDeclaringType(), options);
+
+        receiver.replaceWith(e -> new CastExpression(rawType, receiver));
+    }
+
+    private static boolean passesValueToWildcard(
+        final InvocationExpression node,
+        final MethodDefinition method,
+        final List<TypeReference> typeArguments) {
+
+        final List<GenericParameter> variables = method.getDeclaringType().getGenericParameters();
+        final Iterator<ParameterDefinition> parameters = method.getParameters().iterator();
+
+        for (final Expression argument : node.getArguments()) {
+            if (!parameters.hasNext()) {
+                break;
+            }
+
+            final TypeReference declared = parameters.next().getParameterType();
+
+            if (!declared.isGenericParameter() || argument instanceof NullReferenceExpression) {
+                continue;
+            }
+
+            for (int i = 0; i < Math.min(variables.size(), typeArguments.size()); i++) {
+                final TypeReference typeArgument = typeArguments.get(i);
+
+                // What is bounded from below takes its bound.
+                if (variables.get(i).getName().equals(declared.getSimpleName()) &&
+                    typeArgument.isWildcardType() && !typeArgument.hasSuperBound()) {
+
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A cast to {@code Adapter<?>} captures a type of its own, which cannot agree with what another argument
+     * states for the same variable of the method: javac needs the raw type.
+     */
+    private void rawWildcardCasts(final InvocationExpression node, final MethodDefinition method) {
+        final Iterator<ParameterDefinition> parameters = method.getParameters().iterator();
+
+        for (final Expression argument : node.getArguments()) {
+            if (!parameters.hasNext()) {
+                break;
+            }
+
+            final ParameterDefinition parameter = parameters.next();
+
+            if (argument instanceof CastExpression && isWrittenUnbounded(((CastExpression) argument).getType()) &&
+                sharesVariable(method, parameter)) {
+
+                ((SimpleType) ((CastExpression) argument).getType()).getTypeArguments().clear();
+            }
+        }
+    }
+
+    private static boolean isWrittenUnbounded(final AstType type) {
+        if (!(type instanceof SimpleType) || ((SimpleType) type).getTypeArguments().isEmpty()) {
+            return false;
+        }
+
+        for (final AstType argument : ((SimpleType) type).getTypeArguments()) {
+            if (!(argument instanceof com.strobel.decompiler.languages.java.ast.WildcardType) || argument.getFirstChild() instanceof AstType) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean sharesVariable(final MethodDefinition method, final ParameterDefinition parameter) {
+        for (final GenericParameter variable : method.getGenericParameters()) {
+            final String use = "T" + variable.getName() + ";";
+
+            if (parameter.getParameterType().getSignature().contains(use) &&
+                any(method.getParameters(), p -> p != parameter && p.getParameterType().getSignature().contains(use))) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Writes a creation raw where an argument of its type would be outside the bounds which the class
+     * declares, as with {@code new EnumAdapter<T>(...)} where {@code T} is not known to be an enum.
+     */
+    @Override
+    public Void visitObjectCreationExpression(final ObjectCreationExpression node, final Void data) {
+        super.visitObjectCreationExpression(node, data);
+
+        if (!(node.getType() instanceof SimpleType)) {
+            return null;
+        }
+
+        final SimpleType written = (SimpleType) node.getType();
+        final TypeReference type = written.toTypeReference();
+        final TypeDefinition definition = type != null ? type.resolve() : null;
+
+        if (definition == null || !(type instanceof IGenericInstance)) {
+            return null;
+        }
+
+        if (!exceedsBounds(definition.getGenericParameters(), ((IGenericInstance) type).getTypeArguments())) {
+            rawWildcardArguments(node);
+            return null;
+        }
+
+        written.getTypeArguments().clear();
+
+        for (final Expression argument : node.getArguments()) {
+            if (argument instanceof CastExpression && ((CastExpression) argument).getType() instanceof SimpleType) {
+                ((SimpleType) ((CastExpression) argument).getType()).getTypeArguments().clear();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A value typed with a wildcard is no instance of what the named type arguments make of its parameter,
+     * so it is passed to the raw type.
+     */
+    private void rawWildcardArguments(final ObjectCreationExpression node) {
+        final Object member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null || !(member instanceof MethodReference)) {
+            return;
+        }
+
+        final MethodDefinition constructor = ((MethodReference) member).resolve();
+
+        if (constructor == null) {
+            return;
+        }
+
+        final Iterator<ParameterDefinition> parameters = constructor.getParameters().iterator();
+
+        for (final Expression argument : node.getArguments()) {
+            if (!parameters.hasNext()) {
+                break;
+            }
+
+            final TypeReference declared = parameters.next().getParameterType();
+            final ResolveResult result = _resolver.apply(argument);
+            final TypeReference actual = result != null ? result.getType() : null;
+
+            if (declared instanceof IGenericInstance && declared.containsGenericParameters() &&
+                actual instanceof IGenericInstance &&
+                any(((IGenericInstance) actual).getTypeArguments(), TypeReference::isWildcardType)) {
+
+                final ConvertTypeOptions options = new ConvertTypeOptions();
+
+                options.setIncludeTypeArguments(false);
+                options.setIncludeTypeParameterDefinitions(false);
+
+                final AstType rawType = astBuilder.convertType(actual, options);
+
+                argument.replaceWith(e -> new CastExpression(rawType, argument));
+            }
+        }
+    }
+
+    private static boolean exceedsBounds(final List<GenericParameter> variables, final List<TypeReference> arguments) {
+        for (int i = 0; i < Math.min(variables.size(), arguments.size()); i++) {
+            final TypeReference argument = arguments.get(i);
+
+            if (argument.isGenericParameter() &&
+                !MetadataHelper.isAssignableFrom(MetadataHelper.erase(variables.get(i)), MetadataHelper.erase(argument))) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean isThrownOnly(final MethodDefinition method, final String variable) {
