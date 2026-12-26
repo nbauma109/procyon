@@ -4711,18 +4711,19 @@ public final class AstBuilder {
 
         private boolean sameHandlers(final List<Instruction> template, final List<Instruction> copy) {
             for (final ExceptionHandler inner : _body.getExceptionHandlers()) {
-                final int start = template.indexOf(inner.getTryBlock().getFirstInstruction());
+                // The handler table refers to the original instructions, not to the copies which are compared here.
+                final int start = indexOfOffset(template, inner.getTryBlock().getFirstInstruction());
 
                 if (start < 0) {
                     continue;
                 }
 
-                final int handler = template.indexOf(inner.getHandlerBlock().getFirstInstruction());
+                final int handler = indexOfOffset(template, inner.getHandlerBlock().getFirstInstruction());
 
                 if (handler < 0 ||
                     !any(_body.getExceptionHandlers(),
-                         other -> other.getTryBlock().getFirstInstruction() == copy.get(start) &&
-                                  other.getHandlerBlock().getFirstInstruction() == copy.get(handler) &&
+                         other -> other.getTryBlock().getFirstInstruction().getOffset() == copy.get(start).getOffset() &&
+                                  other.getHandlerBlock().getFirstInstruction().getOffset() == copy.get(handler).getOffset() &&
                                   other.isFinally() == inner.isFinally() &&
                                   (inner.isFinally() ||
                                    other.getCatchType().getInternalName().equals(inner.getCatchType().getInternalName())))) {
@@ -4732,6 +4733,16 @@ public final class AstBuilder {
             }
 
             return true;
+        }
+
+        private static int indexOfOffset(final List<Instruction> instructions, final Instruction instruction) {
+            for (int i = 0; i < instructions.size(); i++) {
+                if (instructions.get(i).getOffset() == instruction.getOffset()) {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private boolean isStraightLineCleanup(final Instruction first, final Instruction last) {
