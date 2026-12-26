@@ -3133,4 +3133,33 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertEquals(code, 2, code.split("after\\(\\);", -1).length);
     }
+
+    /** A loop which counts to less than the length of an array stays a counted loop. */
+    @Test(timeout = 60000)
+    public void keepsTheBoundWhichStopsShortOfAnArray() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int[][] tables = { { 1 }, { 2 }, { 3 }, { 4 } };\n" +
+            "    static int sum(int count) {\n" +
+            "        int[][] all = tables;\n" +
+            "        int total = 0;\n" +
+            "        for (int t = 0; t < count; t++) {\n" +
+            "            int[] table = all[t];\n" +
+            "            total += table[0];\n" +
+            "        }\n" +
+            "        return total;\n" +
+            "    }\n" +
+            "    static int every() {\n" +
+            "        int total = 0;\n" +
+            "        for (int[] table : tables) {\n" +
+            "            total += table[0];\n" +
+            "        }\n" +
+            "        return total;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return sum(2) + \" \" + every();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

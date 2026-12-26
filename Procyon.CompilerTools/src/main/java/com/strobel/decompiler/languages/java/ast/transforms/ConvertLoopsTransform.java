@@ -808,6 +808,73 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         FOR_ARRAY_PATTERN_3 = altForArrayPattern;
     }
 
+    /** Tells whether the last value which the bound of a loop was given is the length of the array. */
+    private static boolean holdsLengthOf(final ForStatement loop, final Expression bound, final String array) {
+        if (!(bound instanceof IdentifierExpression)) {
+            return false;
+        }
+
+        final String name = ((IdentifierExpression) bound).getIdentifier();
+
+        for (final Statement initializer : loop.getInitializers()) {
+            final Expression value = valueGivenTo(initializer, name);
+
+            if (value != null) {
+                return isLengthOf(value, array);
+            }
+        }
+
+        for (AstNode node = loop; node instanceof Statement; node = node.getParent()) {
+            for (Statement previous = ((Statement) node).getPreviousStatement();
+                 previous != null && !previous.isNull();
+                 previous = previous.getPreviousStatement()) {
+
+                final Expression value = valueGivenTo(previous, name);
+
+                if (value != null) {
+                    return isLengthOf(value, array);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static Expression valueGivenTo(final Statement statement, final String name) {
+        if (statement instanceof VariableDeclarationStatement) {
+            for (final VariableInitializer variable : ((VariableDeclarationStatement) statement).getVariables()) {
+                if (name.equals(variable.getName()) && !variable.getInitializer().isNull()) {
+                    return variable.getInitializer();
+                }
+            }
+        }
+        else if (statement instanceof ExpressionStatement &&
+                 ((ExpressionStatement) statement).getExpression() instanceof AssignmentExpression) {
+
+            final AssignmentExpression assignment = (AssignmentExpression) ((ExpressionStatement) statement).getExpression();
+
+            if (assignment.getLeft() instanceof IdentifierExpression &&
+                name.equals(((IdentifierExpression) assignment.getLeft()).getIdentifier())) {
+
+                return assignment.getRight();
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean isLengthOf(final Expression value, final String array) {
+        if (!(value instanceof MemberReferenceExpression)) {
+            return false;
+        }
+
+        final MemberReferenceExpression member = (MemberReferenceExpression) value;
+
+        return LENGTH_NAME.equals(member.getMemberName()) &&
+               member.getTarget() instanceof IdentifierExpression &&
+               array.equals(((IdentifierExpression) member.getTarget()).getIdentifier());
+    }
+
     public final ForEachStatement transformForEachInArray(final ForStatement loop) {
         Match m = FOR_ARRAY_PATTERN_1.match(loop);
 
@@ -826,6 +893,11 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         final IdentifierExpression array = first(m.<IdentifierExpression>get(ARRAY_NAME));
         final IdentifierExpression item = last(m.<IdentifierExpression>get("item"));
         final IdentifierExpression index = first(m.<IdentifierExpression>get(INDEX_NAME));
+
+        // The bound of the loop has to be the length of the array: it may count only part of it.
+        if (!holdsLengthOf(loop, ((BinaryOperatorExpression) loop.getCondition()).getRight(), array.getIdentifier())) {
+            return null;
+        }
 
         //
         // Find the declaration of the item variable.  Because we look only outside the loop,
