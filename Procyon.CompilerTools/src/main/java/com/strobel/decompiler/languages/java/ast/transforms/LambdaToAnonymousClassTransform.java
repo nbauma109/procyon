@@ -185,7 +185,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
     /**
      * Returns a method as seen from the given type arguments of its interface, if there are any.
      */
-    private static MethodReference asMemberOf(final MethodReference method, final TypeReference parameterized) {
+    static MethodReference asMemberOf(final MethodReference method, final TypeReference parameterized) {
         if (method == null || parameterized == null) {
             return method;
         }
@@ -329,13 +329,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final IMethodSignature instantiated) {
 
         final TypeReference currentReturn = typeArgs.get(returnIndex);
+        final TypeReference stated = instantiated.getReturnType();
+
+        if (isWiderThanConstructed(node, stated, currentReturn)) {
+            typeArgs.set(returnIndex, stated);
+            return true;
+        }
+
         if (!MetadataHelper.isSameType(currentReturn, BuiltinTypes.Object) && !hasWildcardTypeArg(currentReturn)) {
             return false;
         }
-        TypeReference expectedType = expectedFunctionalType(node);
-        while (expectedType instanceof GenericParameter && ((GenericParameter) expectedType).hasExtendsBound()) {
-            expectedType = ((GenericParameter) expectedType).getExtendsBound();
-        }
+        final TypeReference expectedType = boundOfVariable(expectedFunctionalType(node));
         TypeReference targetArg = null;
         if (expectedType instanceof IGenericInstance) {
             final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
@@ -360,6 +364,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return true;
         }
         return false;
+    }
+
+    /** Returns what a type variable extends, however many variables lead there, or the type itself. */
+    private static TypeReference boundOfVariable(final TypeReference type) {
+        TypeReference bound = type;
+
+        while (bound instanceof GenericParameter && ((GenericParameter) bound).hasExtendsBound()) {
+            bound = ((GenericParameter) bound).getExtendsBound();
+        }
+
+        return bound;
     }
 
     /**
@@ -612,6 +627,21 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return argIndex >= 0 && argIndex < params.size()
             ? params.get(argIndex).getParameterType()
             : null;
+    }
+
+    /** Tells whether what a constructor reference creates is narrower than the result which the call site states for it. */
+    private boolean isWiderThanConstructed(final Expression node, final TypeReference stated, final TypeReference constructed) {
+        return isConstructorReference(node) &&
+               !MetadataHelper.isSameType(stated, BuiltinTypes.Object) &&
+               !MetadataHelper.isSameType(constructed, stated) &&
+               MetadataHelper.isAssignableFrom(stated, constructed) &&
+               isRefinableType(stated) && isTypeInScope(stated);
+    }
+
+    private boolean isConstructorReference(final Expression node) {
+        final Reference reference = node instanceof MethodGroupExpression ? referenceOf((MethodGroupExpression) node) : null;
+
+        return reference != null && reference.isConstructor;
     }
 
     private TypeReference methodGroupReturnType(final Expression node, final IMethodSignature instantiated) {
@@ -1172,7 +1202,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return definition.makeGenericType(arguments);
     }
 
-    private static List<MethodReference> abstractMethods(
+    static List<MethodReference> abstractMethods(
         final TypeDefinition type,
         final String name,
         final IMethodSignature signature) {
@@ -1220,7 +1250,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
      * the call site, if there is one, and among several the one with the narrowest result, which
      * implements them all.
      */
-    private static MethodReference findFunctionMethod(final List<MethodReference> methods, final IMethodSignature signature) {
+    static MethodReference findFunctionMethod(final List<MethodReference> methods, final IMethodSignature signature) {
         final List<MethodReference> candidates = new ArrayList<>();
 
         for (final MethodReference method : methods) {

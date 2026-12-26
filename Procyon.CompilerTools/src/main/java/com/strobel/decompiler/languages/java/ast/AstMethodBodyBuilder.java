@@ -3025,11 +3025,16 @@ public class AstMethodBodyBuilder {
         final TypeDefinition current = _context.getCurrentType();
         final MethodDefinition definition = constructor.resolve();
 
+        // A generic constructor is left as it is referenced: a cast may be what selects it.
         if (current == null || definition == null || constructor.getParameters().isEmpty() ||
-            !definition.getGenericParameters().isEmpty() ||
-            MetadataHelper.isSameType(MetadataHelper.erase(current), MetadataHelper.erase(constructor.getDeclaringType()))) {
+            !definition.getGenericParameters().isEmpty()) {
 
             return constructor;
+        }
+
+        // Another constructor of this class is declared with the very variables which are in scope here.
+        if (MetadataHelper.isSameType(MetadataHelper.erase(current), MetadataHelper.erase(constructor.getDeclaringType()))) {
+            return definition;
         }
 
         final TypeReference owner = MetadataHelper.asSuper(constructor.getDeclaringType(), current);
@@ -3263,6 +3268,8 @@ public class AstMethodBodyBuilder {
         // source, and the accessor itself is replaced by the access it makes.
         final MethodDefinition definition = method.resolve();
         final boolean takesDescriptorTypes = definition != null && definition.isSynthetic() && definition.isStatic();
+        // So does the accessor of a private constructor, to which a value of a type variable goes as it is.
+        final boolean constructsThroughAccessor = definition != null && definition.isSynthetic() && definition.isConstructor();
 
         options.setAllowWildcards(false);
 
@@ -3344,6 +3351,14 @@ public class AstMethodBodyBuilder {
                 cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
                 arguments.set(i, cast);
             }
+            else if (!ambiguous && receiver instanceof ThisReferenceExpression && definition != null &&
+                     // The reference may name what was inferred from the argument where the declaration names a variable.
+                     fixesVariableInScope(definition.getParameters().get(p.getPosition()).getParameterType(), aType)) {
+
+                final CastExpression cast = new CastExpression(_astBuilder.convertType(MetadataHelper.erase(pType), options), argument);
+                cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
+                arguments.set(i, cast);
+            }
             else if (boundType != null) {
                 final ConvertTypeOptions boundOptions = new ConvertTypeOptions();
                 boundOptions.setIncludeIntersectionTypes(true);
@@ -3353,6 +3368,7 @@ public class AstMethodBodyBuilder {
             }
             else if (!ambiguous &&
                      !takesDescriptorTypes &&
+                     !(constructsThroughAccessor && isOfTypeVariable(aType)) &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
                      !(definition == null && BuiltinTypes.Object.isEquivalentTo(pType) && isNewerThanRuntime(method) &&
@@ -3493,6 +3509,47 @@ public class AstMethodBodyBuilder {
         }
 
         return type;
+    }
+
+    /** Tells whether a type is a type variable, or an array of one. */
+    private static boolean isOfTypeVariable(final TypeReference type) {
+        return type.isArray() ? isOfTypeVariable(type.getElementType()) : type.isGenericParameter();
+    }
+
+    /**
+     * Tells whether an argument states a class where its parameter names a type variable which is in scope here, so that
+     * only a cast to the raw parameter type lets the one be passed as the other.
+     */
+    private boolean fixesVariableInScope(final TypeReference parameterType, final TypeReference argumentType) {
+        if (!(parameterType instanceof IGenericInstance) || argumentType == null) {
+            return false;
+        }
+
+        final TypeDefinition resolved = parameterType.resolve();
+        final TypeReference asSuper = resolved != null ? MetadataHelper.asSuper(resolved, argumentType) : null;
+
+        if (!(asSuper instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> expected = ((IGenericInstance) parameterType).getTypeArguments();
+        final List<TypeReference> given = ((IGenericInstance) asSuper).getTypeArguments();
+
+        for (int i = 0; i < expected.size(); i++) {
+            final TypeReference variable = expected.get(i);
+            final TypeReference actual = given.get(i);
+
+            // A variable of the invoked method is inferred, even where it is named like one of a class.
+            if (variable.isGenericParameter() &&
+                !(((GenericParameter) variable).getOwner() instanceof MethodReference) &&
+                !actual.isGenericParameter() && !actual.isWildcardType() && !actual.containsGenericParameters() &&
+                _context.getCurrentMethod().getDeclaringType().findTypeVariable(variable.getSimpleName()) != null) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Tells whether a value goes to a parameter of the given type without a cast; a type variable only takes itself. */
@@ -4242,10 +4299,14 @@ public class AstMethodBodyBuilder {
             final TypeReference type = parameters.get(i).getParameterType();
 
             if (MetadataHelper.isSameType(type, returnType)) {
-                return false;
-            }
+                // A value which only its target types leaves the variable as free as it found it.
+                if (!isTypedByTargetOnly(arguments.get(i))) {
+                    return false;
+                }
 
-            if (type instanceof IGenericInstance &&
+                typedByFunction = true;
+            }
+            else if (type instanceof IGenericInstance &&
                 any(((IGenericInstance) type).getTypeArguments(), t -> mentions(t, returnType))) {
 
                 final Expression argument = arguments.get(i);
@@ -4259,6 +4320,22 @@ public class AstMethodBodyBuilder {
         }
 
         return typedByFunction;
+    }
+
+    /** Tells whether a value is what a method returns for a type variable which none of its parameters mentions. */
+    private static boolean isTypedByTargetOnly(final Expression value) {
+        final Object member = withoutCast(value).getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        if (method == null) {
+            return false;
+        }
+
+        final TypeReference returnType = method.getReturnType();
+
+        return returnType.isGenericParameter() &&
+               method.getGenericParameters().contains(returnType) &&
+               !any(method.getParameters(), p -> p.getParameterType().getSignature().contains("T" + returnType.getSimpleName() + ";"));
     }
 
     private static boolean mentions(final TypeReference type, final TypeReference variable) {
