@@ -1528,7 +1528,7 @@ public final class TypeAnalysis {
                         TypeReference inferredType = MetadataHelper.asSubType(castType, expectedType);
 
                         // What a variable or an iterator yields is cast when it is of a wider type: the cast says nothing of it.
-                        if (!castType.isGenericType() &&
+                        if (!castType.isGenericType() && !castType.isArray() &&
                             (match(arguments.get(0), AstCode.Load) || isIteratorNext(arguments.get(0)))) {
 
                             if (forceInferChildren) {
