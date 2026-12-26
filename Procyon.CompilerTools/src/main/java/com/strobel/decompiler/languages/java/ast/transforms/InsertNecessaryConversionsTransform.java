@@ -840,8 +840,8 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
             final ResolveResult result = _resolver.apply(argument);
             final TypeReference actual = result != null ? result.getType() : null;
 
-            // A function takes its type from the parameter.
-            if (!isFunction(argument) && declared instanceof IGenericInstance && declared.containsGenericParameters() &&
+            // Only a variable or field holds its type: javac infers that of a call or function from the parameter.
+            if (isStored(argument) && declared instanceof IGenericInstance && declared.containsGenericParameters() &&
                 actual instanceof IGenericInstance &&
                 any(((IGenericInstance) actual).getTypeArguments(), TypeReference::isWildcardType)) {
 
@@ -857,7 +857,7 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         }
     }
 
-    private static boolean isFunction(final Expression value) {
+    private static boolean isStored(final Expression value) {
         Expression current = value;
 
         while (current instanceof CastExpression || current instanceof ParenthesizedExpression) {
@@ -865,7 +865,7 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
                                                         : ((ParenthesizedExpression) current).getExpression();
         }
 
-        return current instanceof LambdaExpression || current instanceof MethodGroupExpression;
+        return current instanceof IdentifierExpression || current instanceof MemberReferenceExpression;
     }
 
     private static boolean exceedsBounds(final List<GenericParameter> variables, final List<TypeReference> arguments) {
