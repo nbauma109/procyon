@@ -3099,4 +3099,38 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertTrue(code, code.contains("assert d == -1 || d == 1;"));
         assertTrue(code, code.contains("assert d == -1 || d == 0 || d == 1 : \"out of range\";"));
     }
+
+    /** A finally block with a handler of its own is copied to each path, and written once. */
+    @Test(timeout = 60000)
+    public void writesOnceAFinallyBlockWhichHandlesItsOwnExceptions() throws Exception {
+        final String code = assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static int closed;\n" +
+            "    static void after() { closed++; }\n" +
+            "    static List<String> evaluate(Runnable base) {\n" +
+            "        final List<String> errors = new ArrayList<String>();\n" +
+            "        try {\n" +
+            "            base.run();\n" +
+            "        } catch (Throwable t) {\n" +
+            "            errors.add(\"body\");\n" +
+            "        } finally {\n" +
+            "            try {\n" +
+            "                after();\n" +
+            "            } catch (Throwable t) {\n" +
+            "                errors.add(\"after\");\n" +
+            "            }\n" +
+            "        }\n" +
+            "        return errors;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        String s = evaluate(new Runnable() { public void run() { throw new IllegalStateException(); } }).toString();\n" +
+            "        s += evaluate(new Runnable() { public void run() { } });\n" +
+            "        return s + closed;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertEquals(code, 2, code.split("after\\(\\);", -1).length);
+    }
 }
