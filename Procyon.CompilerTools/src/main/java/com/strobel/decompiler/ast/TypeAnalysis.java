@@ -1522,6 +1522,14 @@ public final class TypeAnalysis {
 
                 case CheckCast:
                 case Unbox: {
+                    if (code == AstCode.CheckCast) {
+                        final TypeReference castResult = inferCastFromValueType(expression, (TypeReference) operand, forceInferChildren);
+
+                        if (castResult != null) {
+                            return castResult;
+                        }
+                    }
+
                     if (expectedType != null) {
                         final TypeReference castType = (TypeReference) operand;
 
@@ -2074,6 +2082,63 @@ public final class TypeAnalysis {
         }
 
         return inferredType;
+    }
+
+    /**
+     * Gives a cast to a generic class the type variables which are in scope, when the type of the value being cast
+     * names them: a {@code Holder<T>} which is cast to {@code Vec} is a {@code Vec<T>}.
+     */
+    private TypeReference inferCastFromValueType(
+        final Expression expression,
+        final TypeReference castType,
+        final boolean forceInferChildren) {
+
+        final TypeDefinition definition = castType.isArray() ? null : castType.resolve();
+
+        if (definition == null || !definition.isGenericDefinition() || castType instanceof IGenericInstance) {
+            return null;
+        }
+
+        final Expression value = expression.getArguments().get(0);
+
+        if (forceInferChildren) {
+            inferTypeForExpression(value, null);
+        }
+
+        final TypeReference valueType = value.getInferredType();
+
+        if (!(valueType instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final TypeReference subType = MetadataHelper.asSubType(definition, valueType);
+        final TypeReference result;
+
+        if (subType != null && subType.isGenericDefinition() && bindsOwnVariables(valueType, definition)) {
+            // Within the class, its own variables bound to themselves give its definition back.
+            result = definition.makeGenericType(definition.getGenericParameters());
+        }
+        else if (subType instanceof IGenericInstance &&
+                 all(((IGenericInstance) subType).getTypeArguments(), this::isTypeVariableInScope)) {
+
+            result = subType;
+        }
+        else {
+            return null;
+        }
+
+        expression.setOperand(result);
+        return result;
+    }
+
+    private boolean isTypeVariableInScope(final TypeReference type) {
+        if (!type.isGenericParameter()) {
+            return false;
+        }
+
+        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(type.getName());
+
+        return inScope != null && MetadataHelper.isSameType(type, inScope);
     }
 
     /** Tells whether a supertype names every type variable of a class, all of which are in scope. */

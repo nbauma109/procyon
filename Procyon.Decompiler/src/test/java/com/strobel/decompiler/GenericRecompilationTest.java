@@ -3202,4 +3202,70 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A cast within a generic class to that class keeps its type variable. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeVariableOfACastToTheDeclaringClass() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Element<T> { T add(T other); }\n" +
+            "    static class Real implements Element<Real> {\n" +
+            "        final int v;\n" +
+            "        Real(int v) { this.v = v; }\n" +
+            "        public Real add(Real o) { return new Real(v + o.v); }\n" +
+            "    }\n" +
+            "    interface Holder<T extends Element<T>> { T[] toArray(); }\n" +
+            "    static class Vec<T extends Element<T>> implements Holder<T> {\n" +
+            "        final T[] data;\n" +
+            "        Vec(T[] data) { this.data = data; }\n" +
+            "        public T[] toArray() { return data.clone(); }\n" +
+            "        T first(Holder<T> a, Holder<T> b) {\n" +
+            "            final T[] left = (a instanceof Vec) ? ((Vec<T>) a).data : a.toArray();\n" +
+            "            final T[] right = (b instanceof Vec) ? ((Vec<T>) b).data : b.toArray();\n" +
+            "            return left[0].add(right[0]);\n" +
+            "        }\n" +
+            "        T dot(Vec<T> v) { return data[0].add(v.data[0]); }\n" +
+            "        T of(Holder<T> h) { return dot((Vec<T>) h); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Vec<Real> v = new Vec<Real>(new Real[] { new Real(3) });\n" +
+            "        return \"\" + v.first(v, v).v + v.of(v).v;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A cast to another generic class takes the type variable which the value names. */
+    @Test(timeout = 60000)
+    public void castsToAnotherGenericClassWithTheTypeVariableOfTheValue() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Element<T> { T add(T other); }\n" +
+            "    static class Real implements Element<Real> {\n" +
+            "        final int v;\n" +
+            "        Real(int v) { this.v = v; }\n" +
+            "        public Real add(Real o) { return new Real(v + o.v); }\n" +
+            "    }\n" +
+            "    interface Holder<T extends Element<T>> { T[] toArray(); }\n" +
+            "    static class Vec<T extends Element<T>> implements Holder<T> {\n" +
+            "        final T[] data;\n" +
+            "        Vec(T[] data) { this.data = data; }\n" +
+            "        public T[] toArray() { return data.clone(); }\n" +
+            "    }\n" +
+            "    static class Matrix<T extends Element<T>> {\n" +
+            "        T[] row;\n" +
+            "        void set(T[] values) { row = values; }\n" +
+            "        T copy(Holder<T> h) {\n" +
+            "            if (h instanceof Vec) {\n" +
+            "                set(((Vec<T>) h).data);\n" +
+            "            }\n" +
+            "            return row[0];\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + new Matrix<Real>().copy(new Vec<Real>(new Real[] { new Real(4) })).v;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
