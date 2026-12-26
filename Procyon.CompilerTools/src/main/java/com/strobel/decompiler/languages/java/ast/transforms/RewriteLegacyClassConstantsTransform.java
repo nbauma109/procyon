@@ -268,6 +268,110 @@ public class RewriteLegacyClassConstantsTransform implements IAstTransform {
             _parser = new MetadataParser(classMethod.getDeclaringType());
         }
 
+        /**
+         * The monitor of {@code synchronized (X.class)} keeps a copy of the constant, which leaves each
+         * branch storing it in two variables, and so no conditional expression to rewrite:
+         * <pre>
+         * if (X.class$X == null) { first = (X.class$X = (second = class$("X"))); }
+         * else { second = (first = X.class$X); }
+         * </pre>
+         */
+        @Override
+        public Void visitIfElseStatement(final IfElseStatement node, final Void data) {
+            super.visitIfElseStatement(node, data);
+
+            final Expression condition = node.getCondition();
+            final AssignmentExpression cached = singleAssignment(node.getTrueStatement());
+            final AssignmentExpression loaded = singleAssignment(node.getFalseStatement());
+
+            if (!(condition instanceof BinaryOperatorExpression) || cached == null || loaded == null ||
+                !(cached.getRight() instanceof AssignmentExpression) || !(loaded.getRight() instanceof AssignmentExpression)) {
+
+                return null;
+            }
+
+            final BinaryOperatorExpression test = (BinaryOperatorExpression) condition;
+            final AssignmentExpression cache = (AssignmentExpression) cached.getRight();
+            final AssignmentExpression load = (AssignmentExpression) loaded.getRight();
+            final Expression field = test.getLeft();
+
+            if (test.getOperator() != BinaryOperatorType.EQUALITY ||
+                !(test.getRight() instanceof NullReferenceExpression) ||
+                !(cache.getRight() instanceof AssignmentExpression) ||
+                !field.matches(cache.getLeft()) || !field.matches(load.getRight()) ||
+                !cached.getLeft().matches(load.getLeft())) {
+
+                return null;
+            }
+
+            final AssignmentExpression call = (AssignmentExpression) cache.getRight();
+
+            if (!call.getLeft().matches(loaded.getLeft())) {
+                return null;
+            }
+
+            final ClassOfExpression replacement = classLiteral(call.getRight());
+
+            if (replacement == null) {
+                return null;
+            }
+
+            final Expression first = cached.getLeft();
+            final Expression second = loaded.getLeft();
+
+            first.remove();
+            second.remove();
+
+            final AstNodeCollection<Statement> statements = ((BlockStatement) node.getParent()).getStatements();
+
+            statements.insertBefore(node, new ExpressionStatement(new AssignmentExpression(first, replacement)));
+            statements.insertBefore(node, new ExpressionStatement(new AssignmentExpression(second, first.clone())));
+            node.remove();
+
+            return null;
+        }
+
+        private static AssignmentExpression singleAssignment(final Statement statement) {
+            if (!(statement instanceof BlockStatement)) {
+                return null;
+            }
+
+            final Statement only = firstOrDefault(((BlockStatement) statement).getStatements());
+
+            if (!(only instanceof ExpressionStatement) || only.getNextSibling() instanceof Statement) {
+                return null;
+            }
+
+            final Expression expression = ((ExpressionStatement) only).getExpression();
+
+            return expression instanceof AssignmentExpression ? (AssignmentExpression) expression : null;
+        }
+
+        private ClassOfExpression classLiteral(final Expression expression) {
+            if (!(expression instanceof InvocationExpression)) {
+                return null;
+            }
+
+            final InvocationExpression call = (InvocationExpression) expression;
+            final MemberReference method = call.getUserData(Keys.MEMBER_REFERENCE);
+            final Expression argument = firstOrDefault(call.getArguments());
+
+            if (method == null || !method.isEquivalentTo(_method) || !(argument instanceof PrimitiveExpression)) {
+                return null;
+            }
+
+            final Object className = ((PrimitiveExpression) argument).getValue();
+
+            if (!(className instanceof String)) {
+                return null;
+            }
+
+            final AstBuilder builder = context.getUserData(Keys.AST_BUILDER);
+            final TypeReference classType = _parser.parseTypeDescriptor(((String) className).replace('.', '/'));
+
+            return new ClassOfExpression(call.getOffset(), builder.convertType(classType));
+        }
+
         @Override
         public Void visitConditionalExpression(final ConditionalExpression node, final Void data) {
             super.visitConditionalExpression(node, data);

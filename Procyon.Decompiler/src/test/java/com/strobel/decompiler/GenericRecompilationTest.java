@@ -2853,4 +2853,217 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A number whose bits are conditions is not a condition itself. */
+    @Test(timeout = 60000)
+    public void keepsTheBitsWhichConditionsSet() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int flags(Object base, boolean a, boolean b, boolean c) {\n" +
+            "        int flags;\n" +
+            "        if (base == null) {\n" +
+            "            flags = 0;\n" +
+            "        } else {\n" +
+            "            flags = (a && b ? 1 : 0) | (c ? 2 : 0) | (a && c ? 4 : 0);\n" +
+            "        }\n" +
+            "        return flags;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return flags(\"\", true, true, false) + \" \" + flags(\"\", true, true, true) + \" \" + flags(\"\", false, false, true);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Before Java 5, a class literal is read through a helper which javac declares anew. */
+    @Test(timeout = 60000)
+    public void restoresTheClassLiteralWhichAMonitorKeeps() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.3", "-target", "1.2", "-nowarn"));
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int count;\n" +
+            "    public static String run() {\n" +
+            "        synchronized (Sample.class) {\n" +
+            "            count++;\n" +
+            "        }\n" +
+            "        return Sample.class.getSimpleName() + \" \" + count;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("class$("));
+    }
+
+    /** Before Java 8, javac infers Throwable for an exception variable which no argument fixes. */
+    @Test(timeout = 60000)
+    public void namesTheExceptionWhichNoArgumentFixes() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    private static <T extends Throwable> void rethrow(Throwable e) throws T {\n" +
+            "        throw (T) e;\n" +
+            "    }\n" +
+            "    static Exception asException(Throwable e) throws Exception {\n" +
+            "        Sample.<Exception>rethrow(e);\n" +
+            "        return null;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        try {\n" +
+            "            asException(new IllegalStateException(\"x\"));\n" +
+            "        } catch (Exception e) {\n" +
+            "            return e.getMessage();\n" +
+            "        }\n" +
+            "        return \"\";\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A method which returns what an argument binds it to needs a cast where a variable is expected. */
+    @Test(timeout = 60000)
+    public void castsWhatAnArgumentBindsToTheExpectedVariable() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "import java.util.Objects;\n" +
+            "public class Sample {\n" +
+            "    private InputStream stream = new ByteArrayInputStream(new byte[] { 7 });\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    private <T extends InputStream> T checked() {\n" +
+            "        return (T) Objects.requireNonNull(this.stream, \"stream\");\n" +
+            "    }\n" +
+            "    public static String run() throws IOException {\n" +
+            "        ByteArrayInputStream in = new Sample().checked();\n" +
+            "        return \"\" + in.read();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A wildcard type agrees with no other: what meets a variable there is passed to the raw type. */
+    @Test(timeout = 60000)
+    public void passesToTheRawTypeWhatAWildcardCannotTake() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.lang.reflect.Constructor;\n" +
+            "public class Sample {\n" +
+            "    static class Adapter<T> {\n" +
+            "        String write(T value) { return \"w\" + value; }\n" +
+            "    }\n" +
+            "    static <T> String factory(Class<T> type, Adapter<T> adapter) { return type.getSimpleName(); }\n" +
+            "    static class EnumAdapter<E extends Enum<E>> extends Adapter<E> {\n" +
+            "        final Class<E> type;\n" +
+            "        EnumAdapter(Class<E> type) { this.type = type; }\n" +
+            "    }\n" +
+            "    static class Tree<T> {\n" +
+            "        final List<T> a;\n" +
+            "        Tree(List<T> a, Comparator<T> b) { this.a = a; }\n" +
+            "    }\n" +
+            "    static Adapter<?> get() { return new Adapter<Object>(); }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static String write(Object src) {\n" +
+            "        Adapter<?> adapter = get();\n" +
+            "        return ((Adapter<Object>) adapter).write(src);\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static <T> T construct(Constructor<? super T> constructor) throws Exception {\n" +
+            "        Object[] args = null;\n" +
+            "        return (T) constructor.newInstance(args);\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static Object tree(Object instance) {\n" +
+            "        List<?> list = instance instanceof List ? (List<?>) instance : null;\n" +
+            "        Comparator<?> order = instance instanceof Comparator ? (Comparator<?>) instance : null;\n" +
+            "        return new Tree(list, order).a;\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static String register(Class<?> type, Object adapter) {\n" +
+            "        return factory(type, (Adapter) adapter);\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static <T> Adapter<T> enums(Class<? super T> raw) {\n" +
+            "        Class<? super T> type = raw;\n" +
+            "        if (!type.isEnum()) {\n" +
+            "            type = type.getSuperclass();\n" +
+            "        }\n" +
+            "        return new EnumAdapter((Class) type);\n" +
+            "    }\n" +
+            "    enum Color { RED }\n" +
+            "    public static String run() throws Exception {\n" +
+            "        String s = write(\"x\") + Sample.<String>construct(String.class.getConstructor()) + tree(new ArrayList<String>());\n" +
+            "        return s + register(String.class, new Adapter<String>()) + Sample.<Color>enums(Color.class).getClass().getSimpleName();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** What a receiver bounded from below returns by its variable is a capture, not that variable. */
+    @Test(timeout = 60000)
+    public void castsTheCaptureWhichASuperBoundReturns() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.lang.reflect.Constructor;\n" +
+            "public class Sample {\n" +
+            "    interface Maker<T> { T make() throws Exception; }\n" +
+            "    interface Reader<T> { String read(); }\n" +
+            "    static class Tree<T> {\n" +
+            "        final String first;\n" +
+            "        Tree(Comparable<T> first, Reader<T> reader) { this.first = first + reader.read(); }\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static <T> Maker<T> maker(Class<? super T> type) throws Exception {\n" +
+            "        final Constructor<? super T> constructor = type.getDeclaredConstructor();\n" +
+            "        return new Maker<T>() {\n" +
+            "            public T make() throws Exception {\n" +
+            "                Object[] args = null;\n" +
+            "                return (T) constructor.newInstance(args);\n" +
+            "            }\n" +
+            "        };\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static Object tree(final Object value) {\n" +
+            "        Comparable<?> first = null;\n" +
+            "        Reader<?> reader = null;\n" +
+            "        if (value instanceof String) {\n" +
+            "            first = (value instanceof Comparable) ? (Comparable<?>) value : null;\n" +
+            "            reader = new Reader<Object>() { public String read() { return \"r\"; } };\n" +
+            "        }\n" +
+            "        return new Tree(first, reader).first;\n" +
+            "    }\n" +
+            "    public static String run() throws Exception {\n" +
+            "        return \"[\" + Sample.<String>maker(String.class).make() + \"]\" + tree(\"t\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A wildcard value is no instance of what the named type arguments make of a parameter. */
+    @Test(timeout = 60000)
+    public void passesAWildcardToAConstructorAsRaw() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Token<T> {}\n" +
+            "    static class Tree<T> {\n" +
+            "        final String text;\n" +
+            "        Tree(Comparator<T> order, List<T> list, Token<T> token) { text = (order == null) + \" \" + (list == null); }\n" +
+            "    }\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    static Tree<?> tree(Object value, Token<Object> token) {\n" +
+            "        final Comparator<?> order = value instanceof Comparator ? (Comparator<?>) value : null;\n" +
+            "        final List<?> list = value instanceof List ? (List<?>) value : null;\n" +
+            "        Tree<?> result = null;\n" +
+            "        if (order != null || list != null) {\n" +
+            "            result = new Tree(order, list, token);\n" +
+            "        }\n" +
+            "        return result;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return tree(new ArrayList<String>(), new Token<Object>()).text;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
