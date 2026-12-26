@@ -4523,7 +4523,9 @@ public final class AstBuilder {
             Instruction last = handlerInfo.handler.getHandlerBlock().getLastInstruction();
 
             if (last.getOpCode() == OpCode.ENDFINALLY) {
-                first = first.getNext();
+                if (!first.getOpCode().isLoad()) {
+                    first = first.getNext();
+                }
                 last = previous(last);
             }
             else {
@@ -5062,6 +5064,15 @@ public final class AstBuilder {
 
                     boolean firstPass = true;
 
+                    // ECJ releases the lock of a synchronized block with the exception still on the stack, unstored.
+                    if (isUnlockAndRethrow(first)) {
+                        final Instruction rethrow = first.getNext().getNext();
+
+                        rethrow.setOpCode(OpCode.ENDFINALLY);
+                        rethrow.setOperand(null);
+                        continue;
+                    }
+
                     while (true) {
                         if (first.getOpCode().isStore() &&
                             last.getOpCode() == OpCode.ATHROW &&
@@ -5088,6 +5099,15 @@ public final class AstBuilder {
                     }
                 }
             }
+        }
+
+        private static boolean isUnlockAndRethrow(final Instruction first) {
+            final Instruction unlock = first.getOpCode().isLoad() ? first.getNext() : null;
+
+            return unlock != null &&
+                   unlock.getOpCode() == OpCode.MONITOREXIT &&
+                   unlock.getNext() != null &&
+                   unlock.getNext().getOpCode() == OpCode.ATHROW;
         }
 
         private Instruction previous(final Instruction i) {

@@ -1869,6 +1869,10 @@ public final class TypeAnalysis {
                     return (TypeReference) expression.getOperand();
                 }
 
+                case LoadException: {
+                    return (TypeReference) expression.getOperand();
+                }
+
                 default: {
                     System.err.printf("Type inference can't handle opcode '%s'.\n", code.getName());
                     return null;

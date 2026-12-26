@@ -482,6 +482,11 @@ public class DeclareVariablesTransform implements IAstTransform {
                 final Set<String> variableNames = new HashSet<>();
 
                 for (final Statement initializer : forStatement.getInitializers()) {
+                    // A declaration cannot share the header of a loop with other expressions.
+                    if (!forStatement.getInitializers().hasSingleElement() && assigns(initializer, variableName)) {
+                        return false;
+                    }
+
                     if (initializer instanceof ExpressionStatement &&
                         ((ExpressionStatement) initializer).getExpression() instanceof AssignmentExpression) {
 
@@ -769,6 +774,23 @@ public class DeclareVariablesTransform implements IAstTransform {
                node instanceof TryCatchStatement ||
                node instanceof CatchClause ||
                node instanceof SwitchSection;
+    }
+
+    private static boolean assigns(final Statement statement, final String variableName) {
+        if (!(statement instanceof ExpressionStatement)) {
+            return false;
+        }
+
+        final Expression expression = ((ExpressionStatement) statement).getExpression();
+
+        if (!(expression instanceof AssignmentExpression)) {
+            return false;
+        }
+
+        final Expression left = ((AssignmentExpression) expression).getLeft();
+
+        return left instanceof IdentifierExpression &&
+               StringUtilities.equals(((IdentifierExpression) left).getIdentifier(), variableName);
     }
 
     private boolean tryConvertAssignmentExpressionIntoVariableDeclaration(

@@ -1,5 +1,6 @@
 package com.strobel.decompiler;
 
+import java.io.InputStream;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -2425,5 +2426,229 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "    }\n" +
             "}\n",
             "-g");
+    }
+
+    /** A constructor which calls another one passes it the variables of its class, not their bounds. */
+    @Test(timeout = 60000)
+    public void castsNothingForAnotherConstructorOfTheClass() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Elem<T> { T add(T o); }\n" +
+            "    static class Num implements Elem<Num> { public Num add(Num o) { return o; } }\n" +
+            "    static class Field<T> {}\n" +
+            "    static class Vec<T extends Elem<T>> {\n" +
+            "        T[] data; Field<T> field;\n" +
+            "        Vec(Field<T> f, T[] d) { field = f; data = d; }\n" +
+            "        Vec(Vec<T> v) { this(v.field, v.data); }\n" +
+            "        Vec(Vec<T> a, Vec<T> b) { this(a.field, b.data); }\n" +
+            "        Vec<T> copy() { return new Vec<T>(this); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + new Vec<Num>(new Vec<Num>(new Field<Num>(), null), new Vec<Num>(null, new Num[2])).copy().data.length;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+        assertFalse(code, code.contains("(Field"));
+    }
+
+    /** The accessor of a private constructor only names erased types, which the source does not. */
+    @Test(timeout = 60000)
+    public void castsNothingForTheAccessorOfAPrivateConstructor() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Tree<E> {\n" +
+            "        private static class Node<E> {\n" +
+            "            E value; int pos; Node<E> left;\n" +
+            "            private Node(int pos, E obj, Node<E> next) { this.pos = pos; value = obj; left = next; }\n" +
+            "            private Node(E e) { this(0, e, null); }\n" +
+            "            Node<E> insert(int i, E obj) { return new Node<E>(i, obj, this); }\n" +
+            "        }\n" +
+            "        Node<E> root;\n" +
+            "        void add(int i, E obj) { root = root == null ? new Node<E>(i, obj, null) : root.insert(i, obj); }\n" +
+            "    }\n" +
+            "    static class Builder<T> {\n" +
+            "        private final T left;\n" +
+            "        private Builder(T left, T right, String s) { this.left = left; }\n" +
+            "        static class Maker<T> {\n" +
+            "            T l, r;\n" +
+            "            Builder<T> build() { return new Builder<T>(l, r, \"s\"); }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Tree<String> t = new Tree<String>(); t.add(0, \"a\"); t.add(1, \"b\");\n" +
+            "        return t.root.value + new Builder.Maker<String>().build().left;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+        assertFalse(code, code.contains("(Object)"));
+    }
+
+    /** javac erases what is read through a cast to a raw type, so the value is cast back to its type. */
+    @Test(timeout = 60000)
+    public void castsBackWhatIsReadThroughARawCast() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.lang.ref.*;\n" +
+            "public class Sample {\n" +
+            "    static abstract class Base<K, V> {\n" +
+            "        final Map<K, V> map; Iterable<K> keys;\n" +
+            "        Base(Map<K, V> m) { map = m; }\n" +
+            "        Iterator<K> iterator() { return map.keySet().iterator(); }\n" +
+            "    }\n" +
+            "    static class Sorted<K, V> extends Base<K, V> {\n" +
+            "        Sorted() { super(new TreeMap<K, V>()); }\n" +
+            "        K first() { return ((SortedMap<K, V>) map).firstKey(); }\n" +
+            "        K at(int i) { return ((List<K>) keys).get(i); }\n" +
+            "        K previous() { return ((ListIterator<K>) iterator()).previous(); }\n" +
+            "        Object soft;\n" +
+            "        K held() { return ((Reference<K>) soft).get(); }\n" +
+            "        V typed(Object o) { return ((Map.Entry<K, V>) o).getValue(); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Sorted<String, String> s = new Sorted<String, String>();\n" +
+            "        s.map.put(\"a\", \"b\"); s.soft = new SoftReference<String>(\"r\"); s.keys = Arrays.asList(\"k\");\n" +
+            "        return s.first() + s.at(0) + s.held() + s.typed(s.map.entrySet().iterator().next());\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A header of a for loop with several expressions cannot also declare a variable. */
+    @Test(timeout = 60000)
+    public void declaresBeforeTheLoopWhatItsHeaderCannotDeclare() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int parse(byte[] d, int offset, int length) {\n" +
+            "        final int len = offset + length;\n" +
+            "        offset += 4;\n" +
+            "        while (offset + 4 <= len) {\n" +
+            "            int tag = d[offset];\n" +
+            "            offset += 2;\n" +
+            "            if (tag == 1) { return len - offset; }\n" +
+            "            offset += 2 + d[offset];\n" +
+            "        }\n" +
+            "        return -1;\n" +
+            "    }\n" +
+            "    static int parse2(byte[] d, int offset, int length) {\n" +
+            "        for (int len = offset + length, i = (offset += 4); offset + 4 <= len; offset += 2 + d[offset]) {\n" +
+            "            if (d[offset] == 1) { return len - offset + i; }\n" +
+            "        }\n" +
+            "        return -1;\n" +
+            "    }\n" +
+            "    public static String run() { byte[] d = new byte[20]; return \"\" + parse(d, 0, 20) + parse2(d, 0, 20); }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** A constructor reference written as a class has the result which its call site states. */
+    @Test(timeout = 60000)
+    public void typesTheClassOfAConstructorReferenceByWhatItsCallSiteStates() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    static class Base {}\n" +
+            "    static class Derived extends Base {}\n" +
+            "    static final Map<String, Supplier<Base>> MAP;\n" +
+            "    static List<Supplier<Base>> list = new ArrayList<>();\n" +
+            "    static {\n" +
+            "        MAP = new HashMap<>();\n" +
+            "        MAP.put(\"a\", Derived::new);\n" +
+            "        MAP.put(\"b\", Derived::new);\n" +
+            "        list.add(Derived::new);\n" +
+            "    }\n" +
+            "    public static String run() { return \"\" + MAP.size() + list.size(); }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+    }
+
+    /** ECJ releases the lock of a synchronized block in a handler which does not store the exception. */
+    @Test(timeout = 60000)
+    public void leavesNoMonitorExitInWhatAnEclipseSynchronizedBlockReturnsFrom() throws Exception {
+        final File original = folder.newFolder("ecj-original");
+
+        try (final InputStream sample = getClass().getResourceAsStream("/ecj/Sample.class")) {
+            Files.copy(sample, new File(original, "Sample.class").toPath());
+        }
+
+        final String code = decompile(new File(original, "Sample.class").getAbsolutePath());
+
+        assertFalse(code, code.contains("monitorexit"));
+        assertEquals(code, run(original), run(compile("ecj-recompiled", "-g", code)));
+    }
+
+    /** A value which only its target types leaves the overload open, however many generic calls pass it on. */
+    @Test(timeout = 60000)
+    public void selectsTheOverloadForAValueWhichOnlyItsTargetTypes() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static abstract class Stream implements java.io.Closeable { public void close() {} }\n" +
+            "    static class Zip extends Stream {}\n" +
+            "    interface Path {}\n" +
+            "    static class Tracker { <C extends java.io.Closeable> C track(C c) { return c; } }\n" +
+            "    static <I extends Stream> I open(String name) { return (I) new Zip(); }\n" +
+            "    static <T> T same(T[] all, List<T[]> more) { return all[0]; }\n" +
+            "    static String expand(Stream s, String to) { return \"stream\" + to; }\n" +
+            "    static String expand(Path p, String to) { return \"path\" + to; }\n" +
+            "    public static String run() {\n" +
+            "        return expand((Stream) new Tracker().track(Sample.<Stream>open(\"a\")), \"x\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Fields and results read through raw casts get back the types which javac erases. */
+    @Test(timeout = 60000)
+    public void castsBackFieldsAndResultsReadThroughRawCasts() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Holder<T> { T value; List<T> all = new ArrayList<T>(); T get() { return value; } }\n" +
+            "    static class Reader<T> {\n" +
+            "        Object raw;\n" +
+            "        T field() { T t = ((Holder<T>) raw).value; return t; }\n" +
+            "        T method() { T t = ((Holder<T>) raw).get(); return t; }\n" +
+            "        List<T> list() { return ((Holder<T>) raw).all; }\n" +
+            "    }\n" +
+            "    static class Grid<T> {\n" +
+            "        private Grid(T[][] cells, T one) { this.cells = cells; }\n" +
+            "        final T[][] cells;\n" +
+            "        static class Maker<T> {\n" +
+            "            T[][] cells; T one;\n" +
+            "            Grid<T> make() { return new Grid<T>(cells, one); }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Reader<String> r = new Reader<String>();\n" +
+            "        Holder<String> h = new Holder<String>();\n" +
+            "        h.value = \"v\";\n" +
+            "        r.raw = h;\n" +
+            "        return r.field() + r.method() + r.list() + new Grid.Maker<String>().make().cells;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A variable which the header of a for loop assigns among others is declared before the loop. */
+    @Test(timeout = 60000)
+    public void declaresBeforeTheLoopAVariableWhichItsHeaderAssigns() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int sum(int[] d, int from) {\n" +
+            "        int last;\n" +
+            "        int i;\n" +
+            "        int total = 0;\n" +
+            "        for (last = d.length - 1, i = from; i <= last; ++i) {\n" +
+            "            total += d[i];\n" +
+            "        }\n" +
+            "        return total;\n" +
+            "    }\n" +
+            "    public static String run() { return \"\" + sum(new int[] { 1, 2, 3 }, 1); }\n" +
+            "}\n",
+            "-g:none");
     }
 }

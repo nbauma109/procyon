@@ -16,6 +16,11 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import com.strobel.assembler.metadata.TypeDefinition;
+import com.strobel.assembler.metadata.FieldDefinition;
+import com.strobel.assembler.metadata.FieldReference;
+import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.ConversionType;
 import com.strobel.assembler.metadata.IMethodSignature;
@@ -248,7 +253,55 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         return null;
     }
 
-    private boolean addCastForAssignment(final AstNode left, final Expression right) {
+        /**
+     * Returns what javac takes a member of a type variable to be where it is read through a cast to a raw type: the
+     * erasure of the variable.  Returns nothing for any other value.
+     */
+    private TypeReference erasedThroughRawReceiver(final Expression value) {
+        final boolean invoked = value instanceof InvocationExpression;
+        final Expression access = invoked ? ((InvocationExpression) value).getTarget() : value;
+
+        if (!(access instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        Expression receiver = ((MemberReferenceExpression) access).getTarget();
+
+        while (receiver instanceof ParenthesizedExpression) {
+            receiver = ((ParenthesizedExpression) receiver).getExpression();
+        }
+
+        if (!(receiver instanceof CastExpression) || !isWrittenRaw(((CastExpression) receiver).getType())) {
+            return null;
+        }
+
+        final Object member = (invoked ? value : access).getUserData(Keys.MEMBER_REFERENCE);
+        TypeReference declared = null;
+
+        if (member instanceof MethodReference) {
+            final MethodDefinition method = ((MethodReference) member).resolve();
+            declared = method != null && !method.isStatic() ? method.getReturnType() : null;
+        }
+        else if (member instanceof FieldReference) {
+            final FieldDefinition field = ((FieldReference) member).resolve();
+            declared = field != null && !field.isStatic() ? field.getFieldType() : null;
+        }
+
+        return declared != null && declared.isGenericParameter() ? MetadataHelper.erase(declared) : null;
+    }
+
+    private static boolean isWrittenRaw(final AstType type) {
+        if (!(type instanceof SimpleType) || !((SimpleType) type).getTypeArguments().isEmpty()) {
+            return false;
+        }
+
+        final TypeReference reference = type.toTypeReference();
+        final TypeDefinition definition = reference != null ? reference.resolve() : null;
+
+        return definition != null && definition.isGenericType();
+    }
+
+private boolean addCastForAssignment(final AstNode left, final Expression right) {
         final ResolveResult targetResult = _resolver.apply(left);
 
         if (targetResult == null || targetResult.getType() == null) {
@@ -262,6 +315,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         }
 
         final TypeReference unboxedTargetType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetResult.getType());
+        final TypeReference erasedType = erasedThroughRawReceiver(right);
+        final TypeReference valueType = erasedType != null ? erasedType : valueResult.getType();
 
         if (right instanceof PrimitiveExpression &&
             TypeUtilities.isValidPrimitiveLiteralAssignment(unboxedTargetType, ((PrimitiveExpression) right).getValue())) {
@@ -269,7 +324,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             return false;
         }
 
-        final ConversionType conversionType = MetadataHelper.getConversionType(targetResult.getType(), valueResult.getType());
+        final ConversionType conversionType = MetadataHelper.getConversionType(targetResult.getType(), valueType);
 
         AstNode replacement = null;
 
@@ -285,7 +340,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             convertTypeOptions.setAllowWildcards(false);
 
             // A primitive becomes a wrapper of another type by widening to the primitive: (long) 3 is boxed, (Long) 3 is not allowed.
-            final boolean widensBeforeBoxing = valueResult.getType().isPrimitive() && unboxedTargetType.isPrimitive();
+            final boolean widensBeforeBoxing = valueType.isPrimitive() && unboxedTargetType.isPrimitive();
             final AstType castToType = astBuilder.convertType(widensBeforeBoxing ? unboxedTargetType : targetResult.getType(), convertTypeOptions);
 
             replacement = right.replaceWith(
@@ -293,7 +348,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             );
         }
         else if (conversionType == ConversionType.NONE) {
-            if (valueResult.getType().getSimpleType() == JvmType.Boolean &&
+            if (valueType.getSimpleType() == JvmType.Boolean &&
                 targetResult.getType().getSimpleType() != JvmType.Boolean &&
                 targetResult.getType().getSimpleType().isNumeric()) {
 
@@ -310,10 +365,10 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                 }
             }
             else if (targetResult.getType().getSimpleType() == JvmType.Boolean &&
-                     valueResult.getType().getSimpleType() != JvmType.Boolean &&
-                     valueResult.getType().getSimpleType().isNumeric()) {
+                     valueType.getSimpleType() != JvmType.Boolean &&
+                     valueType.getSimpleType().isNumeric()) {
 
-                replacement = convertNumericToBoolean(right, valueResult.getType());
+                replacement = convertNumericToBoolean(right, valueType);
             }
             else {
                 final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
