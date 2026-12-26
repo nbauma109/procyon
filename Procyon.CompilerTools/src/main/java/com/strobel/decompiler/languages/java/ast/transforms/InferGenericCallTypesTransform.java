@@ -44,14 +44,8 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
         removeErasedArgumentCasts(method, node);
 
-        final CastExpression cast = node.getParent() instanceof CastExpression ? (CastExpression) node.getParent() : null;
-        final Expression value = cast != null ? cast : node;
-
-        if (currentType.getCompilerMajorVersion() >= JAVA_8) {
-            removeCastOfUnconstrainedCall(method, node, cast);
-        }
-        else {
-            writeTypeArguments(method, node, cast, value);
+        if (currentType.getCompilerMajorVersion() < JAVA_8) {
+            writeTypeArguments(method, node);
         }
 
         return null;
@@ -73,7 +67,13 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
         // A lambda passed to a call may have nothing to type its parameters by, and then only the casts give the
         // variables of this call a type which those parameters fit.
-        if (argumentIndex(lambda) >= 0 && any(arguments, a -> isParameterOf(lambda, a))) {
+        Expression passed = lambda;
+
+        while (passed.getParent() instanceof CastExpression || passed.getParent() instanceof ParenthesizedExpression) {
+            passed = (Expression) passed.getParent();
+        }
+
+        if (argumentIndex(passed) >= 0 && any(arguments, a -> isParameterOf(lambda, a))) {
             return;
         }
 
@@ -195,54 +195,20 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         return method != null && method.isStatic() && method.isGenericMethod() ? method : null;
     }
 
-    private static void removeCastOfUnconstrainedCall(
-        final MethodDefinition method,
-        final InvocationExpression node,
-        final CastExpression cast) {
-
-        // Only a call without arguments is certain to take its type from where it stands.
-        if (cast == null || !method.getParameters().isEmpty() || !isAssigned(cast)) {
-            return;
-        }
-
-        final TypeReference target = cast.getType().toTypeReference();
-        final TypeReference returned = method.getReturnType();
-
-        if (target instanceof IGenericInstance && returned instanceof IGenericInstance &&
-            MetadataHelper.isAssignableFrom(MetadataHelper.erase(target), MetadataHelper.erase(returned))) {
-
-            node.remove();
-            cast.replaceWith(node);
-        }
-    }
-
-    private static boolean isAssigned(final Expression value) {
-        final AstNode parent = value.getParent();
-
-        return parent instanceof ReturnStatement ||
-               parent instanceof VariableInitializer ||
-               parent instanceof AssignmentExpression && value.getRole() == AssignmentExpression.RIGHT_ROLE;
-    }
-
-    private void writeTypeArguments(
-        final MethodDefinition method,
-        final InvocationExpression node,
-        final CastExpression cast,
-        final Expression value) {
+    private void writeTypeArguments(final MethodDefinition method, final InvocationExpression node) {
 
         final Expression target = node.getTarget();
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
 
         if (astBuilder == null ||
             !(target instanceof MemberReferenceExpression) ||
-            !((MemberReferenceExpression) target).getTypeArguments().isEmpty() ||
-            ((MemberReferenceExpression) target).getTarget().isNull()) {
+            !((MemberReferenceExpression) target).getTypeArguments().isEmpty()) {
 
             return;
         }
 
         boolean onItsArguments = false;
-        Expression position = value;
+        Expression position = node;
 
         while (position.getParent() instanceof ConditionalExpression &&
                position.getRole() != ConditionalExpression.CONDITION_ROLE) {
@@ -251,15 +217,14 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
             onItsArguments = true;
         }
 
-        final boolean isArgument = argumentIndex(position) >= 0;
-        final TypeReference expected = cast != null ? cast.getType().toTypeReference() : expectedType(position);
+        final TypeReference expected = expectedType(position);
         final Map<String, TypeReference> needed = expected != null ? bindings(method, expected) : null;
 
         if (needed == null) {
             return;
         }
 
-        onItsArguments |= isArgument || cast != null;
+        onItsArguments |= argumentIndex(position) >= 0;
 
         final List<Expression> arguments = toList(node.getArguments());
         final List<TypeReference> typeArguments = new ArrayList<>();
@@ -300,13 +265,19 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
             return;
         }
 
-        for (final TypeReference type : typeArguments) {
-            ((MemberReferenceExpression) target).getTypeArguments().add(astBuilder.convertType(type));
+        final MemberReferenceExpression access = (MemberReferenceExpression) target;
+
+        // Type arguments can only be written on a call which is qualified.
+        if (access.getTarget().isNull()) {
+            final ConvertTypeOptions options = new ConvertTypeOptions();
+
+            options.setIncludeTypeArguments(false);
+            options.setIncludeTypeParameterDefinitions(false);
+            access.setTarget(new TypeReferenceExpression(node.getOffset(), astBuilder.convertType(method.getDeclaringType(), options)));
         }
 
-        if (cast != null) {
-            node.remove();
-            cast.replaceWith(node);
+        for (final TypeReference type : typeArguments) {
+            access.getTypeArguments().add(astBuilder.convertType(type));
         }
     }
 
@@ -372,7 +343,15 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
                 actual = actual.getElementType();
             }
 
-            if (!mentions(declared, variable)) {
+            // Where the variable is only part of the type of a parameter, what it is given is left to javac.
+            if (!declared.isGenericParameter()) {
+                if (declared.containsGenericParameters()) {
+                    return null;
+                }
+                continue;
+            }
+
+            if (!declared.getSimpleName().equals(variable.getSimpleName())) {
                 continue;
             }
 
@@ -380,58 +359,12 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
                 return null;
             }
 
-            if (actual == BuiltinTypes.Null) {
-                continue;
-            }
-
-            if (declared.isGenericParameter()) {
+            if (actual != BuiltinTypes.Null) {
                 result.add(actual.isPrimitive() ? MetadataHelper.getBoxedTypeOrSelf(actual) : actual);
-                continue;
-            }
-
-            final TypeDefinition declaredDefinition = declared.resolve();
-            final TypeReference asDeclared = declaredDefinition != null ? MetadataHelper.asSuper(declaredDefinition, actual) : null;
-
-            if (!(declared instanceof IGenericInstance) || !(asDeclared instanceof IGenericInstance)) {
-                return null;
-            }
-
-            final List<TypeReference> expected = ((IGenericInstance) declared).getTypeArguments();
-            final List<TypeReference> given = ((IGenericInstance) asDeclared).getTypeArguments();
-
-            for (int j = 0; j < expected.size() && j < given.size(); j++) {
-                if (mentions(expected.get(j), variable)) {
-                    result.add(given.get(j));
-                }
             }
         }
 
         return result;
-    }
-
-    private static boolean mentions(final TypeReference type, final GenericParameter variable) {
-        if (type.isWildcardType()) {
-            return type.hasExtendsBound() && mentions(type.getExtendsBound(), variable) ||
-                   type.hasSuperBound() && mentions(type.getSuperBound(), variable);
-        }
-
-        if (type.isArray()) {
-            return mentions(type.getElementType(), variable);
-        }
-
-        if (type.isGenericParameter()) {
-            return type.getSimpleName().equals(variable.getSimpleName());
-        }
-
-        if (type instanceof IGenericInstance) {
-            for (final TypeReference argument : ((IGenericInstance) type).getTypeArguments()) {
-                if (mentions(argument, variable)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     private static boolean hasWildcards(final TypeReference type) {

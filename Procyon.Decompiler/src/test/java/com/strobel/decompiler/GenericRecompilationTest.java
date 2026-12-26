@@ -2159,4 +2159,38 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** The arguments of a generic call may give a variable a narrower type than the one which the call has to have. */
+    @Test(timeout = 60000)
+    public void writesTheTypeArgumentsWhichTheArgumentsOfAnOldCallWouldNarrow() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Base { public String toString() { return \"b\"; } }\n" +
+            "    static class Derived extends Base {}\n" +
+            "    static class Holder<T> { final List<T> items; Holder(List<T> items) { this.items = items; } void add(List<T> more) { items.addAll(more); } }\n" +
+            "    static List<Base> field;\n" +
+            "    static <T> List<T> pair(T a, T b) { List<T> l = new ArrayList<T>(); l.add(a); l.add(b); return l; }\n" +
+            "    static <T> List<T> many(T... values) { return new ArrayList<T>(Arrays.asList(values)); }\n" +
+            "    static <K, V> Map<K, V> map() { return new HashMap<K, V>(); }\n" +
+            "    static <T> List<T> copy(List<T> in) { return new ArrayList<T>(in); }\n" +
+            "    static <T> List<T> size(int n) { return new ArrayList<T>(n); }\n" +
+            "    static String take(List<Base> l) { return l.toString(); }\n" +
+            "    static String takeObjects(List<Object> l) { return l.toString(); }\n" +
+            "    static String takeMap(Map<String, Base> m) { return m.toString(); }\n" +
+            "    static String takeArrays(List<int[]> l) { return \"\" + l.size(); }\n" +
+            "    static List<Base> returned(boolean f) { return f ? Sample.<Base>pair(new Derived(), null) : Sample.<Base>size(1); }\n" +
+            "    public static String run() {\n" +
+            "        Holder<Base> h = new Holder<Base>(Sample.<Base>many(new Derived(), new Base()));\n" +
+            "        h.add(Sample.<Base>pair(new Derived(), new Derived()));\n" +
+            "        field = Sample.<Base>many(new Derived());\n" +
+            "        List<Base> local = Sample.<Base>pair(null, null);\n" +
+            "        return h.items + take(local) + take(field) + take(returned(true)) + returned(false)\n" +
+            "            + takeObjects(Sample.<Object>pair(\"a\", 1)) + takeMap(Sample.<String, Base>map())\n" +
+            "            + take(Sample.copy(local)) + takeArrays(Sample.<int[]>pair(new int[0], null));\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

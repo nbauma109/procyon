@@ -3385,6 +3385,9 @@ public class AstMethodBodyBuilder {
 
                 if (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
+                    // Beside an erased value, only the cast gives the variables a type which that value fits.
+                    any(argumentTypes.entrySet(),
+                        e -> e.getKey() != p.getPosition() && BuiltinTypes.Object.isEquivalentTo(e.getValue())) ||
                     !isInferredFromArgument(definition, p.getPosition(), aType)) {
                     arguments.set(i, new CastExpression(writtenType, argument));
                 }
