@@ -2,6 +2,7 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.assembler.metadata.IGenericInstance;
 import com.strobel.assembler.metadata.MetadataHelper;
+import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.AstType;
@@ -66,16 +67,26 @@ public class CastThroughRawTypeTransform extends ContextTrackingVisitor<Void> {
         return value instanceof LambdaExpression || value instanceof MethodGroupExpression;
     }
 
-    /** Whether both are of one generic class, with arguments which no value could have at once. */
+    /** Whether the value is, or extends, the generic class of the target with arguments which no value could have at once. */
     private static boolean clashes(final TypeReference target, final TypeReference source) {
-        if (!(target instanceof IGenericInstance) || !(source instanceof IGenericInstance) ||
-            !target.getInternalName().equals(source.getInternalName())) {
+        if (!(target instanceof IGenericInstance)) {
+            return false;
+        }
 
+        TypeReference seen = source;
+
+        if (!target.getInternalName().equals(source.getInternalName())) {
+            final TypeDefinition targetClass = target.resolve();
+
+            seen = targetClass != null ? MetadataHelper.asSuper(targetClass, source) : null;
+        }
+
+        if (!(seen instanceof IGenericInstance)) {
             return false;
         }
 
         final List<TypeReference> expected = ((IGenericInstance) target).getTypeArguments();
-        final List<TypeReference> actual = ((IGenericInstance) source).getTypeArguments();
+        final List<TypeReference> actual = ((IGenericInstance) seen).getTypeArguments();
 
         if (expected.size() != actual.size()) {
             return false;

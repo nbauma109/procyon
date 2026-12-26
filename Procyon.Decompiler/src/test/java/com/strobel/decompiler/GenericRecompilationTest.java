@@ -1896,6 +1896,81 @@ public class GenericRecompilationTest extends RoundTripSupport {
         assertEquals(code, run(classes), run(compile("ecjtwr-recompiled", "-g", code)));
     }
 
+    /** A comparison of floating-point values which NaN satisfies cannot be written with the opposite operator. */
+    @Test(timeout = 60000)
+    public void negatesFloatingPointComparisonsWithoutChangingWhatNaNDoes() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String check(double x, float f) {\n" +
+            "        StringBuilder b = new StringBuilder();\n" +
+            "        if (!(x > 0)) b.append('a');\n" +
+            "        if (!(x < 0)) b.append('b');\n" +
+            "        if (!(x >= 0 && x < 10)) b.append('c');\n" +
+            "        if (x <= 0 || x >= 10) b.append('d');\n" +
+            "        if (x > 0 && x < 10) b.append('e');\n" +
+            "        if (!(f > 0)) b.append('f'); else b.append('g');\n" +
+            "        b.append(x > 0).append(!(x > 0)).append(x <= 0).append(!(f <= 1)).append(f >= 1);\n" +
+            "        b.append(x < 1 ? 1 : 2).append(!(x >= 1) ? 3 : 4);\n" +
+            "        int i = 0;\n" +
+            "        while (!(x > i) && i < 2) i++;\n" +
+            "        b.append(i);\n" +
+            "        for (i = 0; x < 5 && i < 2; i++) b.append('h');\n" +
+            "        boolean n = !(x > 0) || !(x < 100);\n" +
+            "        return b.append(n).toString();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        StringBuilder b = new StringBuilder();\n" +
+            "        for (double d : new double[] { Double.NaN, -1, 0, 1, 20 }) b.append(check(d, (float) d)).append(';');\n" +
+            "        return b.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A variable which only the last operand of a conditional expression reads is declared before both. */
+    @Test(timeout = 60000)
+    public void declaresAVariableWhichTheFalseBranchOfAConditionalReads() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String best(int goal, int[] x) {\n" +
+            "        int i = 0;\n" +
+            "        int cur = 0;\n" +
+            "        String current;\n" +
+            "        while (true) {\n" +
+            "            final int before = cur;\n" +
+            "            cur += x[i++];\n" +
+            "            final String previous = \"p\" + before;\n" +
+            "            current = \"c\" + cur;\n" +
+            "            boolean stop = i >= x.length;\n" +
+            "            if (!stop) stop = cur > 100;\n" +
+            "            if (stop) {\n" +
+            "                if (goal == 0) return (cur < before) ? current : previous;\n" +
+            "                return (cur > before) ? current : previous;\n" +
+            "            }\n" +
+            "            if (cur % 2 == 0) continue;\n" +
+            "            if (x[i] > 50) continue;\n" +
+            "            cur++;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return best(0, new int[] { 3, 1, 2 }) + best(1, new int[] { 3, 1, 2 });\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The jump which continues a loop from a try block is not what leaving the block would do. */
+    @Test(timeout = 60000)
+    public void keepsTheContinueWhichFollowsAnEclipseTryWithResources() throws Exception {
+        final File classes = folder.newFolder("ecjcontinue");
+
+        Files.copy(getClass().getResourceAsStream("/class/ecjcontinue/Sample.class"), new File(classes, "Sample.class").toPath());
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecjcontinue-recompiled", "-g", code)));
+    }
+
     /** A creation in a class with a type variable of the same name as one of the created class has no tie to it. */
     @Test(timeout = 60000)
     public void castsARawCreationToRawTypesWhereAVariableOfTheSameNameIsDeclared() throws Exception {
@@ -1949,6 +2024,405 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "        return next('>');\n" +
             "    }\n" +
             "    public static String run() { p = 0; s = \" a b c=d e>\"; return \"\" + tag() + p; }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A cast to a wildcard of an argument captures it, and the variables of the method can no longer be inferred. */
+    @Test(timeout = 60000)
+    public void leavesToTheCompilerTheTypesWhichAWildcardCastWouldCapture() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "public class Sample {\n" +
+            "    interface Move extends UnaryOperator<String> {}\n" +
+            "    static List<String> moved(List<String> in, Move move) { return in.stream().map(move).collect(Collectors.toList()); }\n" +
+            "    static Map<String, Long> counts(List<String> words) {\n" +
+            "        return words.stream().collect(Collectors.groupingBy(Function.identity(), LinkedHashMap::new, Collectors.counting()));\n" +
+            "    }\n" +
+            "    static Iterable<Integer> none(int n) { if (n == 0) { return Collections.emptyList(); } return Arrays.asList(n); }\n" +
+            "    static Iterable<? extends Number> frozen(List<Integer> in) { LinkedList<Integer> l = new LinkedList<>(); in.forEach(l::addLast); return Collections.unmodifiableList(l); }\n" +
+            "    static <T> List<T> joined(Iterable<? extends T> iter, T first) {\n" +
+            "        return Stream.concat(Stream.of(first), StreamSupport.stream(iter.spliterator(), false)).collect(Collectors.toList());\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return moved(Arrays.asList(\"a\"), s -> s + \"!\") + \" \" + counts(Arrays.asList(\"a\", \"a\")) + none(0) + frozen(Arrays.asList(1)) + joined(Arrays.asList(\"y\"), \"x\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The bytecode has no cast of a value to a type variable of the receiver, and the source needs it. */
+    @Test(timeout = 60000)
+    public void castsToTheTypeVariableOfTheReceiverWhatTheBytecodeErased() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static abstract class Safe<T> {\n" +
+            "        private final Class<?> type = String.class;\n" +
+            "        abstract boolean safely(T item);\n" +
+            "        public final boolean matches(Object item) { return item != null && type.isInstance(item) && safely((T) item); }\n" +
+            "    }\n" +
+            "    static class Node<K> {\n" +
+            "        K find(K key, boolean create) { return key; }\n" +
+            "        Node<K> byObject(Object key) { K k = key != null ? find((K) key, false) : null; return this; }\n" +
+            "    }\n" +
+            "    static Object value = 3;\n" +
+            "    static Number number() { return value instanceof String ? (Number) Integer.valueOf(1) : (Number) value; }\n" +
+            "    static <T extends Comparable<T>> int down(Object[] heap) { T c = (T) heap[0]; return c.compareTo((T) heap[1]); }\n" +
+            "    static Integer weight(Map<Integer, Integer> m, int k) { return m.getOrDefault(k, null); }\n" +
+            "    static List<List<List<String>>> table() { List<List<List<String>>> t = new ArrayList<>(); t.add(new ArrayList<>()); t.get(0).add(new ArrayList<>()); return t; }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + new Safe<String>() { boolean safely(String s) { return s.length() > 0; } }.matches(\"q\") + number()\n" +
+            "            + Sample.<String>down(new Object[] { \"a\", \"b\" }) + weight(new HashMap<Integer, Integer>(), 1) + table();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Before Java 8, javac types a generic call which is an argument or a branch from its arguments alone. */
+    @Test(timeout = 60000)
+    public void writesTheTypeArgumentsWhichAnOldCompilerCannotInfer() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Chain { final List<Runnable> rules; Chain(List<Runnable> r) { rules = r; } }\n" +
+            "    static final Chain EMPTY = new Chain(Collections.<Runnable>emptyList());\n" +
+            "    static List<Throwable> failures(Exception a, Exception b) { return new ArrayList<Throwable>(Arrays.<Throwable>asList(a, b)); }\n" +
+            "    static class Base {} static class Derived extends Base {}\n" +
+            "    static final List<Base> BASES = Collections.<Base>singletonList(new Derived());\n" +
+            "    static <T> List<T> members(Map<Class<?>, List<T>> map, Class<?> k) { List<T> m = map.get(k); return m == null ? Collections.<T>emptyList() : m; }\n" +
+            "    static Set<Class<?>> one(Class<?>... c) { return c.length == 1 ? Collections.<Class<?>>singleton(c[0]) : new LinkedHashSet<Class<?>>(Arrays.asList(c)); }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + EMPTY.rules + failures(null, null) + BASES.size() + members(new HashMap<Class<?>, List<String>>(), String.class) + one(String.class);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Booleans combined bit by bit are integers to the bytecode, which && does not take. */
+    @Test(timeout = 60000)
+    public void comparesWithZeroTheIntegerOperandsOfALogicalOperator() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Chrono {\n" +
+            "        final int flags;\n" +
+            "        Chrono(Object base, Object a, Object b) {\n" +
+            "            flags = (base != null && ((a == b && b == a ? 1 : 0) | (a == base ? 2 : 0)) != 0) ? 4 : 0;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() { return \"\" + new Chrono(\"x\", \"a\", \"a\").flags + new Chrono(\"x\", \"a\", \"b\").flags; }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** javac rejects a cast to other type arguments of a supertype, although the bytecode only checks the class. */
+    @Test(timeout = 60000)
+    public void castsThroughTheRawTypeOfASubclassWhoseTypeArgumentsClash() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Adapter<T> { String name() { return \"a\"; } }\n" +
+            "    static class DateAdapter extends Adapter<java.util.Date> {}\n" +
+            "    static Properties prefs;\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    public static String run() {\n" +
+            "        ((Hashtable<String, String>) (Hashtable) (prefs = new Properties())).put(\"a\", \"b\");\n" +
+            "        Adapter<java.sql.Date> a = (Adapter<java.sql.Date>) (Adapter) new DateAdapter();\n" +
+            "        Adapter<java.sql.Time> t = (Adapter<java.sql.Time>) (Adapter) new DateAdapter();\n" +
+            "        return prefs.getProperty(\"a\") + a.name() + t.name();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The synthetic method of a lambda names erased types, while the source still has the type arguments. */
+    @Test(timeout = 60000)
+    public void castsNothingInALambdaWhichTheErasedTypesOfItsMethodSuggest() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            "    interface F<I, O, X extends Throwable> { O apply(I i) throws X; }\n" +
+            "    static <I, O, X extends Throwable> O call(F<I, O, X> f, I i) { try { return f.apply(i); } catch (Throwable t) { throw new RuntimeException(t); } }\n" +
+            "    static <I, O> Function<I, O> wrap(F<I, O, ?> f) { return input -> call(f, input); }\n" +
+            "    static <T> Supplier<T> later(Supplier<T> s) { return () -> get(s); }\n" +
+            "    static <T> T get(Supplier<T> s) { return s.get(); }\n" +
+            "    interface G<T, R> extends F<T, R, RuntimeException> {\n" +
+            "        default Function<T, R> asFunction() { return t -> call(this, t); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        G<String, String> g = s -> s + \"g\";\n" +
+            "        return Sample.<String, String>wrap(s -> s + \"w\").apply(\"a\") + later(() -> \"l\").get() + g.asFunction().apply(\"b\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The arguments of a generic call may give a variable a narrower type than the one which the call has to have. */
+    @Test(timeout = 60000)
+    public void writesTheTypeArgumentsWhichTheArgumentsOfAnOldCallWouldNarrow() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Base { public String toString() { return \"b\"; } }\n" +
+            "    static class Derived extends Base {}\n" +
+            "    static class Holder<T> { final List<T> items; Holder(List<T> items) { this.items = items; } void add(List<T> more) { items.addAll(more); } }\n" +
+            "    static List<Base> field;\n" +
+            "    static <T> List<T> pair(T a, T b) { List<T> l = new ArrayList<T>(); l.add(a); l.add(b); return l; }\n" +
+            "    static <T> List<T> many(T... values) { return new ArrayList<T>(Arrays.asList(values)); }\n" +
+            "    static <K, V> Map<K, V> map() { return new HashMap<K, V>(); }\n" +
+            "    static <T> List<T> copy(List<T> in) { return new ArrayList<T>(in); }\n" +
+            "    static <T> List<T> size(int n) { return new ArrayList<T>(n); }\n" +
+            "    static String take(List<Base> l) { return l.toString(); }\n" +
+            "    static String takeObjects(List<Object> l) { return l.toString(); }\n" +
+            "    static String takeMap(Map<String, Base> m) { return m.toString(); }\n" +
+            "    static String takeArrays(List<int[]> l) { return \"\" + l.size(); }\n" +
+            "    static List<Base> returned(boolean f) { return f ? Sample.<Base>pair(new Derived(), null) : Sample.<Base>size(1); }\n" +
+            "    public static String run() {\n" +
+            "        Holder<Base> h = new Holder<Base>(Sample.<Base>many(new Derived(), new Base()));\n" +
+            "        h.add(Sample.<Base>pair(new Derived(), new Derived()));\n" +
+            "        field = Sample.<Base>many(new Derived());\n" +
+            "        List<Base> local = Sample.<Base>pair(null, null);\n" +
+            "        return h.items + take(local) + take(field) + take(returned(true)) + returned(false)\n" +
+            "            + takeObjects(Sample.<Object>pair(\"a\", 1)) + takeMap(Sample.<String, Base>map())\n" +
+            "            + take(Sample.copy(local)) + takeArrays(Sample.<int[]>pair(new int[0], null));\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Before Java 8 the type arguments of a call come from where it stands, however it stands there. */
+    @Test(timeout = 60000)
+    public void writesTheTypeArgumentsOfOldCallsWhereverTheyStand() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Box<T> {\n" +
+            "        T value; List<T> all = new ArrayList<T>();\n" +
+            "        Box() {} Box(List<T> start) { all.addAll(start); }\n" +
+            "        void set(T v) { value = v; } void addAll(List<? extends T> more) { all.addAll(more); }\n" +
+            "        void fill(Object o) { set((T) o); }\n" +
+            "        void copy(Box<T> other, Object o) { other.set((T) o); this.<Object>nothing(o); }\n" +
+            "        <U> void nothing(U u) {}\n" +
+            "    }\n" +
+            "    static class Names extends Box<String> {\n" +
+            "        void put(Object o) { set((String) o); }\n" +
+            "    }\n" +
+            "    static List<String> stored;\n" +
+            "    static <T> List<T> empty() { return new ArrayList<T>(); }\n" +
+            "    static <T extends Number> List<T> numbers() { return new ArrayList<T>(); }\n" +
+            "    static <T> List<T> of(T[] values) { return new ArrayList<T>(Arrays.asList(values)); }\n" +
+            "    static <T> List<T> many(T... values) { return new ArrayList<T>(Arrays.asList(values)); }\n" +
+            "    static <T> List<T> wrap(List<T> in) { return in; }\n" +
+            "    static <K, V> Map<K, V> keyed(K key) { Map<K, V> m = new HashMap<K, V>(); m.put(key, null); return m; }\n" +
+            "    static String strings(List<String> l) { return l.toString(); }\n" +
+            "    static String integers(List<Integer> l) { return l.toString(); }\n" +
+            "    static String wild(List<? extends Number> l) { return l.toString(); }\n" +
+            "    static String raw(List l) { return l.toString(); }\n" +
+            "    static List<String> choose(boolean f) { return f ? Sample.<String>empty() : Sample.<String>many(\"x\"); }\n" +
+            "    public static String run() {\n" +
+            "        Box<String> box = new Box<String>(Sample.<String>empty());\n" +
+            "        box.addAll(Sample.<String>empty());\n" +
+            "        box.addAll(Sample.of(new String[] { \"a\" }));\n" +
+            "        box.fill(\"f\");\n" +
+            "        box.copy(new Box<String>(), \"g\");\n" +
+            "        new Names().put(\"n\");\n" +
+            "        stored = Sample.<String>empty();\n" +
+            "        List<String> local;\n" +
+            "        local = Sample.<String>empty();\n" +
+            "        return box.all + box.value + stored + local + choose(true) + choose(false)\n" +
+            "            + strings(Sample.<String>empty()) + integers(Sample.many(1, 2)) + integers(Sample.<Integer>many((Integer) null))\n" +
+            "            + wild(Sample.<Integer>numbers()) + raw(Sample.empty()) + strings(Sample.wrap(local))\n" +
+            "            + Sample.<String, Integer>keyed(\"k\") + strings(Sample.of(new String[0]));\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** In a lambda, the casts which the erased types suggest are not written for values which have their types. */
+    @Test(timeout = 60000)
+    public void readsTheTypesOfWhatALambdaCapturesInItsCalls() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    interface Action<T> { String apply(T t); }\n" +
+            "    static <T> String each(List<T> items, Action<? super T> action) {\n" +
+            "        StringBuilder b = new StringBuilder();\n" +
+            "        for (T t : items) b.append(action.apply(t));\n" +
+            "        return b.toString();\n" +
+            "    }\n" +
+            "    static <T> String one(Action<? super T> action, T t) { return action.apply(t); }\n" +
+            "    static <T extends CharSequence> int lengths(List<T> l) { int n = 0; for (T t : l) n += t.length(); return n; }\n" +
+            "    static <T> int count(Collection<T> c, T t) { return c.size(); }\n" +
+            "    static int total(List<String> l) { return l.size(); }\n" +
+            "    static <T> String last(T[] values, T other) { return \"\" + values.length + other; }\n" +
+            "    static class Holder<E> {\n" +
+            "        final List<E> items = new ArrayList<E>();\n" +
+            "        Action<E> counter() { return e -> \"\" + count(items, e) + count(this.items, e); }\n" +
+            "        String run(E e) { return counter().apply(e); }\n" +
+            "    }\n" +
+            "    static class Strings extends ArrayList<String> {}\n" +
+            "    static String through(Action<String> a) { return a.apply(\"s\"); }\n" +
+            "    public static String run() {\n" +
+            "        final List<String> words = new ArrayList<String>(Arrays.asList(\"ab\", \"c\"));\n" +
+            "        final Strings strings = new Strings();\n" +
+            "        strings.add(\"z\");\n" +
+            "        Action<String> lengths = s -> \"\" + lengths(words) + lengths(strings) + count(words, s) + total(words);\n" +
+            "        Action<String> typed = s -> Sample.<String>one(x -> x + s, s);\n" +
+            "        Action<String> arrays = s -> last(new String[] { s }, s);\n" +
+            "        return lengths.apply(\"q\") + typed.apply(\"r\") + arrays.apply(\"a\") + through(s -> one(x -> x, s))\n" +
+            "            + each(words, w -> w) + new Holder<String>().run(\"h\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A receiver says what the variables of its class stand for, which the erased parameters of its methods do not. */
+    @Test(timeout = 60000)
+    public void castsOnlyWhatTheReceiverDoesNotSettle() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Box<T extends Comparable<T>> {\n" +
+            "        final List<T> all = new ArrayList<T>();\n" +
+            "        final Map<String, List<T>> named = new HashMap<String, List<T>>();\n" +
+            "        void take(T t) { all.add(t); }\n" +
+            "        void takeAll(Collection<? extends T> more) { all.addAll(more); }\n" +
+            "        void again(Object o) { take((T) o); this.take((T) o); this.takeAll((Collection<T>) o); }\n" +
+            "        <U extends T> void narrow(U u) { take(u); }\n" +
+            "    }\n" +
+            "    static <E> Set<E> setOf(Collection<E> from) { return new HashSet<E>(from); }\n" +
+            "    static <E> int size(Iterable<? extends E> from) { int n = 0; for (E e : from) n++; return n; }\n" +
+            "    static <E> void addTo(Collection<? super E> to, E e) { to.add(e); }\n" +
+            "    static <E extends Number> double sum(List<E> list) { double d = 0; for (E e : list) d += e.doubleValue(); return d; }\n" +
+            "    static <E> E first(List<E> list) { return list.get(0); }\n" +
+            "    static Map<String, Object> boxed(Object value) {\n" +
+            "        Map<String, Object> m = new HashMap<String, Object>();\n" +
+            "        m.put(\"v\", value);\n" +
+            "        return m;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Box<String> box = new Box<String>();\n" +
+            "        Object o = \"o\";\n" +
+            "        box.take((String) o);\n" +
+            "        box.take(null);\n" +
+            "        box.take(\"x\");\n" +
+            "        box.takeAll(new ArrayList<String>());\n" +
+            "        box.named.put(\"n\", new ArrayList<String>());\n" +
+            "        ((Box<String>) (Box) box).take(\"y\");\n" +
+            "        box.narrow(\"z\");\n" +
+            "        List raw = new ArrayList();\n" +
+            "        raw.add(1);\n" +
+            "        Object nothing = null;\n" +
+            "        addTo((Collection<Object>) raw, nothing);\n" +
+            "        List<Integer> ints = new ArrayList<Integer>((List<Integer>) raw.subList(0, 1));\n" +
+            "        return \"\" + box.all.size() + box.named + setOf((Collection<String>) (Collection) box.all).size() + size(raw)\n" +
+            "            + sum((List<Integer>) raw.subList(0, 1)) + first((List<String>) (List) box.all)\n" +
+            "            + ints + boxed(o);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The type arguments which an old call needs depend on the parameter it is given to and on its own arguments. */
+    @Test(timeout = 60000)
+    public void writesTypeArgumentsOnlyWhereAnOldCompilerNeedsThem() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Sink<E> {\n" +
+            "        String seen = \"\";\n" +
+            "        Sink() {}\n" +
+            "        Sink(List<E> start) { seen = \"\" + start.size(); }\n" +
+            "        void put(List<E> more) { seen += more.size(); }\n" +
+            "    }\n" +
+            "    static <T extends Number> List<T> list(int n) { return new ArrayList<T>(n); }\n" +
+            "    static <T> List<T> fromArray(T[] values) { return new ArrayList<T>(Arrays.asList(values)); }\n" +
+            "    static <T> List<T> fromArrays(T[][] values) { return new ArrayList<T>(); }\n" +
+            "    static <T> List<T> fromList(List<T> values) { return new ArrayList<T>(); }\n" +
+            "    static <T> List<T> withCount(int n, T... values) { return new ArrayList<T>(Arrays.asList(values)); }\n" +
+            "    static <A, B> Map<A, B> pairs(A a) { return new HashMap<A, B>(); }\n" +
+            "    static <T> T[] same(T... values) { return values; }\n" +
+            "    static String numbers(List<Number> l) { return l.toString(); }\n" +
+            "    static String upper(List<? extends CharSequence> l) { return l.toString(); }\n" +
+            "    static String lower(List<? super Integer> l) { return l.toString(); }\n" +
+            "    static String any(List<?> l) { return l.toString(); }\n" +
+            "    public static String run() {\n" +
+            "        Sink<Number> sink = new Sink<Number>(Sample.<Number>list(1));\n" +
+            "        sink.put(Sample.<Number>fromArray(new Integer[] { 1 }));\n" +
+            "        sink.put(Sample.<Number>fromArrays(new Integer[0][]));\n" +
+            "        sink.put(Sample.<Number>withCount(1, 2, 3));\n" +
+            "        sink.put(Sample.<Number>withCount(1, new Integer[] { 4 }));\n" +
+            "        sink.put(true ? Sample.<Number>list(1) : null);\n" +
+            "        List<Number> local = Sample.<Number>fromList(new ArrayList<Number>());\n" +
+            "        Map<String, Integer> m = Sample.<String, Integer>pairs(\"k\");\n" +
+            "        return sink.seen + numbers(Sample.<Number>fromArray(new Number[0])) + numbers(local) + m\n" +
+            "            + upper(Sample.<String>fromArray(new String[] { \"s\" })) + lower(Sample.<Number>list(2))\n" +
+            "            + any(Sample.<String>fromList(null)) + numbers(Sample.<Number>fromList(null));\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** The type which a call has to have shows in the declaration, the assignment or the method which takes its result. */
+    @Test(timeout = 60000)
+    public void findsTheTypeExpectedOfAnOldCall() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.6", "-target", "1.6"));
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static <T> T pick(T a, T b) { return a; }\n" +
+            "    static <T> List<T> list() { return new ArrayList<T>(); }\n" +
+            "    static <T> Comparator<T> order() { return new Comparator<T>() { public int compare(T a, T b) { return 0; } }; }\n" +
+            "    static <T> List<T> of(T a) { List<T> l = new ArrayList<T>(); l.add(a); return l; }\n" +
+            "    static void sort(List<String> l, Comparator<? super String> c) { Collections.sort(l, c); }\n" +
+            "    interface Source { List<String> get(); }\n" +
+            "    static List<String> field;\n" +
+            "    static List<Object> objects;\n" +
+            "    public static String run() {\n" +
+            "        List<String> local = Sample.<String>list();\n" +
+            "        int n = local.size();\n" +
+            "        local = Sample.<String>list();\n" +
+            "        n += local.size();\n" +
+            "        local = Sample.<List<String>>pick(local, null);\n" +
+            "        Source source = new Source() { public List<String> get() { return Sample.<String>list(); } };\n" +
+            "        List<String> words = new ArrayList<String>(Arrays.asList(\"b\", \"a\"));\n" +
+            "        sort(words, Sample.<String>order());\n" +
+            "        List<String>[] slots = new List[1];\n" +
+            "        slots[0] = Sample.<String>list();\n" +
+            "        field = n > 0 ? local : Sample.<String>list();\n" +
+            "        objects = Sample.<Object>of(\"o\");\n" +
+            "        return \"\" + n + local + source.get() + words + slots[0] + field + objects + Sample.<Object>pick(\"p\", 1);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A lambda reads arrays, fields and parameters with their type arguments, so no cast to erased types is written. */
+    @Test(timeout = 60000)
+    public void writesNoErasedCastForWhatALambdaReads() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    interface Action { String apply(String s); }\n" +
+            "    static <T> int arrays(T[] values, List<T> l) { return values.length + l.size(); }\n" +
+            "    static <T> int lists(List<T> a, List<T> b) { return a.size() + b.size(); }\n" +
+            "    static <T extends Number> int numbers(List<T> a, T b) { return a.size() + b.intValue(); }\n" +
+            "    static <T> String all(T... values) { return Arrays.toString(values); }\n" +
+            "    static <T> String plain(String s, T t) { return s + t; }\n" +
+            "    final List<String> own = new ArrayList<String>();\n" +
+            "    Action action(final List<Integer> ints, final String[] names) {\n" +
+            "        return s -> \"\" + arrays(names, own) + lists(own, own) + numbers(ints, 2) + all(names) + all(s, \"x\")\n" +
+            "            + plain(s, own) + plain((String) null, names.length);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return new Sample().action(new ArrayList<Integer>(), new String[] { \"n\" }).apply(\"s\");\n" +
+            "    }\n" +
             "}\n",
             "-g");
     }

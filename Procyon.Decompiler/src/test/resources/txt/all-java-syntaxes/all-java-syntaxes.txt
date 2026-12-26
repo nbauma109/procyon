@@ -231,7 +231,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
     void lambdaAndOptional() {
         final Supplier<String> supplier = () -> "value";
         final Function<String, Integer> function = String::length;
-        Optional.ofNullable(supplier.get()).map((Function<? super String, ?>)function).ifPresent(length -> this.log("length=" + String.valueOf(length)));
+        Optional.ofNullable(supplier.get()).map(function).ifPresent(length -> this.log("length=" + String.valueOf(length)));
     }
     void typedLambdaParams(final List<String> list) {
         list.sort((a, b) -> b.compareTo(a));

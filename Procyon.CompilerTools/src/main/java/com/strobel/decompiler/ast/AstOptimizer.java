@@ -1485,6 +1485,8 @@ public final class AstOptimizer {
             arguments.clear();
             arguments.addAll(firstArgument.getArguments());
             expression.getRanges().addAll(firstArgument.getRanges());
+            keepNaNBehavior(expression, firstArgument.getCode());
+            return;
         }
 
         if (matchReversibleComparison(expression)) {
@@ -1519,7 +1521,41 @@ public final class AstOptimizer {
 
             arguments.clear();
             arguments.addAll(firstArgument.getArguments());
+
+            // the reversed comparison may still compare the result of a comparison instruction
+            reduceComparisonInstructionSet(expression);
         }
+    }
+
+    /**
+     * A comparison of floating-point values tells on which side of a branch NaN goes.  Where the operator
+     * alone would send it to the other side, the comparison is written as the negation of the opposite one.
+     */
+    private static void keepNaNBehavior(final Expression comparison, final AstCode instruction) {
+        final boolean nanIsLess = instruction == AstCode.__FCmpL || instruction == AstCode.__DCmpL;
+        final boolean nanIsGreater = instruction == AstCode.__FCmpG || instruction == AstCode.__DCmpG;
+        final AstCode code = comparison.getCode();
+
+        if (!nanIsLess && !nanIsGreater || code == AstCode.CmpEq || code == AstCode.CmpNe) {
+            return;
+        }
+
+        final boolean holdsForNaN = nanIsLess ? code == AstCode.CmpLt || code == AstCode.CmpLe
+                                              : code == AstCode.CmpGt || code == AstCode.CmpGe;
+
+        if (!holdsForNaN) {
+            comparison.putUserData(AstKeys.FLOATING_COMPARISON, Boolean.TRUE);
+            return;
+        }
+
+        final Expression opposite = comparison.clone();
+
+        opposite.setCode(code.reverse());
+        opposite.putUserData(AstKeys.FLOATING_COMPARISON, Boolean.TRUE);
+
+        comparison.setCode(AstCode.LogicalNot);
+        comparison.getArguments().clear();
+        comparison.getArguments().add(opposite);
     }
 
     // </editor-fold>

@@ -1318,13 +1318,13 @@ public class AstMethodBodyBuilder {
             case CmpNe:
                 return new BinaryOperatorExpression(arg1, BinaryOperatorType.INEQUALITY, arg2);
             case CmpLt:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.LESS_THAN, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.LESS_THAN, arg2);
             case CmpGe:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.GREATER_THAN_OR_EQUAL, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.GREATER_THAN_OR_EQUAL, arg2);
             case CmpGt:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.GREATER_THAN, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.GREATER_THAN, arg2);
             case CmpLe:
-                return new BinaryOperatorExpression(arg1, BinaryOperatorType.LESS_THAN_OR_EQUAL, arg2);
+                return comparison(byteCode, arg1, BinaryOperatorType.LESS_THAN_OR_EQUAL, arg2);
 
             case Return:
                 return new ReturnStatement(byteCode.getOffset(), arg1 != null ? eraseConsumedResult(arg1) : null);
@@ -1436,6 +1436,18 @@ public class AstMethodBodyBuilder {
      * declaring the inherited member must be used instead, as in the body of an enum constant accessing
      * another constant.
      */
+    private static BinaryOperatorExpression comparison(
+        final com.strobel.decompiler.ast.Expression byteCode,
+        final Expression left,
+        final BinaryOperatorType operator,
+        final Expression right) {
+
+        final BinaryOperatorExpression result = new BinaryOperatorExpression(left, operator, right);
+
+        result.putUserData(AstKeys.FLOATING_COMPARISON, byteCode.getUserData(AstKeys.FLOATING_COMPARISON));
+        return result;
+    }
+
     private static <T extends MemberReference> T sourceReference(final T member, final IMemberDefinition definition) {
         final TypeDefinition qualifier = member.getDeclaringType().resolve();
 
@@ -3315,7 +3327,16 @@ public class AstMethodBodyBuilder {
                                           resolver
                                       );
 
-            if (ambiguous && !specifyTypeArgument(argument, pType)) {
+            final TypeReference memberType = boundType == null && !ambiguous && !takesDescriptorTypes
+                                             ? receiverParameterType(definition, receiver, p.getPosition(), argumentTypes, resolver)
+                                             : null;
+
+            final Expression typed = typedByReceiver(memberType, aType, argument, options);
+
+            if (typed != null) {
+                arguments.set(i, typed);
+            }
+            else             if (ambiguous && !specifyTypeArgument(argument, pType)) {
                 final Expression cast = argument instanceof CastExpression && MetadataHelper.isSameType(aType, pType)
                                         ? argument
                                         : new CastExpression(_astBuilder.convertType(pType, options), argument);
@@ -3348,10 +3369,16 @@ public class AstMethodBodyBuilder {
                                                ? MetadataHelper.erase(pType)
                                                : pType;
 
-                arguments.set(
-                    i,
-                    new CastExpression(_astBuilder.convertType(castType, options), argument)
-                );
+                final AstType writtenType = _astBuilder.convertType(castType, options);
+
+                if (argument instanceof MethodGroupExpression ||
+                    !hasUnknownTypeArgument(writtenType) ||
+                    // Beside an erased value, only the cast gives the variables a type which that value fits.
+                    any(argumentTypes.entrySet(),
+                        e -> e.getKey() != p.getPosition() && BuiltinTypes.Object.isEquivalentTo(e.getValue())) ||
+                    !isInferredFromArgument(definition, p.getPosition(), aType)) {
+                    arguments.set(i, new CastExpression(writtenType, argument));
+                }
             }
         }
 
@@ -3377,6 +3404,164 @@ public class AstMethodBodyBuilder {
         }
 
         return arguments.subList(first, last + 1);
+    }
+
+    /**
+     * Returns what to pass where the receiver says what the variable of its class stands for, which the erased parameter
+     * does not: the argument itself or a cast of it.  Returns nothing where the receiver does not settle it.
+     */
+    private Expression typedByReceiver(
+        final TypeReference memberType,
+        final TypeReference argumentType,
+        final Expression argument,
+        final ConvertTypeOptions options) {
+
+        if (memberType == null || argumentType == null) {
+            return null;
+        }
+
+        if (argumentType == BuiltinTypes.Null || takesAsIs(memberType, argumentType) ||
+            (argumentType.isGenericDefinition() || MetadataHelper.isRawType(argumentType)) && !memberType.isGenericParameter() &&
+            MetadataHelper.isAssignableFrom(MetadataHelper.erase(memberType), MetadataHelper.erase(argumentType))) {
+
+            return argument;
+        }
+
+        // Only an erased value needs the variable written: any other already has a type of its own.
+        if (!memberType.isGenericParameter() || !BuiltinTypes.Object.isEquivalentTo(argumentType)) {
+            return null;
+        }
+
+        final CastExpression cast = new CastExpression(_astBuilder.convertType(memberType, options), argument);
+        cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
+        return cast;
+    }
+
+    /**
+     * Returns the type which the parameter has as a member of the receiver, where the method declares it as a type variable of
+     * its class and the receiver says what that variable stands for.
+     */
+    private TypeReference receiverParameterType(
+        final MethodDefinition method,
+        final Expression receiver,
+        final int position,
+        final Map<Integer, TypeReference> argumentTypes,
+        final JavaResolver resolver) {
+
+        if (method == null || receiver == null || method.isStatic() || method.isConstructor()) {
+            return null;
+        }
+
+        final TypeReference declared = method.getParameters().get(position).getParameterType();
+
+        if (!declared.isGenericParameter() ||
+            ((GenericParameter) declared).getOwner() instanceof IMethodSignature ||
+            hasCompetingOverload(method, argumentTypes)) {
+
+            return null;
+        }
+
+        ResolveResult result = resolver.apply(receiver);
+
+        // A call through a raw cast still has the type arguments of what is cast.
+        if (receiver instanceof CastExpression && result != null && !(result.getType() instanceof IGenericInstance)) {
+            result = resolver.apply(((CastExpression) receiver).getExpression());
+        }
+
+        final TypeReference receiverType = result != null ? result.getType() : null;
+
+        // Inside the class, its variables stand for themselves.
+        if (receiver instanceof ThisReferenceExpression && receiverType != null && receiverType.isGenericDefinition() &&
+            MetadataResolver.areEquivalent(method.getDeclaringType(), receiverType)) {
+
+            return declared;
+        }
+
+        if (!(receiverType instanceof IGenericInstance) ||
+            any(((IGenericInstance) receiverType).getTypeArguments(), TypeReference::isWildcardType)) {
+
+            return null;
+        }
+
+        final MethodReference member = MetadataHelper.asMemberOf(method, receiverType);
+        final TypeReference type = member != null ? member.getParameters().get(position).getParameterType() : null;
+
+        if (type == null || type.isWildcardType() ||
+            type.isGenericParameter() && isForeignTypeVariable(type)) {
+
+            return null;
+        }
+
+        return type;
+    }
+
+    /** Tells whether a value goes to a parameter of the given type without a cast; a type variable only takes itself. */
+    private static boolean takesAsIs(final TypeReference target, final TypeReference source) {
+        if (target.isGenericParameter()) {
+            return source.isGenericParameter() && source.getSimpleName().equals(target.getSimpleName());
+        }
+
+        return MetadataHelper.isAssignableFrom(target, source);
+    }
+
+    /** Tells whether a type is written with a bare wildcard, which a cast to it would capture. */
+    private static boolean hasUnknownTypeArgument(final AstType type) {
+        return type instanceof SimpleType &&
+               any(((SimpleType) type).getTypeArguments(),
+                   a -> a instanceof WildcardType &&
+                        ((WildcardType) a).getExtendsBounds().isEmpty() &&
+                        ((WildcardType) a).getSuperBounds().isEmpty());
+    }
+
+    /**
+     * Tells whether the compiler infers the variables of a generic method from an argument as it is: the argument is a
+     * subtype of the parameter for some choice of the variables.  A cast could only write wildcards in their place, which
+     * capture, and then nothing matches.
+     */
+    private static boolean isInferredFromArgument(final MethodDefinition method, final int position, final TypeReference argumentType) {
+        if (method == null || !method.isGenericMethod() || argumentType == null) {
+            return false;
+        }
+
+        final TypeReference declared = method.getParameters().get(position).getParameterType();
+
+        return declared instanceof IGenericInstance && matchesParameter(method, declared, argumentType);
+    }
+
+    private static boolean matchesParameter(final MethodDefinition method, final TypeReference declared, final TypeReference actual) {
+        final TypeDefinition resolved = declared.resolve();
+        final TypeReference asSuper = resolved != null ? MetadataHelper.asSuper(resolved, actual) : null;
+
+        if (!(asSuper instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> expected = ((IGenericInstance) declared).getTypeArguments();
+        final List<TypeReference> given = ((IGenericInstance) asSuper).getTypeArguments();
+
+        for (int i = 0; i < expected.size(); i++) {
+            final TypeReference e = expected.get(i);
+            final TypeReference g = given.get(i);
+
+            if (e.isWildcardType()) {
+                if (e.hasSuperBound() && !e.getSuperBound().isGenericParameter() ||
+                    e.hasExtendsBound() && !e.getExtendsBound().containsGenericParameters() &&
+                    !e.getExtendsBound().equals(BuiltinTypes.Object)) {
+
+                    return false;
+                }
+            }
+            else if (!isMethodVariable(method, e) || g.isWildcardType()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean isMethodVariable(final MethodDefinition method, final TypeReference type) {
+        return type.isGenericParameter() &&
+               any(method.getGenericParameters(), v -> v.getSimpleName().equals(type.getSimpleName()));
     }
 
     /**

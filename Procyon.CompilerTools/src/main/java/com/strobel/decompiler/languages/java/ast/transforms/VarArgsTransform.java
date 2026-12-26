@@ -152,6 +152,13 @@ public class VarArgsTransform extends ContextTrackingVisitor<Void> {
             return null;
         }
 
+        // A lone null would be taken for the array itself.
+        if (hasElements && initializer.getElements().size() == 1 &&
+            initializer.getElements().firstOrNullObject() instanceof NullReferenceExpression) {
+
+            return null;
+        }
+
         lastArgument.remove();
 
         if (!hasElements) {

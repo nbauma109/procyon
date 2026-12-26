@@ -72,6 +72,7 @@ public final class TransformationPipeline {
             new SimplifyAssignmentsTransform(context), // (again due to inlined synthetic accessors, string concatenation)
             new InlineEscapingAssignmentsTransform(context),
             new VarArgsTransform(context),
+            new InferGenericCallTypesTransform(context), // (after the casts, and after arrays of arguments are spread)
             new InsertConstantReferencesTransform(context),
             new SimplifyArithmeticExpressionsTransform(context),
             new AddLambdaIntersectionCastsTransform(context), // (before local classes are placed where used)

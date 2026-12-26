@@ -406,6 +406,20 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                 break;
             }
 
+            case LOGICAL_AND:
+            case LOGICAL_OR: {
+                // The bytecode computes booleans as integers, and a combination of them may only be known as one.
+                for (final Expression operand : new Expression[] { node.getLeft(), node.getRight() }) {
+                    final ResolveResult result = _resolver.apply(operand);
+
+                    if (result != null && result.getType() != null && TypeUtilities.isArithmetic(result.getType())) {
+                        convertNumericToBoolean(operand, result.getType());
+                    }
+                }
+
+                break;
+            }
+
             case BITWISE_AND:
             case BITWISE_OR:
             case EXCLUSIVE_OR:

@@ -28,6 +28,9 @@ public final class AstKeys {
     public static final Key<Expression> PARENT_LAMBDA_BINDING = Key.create("ParentLambdaBinding");
     public static final Key<List<TypeReference>> TYPE_ARGUMENTS = Key.create("TypeArguments");
 
+    /** Marks a relational comparison of floating-point values, which must not be negated: NaN fails both forms. */
+    public static final Key<Boolean> FLOATING_COMPARISON = Key.create("FloatingComparison");
+
     private AstKeys() {
         throw ContractUtils.unreachable();
     }
