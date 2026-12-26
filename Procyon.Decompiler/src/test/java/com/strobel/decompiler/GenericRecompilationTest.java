@@ -3268,4 +3268,34 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** The type expected of a call on this does not rebind the type variable of its own class. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeVariableOfACallOnThis() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Element<T> { T add(T other); }\n" +
+            "    static class Real implements Element<Real> {\n" +
+            "        final int v;\n" +
+            "        Real(int v) { this.v = v; }\n" +
+            "        public Real add(Real o) { return new Real(v + o.v); }\n" +
+            "    }\n" +
+            "    interface Vector<T extends Element<T>> {\n" +
+            "        T dot(Vector<T> v);\n" +
+            "        Vector<T> times(T d);\n" +
+            "    }\n" +
+            "    static class Vec<T extends Element<T>> implements Vector<T> {\n" +
+            "        final T x;\n" +
+            "        Vec(T x) { this.x = x; }\n" +
+            "        public T dot(Vector<T> v) { return x.add(x); }\n" +
+            "        public Vector<T> times(T d) { return new Vec<T>(d); }\n" +
+            "        public Vector<T> projection(Vector<T> v) { return v.times((T) dot(v).add(v.dot(v))); }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Vec<Real> v = new Vec<Real>(new Real(2));\n" +
+            "        return \"\" + v.projection(v).dot(v).v;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

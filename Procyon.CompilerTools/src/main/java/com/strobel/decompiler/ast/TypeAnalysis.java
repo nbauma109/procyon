@@ -2777,6 +2777,15 @@ public final class TypeAnalysis {
                     }
                 }
 
+                // On the class itself, its own variables stand for themselves, whatever is expected of the call.
+                if (mappings != null && targetType != null && targetType.isGenericDefinition()) {
+                    for (final GenericParameter gp : targetType.getGenericParameters()) {
+                        if (isTypeVariableInScope(gp)) {
+                            mappings.remove(gp);
+                        }
+                    }
+                }
+
                 if (mappings != null) {
                     boundMethod = TypeSubstitutionVisitor.instance().visitMethod(r != null ? r : actualMethod, mappings);
                     actualMethod = boundMethod;
