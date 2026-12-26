@@ -2107,7 +2107,8 @@ public final class TypeAnalysis {
 
         final TypeReference valueType = value.getInferredType();
 
-        if (!(valueType instanceof IGenericInstance)) {
+        // A value which already is of the class is cast only to make up for erasure, which the cast has to keep.
+        if (!(valueType instanceof IGenericInstance) || definition.equals(valueType.resolve())) {
             return null;
         }
 
