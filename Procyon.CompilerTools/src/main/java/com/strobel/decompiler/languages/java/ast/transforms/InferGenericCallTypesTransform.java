@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static com.strobel.core.CollectionUtilities.all;
 import static com.strobel.core.CollectionUtilities.any;
+import static com.strobel.core.CollectionUtilities.indexOfByIdentity;
 import static com.strobel.core.CollectionUtilities.toList;
 
 /**
@@ -181,15 +182,8 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     private static boolean isBoundOfVariable(final MethodDefinition method, final TypeReference type) {
-        for (final GenericParameter variable : method.getGenericParameters()) {
-            if (variable.hasExtendsBound() &&
-                variable.getExtendsBound().getSimpleName().equals(type.getSimpleName())) {
-
-                return true;
-            }
-        }
-
-        return false;
+        return any(method.getGenericParameters(),
+                   v -> v.hasExtendsBound() && v.getExtendsBound().getSimpleName().equals(type.getSimpleName()));
     }
 
     private static MethodDefinition staticGenericMethod(final InvocationExpression node) {
@@ -410,42 +404,20 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     private static boolean hasWildcards(final TypeReference type) {
-        if (type.isWildcardType()) {
-            return true;
-        }
-
-        if (type instanceof IGenericInstance) {
-            for (final TypeReference argument : ((IGenericInstance) type).getTypeArguments()) {
-                if (argument.isWildcardType()) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return type.isWildcardType() ||
+               type instanceof IGenericInstance &&
+               any(((IGenericInstance) type).getTypeArguments(), TypeReference::isWildcardType);
     }
 
     private static int argumentIndex(final Expression value) {
         final AstNode parent = value.getParent();
-        final Iterable<Expression> arguments;
 
         if (parent instanceof InvocationExpression) {
-            arguments = ((InvocationExpression) parent).getArguments();
-        }
-        else if (parent instanceof ObjectCreationExpression) {
-            arguments = ((ObjectCreationExpression) parent).getArguments();
-        }
-        else {
-            return -1;
+            return indexOfByIdentity(((InvocationExpression) parent).getArguments(), value);
         }
 
-        int index = 0;
-
-        for (final Expression argument : arguments) {
-            if (argument == value) {
-                return index;
-            }
-            index++;
+        if (parent instanceof ObjectCreationExpression) {
+            return indexOfByIdentity(((ObjectCreationExpression) parent).getArguments(), value);
         }
 
         return -1;
