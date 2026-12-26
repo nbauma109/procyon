@@ -2177,6 +2177,35 @@ public final class TypeAnalysis {
         return newType;
     }
 
+    /** Tells whether a value may be a constant which no condition can be, such as the 4 of a flag. */
+    private boolean holdsBits(final Expression value, final Set<Variable> visited) {
+        final Object operand = value.getOperand();
+
+        switch (value.getCode()) {
+            case LdC:
+                return operand instanceof Integer && ((Integer) operand & ~1) != 0;
+
+            case Load: {
+                final List<ExpressionToInfer> assignments = _assignmentExpressions.get((Variable) operand);
+
+                return visited.add((Variable) operand) && assignments != null &&
+                       any(assignments, a -> a.expression.getCode() == AstCode.Store &&
+                                             holdsBits(a.expression.getArguments().get(0), visited));
+            }
+
+            case TernaryOp:
+                return holdsBits(value.getArguments().get(1), visited) || holdsBits(value.getArguments().get(2), visited);
+
+            case And:
+            case Or:
+            case Xor:
+                return any(value.getArguments(), a -> holdsBits(a, visited));
+
+            default:
+                return false;
+        }
+    }
+
     private TypeReference inferBinaryExpression(final AstCode code, final List<Expression> arguments, final int flags) {
         final Expression left = arguments.get(0);
         final Expression right = arguments.get(1);
@@ -2188,11 +2217,15 @@ public final class TypeAnalysis {
         final TypeReference rInferred = right.getInferredType();
 
         left.setExpectedType(lInferred);
-        right.setExpectedType(rInferred);
+        right.setExpectedType(lInferred);
         left.setInferredType(null);
         right.setInferredType(null);
 
         int operandFlags = 0;
+
+        // Bits which are mixed with a number make a number, though the other operand is a condition.
+        final boolean mixesBits = (code == AstCode.And || code == AstCode.Or || code == AstCode.Xor) &&
+                                  (holdsBits(left, new HashSet<Variable>()) || holdsBits(right, new HashSet<Variable>()));
 
         switch (code) {
             case And:
@@ -2253,6 +2286,12 @@ public final class TypeAnalysis {
             }
         }
 
+        if (mixesBits) {
+            left.setExpectedType(BuiltinTypes.Integer);
+            right.setExpectedType(BuiltinTypes.Integer);
+            operandFlags |= FLAG_BOOLEAN_PROHIBITED;
+        }
+
         if (left.getExpectedType() == BuiltinTypes.Character) {
             if (right.getExpectedType() == BuiltinTypes.Integer && matchCharacterConstant(right) != null) {
                 right.setExpectedType(BuiltinTypes.Character);
@@ -2296,11 +2335,9 @@ public final class TypeAnalysis {
             case Or:
             case And:
             case Xor:
-                return adjustType(doBinaryNumericPromotion(operandType), flags);
-
             case Div:
             case Rem:
-                return adjustType(doBinaryNumericPromotion(operandType), flags);
+                return mixesBits ? BuiltinTypes.Integer : adjustType(doBinaryNumericPromotion(operandType), flags);
 
             default:
                 return adjustType(operandType, flags);

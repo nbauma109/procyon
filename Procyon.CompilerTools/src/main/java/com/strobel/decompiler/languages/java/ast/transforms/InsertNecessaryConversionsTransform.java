@@ -706,7 +706,9 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
             final TypeReference declared = parameters.next().getParameterType();
 
-            if (!declared.isGenericParameter() || argument instanceof NullReferenceExpression) {
+            // A variable of the method is inferred, even where it is named like one of the class.
+            if (!declared.isGenericParameter() || argument instanceof NullReferenceExpression ||
+                ((GenericParameter) declared).getOwner() instanceof MethodReference) {
                 continue;
             }
 
