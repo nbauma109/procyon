@@ -3631,4 +3631,174 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** Several jumps may leave a labelled block for the end of its switch section. */
+    @Test(timeout = 60000)
+    public void keepsTheJumpsOutOfALabelledBlockInASwitchSection() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String walk(int limit, int mode) {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        int state = 20;\n" +
+            "        int n = 0;\n" +
+            "        while (n < 12) {\n" +
+            "            n++;\n" +
+            "            switch (state) {\n" +
+            "                case 20: {\n" +
+            "                    out.append('a');\n" +
+            "                    skip: {\n" +
+            "                        if (n < limit) {\n" +
+            "                            if (mode == 1) {\n" +
+            "                                break skip;\n" +
+            "                            }\n" +
+            "                            out.append('m');\n" +
+            "                            if (mode == 2) {\n" +
+            "                                break skip;\n" +
+            "                            }\n" +
+            "                            state = 60;\n" +
+            "                            continue;\n" +
+            "                        }\n" +
+            "                        out.append('z');\n" +
+            "                    }\n" +
+            "                }\n" +
+            "                case 60: {\n" +
+            "                    out.append('b');\n" +
+            "                    state = 90;\n" +
+            "                    continue;\n" +
+            "                }\n" +
+            "                case 90: {\n" +
+            "                    out.append('c');\n" +
+            "                    one: {\n" +
+            "                        if (n < limit) {\n" +
+            "                            out.append('p');\n" +
+            "                            if (mode == 0) {\n" +
+            "                                break one;\n" +
+            "                            }\n" +
+            "                            out.append('q');\n" +
+            "                        }\n" +
+            "                        out.append('r');\n" +
+            "                    }\n" +
+            "                    out.append('s');\n" +
+            "                }\n" +
+            "                default: {\n" +
+            "                    out.append('d');\n" +
+            "                    state = 20;\n" +
+            "                }\n" +
+            "            }\n" +
+            "        }\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return walk(20, 0) + walk(20, 1) + walk(20, 2) + walk(20, 3) + walk(0, 0);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Finally blocks with several handlers, loops and switches keep their behaviour. */
+    @Test(timeout = 60000)
+    public void keepsFinallyBlocksWithSeveralHandlers() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static final StringBuilder log = new StringBuilder();\n" +
+            "    static void note(int i) {\n" +
+            "        if (i == 2) throw new IllegalStateException();\n" +
+            "        if (i == 3) throw new IllegalArgumentException();\n" +
+            "        log.append(i);\n" +
+            "    }\n" +
+            "    static void mixed(Runnable base, int n) {\n" +
+            "        try {\n" +
+            "            base.run();\n" +
+            "        } catch (UnsupportedOperationException e) {\n" +
+            "            log.append('u');\n" +
+            "        } finally {\n" +
+            "            int i = 0;\n" +
+            "            while (i < n) {\n" +
+            "                try {\n" +
+            "                    note(i);\n" +
+            "                } catch (IllegalStateException e) {\n" +
+            "                    log.append('s');\n" +
+            "                } catch (IllegalArgumentException e) {\n" +
+            "                    log.append('a');\n" +
+            "                } finally {\n" +
+            "                    log.append('.');\n" +
+            "                }\n" +
+            "                i++;\n" +
+            "            }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static void choose(Runnable base, int n) {\n" +
+            "        try {\n" +
+            "            base.run();\n" +
+            "        } catch (UnsupportedOperationException e) {\n" +
+            "            log.append('u');\n" +
+            "        } finally {\n" +
+            "            switch (n) {\n" +
+            "                case 0: log.append('z'); break;\n" +
+            "                case 2:\n" +
+            "                    try { note(n); } catch (IllegalStateException e) { log.append('s'); }\n" +
+            "                    break;\n" +
+            "                default: log.append('d');\n" +
+            "            }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        log.setLength(0);\n" +
+            "        Runnable ok = new Runnable() { public void run() { log.append('r'); } };\n" +
+            "        Runnable bad = new Runnable() { public void run() { throw new UnsupportedOperationException(); } };\n" +
+            "        mixed(ok, 5);\n" +
+            "        mixed(bad, 2);\n" +
+            "        choose(ok, 0);\n" +
+            "        choose(bad, 2);\n" +
+            "        choose(ok, 7);\n" +
+            "        return log.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Bounds which are not the length of the looped array, assertions and unboxing casts. */
+    @Test(timeout = 60000)
+    public void keepsOtherBoundsAssertionsAndUnboxingCasts() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    int[] own = { 2, 3, 5 };\n" +
+            "    static int[] left = { 1, 2, 3, 4 };\n" +
+            "    static int[] right = { 7, 8 };\n" +
+            "    static String describe(Object o) { return \"o:\" + o.getClass().getSimpleName() + o; }\n" +
+            "    String bounds() {\n" +
+            "        int[] a = left;\n" +
+            "        int[] b = right;\n" +
+            "        int total = 0;\n" +
+            "        int n = b.length;\n" +
+            "        for (int i = 0; i < n; i++) total = total * 3 + a[i];\n" +
+            "        n = 3;\n" +
+            "        for (int i = 0; i < n; i++) total = total * 3 + a[i];\n" +
+            "        n = own.length;\n" +
+            "        for (int i = 0; i < n; i++) total = total * 3 + a[i];\n" +
+            "        n = a.length;\n" +
+            "        {\n" +
+            "            for (int i = 0; i < n; i++) total = total * 3 + a[i];\n" +
+            "        }\n" +
+            "        n = a.length - 1;\n" +
+            "        for (int i = 0; i < n; i++) total = total * 3 + a[i];\n" +
+            "        return \"\" + total;\n" +
+            "    }\n" +
+            "    static void check(int d, boolean a, boolean b) {\n" +
+            "        assert d > 0;\n" +
+            "        assert a || b : \"either\";\n" +
+            "        assert !(a && b) : d;\n" +
+            "        assert d == 1 || d == 2 || a && b;\n" +
+            "    }\n" +
+            "    static String casts(Object o, Object p, Integer i) {\n" +
+            "        return describe((long) (int) (Integer) o) + describe((char) (int) (Integer) o) + describe((double) (short) (Short) p)\n" +
+            "            + describe((int) (short) (Short) p) + describe((float) i) + describe((long) ((int) i + 1)) + describe(Long.valueOf((long) (double) i));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        check(1, true, false);\n" +
+            "        return new Sample().bounds() + casts(65, (short) 4, 9);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
