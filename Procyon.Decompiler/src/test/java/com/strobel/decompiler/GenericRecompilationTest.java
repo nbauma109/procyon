@@ -3066,4 +3066,37 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** Every operand of an asserted disjunction stays, however javac branched on them. */
+    @Test(timeout = 60000)
+    public void keepsEveryOperandOfAnAssertedDisjunction() throws Exception {
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String check(int d, boolean insert) {\n" +
+            "        String r = \"\";\n" +
+            "        for (int i = 0; i < 2; i++) {\n" +
+            "            if (d == 0) {\n" +
+            "                r += \"a\";\n" +
+            "                if (insert) break;\n" +
+            "            } else {\n" +
+            "                assert d == -1 || d == 1;\n" +
+            "                r += \"b\";\n" +
+            "                if (!insert) break;\n" +
+            "            }\n" +
+            "        }\n" +
+            "        return r;\n" +
+            "    }\n" +
+            "    static void three(int d) {\n" +
+            "        assert d == -1 || d == 0 || d == 1 : \"out of range\";\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        three(-1);\n" +
+            "        return check(-1, true) + check(1, false) + check(0, true);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertTrue(code, code.contains("assert d == -1 || d == 1;"));
+        assertTrue(code, code.contains("assert d == -1 || d == 0 || d == 1 : \"out of range\";"));
+    }
 }
