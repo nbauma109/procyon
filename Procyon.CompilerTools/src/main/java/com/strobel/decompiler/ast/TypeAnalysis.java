@@ -2188,7 +2188,7 @@ public final class TypeAnalysis {
         final TypeReference rInferred = right.getInferredType();
 
         left.setExpectedType(lInferred);
-        right.setExpectedType(lInferred);
+        right.setExpectedType(rInferred);
         left.setInferredType(null);
         right.setInferredType(null);
 
@@ -2296,6 +2296,8 @@ public final class TypeAnalysis {
             case Or:
             case And:
             case Xor:
+                return adjustType(doBinaryNumericPromotion(operandType), flags);
+
             case Div:
             case Rem:
                 return adjustType(doBinaryNumericPromotion(operandType), flags);

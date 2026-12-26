@@ -2853,4 +2853,44 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A number whose bits are conditions is not a condition itself. */
+    @Test(timeout = 60000)
+    public void keepsTheBitsWhichConditionsSet() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int flags(Object base, boolean a, boolean b, boolean c) {\n" +
+            "        int flags;\n" +
+            "        if (base == null) {\n" +
+            "            flags = 0;\n" +
+            "        } else {\n" +
+            "            flags = (a && b ? 1 : 0) | (c ? 2 : 0) | (a && c ? 4 : 0);\n" +
+            "        }\n" +
+            "        return flags;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return flags(\"\", true, true, false) + \" \" + flags(\"\", true, true, true) + \" \" + flags(\"\", false, false, true);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Before Java 5, a class literal is read through a helper which javac declares anew. */
+    @Test(timeout = 60000)
+    public void restoresTheClassLiteralWhichAMonitorKeeps() throws Exception {
+        compilerOptions.addAll(Arrays.asList("-source", "1.3", "-target", "1.2", "-nowarn"));
+        final String code = assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int count;\n" +
+            "    public static String run() {\n" +
+            "        synchronized (Sample.class) {\n" +
+            "            count++;\n" +
+            "        }\n" +
+            "        return Sample.class.getSimpleName() + \" \" + count;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+
+        assertFalse(code, code.contains("class$("));
+    }
 }
