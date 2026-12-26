@@ -448,11 +448,11 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
         Objects.requireNonNull(result);
         return switch (/* invokedynamic(!) */ProcyonInvokeDynamicHelper_3.invoke(result, false)) {
             case 0 -> {
-                final Success<T> success = (Success)result;
+                final Success<T> success = (Success<T>)result;
                 yield "success:" + String.valueOf(success.value());
             }
             case 1 -> {
-                final Failure<T> failure = (Failure)result;
+                final Failure<T> failure = (Failure<T>)result;
                 yield "failure:" + failure.exception().getClass().getSimpleName();
             }
             default -> throw new MatchException((String)null, (Throwable)null);
