@@ -3351,6 +3351,14 @@ public class AstMethodBodyBuilder {
                 cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
                 arguments.set(i, cast);
             }
+            else if (!ambiguous && receiver instanceof ThisReferenceExpression && definition != null &&
+                     // The reference may name what was inferred from the argument where the declaration names a variable.
+                     fixesVariableInScope(definition.getParameters().get(p.getPosition()).getParameterType(), aType)) {
+
+                final CastExpression cast = new CastExpression(_astBuilder.convertType(MetadataHelper.erase(pType), options), argument);
+                cast.putUserData(Keys.DISAMBIGUATES_CALL, true);
+                arguments.set(i, cast);
+            }
             else if (boundType != null) {
                 final ConvertTypeOptions boundOptions = new ConvertTypeOptions();
                 boundOptions.setIncludeIntersectionTypes(true);
@@ -3509,6 +3517,40 @@ public class AstMethodBodyBuilder {
     }
 
     /** Tells whether a value goes to a parameter of the given type without a cast; a type variable only takes itself. */
+    /**
+     * Tells whether an argument states a class where its parameter names a type variable which is in scope here, so that
+     * only a cast to the raw parameter type lets the one be passed as the other.
+     */
+    private boolean fixesVariableInScope(final TypeReference parameterType, final TypeReference argumentType) {
+        if (!(parameterType instanceof IGenericInstance) || argumentType == null) {
+            return false;
+        }
+
+        final TypeDefinition resolved = parameterType.resolve();
+        final TypeReference asSuper = resolved != null ? MetadataHelper.asSuper(resolved, argumentType) : null;
+
+        if (!(asSuper instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> expected = ((IGenericInstance) parameterType).getTypeArguments();
+        final List<TypeReference> given = ((IGenericInstance) asSuper).getTypeArguments();
+
+        for (int i = 0; i < expected.size(); i++) {
+            final TypeReference variable = expected.get(i);
+            final TypeReference actual = given.get(i);
+
+            if (variable.isGenericParameter() &&
+                !actual.isGenericParameter() && !actual.isWildcardType() && !actual.containsGenericParameters() &&
+                _context.getCurrentMethod().getDeclaringType().findTypeVariable(variable.getSimpleName()) != null) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static boolean takesAsIs(final TypeReference target, final TypeReference source) {
         if (target.isGenericParameter()) {
             return source.isGenericParameter() && source.getSimpleName().equals(target.getSimpleName());
@@ -4291,17 +4333,7 @@ public class AstMethodBodyBuilder {
 
         return returnType.isGenericParameter() &&
                method.getGenericParameters().contains(returnType) &&
-               !any(method.getParameters(), p -> refersTo(p.getParameterType(), returnType));
-    }
-
-    private static boolean refersTo(final TypeReference type, final TypeReference variable) {
-        if (type.isArray()) {
-            return refersTo(type.getElementType(), variable);
-        }
-
-        return mentions(type, variable) ||
-               type instanceof IGenericInstance &&
-               any(((IGenericInstance) type).getTypeArguments(), t -> refersTo(t, variable));
+               !any(method.getParameters(), p -> p.getParameterType().getSignature().contains("T" + returnType.getSimpleName() + ";"));
     }
 
     private static boolean mentions(final TypeReference type, final TypeReference variable) {

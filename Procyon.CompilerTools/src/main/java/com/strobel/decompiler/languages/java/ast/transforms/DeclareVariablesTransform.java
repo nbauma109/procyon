@@ -777,20 +777,15 @@ public class DeclareVariablesTransform implements IAstTransform {
     }
 
     private static boolean assigns(final Statement statement, final String variableName) {
-        if (!(statement instanceof ExpressionStatement)) {
-            return false;
-        }
+        return any(
+            statement.getDescendantsAndSelf(),
+            node -> node instanceof AssignmentExpression && isNamed(((AssignmentExpression) node).getLeft(), variableName)
+        );
+    }
 
-        final Expression expression = ((ExpressionStatement) statement).getExpression();
-
-        if (!(expression instanceof AssignmentExpression)) {
-            return false;
-        }
-
-        final Expression left = ((AssignmentExpression) expression).getLeft();
-
-        return left instanceof IdentifierExpression &&
-               StringUtilities.equals(((IdentifierExpression) left).getIdentifier(), variableName);
+    private static boolean isNamed(final Expression expression, final String name) {
+        return expression instanceof IdentifierExpression &&
+               StringUtilities.equals(((IdentifierExpression) expression).getIdentifier(), name);
     }
 
     private boolean tryConvertAssignmentExpressionIntoVariableDeclaration(

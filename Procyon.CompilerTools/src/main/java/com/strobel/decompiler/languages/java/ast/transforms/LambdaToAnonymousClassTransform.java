@@ -331,13 +331,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final TypeReference currentReturn = typeArgs.get(returnIndex);
         final TypeReference stated = instantiated.getReturnType();
 
-        // What a constructor reference creates may be narrower than the result which the call site states for it.
-        if (isConstructorReference(node) &&
-            !MetadataHelper.isSameType(stated, BuiltinTypes.Object) &&
-            !MetadataHelper.isSameType(currentReturn, stated) &&
-            MetadataHelper.isAssignableFrom(stated, currentReturn) &&
-            isRefinableType(stated) && isTypeInScope(stated)) {
-
+        if (isWiderThanConstructed(node, stated, currentReturn)) {
             typeArgs.set(returnIndex, stated);
             return true;
         }
@@ -625,6 +619,15 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return argIndex >= 0 && argIndex < params.size()
             ? params.get(argIndex).getParameterType()
             : null;
+    }
+
+    /** Tells whether what a constructor reference creates is narrower than the result which the call site states for it. */
+    private boolean isWiderThanConstructed(final Expression node, final TypeReference stated, final TypeReference constructed) {
+        return isConstructorReference(node) &&
+               !MetadataHelper.isSameType(stated, BuiltinTypes.Object) &&
+               !MetadataHelper.isSameType(constructed, stated) &&
+               MetadataHelper.isAssignableFrom(stated, constructed) &&
+               isRefinableType(stated) && isTypeInScope(stated);
     }
 
     private boolean isConstructorReference(final Expression node) {

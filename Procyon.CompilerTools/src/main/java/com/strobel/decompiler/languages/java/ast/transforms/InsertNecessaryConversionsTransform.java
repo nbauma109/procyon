@@ -16,6 +16,9 @@
 
 package com.strobel.decompiler.languages.java.ast.transforms;
 
+import java.util.List;
+import com.strobel.core.ArrayUtilities;
+import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.FieldReference;
@@ -265,29 +268,146 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             return null;
         }
 
-        Expression receiver = ((MemberReferenceExpression) access).getTarget();
-
-        while (receiver instanceof ParenthesizedExpression) {
-            receiver = ((ParenthesizedExpression) receiver).getExpression();
-        }
+        final Expression receiver = ((MemberReferenceExpression) access).getTarget();
 
         if (!(receiver instanceof CastExpression) || !isWrittenRaw(((CastExpression) receiver).getType())) {
             return null;
         }
 
-        final Object member = (invoked ? value : access).getUserData(Keys.MEMBER_REFERENCE);
-        TypeReference declared = null;
+        final TypeReference declared = declaredType((invoked ? value : access).getUserData(Keys.MEMBER_REFERENCE));
+
+        return declared != null && declared.isGenericParameter() ? MetadataHelper.erase(declared) : null;
+    }
+
+    /** The type which the declaration of an instance method or field states for its value. */
+    private static TypeReference declaredType(final Object member) {
 
         if (member instanceof MethodReference) {
             final MethodDefinition method = ((MethodReference) member).resolve();
-            declared = method != null && !method.isStatic() ? method.getReturnType() : null;
-        }
-        else if (member instanceof FieldReference) {
-            final FieldDefinition field = ((FieldReference) member).resolve();
-            declared = field != null && !field.isStatic() ? field.getFieldType() : null;
+            return method != null && !method.isStatic() ? method.getReturnType() : null;
         }
 
-        return declared != null && declared.isGenericParameter() ? MetadataHelper.erase(declared) : null;
+        if (member instanceof FieldReference) {
+            final FieldDefinition field = ((FieldReference) member).resolve();
+            return field != null && !field.isStatic() ? field.getFieldType() : null;
+        }
+
+        return null;
+    }
+
+    @Override
+    public Void visitLambdaExpression(final LambdaExpression node, final Void data) {
+        super.visitLambdaExpression(node, data);
+
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+        final TypeReference required = astBuilder != null && isPassedRaw(node) ? requiredInterface(node) : null;
+
+        if (required != null) {
+            final AstType castType = astBuilder.convertType(required);
+
+            node.replaceWith(lambda -> new CastExpression(castType, node));
+        }
+
+        return null;
+    }
+
+    /** Tells whether a lambda is stated to be of a raw interface, by its variable or by the receiver it is passed to. */
+    private boolean isPassedRaw(final LambdaExpression lambda) {
+        final AstNode parent = lambda.getParent();
+
+        if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
+            return isWrittenRaw(((VariableDeclarationStatement) parent.getParent()).getType());
+        }
+
+        if (!(parent instanceof InvocationExpression)) {
+            return false;
+        }
+
+        final Expression target = ((InvocationExpression) parent).getTarget();
+
+        if (!(target instanceof MemberReferenceExpression) ||
+            !(((MemberReferenceExpression) target).getTarget() instanceof IdentifierExpression)) {
+
+            return false;
+        }
+
+        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) target).getTarget());
+        final TypeReference type = receiver != null ? receiver.getType() : null;
+
+        return type != null && (type.isGenericDefinition() || MetadataHelper.isRawType(type));
+    }
+
+    /**
+     * Returns the parameterization of its interface which a lambda needs for its parameters to have the types its body
+     * uses them as, or {@code null} if the raw interface gives them those types.
+     */
+    private static TypeReference requiredInterface(final LambdaExpression lambda) {
+        final DynamicCallSite callSite = lambda.getUserData(Keys.DYNAMIC_CALL_SITE);
+
+        if (callSite == null) {
+            return null;
+        }
+
+        // A lambda comes from a metafactory, whose first and third arguments are the signatures of its interface.
+        final IMethodSignature erased = (IMethodSignature) callSite.getBootstrapArguments().get(0);
+        final IMethodSignature instantiated = (IMethodSignature) callSite.getBootstrapArguments().get(2);
+        final TypeDefinition definition = callSite.getMethodType().getReturnType().resolve();
+
+        if (definition == null || !definition.isGenericDefinition() || !narrows(erased, instantiated)) {
+            return null;
+        }
+
+        final MethodDefinition method = first(
+            definition.getDeclaredMethods(),
+            m -> m.isAbstract() && m.getName().equals(callSite.getMethodName())
+        );
+
+        return parameterize(definition, method, instantiated);
+    }
+
+    private static boolean narrows(final IMethodSignature erased, final IMethodSignature instantiated) {
+        final List<ParameterDefinition> from = erased.getParameters();
+        final List<ParameterDefinition> to = instantiated.getParameters();
+
+        for (int i = 0; i < from.size(); i++) {
+            if (!MetadataHelper.isSameType(from.get(i).getParameterType(), to.get(i).getParameterType())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static TypeReference parameterize(
+        final TypeDefinition definition,
+        final MethodDefinition method,
+        final IMethodSignature instantiated) {
+
+        final List<GenericParameter> variables = definition.getGenericParameters();
+        final TypeReference[] arguments = new TypeReference[variables.size()];
+        final List<ParameterDefinition> declared = method.getParameters();
+        final List<ParameterDefinition> actual = instantiated.getParameters();
+
+        for (int i = 0; i < declared.size(); i++) {
+            bind(arguments, variables, declared.get(i).getParameterType(), actual.get(i).getParameterType());
+        }
+
+        bind(arguments, variables, method.getReturnType(), instantiated.getReturnType());
+
+        return ArrayUtilities.contains(arguments, null) ? null : definition.makeGenericType(arguments);
+    }
+
+    private static void bind(
+        final TypeReference[] arguments,
+        final List<GenericParameter> variables,
+        final TypeReference declared,
+        final TypeReference actual) {
+
+        final int index = variables.indexOf(declared);
+
+        if (index >= 0) {
+            arguments[index] = actual;
+        }
     }
 
     private static boolean isWrittenRaw(final AstType type) {

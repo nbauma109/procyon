@@ -2594,7 +2594,8 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "    static String expand(Stream s, String to) { return \"stream\" + to; }\n" +
             "    static String expand(Path p, String to) { return \"path\" + to; }\n" +
             "    public static String run() {\n" +
-            "        return expand((Stream) new Tracker().track(Sample.<Stream>open(\"a\")), \"x\");\n" +
+            "        Stream[] all = { new Zip() };\n" +
+            "        return expand((Stream) Sample.same(all, null), \"y\") + expand((Stream) new Tracker().track(Sample.<Stream>open(\"a\")), \"x\");\n" +
             "    }\n" +
             "}\n",
             "-g");
@@ -2648,6 +2649,166 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "        return total;\n" +
             "    }\n" +
             "    public static String run() { return \"\" + sum(new int[] { 1, 2, 3 }, 1); }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** Without debug information, a cast of a variable says nothing of the type it is declared with. */
+    @Test(timeout = 60000)
+    public void declaresVariablesWiderThanTheirCasts() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Entry { int n; Entry(int n) { this.n = n; } }\n" +
+            "    static class Ref extends Entry { Ref() { super(7); } }\n" +
+            "    static final List<Object> values = new ArrayList<Object>();\n" +
+            "    static final List<Entry> entries = new ArrayList<Entry>();\n" +
+            "    static int sum() {\n" +
+            "        int total = 0;\n" +
+            "        for (Object next : values) {\n" +
+            "            if (next instanceof Entry) { total += ((Entry) next).n; }\n" +
+            "        }\n" +
+            "        for (Entry entry : entries) {\n" +
+            "            Ref ref = (Ref) entry;\n" +
+            "            total += ref.n + ref.n;\n" +
+            "        }\n" +
+            "        return total;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        values.add(new Entry(1));\n" +
+            "        values.add(\"x\");\n" +
+            "        entries.add(new Ref());\n" +
+            "        return \"\" + sum();\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** A for-each loop cannot cast its items to a subtype of the elements. */
+    @Test(timeout = 60000)
+    public void keepsTheIteratorOfALoopWhichCastsItsItems() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Entry { int n; Entry(int n) { this.n = n; } }\n" +
+            "    static class Ref extends Entry { Ref() { super(7); } }\n" +
+            "    static final List<Entry> entries = new ArrayList<Entry>();\n" +
+            "    static int sum() {\n" +
+            "        int total = 0;\n" +
+            "        for (Iterator<Entry> it = entries.iterator(); it.hasNext(); ) {\n" +
+            "            Ref ref = (Ref) it.next();\n" +
+            "            total += ref.n + ref.n;\n" +
+            "        }\n" +
+            "        return total;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        entries.add(new Ref());\n" +
+            "        return \"\" + sum();\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** A lambda passed to a raw receiver needs its interface parameterized to use its parameters as it does. */
+    @Test(timeout = 60000)
+    public void parameterizesTheInterfaceOfALambdaPassedToARawReceiver() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Tuple { int index; int getIndex() { return index; } Tuple(int i) { index = i; } }\n" +
+            "    static String sort(int n) {\n" +
+            "        List<Tuple> list = new ArrayList<Tuple>();\n" +
+            "        for (int i = n; i > 0; --i) { list.add(new Tuple(i)); }\n" +
+            "        list.sort((a, b) -> Integer.compare(a.getIndex(), b.getIndex()));\n" +
+            "        return \"\" + list.get(0).getIndex();\n" +
+            "    }\n" +
+            "    static String each(Map<String, Integer> map) {\n" +
+            "        List<String> out = new ArrayList<String>();\n" +
+            "        map.forEach((k, v) -> { if (v > 2 || map.size() < 256) out.add(k); });\n" +
+            "        return out.toString();\n" +
+            "    }\n" +
+            "    public static String run() { Map<String, Integer> m = new HashMap<String, Integer>(); m.put(\"a\", 3); return sort(3) + each(m); }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** A value added to a list does not change what the parameter which names that list holds. */
+    @Test(timeout = 60000)
+    public void keepsTheTypeArgumentsOfAParameterWhichAUseContradicts() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Attribute { String type = \"a\"; }\n" +
+            "    static class NewAttribute extends Attribute { int n; void add(int i) { n += i; } }\n" +
+            "    static void update(List<Attribute> list, Map<String, String> map, int n) {\n" +
+            "        if (map != null && map.size() > 0) {\n" +
+            "            for (Map.Entry e : map.entrySet()) {\n" +
+            "                String name = (String) e.getKey();\n" +
+            "                boolean found = false;\n" +
+            "                for (Object o : list) {\n" +
+            "                    NewAttribute a = (NewAttribute) o;\n" +
+            "                    if (a.type.equals(name)) { a.add(n); found = true; break; }\n" +
+            "                }\n" +
+            "                if (!found) { NewAttribute a = new NewAttribute(); list.add(a); }\n" +
+            "            }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        List<Attribute> list = new ArrayList<Attribute>();\n" +
+            "        Map<String, String> m = new HashMap<String, String>(); m.put(\"a\", \"b\"); m.put(\"c\", \"d\");\n" +
+            "        update(list, m, 2); return \"\" + list.size() + ((NewAttribute) list.get(0)).n;\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** An argument which names a class where its parameter names a variable of this class is passed raw. */
+    @Test(timeout = 60000)
+    public void passesRawWhatNamesAClassForAVariableOfThisClass() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Entry {}\n" +
+            "    static class Zip extends Entry {}\n" +
+            "    static class Perf<E extends Entry> {\n" +
+            "        private interface It<T extends Entry> { T next(); }\n" +
+            "        private static final class ZipIt implements It<Zip> { public Zip next() { return new Zip(); } }\n" +
+            "        private String perform(It<E> it) { return it.next() == null ? \"n\" : \"y\"; }\n" +
+            "        public String perform(String s) { return s; }\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        public String run(int n) { return perform((It<E>) (It) new ZipIt()); }\n" +
+            "    }\n" +
+            "    public static String run() { return new Perf<Zip>().run(1); }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** Without debug information, variables of functional interfaces and the lists which take lambdas are raw. */
+    @Test(timeout = 60000)
+    public void parameterizesTheLambdasOfRawVariablesAndReceivers() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            "    static class Tuple { int index; Tuple(int i) { index = i; } }\n" +
+            "    static String sorted(List<Tuple> a, List<Tuple> b) {\n" +
+            "        Comparator<Tuple> order = (x, y) -> x.index - y.index;\n" +
+            "        Collections.sort(a, order);\n" +
+            "        Collections.sort(b, order);\n" +
+            "        return \"\" + a.get(0).index + b.get(0).index;\n" +
+            "    }\n" +
+            "    static String raw(int n) {\n" +
+            "        List<Tuple> list = new ArrayList<Tuple>();\n" +
+            "        list.add(new Tuple(n));\n" +
+            "        list.add(new Tuple(1));\n" +
+            "        list.removeIf(t -> t.index > 1);\n" +
+            "        list.forEach(t -> System.getProperty(\"x\"));\n" +
+            "        return \"\" + list.get(0).index;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        List<Tuple> a = new ArrayList<Tuple>();\n" +
+            "        a.add(new Tuple(2));\n" +
+            "        a.add(new Tuple(1));\n" +
+            "        return sorted(a, new ArrayList<Tuple>(a)) + raw(3);\n" +
+            "    }\n" +
             "}\n",
             "-g:none");
     }

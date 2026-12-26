@@ -338,6 +338,43 @@ public final class TypeAnalysis {
         }
     }
 
+    /** A use cannot give a parameter other type arguments than the classes which its declaration names. */
+    private static boolean contradictsParameter(final Variable variable, final TypeReference expectedType) {
+        final ParameterDefinition parameter = variable.getOriginalParameter();
+        final TypeReference declared = parameter != null ? parameter.getParameterType() : null;
+
+        if (!(declared instanceof IGenericInstance) || !(expectedType instanceof IGenericInstance) ||
+            !MetadataHelper.isSameType(MetadataHelper.erase(declared), MetadataHelper.erase(expectedType))) {
+
+            return false;
+        }
+
+        final List<TypeReference> stated = ((IGenericInstance) declared).getTypeArguments();
+        final List<TypeReference> used = ((IGenericInstance) expectedType).getTypeArguments();
+
+        for (int i = 0; i < stated.size(); i++) {
+            if (isClass(stated.get(i)) && isClass(used.get(i)) && !MetadataHelper.isSameType(stated.get(i), used.get(i))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isClass(final TypeReference type) {
+        return !type.isWildcardType() && !type.isGenericParameter() && !type.containsGenericParameters();
+    }
+
+    private static boolean isIteratorNext(final Expression value) {
+        if (value.getCode() != AstCode.InvokeInterface) {
+            return false;
+        }
+
+        final MethodReference method = (MethodReference) value.getOperand();
+
+        return "next".equals(method.getName()) && "java/util/Iterator".equals(method.getDeclaringType().getInternalName());
+    }
+
     private void runInference() {
         _previouslyInferred.clear();
         _inferredVariableTypes.clear();
@@ -910,7 +947,8 @@ public final class TypeAnalysis {
 
                     if (expectedType != null &&
                         expectedType != BuiltinTypes.Null &&
-                        shouldInferVariableType(v)) {
+                        shouldInferVariableType(v) &&
+                        !contradictsParameter(v, expectedType)) {
 
                         TypeReference tempResult;
 
@@ -1488,6 +1526,16 @@ public final class TypeAnalysis {
                         final TypeReference castType = (TypeReference) operand;
 
                         TypeReference inferredType = MetadataHelper.asSubType(castType, expectedType);
+
+                        // What a variable or an iterator yields is cast when it is of a wider type: the cast says nothing of it.
+                        if (!castType.isGenericType() &&
+                            (match(arguments.get(0), AstCode.Load) || isIteratorNext(arguments.get(0)))) {
+
+                            if (forceInferChildren) {
+                                inferTypeForExpression(arguments.get(0), null);
+                            }
+                            return castType;
+                        }
 
                         if (forceInferChildren) {
                             inferredType = inferTypeForExpression(

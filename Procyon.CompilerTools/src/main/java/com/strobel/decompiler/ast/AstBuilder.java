@@ -132,6 +132,12 @@ public final class AstBuilder {
         return ast;
     }
 
+    private static boolean isUnstoredRethrow(final Instruction instruction) {
+        return instruction.getOpCode() == OpCode.ENDFINALLY &&
+               instruction.getPrevious() != null &&
+               instruction.getPrevious().getOpCode() == OpCode.MONITOREXIT;
+    }
+
     private static boolean isGetClassInvocation(final Instruction p) {
         return p != null &&
                p.getOpCode() == OpCode.INVOKEVIRTUAL &&
@@ -2074,7 +2080,7 @@ public final class AstBuilder {
             stackMapper.visitFrame(byteCode.getFrameBefore());
             instructionVisitor.visit(byteCode.instruction);
 
-            final StackSlot[] newStack = createModifiedStack(byteCode, stackMapper);
+            StackSlot[] newStack = createModifiedStack(byteCode, stackMapper);
 
             //
             // Calculate new variable state.
@@ -2122,6 +2128,11 @@ public final class AstBuilder {
             //
             // Find all successors.
             //
+            // The rethrow of an exception which was never stored is left as an ENDFINALLY, which pops nothing.
+            if (isUnstoredRethrow(byteCode.instruction)) {
+                newStack = StackSlot.modifyStack(newStack, newStack.length, byteCode);
+            }
+
             final ArrayList<ByteCode> branchTargets = new ArrayList<>();
             final ControlFlowNode node = nodeMap.get(byteCode.instruction);
 
@@ -5059,55 +5070,62 @@ public final class AstBuilder {
 
                     final Instruction first = handlerBlock.getFirstInstruction();
 
-                    Instruction last = last(finallyNodes).getEnd();
-                    Instruction nextToLast = last.getPrevious();
-
-                    boolean firstPass = true;
+                    final Instruction last = last(finallyNodes).getEnd();
 
                     // ECJ releases the lock of a synchronized block with the exception still on the stack, unstored.
                     if (isUnlockAndRethrow(first)) {
-                        final Instruction rethrow = first.getNext().getNext();
-
-                        rethrow.setOpCode(OpCode.ENDFINALLY);
-                        rethrow.setOperand(null);
-                        continue;
+                        endFinally(first.getNext().getNext());
                     }
-
-                    while (true) {
-                        if (first.getOpCode().isStore() &&
-                            last.getOpCode() == OpCode.ATHROW &&
-                            nextToLast.getOpCode().isLoad() &&
-                            InstructionHelper.getLoadOrStoreSlot(first) == InstructionHelper.getLoadOrStoreSlot(nextToLast)) {
-
-                            nextToLast.setOpCode(OpCode.NOP);
-                            nextToLast.setOperand(null);
-
-                            _removed.add(nextToLast);
-
-                            last.setOpCode(OpCode.ENDFINALLY);
-                            last.setOperand(null);
-
-                            break;
-                        }
-
-                        if (firstPass = !firstPass) {
-                            break;
-                        }
-
-                        last = handlerBlock.getLastInstruction();
-                        nextToLast = last.getPrevious();
+                    else {
+                        removeRethrow(handlerBlock, first, last);
                     }
                 }
             }
         }
 
-        private static boolean isUnlockAndRethrow(final Instruction first) {
-            final Instruction unlock = first.getOpCode().isLoad() ? first.getNext() : null;
+        /** Turns the rethrow of the exception which a finally block stored into its end. */
+        private void removeRethrow(final InstructionBlock handlerBlock, final Instruction first, final Instruction dominatedLast) {
+            Instruction last = dominatedLast;
+            Instruction nextToLast = last.getPrevious();
 
-            return unlock != null &&
-                   unlock.getOpCode() == OpCode.MONITOREXIT &&
-                   unlock.getNext() != null &&
-                   unlock.getNext().getOpCode() == OpCode.ATHROW;
+            boolean firstPass = true;
+
+            while (true) {
+                if (first.getOpCode().isStore() &&
+                    last.getOpCode() == OpCode.ATHROW &&
+                    nextToLast.getOpCode().isLoad() &&
+                    InstructionHelper.getLoadOrStoreSlot(first) == InstructionHelper.getLoadOrStoreSlot(nextToLast)) {
+
+                    nextToLast.setOpCode(OpCode.NOP);
+                    nextToLast.setOperand(null);
+
+                    _removed.add(nextToLast);
+
+                    last.setOpCode(OpCode.ENDFINALLY);
+                    last.setOperand(null);
+
+                    break;
+                }
+
+                if (firstPass = !firstPass) {
+                    break;
+                }
+
+                last = handlerBlock.getLastInstruction();
+                nextToLast = last.getPrevious();
+            }
+        }
+
+        private static void endFinally(final Instruction rethrow) {
+            rethrow.setOpCode(OpCode.ENDFINALLY);
+            rethrow.setOperand(null);
+        }
+
+        private static boolean isUnlockAndRethrow(final Instruction first) {
+            // Neither a load nor a monitorexit ends the code of a method.
+            return first.getOpCode().isLoad() &&
+                   first.getNext().getOpCode() == OpCode.MONITOREXIT &&
+                   first.getNext().getNext().getOpCode() == OpCode.ATHROW;
         }
 
         private Instruction previous(final Instruction i) {

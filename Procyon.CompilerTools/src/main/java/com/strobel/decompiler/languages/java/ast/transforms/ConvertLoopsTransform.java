@@ -1265,8 +1265,35 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
             return false;
         }
 
+        if (isNarrowerThanElements(itemType.toTypeReference(), type)) {
+            return false;
+        }
+
         return BuiltinTypes.Object.isEquivalentTo(itemType.toTypeReference()) ||
                !type.isGenericDefinition() && !MetadataHelper.isRawType(type);
+    }
+
+    /** Tells whether an item is cast to a subtype of the elements, which a for-each loop cannot do. */
+    private static boolean isNarrowerThanElements(final TypeReference itemType, final TypeReference collectionType) {
+        final TypeReference iterable = MetadataSystem.instance().lookupType("java/lang/Iterable");
+        final TypeReference projected = iterable != null ? MetadataHelper.asSuper(iterable, collectionType) : null;
+
+        if (itemType == null || itemType.isGenericParameter() || !(projected instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) projected).getTypeArguments();
+
+        if (arguments.size() != 1) {
+            return false;
+        }
+
+        final TypeReference element = arguments.get(0);
+
+        return !element.isGenericParameter() &&
+               !element.isWildcardType() &&
+               !MetadataHelper.isAssignableFrom(MetadataHelper.erase(itemType), MetadataHelper.erase(element)) &&
+               MetadataHelper.isAssignableFrom(MetadataHelper.erase(element), MetadataHelper.erase(itemType));
     }
 
     public final ForEachStatement transformForEach(final ExpressionStatement node) {
