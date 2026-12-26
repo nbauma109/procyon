@@ -90,7 +90,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         }
 
         if (RedundantCastUtility.isCastRedundant(_resolver, node) &&
-            !RemoveRedundantCastsTransform.isNeededOnResult(_resolver, node)) {
+            !RemoveRedundantCastsTransform.isNeededOnResult(_resolver, node) &&
+            !RemoveRedundantCastsTransform.decidesBox(_resolver, node)) {
             RedundantCastUtility.removeCast(node);
         }
 

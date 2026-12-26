@@ -305,7 +305,7 @@ public class AssertStatementTransform extends ContextTrackingVisitor<Void> {
             condition = firstOrDefault(m.<Expression>get("invertedCondition"));
 
             if (condition != null) {
-                // The check which leads the chain goes, and every other operand stays: !d && a && b asserts !(a && b).
+                // The leading check of whether assertions are disabled goes, and every other operand of the chain stays.
                 if (assertionsDisabledCheck != null) {
                     removeOperand((Expression) assertionsDisabledCheck.getParent());
                     condition = ifElse.getCondition();

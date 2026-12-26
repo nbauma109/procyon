@@ -3298,4 +3298,105 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** Casts which pick an overload or the class of a box are kept. */
+    @Test(timeout = 60000)
+    public void keepsTheCastsWhichPickAnOverloadOrABox() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static class Base {\n" +
+            "        long seen;\n" +
+            "        public void setSeed(long seed) { seen = seed; }\n" +
+            "    }\n" +
+            "    static class Gen extends Base {\n" +
+            "        public void setSeed(int seed) { setSeed((long) seed); }\n" +
+            "    }\n" +
+            "    final int index = 3;\n" +
+            "    String show() {\n" +
+            "        return String.format(\"%.0f %.0f\", (double) index, (double) length());\n" +
+            "    }\n" +
+            "    int length() { return 5; }\n" +
+            "    static Object add(Object value) {\n" +
+            "        if (value instanceof Byte) {\n" +
+            "            return new Integer(((Byte) value).byteValue());\n" +
+            "        } else if (value instanceof Short) {\n" +
+            "            return Integer.valueOf(((Short) value).shortValue());\n" +
+            "        } else if (value instanceof Character) {\n" +
+            "            return Integer.valueOf(((Character) value).charValue());\n" +
+            "        }\n" +
+            "        return Integer.valueOf(((Boolean) value).booleanValue() ? 1 : 0);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Gen g = new Gen();\n" +
+            "        g.setSeed(7);\n" +
+            "        return g.seen + \" \" + new Sample().show() + \" \" + add((byte) 1) + add((short) 2) + add('a') + add(true);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A case which falls through after an if statement keeps falling through. */
+    @Test(timeout = 60000)
+    public void keepsTheFallThroughAfterAnIfInASwitchSection() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static String run(int n, int limit) {\n" +
+            "        StringBuilder out = new StringBuilder();\n" +
+            "        int state = 20;\n" +
+            "        int trits = 0;\n" +
+            "        for (;;) {\n" +
+            "            switch (state) {\n" +
+            "                case 20: {\n" +
+            "                    out.append('a');\n" +
+            "                }\n" +
+            "                case 60: {\n" +
+            "                    out.append('b');\n" +
+            "                    if (n < limit) {\n" +
+            "                        trits = -1;\n" +
+            "                        if (n <= 2) {\n" +
+            "                            state = 650;\n" +
+            "                            continue;\n" +
+            "                        }\n" +
+            "                        state = 680;\n" +
+            "                        continue;\n" +
+            "                    }\n" +
+            "                    ++trits;\n" +
+            "                }\n" +
+            "                case 90: {\n" +
+            "                    out.append('c').append(trits);\n" +
+            "                    if (trits > 0) {\n" +
+            "                        state = 700;\n" +
+            "                        continue;\n" +
+            "                    }\n" +
+            "                    n = limit;\n" +
+            "                    state = 60;\n" +
+            "                    continue;\n" +
+            "                }\n" +
+            "                case 700: {\n" +
+            "                    return out.toString();\n" +
+            "                }\n" +
+            "                case 650: {\n" +
+            "                    out.append('d').append(trits);\n" +
+            "                    n = limit;\n" +
+            "                    state = 60;\n" +
+            "                    continue;\n" +
+            "                }\n" +
+            "                case 680: {\n" +
+            "                    out.append('e').append(trits);\n" +
+            "                    n = limit;\n" +
+            "                    state = 60;\n" +
+            "                    continue;\n" +
+            "                }\n" +
+            "                default: {\n" +
+            "                    throw new IllegalStateException();\n" +
+            "                }\n" +
+            "            }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return run(1, 5) + \" \" + run(4, 5) + \" \" + run(9, 5);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
