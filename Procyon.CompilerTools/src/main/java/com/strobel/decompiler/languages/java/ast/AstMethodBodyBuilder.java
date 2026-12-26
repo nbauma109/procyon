@@ -3516,7 +3516,6 @@ public class AstMethodBodyBuilder {
         return type.isArray() ? isOfTypeVariable(type.getElementType()) : type.isGenericParameter();
     }
 
-    /** Tells whether a value goes to a parameter of the given type without a cast; a type variable only takes itself. */
     /**
      * Tells whether an argument states a class where its parameter names a type variable which is in scope here, so that
      * only a cast to the raw parameter type lets the one be passed as the other.
@@ -3551,6 +3550,7 @@ public class AstMethodBodyBuilder {
         return false;
     }
 
+    /** Tells whether a value goes to a parameter of the given type without a cast; a type variable only takes itself. */
     private static boolean takesAsIs(final TypeReference target, final TypeReference source) {
         if (target.isGenericParameter()) {
             return source.isGenericParameter() && source.getSimpleName().equals(target.getSimpleName());

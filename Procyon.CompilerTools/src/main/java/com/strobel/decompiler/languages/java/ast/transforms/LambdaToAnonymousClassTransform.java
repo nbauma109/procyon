@@ -339,10 +339,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         if (!MetadataHelper.isSameType(currentReturn, BuiltinTypes.Object) && !hasWildcardTypeArg(currentReturn)) {
             return false;
         }
-        TypeReference expectedType = expectedFunctionalType(node);
-        while (expectedType instanceof GenericParameter && ((GenericParameter) expectedType).hasExtendsBound()) {
-            expectedType = ((GenericParameter) expectedType).getExtendsBound();
-        }
+        final TypeReference expectedType = boundOfVariable(expectedFunctionalType(node));
         TypeReference targetArg = null;
         if (expectedType instanceof IGenericInstance) {
             final List<TypeReference> targetArgs = ((IGenericInstance) expectedType).getTypeArguments();
@@ -367,6 +364,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return true;
         }
         return false;
+    }
+
+    /** Returns what a type variable extends, however many variables lead there, or the type itself. */
+    private static TypeReference boundOfVariable(final TypeReference type) {
+        TypeReference bound = type;
+
+        while (bound instanceof GenericParameter && ((GenericParameter) bound).hasExtendsBound()) {
+            bound = ((GenericParameter) bound).getExtendsBound();
+        }
+
+        return bound;
     }
 
     /**

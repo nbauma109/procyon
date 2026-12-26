@@ -56,6 +56,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
     private static final String STATEMENT_NAME = "statement";
     private static final String COLLECTION_NAME = "collection";
     private static final String ITERATOR_NAME = "iterator";
+    private static final String ITERABLE_NAME = "java/lang/Iterable";
 
     private static final Statement[] EMPTY_STATEMENTS = new Statement[0];
 
@@ -1166,7 +1167,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
     private boolean acceptsWidenedItems(final AstType itemType, final Expression collection) {
         final TypeReference type = itemType.toTypeReference();
         final ResolveResult resolved = new JavaResolver(context).apply(collection);
-        final TypeReference iterable = MetadataSystem.instance().lookupType("java/lang/Iterable");
+        final TypeReference iterable = MetadataSystem.instance().lookupType(ITERABLE_NAME);
 
         if (type == null || resolved == null || iterable == null) {
             return false;
@@ -1260,7 +1261,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
         final TypeDefinition definition = type.resolve();
 
         if (definition != null &&
-            !MetadataHelper.isAssignableFrom(new MetadataParser().parseTypeDescriptor("java/lang/Iterable"), definition)) {
+            !MetadataHelper.isAssignableFrom(new MetadataParser().parseTypeDescriptor(ITERABLE_NAME), definition)) {
 
             return false;
         }
@@ -1275,7 +1276,7 @@ public final class ConvertLoopsTransform extends ContextTrackingVisitor<AstNode>
 
     /** Tells whether an item is cast to a subtype of the elements, which a for-each loop cannot do. */
     private static boolean isNarrowerThanElements(final TypeReference itemType, final TypeReference collectionType) {
-        final TypeReference iterable = MetadataSystem.instance().lookupType("java/lang/Iterable");
+        final TypeReference iterable = MetadataSystem.instance().lookupType(ITERABLE_NAME);
         final TypeReference projected = iterable != null ? MetadataHelper.asSuper(iterable, collectionType) : null;
 
         if (itemType == null || itemType.isGenericParameter() || !(projected instanceof IGenericInstance)) {
