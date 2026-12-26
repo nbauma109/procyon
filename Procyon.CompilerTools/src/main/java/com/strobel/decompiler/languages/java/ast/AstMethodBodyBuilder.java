@@ -3539,10 +3539,6 @@ public class AstMethodBodyBuilder {
         final List<TypeReference> expected = ((IGenericInstance) declared).getTypeArguments();
         final List<TypeReference> given = ((IGenericInstance) asSuper).getTypeArguments();
 
-        if (expected.size() != given.size()) {
-            return false;
-        }
-
         for (int i = 0; i < expected.size(); i++) {
             final TypeReference e = expected.get(i);
             final TypeReference g = given.get(i);

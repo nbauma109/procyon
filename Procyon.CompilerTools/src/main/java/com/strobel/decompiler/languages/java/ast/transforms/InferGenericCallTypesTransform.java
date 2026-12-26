@@ -305,10 +305,6 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         final List<TypeReference> wanted = ((IGenericInstance) expected).getTypeArguments();
         final List<TypeReference> offered = ((IGenericInstance) returned).getTypeArguments();
 
-        if (wanted.size() != offered.size()) {
-            return Collections.emptyMap();
-        }
-
         final Map<String, TypeReference> result = new HashMap<>();
 
         for (int i = 0; i < wanted.size(); i++) {
