@@ -441,11 +441,8 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
         final TypeReference unboxedTargetType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetResult.getType());
         final TypeReference erasedType = erasedThroughRawReceiver(right);
-        final TypeReference passedType = erasedType != null ? null
-                                       : isCapturedFromBelow(targetResult.getType(), right) ? BuiltinTypes.Object
-                                       : typeOfInferringArgument(targetResult.getType(), right);
         final TypeReference valueType = erasedType != null ? erasedType
-                                                           : passedType != null ? passedType : valueResult.getType();
+                                                           : takenType(targetResult.getType(), right, valueResult.getType());
 
         if (right instanceof PrimitiveExpression &&
             TypeUtilities.isValidPrimitiveLiteralAssignment(unboxedTargetType, ((PrimitiveExpression) right).getValue())) {
@@ -516,6 +513,16 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         }
 
         return false;
+    }
+
+    private TypeReference takenType(final TypeReference targetType, final Expression value, final TypeReference valueType) {
+        if (isCapturedFromBelow(targetType, value)) {
+            return BuiltinTypes.Object;
+        }
+
+        final TypeReference passedType = typeOfInferringArgument(targetType, value);
+
+        return passedType != null ? passedType : valueType;
     }
 
     /**
@@ -700,27 +707,37 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         final Iterator<ParameterDefinition> parameters = method.getParameters().iterator();
 
         for (final Expression argument : node.getArguments()) {
-            if (!parameters.hasNext()) {
-                break;
+            final TypeReference declared = parameters.hasNext() ? parameters.next().getParameterType() : null;
+
+            if (!(argument instanceof NullReferenceExpression) && isClassVariable(declared) &&
+                isUnboundedBelow(declared.getSimpleName(), variables, typeArguments)) {
+
+                return true;
             }
+        }
 
-            final TypeReference declared = parameters.next().getParameterType();
+        return false;
+    }
 
-            // A variable of the method is inferred, even where it is named like one of the class.
-            if (!declared.isGenericParameter() || argument instanceof NullReferenceExpression ||
-                ((GenericParameter) declared).getOwner() instanceof MethodReference) {
-                continue;
-            }
+    /** A variable of the method is inferred, even where it is named like one of the class. */
+    private static boolean isClassVariable(final TypeReference type) {
+        return type != null && type.isGenericParameter() &&
+               !(((GenericParameter) type).getOwner() instanceof MethodReference);
+    }
 
-            for (int i = 0; i < Math.min(variables.size(), typeArguments.size()); i++) {
-                final TypeReference typeArgument = typeArguments.get(i);
+    /** Tells whether the variable stands for a wildcard which has no bound from below to take a value. */
+    private static boolean isUnboundedBelow(
+        final String variable,
+        final List<GenericParameter> variables,
+        final List<TypeReference> typeArguments) {
 
-                // What is bounded from below takes its bound.
-                if (variables.get(i).getName().equals(declared.getSimpleName()) &&
-                    typeArgument.isWildcardType() && !typeArgument.hasSuperBound()) {
+        for (int i = 0; i < Math.min(variables.size(), typeArguments.size()); i++) {
+            final TypeReference typeArgument = typeArguments.get(i);
 
-                    return true;
-                }
+            if (variables.get(i).getName().equals(variable) &&
+                typeArgument.isWildcardType() && !typeArgument.hasSuperBound()) {
+
+                return true;
             }
         }
 

@@ -2186,9 +2186,10 @@ public final class TypeAnalysis {
                 return operand instanceof Integer && ((Integer) operand & ~1) != 0;
 
             case Load: {
-                final List<ExpressionToInfer> assignments = _assignmentExpressions.get((Variable) operand);
+                final Variable variable = (Variable) operand;
+                final List<ExpressionToInfer> assignments = _assignmentExpressions.get(variable);
 
-                return visited.add((Variable) operand) && assignments != null &&
+                return visited.add(variable) && assignments != null &&
                        any(assignments, a -> a.expression.getCode() == AstCode.Store &&
                                              holdsBits(a.expression.getArguments().get(0), visited));
             }
