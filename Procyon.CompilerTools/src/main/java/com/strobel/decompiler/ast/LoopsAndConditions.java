@@ -352,7 +352,7 @@ final class LoopsAndConditions {
                         removeOrThrow(loopContents, node);
                         removeOrThrow(scope, node);
 
-                        final ControlFlowNode postLoopTarget = labelsToNodes.get(falseLabel.get());
+                        final ControlFlowNode postLoopTarget = skipJumps(scope, loopContents, node, falseLabel);
 
                         if (postLoopTarget != null) {
                             //
@@ -569,6 +569,41 @@ final class LoopsAndConditions {
         }
 
         scope.clear();
+
+        return result;
+    }
+
+    /**
+     * Finds what follows a loop which may be left through blocks that only jump on. A block which nothing else
+     * reaches is dropped, and the label of the exit is changed to lead past it.
+     */
+    private ControlFlowNode skipJumps(
+        final Set<ControlFlowNode> scope,
+        final Set<ControlFlowNode> loopContents,
+        final ControlFlowNode header,
+        final StrongBox<Label> exit) {
+
+        final StrongBox<Label> target = new StrongBox<>();
+
+        ControlFlowNode result = labelsToNodes.get(exit.get());
+
+        while (result != null &&
+               scope.contains(result) &&
+               result.getIncoming().size() == 1 &&
+               matchSimpleBreak((BasicBlock) result.getUserData(), target)) {
+
+            final ControlFlowNode next = labelsToNodes.get(target.get());
+
+            if (next == null || next == header || next == result || !scope.contains(next) ||
+                loopContents.contains(next) || !header.dominates(next)) {
+
+                break;
+            }
+
+            scope.remove(result);
+            exit.set(target.get());
+            result = next;
+        }
 
         return result;
     }
