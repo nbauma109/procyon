@@ -455,6 +455,11 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
         AstNode replacement = null;
 
+        if (choosesFunction(right) && branchesFit(MetadataHelper.erase(targetResult.getType()), (ConditionalExpression) right)) {
+
+            return false;
+        }
+
         if (conversionType == ConversionType.EXPLICIT || conversionType == ConversionType.EXPLICIT_TO_UNBOXED) {
             final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
 
@@ -514,6 +519,40 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         }
 
         return false;
+    }
+
+    private static boolean choosesFunction(final Expression value) {
+        if (!(value instanceof ConditionalExpression)) {
+            return false;
+        }
+
+        final ConditionalExpression conditional = (ConditionalExpression) value;
+
+        return isFunction(conditional.getTrueExpression()) || isFunction(conditional.getFalseExpression());
+    }
+
+    /** Tells whether what a conditional chooses besides functions can be assigned to the target as it is. */
+    private boolean branchesFit(final TypeReference target, final ConditionalExpression conditional) {
+        return branchFits(target, conditional.getTrueExpression()) && branchFits(target, conditional.getFalseExpression());
+    }
+
+    private boolean branchFits(final TypeReference target, final Expression branch) {
+        if (branch instanceof ConditionalExpression) {
+            return branchesFit(target, (ConditionalExpression) branch);
+        }
+
+        if (isFunction(branch)) {
+            return true;
+        }
+
+        final ResolveResult result = _resolver.apply(branch);
+
+        return result != null && result.getType() != null &&
+               MetadataHelper.isAssignableFrom(target, MetadataHelper.erase(result.getType()));
+    }
+
+    private static boolean isFunction(final Expression value) {
+        return value instanceof LambdaExpression || value instanceof MethodGroupExpression || choosesFunction(value);
     }
 
     private TypeReference takenType(final TypeReference targetType, final Expression value, final TypeReference valueType) {
