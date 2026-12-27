@@ -3377,7 +3377,6 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !isErasedForGenericMethod(definition, argument, pType) &&
                      !isUpcastToErasedVariable(method, definition, p.getPosition(), pType, aType) &&
-                     !isRawForMethodVariables(definition, p.getPosition(), aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
                      !leavesResultUnknown(argument, pType) &&
@@ -3389,6 +3388,10 @@ public class AstMethodBodyBuilder {
                                                : pType;
 
                 final AstType writtenType = _astBuilder.convertType(castType, options);
+
+                if (isRawForMethodVariables(definition, aType, writtenType)) {
+                    continue;
+                }
 
                 if (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
@@ -3545,20 +3548,26 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Tells whether a raw value is passed where a generic method takes its own variables: a cast could only write
-     * wildcards there, which bind the variables to captures, while the raw value converts unchecked.
+     * Tells whether a raw value is passed to a generic method where a cast could only write unbounded wildcards, which
+     * would bind the variables of the method to captures, while the raw value converts unchecked.
      */
-    private static boolean isRawForMethodVariables(final MethodDefinition definition, final int position, final TypeReference argumentType) {
+    private static boolean isRawForMethodVariables(final MethodDefinition definition, final TypeReference argumentType, final AstType written) {
         if (definition == null || !definition.isGenericMethod() || argumentType == null ||
-            !MetadataHelper.isRawType(argumentType)) {
+            !MetadataHelper.isRawType(argumentType) || !(written instanceof SimpleType)) {
 
             return false;
         }
 
-        final TypeReference declared = definition.getParameters().get(position).getParameterType();
+        final AstNodeCollection<AstType> typeArguments = ((SimpleType) written).getTypeArguments();
 
-        return declared instanceof IGenericInstance &&
-               any(((IGenericInstance) declared).getTypeArguments(), TypeReference::isWildcardType);
+        return !typeArguments.isEmpty() &&
+               all(typeArguments, AstMethodBodyBuilder::isUnboundedWildcard);
+    }
+
+    private static boolean isUnboundedWildcard(final AstType type) {
+        return type instanceof WildcardType &&
+               ((WildcardType) type).getExtendsBounds().isEmpty() &&
+               ((WildcardType) type).getSuperBounds().isEmpty();
     }
 
     /** Tells whether a type is a type variable, or an array of one. */

@@ -343,7 +343,9 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final List<TypeReference> bindings = ((IGenericInstance) receiverType).getTypeArguments();
         final List<TypeReference> declared = ((IGenericInstance) field.getFieldType()).getTypeArguments();
 
-        if (!field.getDeclaringType().getInternalName().equals(receiverType.getInternalName()) ||
+        // A nested class of a generic class is generic without arguments of its own.
+        if (declared.isEmpty() ||
+            !field.getDeclaringType().getInternalName().equals(receiverType.getInternalName()) ||
             variables.size() != bindings.size()) {
 
             return null;
