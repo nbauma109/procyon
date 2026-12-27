@@ -270,6 +270,22 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         return null;
     }
 
+    /** A field of a variable type in a local class may be initialized with a value which only a cast gives it. */
+    @Override
+    public Void visitFieldDeclaration(final FieldDeclaration node, final Void data) {
+        super.visitFieldDeclaration(node, data);
+
+        final ResolveResult declared = _resolver.apply(node.getReturnType());
+
+        if (declared != null && declared.getType() != null && declared.getType().isGenericParameter()) {
+            for (final VariableInitializer variable : node.getVariables()) {
+                addCastForAssignment(node.getReturnType(), variable.getInitializer());
+            }
+        }
+
+        return null;
+    }
+
     @Override
     public Void visitReturnStatement(final ReturnStatement node, final Void data) {
         super.visitReturnStatement(node, data);

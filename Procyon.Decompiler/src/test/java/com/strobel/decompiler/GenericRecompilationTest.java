@@ -4431,4 +4431,56 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A null picks its overload by a cast, and a wildcard says nothing to cast an argument to. */
+    @Test
+    public void castsArgumentsAndFieldsOnlyWhereTheCompilerNeedsIt() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "import java.nio.charset.Charset;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static String write(StringBuffer data, OutputStream out) {\n" +
+            "        return write(data, out, (String) null);\n" +
+            "    }\n" +
+            "    static String write(StringBuffer data, OutputStream out, String cs) {\n" +
+            "        return \"s\";\n" +
+            "    }\n" +
+            "    static String write(CharSequence data, OutputStream out, Charset cs) {\n" +
+            "        return \"c\";\n" +
+            "    }\n" +
+            "    static final class AW<T extends Appendable> extends Writer {\n" +
+            "        final T target;\n" +
+            "        AW(final T target) { this.target = target; }\n" +
+            "        public void write(char[] b, int o, int l) { }\n" +
+            "        public void flush() { }\n" +
+            "        public void close() { }\n" +
+            "    }\n" +
+            "    static Writer writer(final Appendable appendable) {\n" +
+            "        Objects.requireNonNull(appendable, \"appendable\");\n" +
+            "        if (appendable instanceof Writer) {\n" +
+            "            return (Writer) appendable;\n" +
+            "        }\n" +
+            "        if (appendable instanceof StringBuilder) {\n" +
+            "            return new StringWriter();\n" +
+            "        }\n" +
+            "        return new AW<>(appendable);\n" +
+            "    }\n" +
+            "    static final Object NONE = new Object();\n" +
+            "    static <T> Iterator<T> iterate(final T seed) {\n" +
+            "        return new Iterator<T>() {\n" +
+            "            @SuppressWarnings(\"unchecked\")\n" +
+            "            T t = (T) NONE;\n" +
+            "            public boolean hasNext() { return true; }\n" +
+            "            public T next() { return t == NONE ? (t = seed) : t; }\n" +
+            "        };\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return write(new StringBuffer(), null) + writer(new StringBuffer()).getClass().getSimpleName() + iterate(\"i\").next();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

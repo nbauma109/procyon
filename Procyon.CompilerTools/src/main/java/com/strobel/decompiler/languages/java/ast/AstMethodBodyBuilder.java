@@ -3368,6 +3368,7 @@ public class AstMethodBodyBuilder {
             }
             else if (!ambiguous &&
                      !takesDescriptorTypes &&
+                     !pType.isWildcardType() &&
                      !(constructsThroughAccessor && isOfTypeVariable(aType)) &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
@@ -4003,22 +4004,15 @@ public class AstMethodBodyBuilder {
         // The arguments may not cover the leading parameters, such as the enclosing instance of an inner class.
         final Expression value = withoutCast(arguments.get(position));
 
-        if (!(value instanceof InvocationExpression) || method == null) {
+        if (!(value instanceof InvocationExpression || value instanceof NullReferenceExpression) || method == null) {
             return false;
         }
 
         final TypeReference parameterType = method.getParameters().get(position + offset).getParameterType();
-        final MemberReference invoked = value.getUserData(Keys.MEMBER_REFERENCE);
 
-        if (parameterType.isPrimitive() || parameterType.containsGenericParameters() ||
-            !(invoked instanceof MethodReference) || !isOverloaded(method)) {
+        if (parameterType.isPrimitive() || parameterType.containsGenericParameters() || !isOverloaded(method) ||
+            value instanceof InvocationExpression && !isTypedByFunctionsOnly((InvocationExpression) value)) {
 
-            return false;
-        }
-
-        final MethodDefinition definition = ((MethodReference) invoked).resolve();
-
-        if (definition == null || !isTypedByFunctionsOnly(definition, (InvocationExpression) value)) {
             return false;
         }
 
@@ -4036,6 +4030,13 @@ public class AstMethodBodyBuilder {
         );
     }
 
+    private static boolean isTypedByFunctionsOnly(final InvocationExpression value) {
+        final Object invoked = value.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition definition = invoked instanceof MethodReference ? ((MethodReference) invoked).resolve() : null;
+
+        return definition != null && isTypedByFunctionsOnly(definition, value);
+    }
+
     /**
      * Names the type argument of a generic result passed to an ambiguous call as a final class, which
      * is then the only type the result may have.  Unlike a cast, it also types the lambdas of the
@@ -4045,6 +4046,11 @@ public class AstMethodBodyBuilder {
      */
     private boolean specifyTypeArgument(final Expression argument, final TypeReference type) {
         final Expression value = withoutCast(argument);
+
+        if (!(value instanceof InvocationExpression)) {
+            return false;
+        }
+
         final Expression target = ((InvocationExpression) value).getTarget();
         final MethodReference invoked = (MethodReference) value.getUserData(Keys.MEMBER_REFERENCE);
         final MethodDefinition definition = invoked != null ? invoked.resolve() : null;
