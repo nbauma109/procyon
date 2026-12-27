@@ -54,6 +54,60 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         return null;
     }
 
+    @Override
+    public Void visitObjectCreationExpression(final ObjectCreationExpression node, final Void data) {
+        super.visitObjectCreationExpression(node, data);
+
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        // The value of a lambda is what a generic call infers its result from, which a raw type leaves unknown.
+        if (astBuilder != null && node.getParent() instanceof LambdaExpression && createsFromObjects(node)) {
+            final SimpleType type = (SimpleType) node.getType();
+
+            for (int i = 0, n = node.getArguments().size(); i < n; i++) {
+                type.getTypeArguments().add(astBuilder.convertType(BuiltinTypes.Object));
+            }
+        }
+
+        return null;
+    }
+
+    /** Tells whether a raw creation has one argument per variable of its class, in order, and each of them is an Object. */
+    private boolean createsFromObjects(final ObjectCreationExpression node) {
+        final Object member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition constructor = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        if (constructor == null || !(node.getType() instanceof SimpleType) ||
+            !((SimpleType) node.getType()).getTypeArguments().isEmpty()) {
+
+            return false;
+        }
+
+        final List<GenericParameter> variables = constructor.getDeclaringType().getGenericParameters();
+        final List<ParameterDefinition> parameters = constructor.getParameters();
+        final List<Expression> arguments = toList(node.getArguments());
+
+        if (variables.isEmpty() || parameters.size() != variables.size() || arguments.size() != variables.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < variables.size(); i++) {
+            final TypeReference parameterType = parameters.get(i).getParameterType();
+            final ResolveResult value = _resolver.apply(arguments.get(i));
+
+            if (!parameterType.isGenericParameter() ||
+                !parameterType.getSimpleName().equals(variables.get(i).getName()) ||
+                !BuiltinTypes.Object.isEquivalentTo(MetadataHelper.erase(variables.get(i))) ||
+                value == null || value.getType() == null ||
+                !BuiltinTypes.Object.isEquivalentTo(value.getType())) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * The synthetic method of a lambda names only erased types, and so do the casts made for the arguments of the calls
      * in its body.  What the lambda reads has its type arguments again, and a cast would take them away.
