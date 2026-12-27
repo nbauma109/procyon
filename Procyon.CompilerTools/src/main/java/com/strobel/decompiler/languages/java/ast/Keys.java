@@ -27,6 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class Keys {
+    /** Marks the type of a creation whose type arguments are left for the compiler to infer. */
+    public static final Key<Boolean> DIAMOND = Key.create("Diamond");
+
     /** Marks a cast which stands for a boxing call. */
     public static final Key<Boolean> BOXING_CAST = Key.create("BoxingCast");
 

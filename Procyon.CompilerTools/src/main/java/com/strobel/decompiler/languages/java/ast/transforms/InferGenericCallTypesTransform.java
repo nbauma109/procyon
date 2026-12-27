@@ -167,7 +167,74 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
             }
         }
 
+        if (context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) && leavesArgumentsToInference(node)) {
+            node.getType().putUserData(Keys.DIAMOND, Boolean.TRUE);
+
+            for (final Expression argument : node.getArguments()) {
+                removeRawFunctionCast(argument);
+            }
+        }
+
         return null;
+    }
+
+    /**
+     * Tells whether a creation states Object where the compiler knows better: the type arguments of its class are only
+     * known from erasure, while a function passed to it, or the call it is passed to in a lambda, types them.
+     */
+    private static boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
+        if (!(node.getType() instanceof SimpleType) || node instanceof AnonymousObjectCreationExpression ||
+            !any(((SimpleType) node.getType()).getTypeArguments(),
+                 t -> t.toTypeReference() != null && BuiltinTypes.Object.isEquivalentTo(t.toTypeReference()))) {
+
+            return false;
+        }
+
+        final AstNode parent = node.getParent();
+
+        if (node.getArguments().isEmpty()) {
+            return parent instanceof InvocationExpression && parent.getParent() instanceof LambdaExpression &&
+                   isStaticCall((InvocationExpression) parent);
+        }
+
+        return (parent instanceof ReturnStatement || parent instanceof LambdaExpression) &&
+               any(node.getArguments(), a -> isFunction(withoutCasts(a)));
+    }
+
+    private static boolean isStaticCall(final InvocationExpression node) {
+        final Object member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        return method != null && method.isStatic() && method.isGenericMethod();
+    }
+
+    private static boolean isFunction(final Expression value) {
+        return value instanceof LambdaExpression || value instanceof MethodGroupExpression;
+    }
+
+    private static Expression withoutCasts(final Expression value) {
+        Expression result = value;
+
+        while (result instanceof CastExpression) {
+            result = ((CastExpression) result).getExpression();
+        }
+
+        return result;
+    }
+
+    /** A raw cast of a function would give the variables of the class nothing to be inferred from. */
+    private static void removeRawFunctionCast(final Expression argument) {
+        if (!(argument instanceof CastExpression)) {
+            return;
+        }
+
+        final AstType type = ((CastExpression) argument).getType();
+        final Expression value = withoutCasts(argument);
+
+        if (isFunction(value) && type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty()) {
+            value.remove();
+            argument.replaceWith(value);
+        }
     }
 
     /** Tells whether a raw creation has one argument per variable of its class, in order, and each of them is an Object. */
