@@ -3390,6 +3390,7 @@ public class AstMethodBodyBuilder {
                 final AstType writtenType = _astBuilder.convertType(castType, options);
 
                 if (!isRawForMethodVariables(definition, aType, writtenType) &&
+                    !claimsObjectParameters(argument, writtenType) &&
                     (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
                     // Beside an erased value, only the cast gives the variables a type which that value fits.
@@ -3560,6 +3561,27 @@ public class AstMethodBodyBuilder {
 
         return !typeArguments.isEmpty() &&
                all(typeArguments, AstMethodBodyBuilder::isUnboundedWildcard);
+    }
+
+    /**
+     * Tells whether a cast of a method reference would say its function takes {@code ? super Object}, which is what is
+     * written for a type that is not resolved: the compiler knows better without it.
+     */
+    private static boolean claimsObjectParameters(final Expression argument, final AstType written) {
+        return argument instanceof MethodGroupExpression &&
+               written instanceof SimpleType &&
+               any(((SimpleType) written).getTypeArguments(), AstMethodBodyBuilder::isSuperObjectWildcard);
+    }
+
+    private static boolean isSuperObjectWildcard(final AstType type) {
+        if (!(type instanceof WildcardType)) {
+            return false;
+        }
+
+        return any(
+            ((WildcardType) type).getSuperBounds(),
+            bound -> bound.toTypeReference() != null && BuiltinTypes.Object.isEquivalentTo(bound.toTypeReference())
+        );
     }
 
     private static boolean isUnboundedWildcard(final AstType type) {

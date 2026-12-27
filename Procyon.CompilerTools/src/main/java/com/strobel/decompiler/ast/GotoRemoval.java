@@ -49,8 +49,61 @@ final class GotoRemoval {
     }
 
     public final void removeGotos(final Block method) {
+        hoistTryEntryLabels(method);
         traverseGraph(method);
         removeGotosCore(method);
+    }
+
+    /**
+     * Moves a label which starts a try block in front of it where only jumps from outside use it: they enter the try at its
+     * start either way, and Java has no way to write a jump into one.
+     */
+    private static void hoistTryEntryLabels(final Block method) {
+        final List<Block> blocks = method.getSelfAndChildrenRecursive(Block.class);
+
+        // Innermost first, so that a label leaves all the try blocks which it starts.
+        for (int i = blocks.size() - 1; i >= 0; i--) {
+            final List<Node> body = blocks.get(i).getBody();
+
+            for (int j = 0; j < body.size(); j++) {
+                if (body.get(j) instanceof TryCatchBlock) {
+                    j += hoistEntryLabel(method, body, j);
+                }
+            }
+        }
+    }
+
+    private static int hoistEntryLabel(final Block method, final List<Node> body, final int index) {
+        final TryCatchBlock tryCatch = (TryCatchBlock) body.get(index);
+        final List<Node> tryBody = tryCatch.getTryBlock().getBody();
+
+        if (tryBody.isEmpty() || !(tryBody.get(0) instanceof Label)) {
+            return 0;
+        }
+
+        final Label label = (Label) tryBody.get(0);
+
+        if (countJumpsTo(method, label) == 0 || countJumpsTo(tryCatch, label) != 0) {
+            return 0;
+        }
+
+        tryBody.remove(0);
+        body.add(index, label);
+        return 1;
+    }
+
+    private static int countJumpsTo(final Node scope, final Label label) {
+        int count = 0;
+
+        for (final Expression e : scope.getSelfAndChildrenRecursive(Expression.class)) {
+            final Object operand = e.getOperand();
+
+            if (operand == label || operand instanceof Label[] && Arrays.asList((Label[]) operand).contains(label)) {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private void removeGotosCore(final Block method) {

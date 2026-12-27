@@ -26,6 +26,7 @@ import static com.strobel.core.CollectionUtilities.toList;
  */
 public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void> {
     private static final int JAVA_8 = 52;
+    private static final int JAVA_10 = 54;
 
     private final JavaResolver _resolver;
 
@@ -37,6 +38,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     @Override
     public Void visitInvocationExpression(final InvocationExpression node, final Void data) {
         super.visitInvocationExpression(node, data);
+        writeDelegationTypeArguments(node);
 
         final MethodDefinition method = staticGenericMethod(node);
         final TypeDefinition currentType = context.getCurrentType();
@@ -52,6 +54,78 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         }
 
         return null;
+    }
+
+    /** The chains passed to {@code this(..)} are typed like values assigned to what the constructor declares. */
+    private void writeDelegationTypeArguments(final InvocationExpression node) {
+        if (!(node.getTarget() instanceof ThisReferenceExpression)) {
+            return;
+        }
+
+        final MethodDefinition constructor = invokedMethod(node);
+
+        if (constructor == null || constructor.getParameters().size() != node.getArguments().size()) {
+            return;
+        }
+
+        int i = 0;
+
+        for (final Expression argument : node.getArguments()) {
+            writeChainTypeArguments(argument, constructor.getParameters().get(i++).getParameterType());
+        }
+    }
+
+    /** A member which an anonymous class adds can only be reached through a variable declared with {@code var}. */
+    @Override
+    public Void visitVariableDeclaration(final VariableDeclarationStatement node, final Void data) {
+        super.visitVariableDeclaration(node, data);
+
+        final TypeDefinition currentType = context.getCurrentType();
+
+        if (currentType == null || currentType.getCompilerMajorVersion() < JAVA_10 || node.getVariables().size() != 1) {
+            return null;
+        }
+
+        final VariableInitializer variable = node.getVariables().firstOrNullObject();
+
+        if (variable.getInitializer() instanceof AnonymousObjectCreationExpression &&
+            usesOwnMembers(node.getParent(), variable.getName(), (AnonymousObjectCreationExpression) variable.getInitializer())) {
+
+            node.setType(new SimpleType("var"));
+        }
+
+        return null;
+    }
+
+    private static boolean usesOwnMembers(
+        final AstNode scope,
+        final String name,
+        final AnonymousObjectCreationExpression creation) {
+
+        final TypeDefinition type = creation.getTypeDeclaration().getUserData(Keys.TYPE_DEFINITION);
+
+        return type != null &&
+               any(
+                   scope.getDescendantsAndSelf(),
+                   node -> node instanceof MemberReferenceExpression && isMemberOf((MemberReferenceExpression) node, name, type)
+               );
+    }
+
+    private static boolean isMemberOf(final MemberReferenceExpression access, final String name, final TypeDefinition type) {
+        if (!(access.getTarget() instanceof IdentifierExpression) ||
+            !name.equals(((IdentifierExpression) access.getTarget()).getIdentifier())) {
+
+            return false;
+        }
+
+        Object member = access.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null) {
+            member = access.getParent().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        return member instanceof MemberReference &&
+               type.getInternalName().equals(((MemberReference) member).getDeclaringType().getInternalName());
     }
 
     @Override

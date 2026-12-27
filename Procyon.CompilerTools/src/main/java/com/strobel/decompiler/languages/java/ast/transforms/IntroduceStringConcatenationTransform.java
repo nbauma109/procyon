@@ -78,6 +78,11 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         final MethodReference bootstrapMethod = callSite.getBootstrapMethod();
 
         if ("java/lang/invoke/StringConcatFactory".equals(bootstrapMethod.getDeclaringType().getInternalName())) {
+            // The arguments come after this node, and are not visited once the call which holds them is replaced.
+            for (final Expression argument : toList(arguments)) {
+                argument.acceptVisitor(this, data);
+            }
+
             if ("makeConcat".equals(bootstrapMethod.getName())) {
                 handleIndyConcat(parent, callSite, arguments);
             }

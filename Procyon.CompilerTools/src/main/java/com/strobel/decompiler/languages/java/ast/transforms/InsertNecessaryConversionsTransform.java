@@ -398,22 +398,31 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     @Override
     public Void visitLambdaExpression(final LambdaExpression node, final Void data) {
         super.visitLambdaExpression(node, data);
+        stateInterfaceWherePassedRaw(node);
+        return null;
+    }
 
+    @Override
+    public Void visitMethodGroupExpression(final MethodGroupExpression node, final Void data) {
+        super.visitMethodGroupExpression(node, data);
+        stateInterfaceWherePassedRaw(node);
+        return null;
+    }
+
+    private void stateInterfaceWherePassedRaw(final Expression node) {
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
         final TypeReference required = astBuilder != null && isPassedRaw(node) ? requiredInterface(node) : null;
 
         if (required != null) {
             final AstType castType = astBuilder.convertType(required);
 
-            node.replaceWith(lambda -> new CastExpression(castType, node));
+            node.replaceWith(function -> new CastExpression(castType, node));
         }
-
-        return null;
     }
 
-    /** Tells whether a lambda is stated to be of a raw interface, by its variable or by the receiver it is passed to. */
-    private boolean isPassedRaw(final LambdaExpression lambda) {
-        final AstNode parent = lambda.getParent();
+    /** Tells whether a function is stated to be of a raw interface, by its variable or by the receiver it is passed to. */
+    private boolean isPassedRaw(final Expression function) {
+        final AstNode parent = function.getParent();
 
         if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
             return isWrittenRaw(((VariableDeclarationStatement) parent.getParent()).getType());
@@ -425,14 +434,41 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         final Expression target = ((InvocationExpression) parent).getTarget();
 
-        if (!(target instanceof MemberReferenceExpression) ||
-            !(((MemberReferenceExpression) target).getTarget() instanceof IdentifierExpression)) {
+        return target instanceof MemberReferenceExpression &&
+               isRawValue(((MemberReferenceExpression) target).getTarget()) ||
+               function instanceof MethodGroupExpression && startsChain((InvocationExpression) parent);
+    }
 
+    /**
+     * Tells whether a call of a static generic method is the receiver of another: nothing but its arguments then binds
+     * its variables, which a method reference does not do, as in {@code comparingInt(map::get).reversed()}.
+     */
+    private static boolean startsChain(final InvocationExpression call) {
+        final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        return method != null && method.isStatic() && method.isGenericMethod() &&
+               call.getParent() instanceof MemberReferenceExpression &&
+               call.getParent().getParent() instanceof InvocationExpression;
+    }
+
+    /** Tells whether a variable is raw, or a value is what calls on such a variable hand on. */
+    private boolean isRawValue(final Expression value) {
+        if (value instanceof InvocationExpression) {
+            final Expression target = ((InvocationExpression) value).getTarget();
+
+            if (!(target instanceof MemberReferenceExpression) ||
+                !isRawValue(((MemberReferenceExpression) target).getTarget())) {
+
+                return false;
+            }
+        }
+        else if (!(value instanceof IdentifierExpression)) {
             return false;
         }
 
-        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) target).getTarget());
-        final TypeReference type = receiver != null ? receiver.getType() : null;
+        final ResolveResult result = _resolver.apply(value);
+        final TypeReference type = result != null ? result.getType() : null;
 
         return type != null && (type.isGenericDefinition() || MetadataHelper.isRawType(type));
     }
@@ -441,8 +477,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
      * Returns the parameterization of its interface which a lambda needs for its parameters to have the types its body
      * uses them as, or {@code null} if the raw interface gives them those types.
      */
-    private static TypeReference requiredInterface(final LambdaExpression lambda) {
-        final DynamicCallSite callSite = lambda.getUserData(Keys.DYNAMIC_CALL_SITE);
+    private static TypeReference requiredInterface(final Expression function) {
+        final DynamicCallSite callSite = function.getUserData(Keys.DYNAMIC_CALL_SITE);
 
         if (callSite == null) {
             return null;
