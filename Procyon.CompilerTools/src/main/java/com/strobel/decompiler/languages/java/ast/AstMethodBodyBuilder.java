@@ -3660,7 +3660,8 @@ public class AstMethodBodyBuilder {
     private boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
         // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
         if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance) ||
-            !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
+            !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) ||
+            widensResult((MethodGroupExpression) argument)) {
 
             return false;
         }
@@ -3669,6 +3670,40 @@ public class AstMethodBodyBuilder {
             ((IGenericInstance) parameterType).getTypeArguments(),
             t -> t.isWildcardType() && !t.hasExtendsBound() && !t.hasSuperBound()
         );
+    }
+
+    /**
+     * Tells whether a method reference is taken as a function to a supertype of what the method returns, which only a cast
+     * keeps: {@code (Function<String, Object>) String::length} types what follows by Object.  A generic class which is
+     * constructed gets its type arguments from the target instead.
+     */
+    private static boolean widensResult(final MethodGroupExpression methodGroup) {
+        final DynamicCallSite callSite = methodGroup.getUserData(Keys.DYNAMIC_CALL_SITE);
+        final MethodReference target = (MethodReference) methodGroup.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (callSite == null || target == null ||
+            callSite.getBootstrapArguments().size() < 3 ||
+            !(callSite.getBootstrapArguments().get(2) instanceof IMethodSignature)) {
+
+            return false;
+        }
+
+        if (target.isConstructor()) {
+            final TypeDefinition declaring = target.getDeclaringType().resolve();
+
+            if (declaring != null && declaring.isGenericDefinition()) {
+                return false;
+            }
+        }
+
+        final TypeReference implemented = MetadataHelper.erase(((IMethodSignature) callSite.getBootstrapArguments().get(2)).getReturnType());
+        final TypeReference returned = MetadataHelper.erase(
+            MetadataHelper.getBoxedTypeOrSelf(target.isConstructor() ? target.getDeclaringType() : target.getReturnType())
+        );
+
+        return !implemented.isPrimitive() && !implemented.isVoid() &&
+               !MetadataHelper.isSameType(implemented, returned) &&
+               MetadataHelper.isAssignableFrom(implemented, returned);
     }
 
     /** Tells whether the value of a lambda is another lambda, as in {@code () -> () -> work()}. */
