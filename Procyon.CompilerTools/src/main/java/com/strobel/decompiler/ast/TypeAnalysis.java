@@ -1530,6 +1530,11 @@ public final class TypeAnalysis {
                         }
                     }
 
+                    // javac casts to the erasure of a parameter naming a variable of the called method, which the value binds.
+                    if (code == AstCode.CheckCast && expectedType != null && isUnboundVariable(expectedType)) {
+                        return inferCastForUnboundVariable(expression, (TypeReference) operand, forceInferChildren);
+                    }
+
                     if (expectedType != null) {
                         final TypeReference castType = (TypeReference) operand;
 
@@ -2140,6 +2145,38 @@ public final class TypeAnalysis {
         final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(type.getName());
 
         return inScope != null && MetadataHelper.isSameType(type, inScope);
+    }
+
+    private TypeReference inferCastForUnboundVariable(
+        final Expression expression,
+        final TypeReference castType,
+        final boolean forceInferChildren) {
+
+        final Expression value = expression.getArguments().get(0);
+
+        if (forceInferChildren) {
+            inferTypeForExpression(value, castType);
+        }
+
+        final TypeReference valueType = value.getInferredType();
+
+        return valueType != null && !isUnboundVariable(valueType) && MetadataHelper.isAssignableFrom(castType, valueType)
+               ? valueType
+               : castType;
+    }
+
+    /**
+     * Tells whether a type is a variable, or an array of one, which the code here cannot name: that of a method being
+     * called, which a parameter of the method expects before anything has bound it.
+     */
+    private boolean isUnboundVariable(final TypeReference type) {
+        TypeReference element = type;
+
+        while (element.isArray()) {
+            element = element.getElementType();
+        }
+
+        return element.isGenericParameter() && !isTypeVariableInScope(element);
     }
 
     /** Tells whether a supertype names every type variable of a class, all of which are in scope. */
