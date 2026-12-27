@@ -93,41 +93,62 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
             return;
         }
 
+        final InvocationExpression start = chainStart(value, target.getInternalName());
+
+        if (start != null && startsUnbound(start, typeArguments.size())) {
+            final MemberReferenceExpression access = (MemberReferenceExpression) start.getTarget();
+
+            for (final TypeReference typeArgument : typeArguments) {
+                access.getTypeArguments().add(astBuilder.convertType(typeArgument));
+            }
+        }
+    }
+
+    /**
+     * The static call which a chain of calls building the given class starts with, where each link hands on the variables
+     * of its class as they are.  A value which is that call itself is no chain.
+     */
+    private static InvocationExpression chainStart(final Expression value, final String built) {
         Expression link = value;
-        String built = target.getInternalName();
+        String expected = built;
 
         while (link instanceof InvocationExpression &&
                ((InvocationExpression) link).getTarget() instanceof MemberReferenceExpression) {
 
-            final MemberReferenceExpression access = (MemberReferenceExpression) ((InvocationExpression) link).getTarget();
-            final Object member = link.getUserData(Keys.MEMBER_REFERENCE);
-            final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+            final MethodDefinition method = invokedMethod((InvocationExpression) link);
 
-            if (method == null || !built.equals(method.getReturnType().getInternalName())) {
-                return;
+            if (method == null || !expected.equals(method.getReturnType().getInternalName())) {
+                return null;
             }
 
             if (method.isStatic()) {
-                if (link != value && method.getParameters().isEmpty() && access.getTypeArguments().isEmpty() &&
-                    method.getGenericParameters().size() == typeArguments.size() &&
-                    namesInOrder(method.getReturnType(), method.getGenericParameters())) {
-
-                    for (final TypeReference typeArgument : typeArguments) {
-                        access.getTypeArguments().add(astBuilder.convertType(typeArgument));
-                    }
-                }
-
-                return;
+                return link != value ? (InvocationExpression) link : null;
             }
 
-            // Each link has to hand on the variables of its class as they are.
             if (!namesInOrder(method.getReturnType(), method.getDeclaringType().getGenericParameters())) {
-                return;
+                return null;
             }
 
-            built = method.getDeclaringType().getInternalName();
-            link = access.getTarget();
+            expected = method.getDeclaringType().getInternalName();
+            link = ((MemberReferenceExpression) ((InvocationExpression) link).getTarget()).getTarget();
         }
+
+        return null;
+    }
+
+    /** Tells whether nothing written binds the variables of a static method, which are those of what it returns. */
+    private static boolean startsUnbound(final InvocationExpression start, final int variableCount) {
+        final MethodDefinition method = invokedMethod(start);
+
+        return method != null && method.getParameters().isEmpty() &&
+               ((MemberReferenceExpression) start.getTarget()).getTypeArguments().isEmpty() &&
+               method.getGenericParameters().size() == variableCount &&
+               namesInOrder(method.getReturnType(), method.getGenericParameters());
+    }
+
+    private static MethodDefinition invokedMethod(final InvocationExpression call) {
+        final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
+        return member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
     }
 
     private static boolean namesInOrder(final TypeReference type, final List<GenericParameter> variables) {
