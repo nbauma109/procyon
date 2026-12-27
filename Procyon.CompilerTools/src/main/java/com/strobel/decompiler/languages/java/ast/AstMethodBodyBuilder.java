@@ -3391,7 +3391,9 @@ public class AstMethodBodyBuilder {
                 final AstType writtenType = _astBuilder.convertType(castType, options);
 
                 if (!isRawForMethodVariables(definition, aType, writtenType) &&
-                    !claimsObjectParameters(argument, aType, pType, writtenType) &&
+                    // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
+                    (!_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) ||
+                     !claimsObjectParameters(argument, aType, pType, writtenType)) &&
                     (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
                     // Beside an erased value, only the cast gives the variables a type which that value fits.

@@ -4542,4 +4542,28 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** Without lambdas, only a cast types what an anonymous class passes on. */
+    @Test
+    public void keepsTheCastsWhichTypeAnonymousClassesStandingForLambdas() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface IOBiFunction<T, U, R> { R apply(T t, U u) throws Exception; }\n" +
+            "    interface Op<T> extends IOBiFunction<T, T, T> { }\n" +
+            "    static <T, U, R> R erase(final IOBiFunction<? super T, ? super U, ? extends R> function, final T t, final U u) {\n" +
+            "        try { return function.apply(t, u); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static <T> Optional<T> reduce(final Stream<T> stream, final Op<T> accumulator) {\n" +
+            "        return stream.reduce((t, u) -> erase(accumulator, t, u));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + reduce(Stream.of(\"a\", \"b\"), (a, b) -> a + b).get();\n" +
+            "    }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+    }
 }
