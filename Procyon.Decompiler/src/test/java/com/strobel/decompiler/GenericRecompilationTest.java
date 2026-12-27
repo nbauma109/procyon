@@ -4848,4 +4848,73 @@ public class GenericRecompilationTest extends RoundTripSupport {
             + "}\n",
             "-g");
     }
+
+    /** A compound assignment narrows its result, not its operand. */
+    @Test
+    public void keepsTheTypeOfACompoundAssignmentOperand() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n"
+            + "    private static final double SHRINK = 1.3;\n"
+            + "    static int next(int gap) {\n"
+            + "        gap = (int) (gap / SHRINK);\n"
+            + "        return Math.max(gap, 1);\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        int count = 1;\n"
+            + "        count += next(7) > 0 ? 1 : 0;\n"
+            + "        return \"\" + next(100) + next(7) + count;\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** A long 0 or 1 is not a boolean. */
+    @Test
+    public void keepsLongZeroAndOneAsNumbers() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n"
+            + "    static long bits(final boolean[] src, final int shift) {\n"
+            + "        final long bits = (src[0] ? 1L : 0) << shift;\n"
+            + "        return bits;\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return \"\" + bits(new boolean[] { true }, 40);\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** A jump back into a try block must not be replaced by a copy outside it. */
+    @Test
+    public void keepsRetriedCallsInsideTheirTryBlock() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n"
+            + "    static class Outer {\n"
+            + "        static class Inner { }\n"
+            + "    }\n"
+            + "    static String find(final String name) throws ClassNotFoundException {\n"
+            + "        String next = name;\n"
+            + "        int dot = -1;\n"
+            + "        do {\n"
+            + "            try {\n"
+            + "                return Class.forName(next).getName();\n"
+            + "            } catch (final ClassNotFoundException ex) {\n"
+            + "                dot = next.lastIndexOf('.');\n"
+            + "                if (dot != -1) {\n"
+            + "                    next = next.substring(0, dot) + '$' + next.substring(dot + 1);\n"
+            + "                }\n"
+            + "            }\n"
+            + "        } while (dot != -1);\n"
+            + "        throw new ClassNotFoundException(next);\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        try {\n"
+            + "            return find(\"Sample.Outer.Inner\") + find(\"java.lang.String\");\n"
+            + "        } catch (final ClassNotFoundException e) {\n"
+            + "            return e.getMessage();\n"
+            + "        }\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
 }

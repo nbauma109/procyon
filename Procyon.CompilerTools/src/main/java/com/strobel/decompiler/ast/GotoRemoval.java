@@ -476,7 +476,7 @@ final class GotoRemoval {
 
         if (matchGetArguments(target, code, expressions) &&
             (expressions.isEmpty() ||
-             expressions.size() == 1/* && Inlining.hasNoSideEffect(expressions.get(0))*/)) {
+             expressions.size() == 1 && canCopy(gotoExpression, target, expressions.get(0)))) {
 
             gotoExpression.setCode(code);
             gotoExpression.setOperand(null);
@@ -504,7 +504,8 @@ final class GotoRemoval {
             matchGetArguments(next, code, expressions) &&
             expressions.size() == 1 &&
             matchGetOperand(expressions.get(0), AstCode.Load, v2) &&
-            v2.get() == v.get()) {
+            v2.get() == v.get() &&
+            canCopy(gotoExpression, target, ((Expression) target).getArguments().get(0))) {
 
             gotoExpression.setCode(code);
             gotoExpression.setOperand(null);
@@ -512,6 +513,33 @@ final class GotoRemoval {
             gotoExpression.getArguments().add(((Expression) target).getArguments().get(0).clone());
 
             return true;
+        }
+
+        return false;
+    }
+
+    /** A value which may throw may only be copied to where it is handled as it is where it comes from. */
+    private boolean canCopy(final Expression gotoExpression, final Node target, final Expression value) {
+        if (value.getCode() == AstCode.Load || value.getCode() == AstCode.LdC) {
+            return true;
+        }
+
+        for (final TryCatchBlock tryCatch : getParents(target, TryCatchBlock.class)) {
+            final Block tryBlock = tryCatch.getTryBlock();
+
+            if (isWithin(target, tryBlock) && !isWithin(gotoExpression, tryBlock)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private boolean isWithin(final Node node, final Node container) {
+        for (final Node ancestor : getParents(node)) {
+            if (ancestor == container) {
+                return true;
+            }
         }
 
         return false;

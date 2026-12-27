@@ -915,7 +915,8 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             }
         }
 
-        if (!canCloneTail(tailStatements, labelInfo.name, loopData.continueStatements, _labels)) {
+        if (!canCloneTail(tailStatements, labelInfo.name, loopData.continueStatements, _labels) ||
+            leavesTryBlock(label, loopData.continueStatements)) {
             return false;
         }
 
@@ -940,6 +941,21 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
         }
 
         return true;
+    }
+
+    /** Copies of the statements after a label which is in a try block are only handled alike within that block. */
+    private static boolean leavesTryBlock(final LabelStatement label, final Collection<GotoStatement> jumps) {
+        for (AstNode node = label.getParent(); node != null; node = node.getParent()) {
+            if (node.getRole() == TryCatchStatement.TRY_BLOCK_ROLE) {
+                for (final GotoStatement jump : jumps) {
+                    if (!isAncestorOrSelf(node, jump)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private static boolean canCloneTail(
