@@ -909,7 +909,8 @@ public final class PatternMatching {
                 return (Boolean) operand;
             }
 
-            if (operand instanceof Number && !(operand instanceof Float || operand instanceof Double)) {
+            // The virtual machine computes booleans as ints: a long 0 or 1 is a number.
+            if (operand instanceof Number && !(operand instanceof Float || operand instanceof Double || operand instanceof Long)) {
                 final long longValue = ((Number) operand).longValue();
 
                 if (longValue == 0) {

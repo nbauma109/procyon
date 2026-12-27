@@ -52,6 +52,82 @@ final class GotoRemoval {
         hoistTryEntryLabels(method);
         traverseGraph(method);
         removeGotosCore(method);
+
+        if (inlineLoopExits(method)) {
+            traverseGraph(method);
+            removeGotosCore(method);
+        }
+    }
+
+    /**
+     * Moves code which follows a loop, and which only one jump out of the loop reaches, back to where that jump is.  It
+     * may use variables of the loop, which are out of scope after it.
+     */
+    private static boolean inlineLoopExits(final Block method) {
+        boolean modified = false;
+
+        for (final Block block : method.getSelfAndChildrenRecursive(Block.class)) {
+            final List<Node> body = block.getBody();
+
+            for (int i = 2; i < body.size(); i++) {
+                if (body.get(i - 2) instanceof Loop && body.get(i) instanceof Label && inlineLoopExit(method, body, i)) {
+                    modified = true;
+                }
+            }
+        }
+
+        return modified;
+    }
+
+    private static boolean inlineLoopExit(final Block method, final List<Node> body, final int index) {
+        final Label label = (Label) body.get(index);
+        final StrongBox<Label> after = new StrongBox<>();
+        final List<Node> exit = body.subList(index + 1, body.size());
+
+        if (!matchGetOperand(body.get(index - 1), AstCode.Goto, after) || exit.isEmpty() || countJumpsTo(method, label) != 1 ||
+            any(exit, GotoRemoval::isBoundToItsPlace)) {
+
+            return false;
+        }
+
+        final Node loop = body.get(index - 2);
+
+        for (final Block inner : loop.getSelfAndChildrenRecursive(Block.class)) {
+            final List<Node> statements = inner.getBody();
+
+            for (int i = 0; i < statements.size(); i++) {
+                final Node jump = statements.get(i);
+                final StrongBox<Label> target = new StrongBox<>();
+
+                if (matchGetOperand(jump, AstCode.Goto, target) && target.get() == label && !isProtected(loop, jump)) {
+                    final List<Node> moved = new ArrayList<>(exit);
+
+                    if (!moved.get(moved.size() - 1).isUnconditionalControlFlow()) {
+                        moved.add(new Expression(AstCode.Goto, after.get(), Expression.MYSTERY_OFFSET));
+                    }
+
+                    // The label goes with the code which it marked.
+                    body.subList(index, body.size()).clear();
+                    statements.remove(i);
+                    statements.addAll(i, moved);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** Tells whether a statement means something else elsewhere: it is jumped to, or leaves whatever encloses it. */
+    private static boolean isBoundToItsPlace(final Node node) {
+        return !node.getSelfAndChildrenRecursive(Label.class).isEmpty() ||
+               any(node.getSelfAndChildrenRecursive(Expression.class),
+                   e -> e.getCode() == AstCode.LoopOrSwitchBreak || e.getCode() == AstCode.LoopContinue);
+    }
+
+    private static boolean isProtected(final Node scope, final Node node) {
+        return any(scope.getSelfAndChildrenRecursive(TryCatchBlock.class),
+                   t -> t.getSelfAndChildrenRecursive(Node.class).contains(node));
     }
 
     /**
@@ -76,7 +152,7 @@ final class GotoRemoval {
 
     private static int hoistEntryLabel(final Block method, final List<Node> body, final int index) {
         final TryCatchBlock tryCatch = (TryCatchBlock) body.get(index);
-        final List<Node> tryBody = tryCatch.getTryBlock().getBody();
+        final List<Node> tryBody = entryOf(tryCatch.getTryBlock().getBody());
 
         if (tryBody.isEmpty() || !(tryBody.get(0) instanceof Label)) {
             return 0;
@@ -91,6 +167,17 @@ final class GotoRemoval {
         tryBody.remove(0);
         body.add(index, label);
         return 1;
+    }
+
+    /** Returns the statements which run first: those of a loop without a condition, if a block starts with one. */
+    private static List<Node> entryOf(final List<Node> body) {
+        List<Node> entry = body;
+
+        while (!entry.isEmpty() && entry.get(0) instanceof Loop && ((Loop) entry.get(0)).getCondition() == null) {
+            entry = ((Loop) entry.get(0)).getBody().getBody();
+        }
+
+        return entry;
     }
 
     private static int countJumpsTo(final Node scope, final Label label) {
@@ -389,7 +476,7 @@ final class GotoRemoval {
 
         if (matchGetArguments(target, code, expressions) &&
             (expressions.isEmpty() ||
-             expressions.size() == 1/* && Inlining.hasNoSideEffect(expressions.get(0))*/)) {
+             expressions.size() == 1 && canCopy(gotoExpression, target, expressions.get(0)))) {
 
             gotoExpression.setCode(code);
             gotoExpression.setOperand(null);
@@ -417,7 +504,8 @@ final class GotoRemoval {
             matchGetArguments(next, code, expressions) &&
             expressions.size() == 1 &&
             matchGetOperand(expressions.get(0), AstCode.Load, v2) &&
-            v2.get() == v.get()) {
+            v2.get() == v.get() &&
+            canCopy(gotoExpression, target, ((Expression) target).getArguments().get(0))) {
 
             gotoExpression.setCode(code);
             gotoExpression.setOperand(null);
@@ -425,6 +513,33 @@ final class GotoRemoval {
             gotoExpression.getArguments().add(((Expression) target).getArguments().get(0).clone());
 
             return true;
+        }
+
+        return false;
+    }
+
+    /** A value which may throw may only be copied to where it is handled as it is where it comes from. */
+    private boolean canCopy(final Expression gotoExpression, final Node target, final Expression value) {
+        if (value.getCode() == AstCode.Load || value.getCode() == AstCode.LdC) {
+            return true;
+        }
+
+        for (final TryCatchBlock tryCatch : getParents(target, TryCatchBlock.class)) {
+            final Block tryBlock = tryCatch.getTryBlock();
+
+            if (isWithin(target, tryBlock) && !isWithin(gotoExpression, tryBlock)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private boolean isWithin(final Node node, final Node container) {
+        for (final Node ancestor : getParents(node)) {
+            if (ancestor == container) {
+                return true;
+            }
         }
 
         return false;

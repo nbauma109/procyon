@@ -3288,7 +3288,8 @@ public class AstMethodBodyBuilder {
 
             final boolean castsMethodReference =
                 (argument instanceof MethodGroupExpression || isLambdaWithKnownTarget(argument, parameters.get(i).getParameterType())) &&
-                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression ? (LambdaExpression) argument : null);
+                competesWithFunctionalOverload(method, parameters.get(i).getPosition(), parameters.get(i).getParameterType(), argument instanceof LambdaExpression ? (LambdaExpression) argument : null,
+                                             arguments);
 
             if (castsMethodReference) {
                 // The compiler cannot choose between functional interfaces by a method reference or a lambda alone.
@@ -3393,7 +3394,9 @@ public class AstMethodBodyBuilder {
                 if (!isRawForMethodVariables(definition, aType, writtenType) &&
                     // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
                     (!_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) ||
-                     !claimsObjectParameters(argument, aType, pType, writtenType)) &&
+                     !claimsObjectParameters(argument, aType, pType, writtenType) ||
+                     // Beside an erased value, such as a lambda parameter, the value has to accept objects too.
+                     !(argument instanceof MethodGroupExpression) && isBesideAnObject(argumentTypes, p.getPosition())) &&
                     (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
                     // Beside an erased value, only the cast gives the variables a type which that value fits.
@@ -3586,13 +3589,30 @@ public class AstMethodBodyBuilder {
         final boolean claimsObject = any(typeArguments, AstMethodBodyBuilder::isSuperObjectWildcard);
 
         if (argument instanceof MethodGroupExpression) {
-            return claimsObject || typeArguments.isEmpty();
+            // Neither does a type argument which is itself left raw, which the method need not fit.
+            return claimsObject || typeArguments.isEmpty() || any(typeArguments, AstMethodBodyBuilder::isRawName);
         }
 
         // A value of the parameter's own interface keeps the cast, which is what makes the other arguments fit.
         return claimsObject && argumentType instanceof IGenericInstance &&
                !MetadataHelper.isSameType(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType)) &&
                MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType));
+    }
+
+    private static boolean isBesideAnObject(final Map<Integer, TypeReference> argumentTypes, final int position) {
+        return any(argumentTypes.entrySet(),
+                   e -> e.getKey() != position && BuiltinTypes.Object.isEquivalentTo(e.getValue()));
+    }
+
+    private static boolean isRawName(final AstType type) {
+        if (!(type instanceof SimpleType) || !((SimpleType) type).getTypeArguments().isEmpty()) {
+            return false;
+        }
+
+        final TypeReference reference = type.toTypeReference();
+        final TypeDefinition definition = reference != null ? reference.resolve() : null;
+
+        return definition != null && definition.isGenericType();
     }
 
     private static boolean isSuperObjectWildcard(final AstType type) {
@@ -3838,7 +3858,8 @@ public class AstMethodBodyBuilder {
         final MethodReference method,
         final int position,
         final TypeReference parameterType,
-        final LambdaExpression lambda) {
+        final LambdaExpression lambda,
+        final List<Expression> arguments) {
 
         final TypeDefinition resolved = parameterType.resolve();
 
@@ -3852,7 +3873,8 @@ public class AstMethodBodyBuilder {
                 // The method itself is listed among its overloads, with the type variables of its parameters.
                 if (other.getErasedSignature().equals(method.getErasedSignature()) ||
                     other.getParameters().size() != method.getParameters().size() ||
-                    !isAccessible(other)) {
+                    !isAccessible(other) ||
+                    rejectsAnotherFunction(other, arguments, arguments.get(position))) {
                     return false;
                 }
 
@@ -3870,6 +3892,29 @@ public class AstMethodBodyBuilder {
                         returnsValue(functionalMethod(resolved)) == returnsValue(functionalMethod(resolvedOther)));
             }
         );
+    }
+
+    /** Tells whether an overload cannot take another function of a call, so that no cast is needed to rule it out. */
+    private static boolean rejectsAnotherFunction(
+        final MethodReference other,
+        final List<Expression> arguments,
+        final Expression argument) {
+
+        if (other.getParameters().size() != arguments.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < arguments.size(); i++) {
+            final Expression another = arguments.get(i);
+
+            if (another != argument && (another instanceof LambdaExpression || another instanceof MethodGroupExpression) &&
+                other.getParameters().get(i).getParameterType().isPrimitive()) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The only abstract method of an interface and its superinterfaces, or {@code null} when it has none or several. */

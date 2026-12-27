@@ -269,6 +269,12 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     public Void visitAssignmentExpression(final AssignmentExpression node, final Void data) {
         super.visitAssignmentExpression(node, data);
 
+        // A compound assignment casts its result itself, and a cast on a number which is its operand would change what
+        // it computes: gap /= 1.3 is not gap /= (int) 1.3.
+        if (node.getOperator() != AssignmentOperatorType.ASSIGN && isNumber(node.getRight())) {
+            return null;
+        }
+
         final TypeReference fieldType = declaredTargetType(node.getLeft());
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
 
@@ -280,6 +286,13 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         }
 
         return null;
+    }
+
+    private boolean isNumber(final Expression e) {
+        final ResolveResult result = _resolver.apply(e);
+
+        return result != null && result.getType() != null && result.getType().getSimpleType().isNumeric() &&
+               result.getType().getSimpleType() != JvmType.Boolean;
     }
 
     @Override

@@ -52,4 +52,16 @@ public class UnresolvedMethodArgumentsTest extends RoundTripSupport {
 
         assertTrue(code, code.contains("Lib.choose((Object)\"x\")"));
     }
+
+    /** A class compiled by javac 21 for Java 17 which passes {@code List.of()} where a list of decimals is expected. */
+    @Test
+    public void castsTheResultOfAFactoryWhichIsNotFoundThroughItsRawType() throws Exception {
+        final File copy = new File(folder.newFolder("compiled"), "Sample.class");
+
+        Files.copy(getClass().getResourceAsStream("/class/newerfactory/Sample.class"), copy.toPath());
+
+        final String code = decompile(copy.getAbsolutePath());
+
+        assertTrue(code, code.contains("(List<BigDecimal>)(List)List.of()"));
+    }
 }
