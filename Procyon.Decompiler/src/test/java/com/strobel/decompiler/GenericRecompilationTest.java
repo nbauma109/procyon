@@ -4483,4 +4483,63 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A raw or ? super Object cast types neither a method reference nor a value which has type arguments. */
+    @Test
+    public void writesNoCastToATypeWhichIsNotResolved() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface IOConsumer<T> { void accept(T t) throws Exception; }\n" +
+            "    interface IOFunction<T, R> { R apply(T t) throws Exception; }\n" +
+            "    interface IOBiFunction<T, U, R> { R apply(T t, U u) throws Exception; }\n" +
+            "    static <T> void accept(final IOConsumer<T> consumer, final T t) {\n" +
+            "        try { consumer.accept(t); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static <T, R> R apply(final IOFunction<T, R> function, final T t) {\n" +
+            "        try { return function.apply(t); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static <T, U, R> R erase(final IOBiFunction<? super T, ? super U, ? extends R> function, final T t, final U u) {\n" +
+            "        try { return function.apply(t, u); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    interface IOSpliterator<T> {\n" +
+            "        Spliterator<T> unwrap();\n" +
+            "        default void forEachRemaining(final IOConsumer<? super T> action) throws Exception {\n" +
+            "            unwrap().forEachRemaining(t -> accept((IOConsumer<T>) x -> action.accept(x), t));\n" +
+            "        }\n" +
+            "        default boolean tryAdvance(final IOConsumer<? super T> action) throws Exception {\n" +
+            "            return unwrap().tryAdvance(t -> accept((IOConsumer<T>) x -> action.accept(x), t));\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static final class Unchecked<T> {\n" +
+            "        private final IOSpliterator<T> delegate;\n" +
+            "        Unchecked(final IOSpliterator<T> delegate) { this.delegate = delegate; }\n" +
+            "        void forEachRemaining(final Consumer<? super T> action) {\n" +
+            "            accept(delegate::forEachRemaining, action::accept);\n" +
+            "        }\n" +
+            "        boolean tryAdvance(final Consumer<? super T> action) {\n" +
+            "            return apply(delegate::tryAdvance, action::accept);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    interface Op<T> extends IOBiFunction<T, T, T> { }\n" +
+            "    static <T> Optional<T> reduce(final Stream<T> stream, final Op<T> accumulator) {\n" +
+            "        return stream.reduce((t, u) -> erase(accumulator, t, u));\n" +
+            "    }\n" +
+            "    static <T> T reduce(final Stream<T> stream, final T identity, final Op<T> accumulator) {\n" +
+            "        return stream.reduce(identity, (t, u) -> erase(accumulator, t, u));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final List<String> source = Arrays.asList(\"a\", \"b\", \"c\");\n" +
+            "        final Unchecked<String> u = new Unchecked<>(source::spliterator);\n" +
+            "        final StringBuilder sb = new StringBuilder();\n" +
+            "        u.tryAdvance(sb::append);\n" +
+            "        u.forEachRemaining(sb::append);\n" +
+            "        return sb + reduce(source.stream(), (a, b) -> a + b).get() + reduce(source.stream(), \"-\", (a, b) -> b + a);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

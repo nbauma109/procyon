@@ -3391,7 +3391,7 @@ public class AstMethodBodyBuilder {
                 final AstType writtenType = _astBuilder.convertType(castType, options);
 
                 if (!isRawForMethodVariables(definition, aType, writtenType) &&
-                    !claimsObjectParameters(argument, writtenType) &&
+                    !claimsObjectParameters(argument, aType, pType, writtenType) &&
                     (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
                     // Beside an erased value, only the cast gives the variables a type which that value fits.
@@ -3565,13 +3565,30 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Tells whether a cast of a method reference would say its function takes {@code ? super Object}, which is what is
-     * written for a type that is not resolved: the compiler knows better without it.
+     * Tells whether a cast would say less than the compiler knows without it.  {@code ? super Object} and a raw
+     * interface are what is written for a type which is not resolved: neither types a method reference, nor a value which
+     * already has type arguments of its own.
      */
-    private static boolean claimsObjectParameters(final Expression argument, final AstType written) {
-        return argument instanceof MethodGroupExpression &&
-               written instanceof SimpleType &&
-               any(((SimpleType) written).getTypeArguments(), AstMethodBodyBuilder::isSuperObjectWildcard);
+    private static boolean claimsObjectParameters(
+        final Expression argument,
+        final TypeReference argumentType,
+        final TypeReference parameterType,
+        final AstType written) {
+
+        if (!(written instanceof SimpleType) ||
+            !(parameterType instanceof IGenericInstance || MetadataHelper.isRawType(parameterType))) {
+            return false;
+        }
+
+        final AstNodeCollection<AstType> typeArguments = ((SimpleType) written).getTypeArguments();
+        final boolean claimsObject = any(typeArguments, AstMethodBodyBuilder::isSuperObjectWildcard);
+
+        if (argument instanceof MethodGroupExpression) {
+            return claimsObject || typeArguments.isEmpty();
+        }
+
+        return claimsObject && argumentType instanceof IGenericInstance &&
+               MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType));
     }
 
     private static boolean isSuperObjectWildcard(final AstType type) {
