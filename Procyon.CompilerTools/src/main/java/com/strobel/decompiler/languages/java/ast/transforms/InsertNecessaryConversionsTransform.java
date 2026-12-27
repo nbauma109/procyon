@@ -105,11 +105,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     public Void visitMemberReferenceExpression(final MemberReferenceExpression node, final Void data) {
         super.visitMemberReferenceExpression(node, data);
 
-        MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
-
-        if (member == null && node.getParent() != null && node.getRole() == Roles.TARGET_EXPRESSION) {
-            member = node.getParent().getUserData(Keys.MEMBER_REFERENCE);
-        }
+        final MemberReference member = accessedMember(node);
 
         if (member == null) {
             return null;
@@ -156,6 +152,17 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         addCastForAssignment(astBuilder.convertType(declaringType, NO_IMPORT_OPTIONS), target);
 
         return null;
+    }
+
+    /** The member an access names, which for a call is stated by the invocation around it. */
+    private static MemberReference accessedMember(final MemberReferenceExpression node) {
+        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null && node.getParent() != null && node.getRole() == Roles.TARGET_EXPRESSION) {
+            return node.getParent().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        return member;
     }
 
     /** A lambda or a method reference has no members until a cast says which interface it is. */
