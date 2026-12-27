@@ -4566,4 +4566,40 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g", "--compiler-target", "1.7");
     }
+
+    /** A value computed ahead of a loop stays there where the loop would change it. */
+    @Test
+    public void computesOnceWhatALoopConditionMustNotRecompute() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static int sum;\n" +
+            "    static void write(final byte[] buf, int offs, final int len) {\n" +
+            "        for (final int hi = offs + len; offs < hi;) {\n" +
+            "            sum += buf[offs++];\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static void read(final String text) throws IOException {\n" +
+            "        final StringReader reader = new StringReader(text);\n" +
+            "        int c;\n" +
+            "        while ((c = next(reader)) != -1) {\n" +
+            "            sum += c;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static int next(final Reader reader) throws IOException {\n" +
+            "        return reader.read();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        write(new byte[] { 1, 2, 3, 4, 5 }, 1, 3);\n" +
+            "        try {\n" +
+            "            read(\"ab\");\n" +
+            "        } catch (final IOException e) {\n" +
+            "            throw new RuntimeException(e);\n" +
+            "        }\n" +
+            "        return \"\" + sum;\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
 }

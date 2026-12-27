@@ -285,6 +285,10 @@ final class Inlining {
             n = ((Condition) n).getCondition();
         }
         else if (n instanceof Loop) {
+            if (!isLoopInvariant(inlinedExpression, (Loop) n)) {
+                return false;
+            }
+
             n = ((Loop) n).getCondition();
         }
 
@@ -377,6 +381,37 @@ final class Inlining {
         }
 
         return false;
+    }
+
+    /**
+     * Tells whether a value computed ahead of a loop may move into its condition, which runs before every iteration:
+     * nothing which the loop does can change it.
+     */
+    private static boolean isLoopInvariant(final Expression expression, final Loop loop) {
+        final AstCode code = expression.getCode();
+
+        if (code == AstCode.Load) {
+            final Variable variable = (Variable) expression.getOperand();
+
+            return !any(loop.getSelfAndChildrenRecursive(Expression.class), e -> matchVariableMutation(e, variable));
+        }
+
+        return isRepeatable(code) && all(expression.getArguments(), a -> isLoopInvariant(a, loop));
+    }
+
+    /** Tells whether an operation gives the same value for the same operands, however often it runs. */
+    private static boolean isRepeatable(final AstCode code) {
+        return code.compareTo(AstCode.I2L) >= 0 && code.compareTo(AstCode.I2S) <= 0 ||
+               code.compareTo(AstCode.Add) >= 0 && code.compareTo(AstCode.Xor) <= 0 ||
+               code.compareTo(AstCode.CmpEq) >= 0 && code.compareTo(AstCode.CmpGt) <= 0 ||
+               code == AstCode.LdC ||
+               code == AstCode.AConstNull ||
+               code == AstCode.ArrayLength ||
+               code == AstCode.InstanceOf ||
+               code == AstCode.LogicalNot ||
+               code == AstCode.LogicalAnd ||
+               code == AstCode.LogicalOr ||
+               code == AstCode.TernaryOp;
     }
 
     private static boolean isLambdaCapture(final Expression parent) {
