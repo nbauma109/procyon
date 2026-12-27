@@ -175,7 +175,15 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     public Void visitAssignmentExpression(final AssignmentExpression node, final Void data) {
         super.visitAssignmentExpression(node, data);
 
-        addCastForAssignment(node.getLeft(), node.getRight());
+        final TypeReference fieldType = fieldTypeSeenThroughReceiver(node.getLeft());
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (fieldType != null && astBuilder != null) {
+            addCastForAssignment(astBuilder.convertType(fieldType, NO_IMPORT_OPTIONS), node.getRight());
+        }
+        else {
+            addCastForAssignment(node.getLeft(), node.getRight());
+        }
 
         return null;
     }
@@ -279,6 +287,68 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final TypeReference declared = declaredType((invoked ? value : access).getUserData(Keys.MEMBER_REFERENCE));
 
         return declared != null && declared.isGenericParameter() ? MetadataHelper.erase(declared) : null;
+    }
+
+    /**
+     * The type of a field naming variables of its class, as its parameterized receiver states it: a field declared
+     * {@code Pair<V, K>} on a {@code Pair<V, K>} holds a {@code Pair<K, V>}.  Each variable is replaced once, as the
+     * arguments of the receiver may name the same variables in another order.
+     */
+    private TypeReference fieldTypeSeenThroughReceiver(final Expression left) {
+        if (!(left instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        final Object member = left.getUserData(Keys.MEMBER_REFERENCE);
+        final FieldDefinition field = member instanceof FieldReference ? ((FieldReference) member).resolve() : null;
+
+        if (field == null || field.isStatic() || !(field.getFieldType() instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) left).getTarget());
+        final TypeReference receiverType = receiver != null ? receiver.getType() : null;
+
+        if (!(receiverType instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final List<GenericParameter> variables = field.getDeclaringType().getGenericParameters();
+        final List<TypeReference> bindings = ((IGenericInstance) receiverType).getTypeArguments();
+        final List<TypeReference> declared = ((IGenericInstance) field.getFieldType()).getTypeArguments();
+
+        if (!field.getDeclaringType().getInternalName().equals(receiverType.getInternalName()) ||
+            variables.size() != bindings.size()) {
+
+            return null;
+        }
+
+        final TypeReference[] seen = new TypeReference[declared.size()];
+
+        for (int i = 0; i < seen.length; i++) {
+            final TypeReference argument = declared.get(i);
+            final int index = argument.isGenericParameter() ? indexOfVariable(variables, argument) : -1;
+
+            if (index < 0) {
+                return null;
+            }
+
+            seen[i] = bindings.get(index);
+        }
+
+        final TypeDefinition fieldClass = field.getFieldType().resolve();
+
+        return fieldClass != null ? fieldClass.makeGenericType(seen) : null;
+    }
+
+    private static int indexOfVariable(final List<GenericParameter> variables, final TypeReference variable) {
+        for (int i = 0; i < variables.size(); i++) {
+            if (variables.get(i).getName().equals(variable.getSimpleName())) {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /** The type which the declaration of an instance method or field states for its value. */
