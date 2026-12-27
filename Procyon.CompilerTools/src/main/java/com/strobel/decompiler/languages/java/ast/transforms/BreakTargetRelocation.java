@@ -909,10 +909,8 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             return false;
         }
 
-        for (final GotoStatement gotoStatement : loopData.continueStatements) {
-            if (!(gotoStatement.getParent() instanceof BlockStatement)) {
-                return false;
-            }
+        if (!loopData.continueStatements.stream().allMatch(jump -> jump.getParent() instanceof BlockStatement)) {
+            return false;
         }
 
         if (!canCloneTail(tailStatements, labelInfo.name, loopData.continueStatements, _labels) ||
