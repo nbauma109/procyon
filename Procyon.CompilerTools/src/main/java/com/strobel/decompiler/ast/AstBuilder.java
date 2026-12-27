@@ -4566,10 +4566,23 @@ public final class AstBuilder {
 
             forbiddenNodes.removeAll(handlerInfo.tryNodes);
 
+            // Inside another finally block, the catch clauses of this one have copies of it all the same.
+            forbiddenNodes.removeIf(node -> isInProtectedCatch(node, handlerInfo.handler));
+
             _processedNodes.clear();
 
             processNodes(handlerInfo, first, last, instructionCount, toProcess, forbiddenNodes);
             removeCopiesAtProtectedRangeEnds(handlerInfo, first, last, instructionCount, forbiddenNodes);
+        }
+
+        private boolean isInProtectedCatch(final ControlFlowNode node, final ExceptionHandler finallyHandler) {
+            final Instruction start = node.getStart();
+
+            return start != null &&
+                   any(_exceptionHandlers,
+                       h -> h.isCatch() &&
+                            h.getHandlerBlock().contains(start) &&
+                            h.getTryBlock().equals(finallyHandler.getTryBlock()));
         }
 
         private static final Set<OpCode> SUBROUTINE_CALLS = EnumSet.of(OpCode.JSR, OpCode.JSR_W);
