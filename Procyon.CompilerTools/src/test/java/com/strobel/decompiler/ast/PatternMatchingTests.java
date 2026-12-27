@@ -142,7 +142,9 @@ public class PatternMatchingTests {
         assertEquals(Double.valueOf(1.5d), numeric.get());
         assertFalse(matchNumericConstant(constant("text"), numeric));
         assertEquals(Boolean.TRUE, matchBooleanConstant(constant(1)));
-        assertEquals(Boolean.FALSE, matchBooleanConstant(constant(0L)));
+        assertEquals(Boolean.FALSE, matchBooleanConstant(constant(0)));
+        // A long is never a boolean in bytecode.
+        assertNull(matchBooleanConstant(constant(0L)));
         assertNull(matchBooleanConstant(constant(2)));
         assertNull(matchBooleanConstant(constant(1.0d)));
         assertEquals(Character.valueOf('A'), matchCharacterConstant(constant(65)));
