@@ -3375,6 +3375,7 @@ public class AstMethodBodyBuilder {
                        !mayBeSpreadByVarargs(argument, aType)) &&
                      !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
+                     !isErasedForGenericMethod(definition, argument, pType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
                      !leavesResultUnknown(argument, pType) &&
@@ -3509,6 +3510,18 @@ public class AstMethodBodyBuilder {
         }
 
         return type;
+    }
+
+    /**
+     * Tells whether {@code this} is asked to be erased only because nothing else binds the variables of a generic method:
+     * the arguments beside it are erased, as the parameters of a method holding a lambda body are, and {@code this} is
+     * what gives the variables their names in the source.
+     */
+    private static boolean isErasedForGenericMethod(final MethodDefinition method, final Expression argument, final TypeReference parameterType) {
+        return argument instanceof ThisReferenceExpression &&
+               method != null && method.isGenericMethod() &&
+               parameterType instanceof IGenericInstance &&
+               all(((IGenericInstance) parameterType).getTypeArguments(), BuiltinTypes.Object::isEquivalentTo);
     }
 
     /** Tells whether a type is a type variable, or an array of one. */
