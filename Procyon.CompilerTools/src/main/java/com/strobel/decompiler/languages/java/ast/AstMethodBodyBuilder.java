@@ -3376,6 +3376,7 @@ public class AstMethodBodyBuilder {
                      !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !isErasedForGenericMethod(definition, argument, pType) &&
+                     !isUpcastToErasedVariable(method, definition, p.getPosition(), pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
                      !leavesResultUnknown(argument, pType) &&
@@ -3522,6 +3523,24 @@ public class AstMethodBodyBuilder {
                method != null && method.isGenericMethod() &&
                parameterType instanceof IGenericInstance &&
                all(((IGenericInstance) parameterType).getTypeArguments(), BuiltinTypes.Object::isEquivalentTo);
+    }
+
+    /**
+     * Tells whether an argument would be cast to Object only because that is the erasure of a variable of the invoked
+     * class: the receiver may name a narrower type for it, which an Object cannot be passed as.
+     */
+    private boolean isUpcastToErasedVariable(
+        final MethodReference method,
+        final MethodDefinition definition,
+        final int position,
+        final TypeReference parameterType,
+        final TypeReference argumentType) {
+
+        return definition != null &&
+               argumentType != null && !argumentType.isPrimitive() &&
+               BuiltinTypes.Object.isEquivalentTo(parameterType) &&
+               definition.getParameters().get(position).getParameterType().isGenericParameter() &&
+               !isOverloaded(method);
     }
 
     /** Tells whether a type is a type variable, or an array of one. */
