@@ -295,8 +295,11 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
                    isStaticCall((InvocationExpression) parent);
         }
 
-        return (parent instanceof ReturnStatement || parent instanceof LambdaExpression) &&
-               any(node.getArguments(), InferGenericCallTypesTransform::typesVariables);
+        if (parent instanceof LambdaExpression) {
+            return any(node.getArguments(), InferGenericCallTypesTransform::typesVariables);
+        }
+
+        return parent instanceof ReturnStatement && any(node.getArguments(), a -> isFunction(withoutCasts(a)));
     }
 
     private static boolean typesVariables(final Expression argument) {

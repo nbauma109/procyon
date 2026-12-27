@@ -3587,7 +3587,9 @@ public class AstMethodBodyBuilder {
             return claimsObject || typeArguments.isEmpty();
         }
 
+        // A value of the parameter's own interface keeps the cast, which is what makes the other arguments fit.
         return claimsObject && argumentType instanceof IGenericInstance &&
+               !MetadataHelper.isSameType(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType)) &&
                MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType));
     }
 
