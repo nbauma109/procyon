@@ -83,6 +83,67 @@ public class GotoRemovalTests {
         assertEquals(1, tryCatch.getSelfAndChildrenRecursive(Label.class).size());
     }
 
+    @Test
+    public void keepsAValueWhichMayThrowInItsTryBlock() {
+        final Block direct = new Block(retried(exit, store(), exit, returnValue(sum())), store());
+        final Block stored = new Block(
+            retried(after, store(), after, new Expression(AstCode.Store, variable, 0, sum()), returnValue(load())),
+            store()
+        );
+
+        new GotoRemoval().removeGotos(direct);
+        new GotoRemoval().removeGotos(stored);
+
+        assertEquals(1, count(direct, AstCode.Goto));
+        assertEquals(1, count(stored, AstCode.Goto));
+    }
+
+    @Test
+    public void copiesAReturnWhichCannotThrowOrStaysInItsTryBlock() {
+        final Block loaded = new Block(retried(exit, store(), exit, returnValue(load())), store());
+        final Block within = new Block(protect(store(), sometimes(jump(after)), store(), after, returnValue(sum())));
+
+        new GotoRemoval().removeGotos(loaded);
+        new GotoRemoval().removeGotos(within);
+
+        assertEquals(0, count(loaded, AstCode.Goto));
+        assertEquals(0, count(within, AstCode.Goto));
+    }
+
+    /** A try block with a handler which sometimes jumps back into it. */
+    private TryCatchBlock retried(final Label target, final Node... body) {
+        final TryCatchBlock tryCatch = protect(body);
+        final CatchBlock handler = new CatchBlock();
+
+        handler.getBody().add(sometimes(jump(target)));
+        tryCatch.getCatchBlocks().add(handler);
+        return tryCatch;
+    }
+
+    private static int count(final Node scope, final AstCode code) {
+        int count = 0;
+
+        for (final Expression e : scope.getSelfAndChildrenRecursive(Expression.class)) {
+            if (e.getCode() == code) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private Expression load() {
+        return new Expression(AstCode.Load, variable, 0);
+    }
+
+    private static Expression sum() {
+        return new Expression(AstCode.Add, null, 0, new Expression(AstCode.LdC, 1, 0), new Expression(AstCode.LdC, 2, 0));
+    }
+
+    private static Expression returnValue(final Expression value) {
+        return new Expression(AstCode.Return, null, 0, value);
+    }
+
     private Block around(final Loop loop, final Label label, final Node... exitCode) {
         final Block inner = new Block(loop, jump(after), label);
 
