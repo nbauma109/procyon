@@ -152,6 +152,12 @@ public final class InsertParenthesesVisitor extends DepthFirstAstVisitor<Void, V
     }
 
     @Override
+    public Void visitMethodGroupExpression(final MethodGroupExpression node, final Void data) {
+        parenthesizeIfRequired(node.getTarget(), PRIMARY);
+        return super.visitMethodGroupExpression(node, data);
+    }
+
+    @Override
     public Void visitInvocationExpression(final InvocationExpression node, final Void data) {
         parenthesizeIfRequired(node.getTarget(), PRIMARY);
         return super.visitInvocationExpression(node, data);

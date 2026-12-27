@@ -971,6 +971,13 @@ public final class RedundantCastUtility {
                 return;
             }
 
+            // Only the cast unboxes a reference of another type, whatever the parent expects.
+            if (castTo.isPrimitive() && !operandType.isPrimitive() &&
+                MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(operandType) == operandType) {
+
+                return;
+            }
+
             final TypeReference expectedType = getExpectedTypeByParent(_resolver, cast);
 
             final boolean isCharConversion = (operandType == BuiltinTypes.Character) ^

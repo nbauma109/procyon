@@ -3622,7 +3622,7 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Tells whether casting a constructor reference of a generic class to the parameter type would give the compiler no result type: javac takes
+     * Tells whether casting a method reference to the parameter type would give the compiler no result type: javac takes
      * {@code Function<? super T, ?>} as a function to Object, and what the call collects is then typed by that.
      */
     private boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
@@ -3630,16 +3630,6 @@ public class AstMethodBodyBuilder {
         if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance) ||
             !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
 
-            return false;
-        }
-
-        // The type arguments of a generic class, as in ArrayList::new, come from the target; the result of other references is what the cast tells.
-        final MemberReference referenced = argument.getUserData(Keys.MEMBER_REFERENCE);
-        final TypeDefinition declaring = referenced instanceof MethodReference && ((MethodReference) referenced).isConstructor()
-                                         ? referenced.getDeclaringType().resolve()
-                                         : null;
-
-        if (declaring == null || !declaring.isGenericDefinition()) {
             return false;
         }
 
