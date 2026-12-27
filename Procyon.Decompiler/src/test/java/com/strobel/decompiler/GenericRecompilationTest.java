@@ -4196,4 +4196,51 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g:none");
     }
+
+    /** A field may name a variable of an outer class, and a conditional may choose between functions and others. */
+    @Test
+    public void keepsFieldsOfInnerClassesAndConditionalsChoosingFunctions() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final class Outer<T> {\n" +
+            "        final class Inner<U> {\n" +
+            "            List<T> outers;\n" +
+            "            Map<U, T> both;\n" +
+            "            List<String> fixed;\n" +
+            "        }\n" +
+            "\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        String fill(final Object values, final Object map) {\n" +
+            "            final Inner<Integer> inner = new Inner<>();\n" +
+            "            inner.outers = (List<T>) values;\n" +
+            "            inner.both = (Map<Integer, T>) map;\n" +
+            "            inner.fixed = (List<String>) values;\n" +
+            "            return \"\" + inner.outers + inner.both + inner.fixed;\n" +
+            "        }\n" +
+            "    }\n" +
+            "\n" +
+            "    static List<String> shared;\n" +
+            "\n" +
+            "    static String pick(final boolean first, final boolean second, final Function<String, String> given) {\n" +
+            "        final Function<String, String> nested = first ? (second ? x -> x + 1 : x -> x + 2) : x -> x + 3;\n" +
+            "        final Function<String, String> mixed = first ? given : second ? String::trim : x -> x + 4;\n" +
+            "        final Function<String, String> absent = first ? x -> x + 5 : null;\n" +
+            "        final Function<String, String> present = second ? null : x -> x + 6;\n" +
+            "        return nested.apply(\"a\") + mixed.apply(\"b\")\n" +
+            "            + (absent == null ? \"-\" : absent.apply(\"c\")) + (present == null ? \"-\" : present.apply(\"d\"));\n" +
+            "    }\n" +
+            "\n" +
+            "    @SuppressWarnings(\"unchecked\")\n" +
+            "    public static String run() {\n" +
+            "        final Object values = new ArrayList<>(Arrays.asList(\"v\"));\n" +
+            "        shared = (List<String>) values;\n" +
+            "        return new Outer<String>().fill(values, new HashMap<Integer, String>()) + shared\n" +
+            "            + pick(true, true, x -> x + \"g\") + pick(false, false, null) + pick(false, true, null);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
