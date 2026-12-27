@@ -3,6 +3,7 @@ package com.strobel.decompiler.languages.java.ast.transforms;
 import com.strobel.assembler.metadata.*;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
+import com.strobel.decompiler.languages.java.ast.WildcardType;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
@@ -37,6 +38,8 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     @Override
     public Void visitInvocationExpression(final InvocationExpression node, final Void data) {
         super.visitInvocationExpression(node, data);
+
+        removeCastsForErasedLambdaParameters(node);
         writeDelegationTypeArguments(node);
 
         final MethodDefinition method = staticGenericMethod(node);
@@ -341,6 +344,79 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
                MetadataHelper.isSubType(MetadataHelper.erase(result.getType()), MetadataHelper.erase(definition));
     }
 
+    /**
+     * The parameters of an implicit lambda are typed by its target, though erasure shows them as objects.  A cast which
+     * makes a function accept objects, so that it takes them, then states types which the call cannot infer.
+     */
+    private static void removeCastsForErasedLambdaParameters(final InvocationExpression node) {
+        if (!(node.getParent() instanceof LambdaExpression) || !(node.getParent().getParent() instanceof InvocationExpression) ||
+            !isStaticCall(node) || isCalledOnRawValue((InvocationExpression) node.getParent().getParent())) {
+
+            return;
+        }
+
+        final LambdaExpression lambda = (LambdaExpression) node.getParent();
+
+        if (!any(node.getArguments(), a -> isParameterOf(lambda, a))) {
+            return;
+        }
+
+        for (final Expression argument : toList(node.getArguments())) {
+            if (argument instanceof CastExpression && acceptsOnlyObjects(((CastExpression) argument).getType()) &&
+                withoutCasts(argument) instanceof IdentifierExpression) {
+
+                final Expression value = withoutCasts(argument);
+
+                value.remove();
+                argument.replaceWith(value);
+            }
+        }
+    }
+
+    /** The lambdas of a call on a value cast to a raw type take objects. */
+    private static boolean isCalledOnRawValue(final InvocationExpression node) {
+        if (!(node.getTarget() instanceof MemberReferenceExpression)) {
+            return false;
+        }
+
+        Expression receiver = ((MemberReferenceExpression) node.getTarget()).getTarget();
+
+        while (receiver instanceof ParenthesizedExpression) {
+            receiver = ((ParenthesizedExpression) receiver).getExpression();
+        }
+
+        if (!(receiver instanceof CastExpression) || !(((CastExpression) receiver).getType() instanceof SimpleType)) {
+            return false;
+        }
+
+        return ((SimpleType) ((CastExpression) receiver).getType()).getTypeArguments().isEmpty();
+    }
+
+    /** Tells whether each type argument is {@code ? super Object} or {@code ?}, some of them the former. */
+    private static boolean acceptsOnlyObjects(final AstType type) {
+        if (!(type instanceof SimpleType)) {
+            return false;
+        }
+
+        boolean objects = false;
+
+        for (final AstType argument : ((SimpleType) type).getTypeArguments()) {
+            if (!(argument instanceof WildcardType) || !((WildcardType) argument).getExtendsBounds().isEmpty()) {
+                return false;
+            }
+
+            for (final AstType bound : ((WildcardType) argument).getSuperBounds()) {
+                if (bound.toTypeReference() == null || !BuiltinTypes.Object.isEquivalentTo(bound.toTypeReference())) {
+                    return false;
+                }
+
+                objects = true;
+            }
+        }
+
+        return objects;
+    }
+
     private static boolean isStaticCall(final InvocationExpression node) {
         final Object member = node.getUserData(Keys.MEMBER_REFERENCE);
         final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
@@ -599,6 +675,81 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     /** Type arguments can only be written on a call which is qualified. */
+    /**
+     * A generic call which takes nothing gives a type of objects under a cast, which cannot then be cast to other type
+     * arguments: {@code (List<String>) List.of()} is {@code List.<String>of()}.
+     */
+    @Override
+    public Void visitCastExpression(final CastExpression node, final Void data) {
+        super.visitCastExpression(node, data);
+
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+        final Expression value = node.getExpression();
+
+        if (astBuilder == null || !(value instanceof InvocationExpression) ||
+            !((InvocationExpression) value).getArguments().isEmpty()) {
+
+            return null;
+        }
+
+        final Expression target = ((InvocationExpression) value).getTarget();
+        final MethodDefinition method = invokedMethod((InvocationExpression) value);
+        final TypeReference castType = node.getType().toTypeReference();
+
+        if (method == null) {
+            castThroughRawType(astBuilder, node, (InvocationExpression) value);
+            return null;
+        }
+
+        if (!method.isStatic() || method.getGenericParameters().size() != 1 ||
+            !(castType instanceof IGenericInstance) || !(method.getReturnType() instanceof IGenericInstance) ||
+            !MetadataHelper.isSameType(MetadataHelper.erase(castType), MetadataHelper.erase(method.getReturnType())) ||
+            !(target instanceof MemberReferenceExpression) ||
+            !((MemberReferenceExpression) target).getTypeArguments().isEmpty()) {
+
+            return null;
+        }
+
+        final List<TypeReference> returned = ((IGenericInstance) method.getReturnType()).getTypeArguments();
+        final List<TypeReference> stated = ((IGenericInstance) castType).getTypeArguments();
+
+        if (returned.size() != 1 || stated.size() != 1 || !returned.get(0).isGenericParameter() ||
+            stated.get(0).isWildcardType() || BuiltinTypes.Object.isEquivalentTo(stated.get(0)) ||
+            ((GenericParameter) method.getGenericParameters().get(0)).hasExtendsBound()) {
+
+            return null;
+        }
+
+        final MemberReferenceExpression access = (MemberReferenceExpression) target;
+
+        qualify(astBuilder, access, method, ((InvocationExpression) value).getOffset());
+        access.getTypeArguments().add(astBuilder.convertType(stated.get(0)));
+        value.remove();
+        node.replaceWith(value);
+        return null;
+    }
+
+    /** A method newer than the runtime, such as {@code List.of()}, does not say what its type variables are. */
+    private static void castThroughRawType(final AstBuilder astBuilder, final CastExpression cast, final InvocationExpression call) {
+        final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
+        final TypeReference castType = cast.getType().toTypeReference();
+
+        if (!(member instanceof MethodReference) || !(call.getTarget() instanceof MemberReferenceExpression) ||
+            !(((MemberReferenceExpression) call.getTarget()).getTarget() instanceof TypeReferenceExpression) ||
+            !(castType instanceof IGenericInstance) ||
+            !any(((IGenericInstance) castType).getTypeArguments(),
+                 t -> !t.isWildcardType() && !BuiltinTypes.Object.isEquivalentTo(t)) ||
+            !MetadataHelper.isSameType(MetadataHelper.erase(castType),
+                                       MetadataHelper.erase(((MethodReference) member).getReturnType()))) {
+
+            return;
+        }
+
+        final AstType rawType = astBuilder.convertType(MetadataHelper.erase(castType));
+
+        call.replaceWith(input -> new CastExpression(rawType, call));
+    }
+
     private static void qualify(
         final AstBuilder astBuilder,
         final MemberReferenceExpression access,
