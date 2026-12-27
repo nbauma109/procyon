@@ -4657,4 +4657,195 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** The parameters of an implicit lambda are typed by its target, whatever erasure shows. */
+    @Test
+    public void leavesOutTheCastsWhichErasedLambdaParametersSeemToNeed() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.stream.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface IOBiFunction<T, U, R> { R apply(T t, U u) throws Exception; }\n"
+            + "    interface IOBinaryOperator<T> extends IOBiFunction<T, T, T> { }\n"
+            + "    static <T, U, R> R apply(final IOBiFunction<? super T, ? super U, ? extends R> f, final T t, final U u) {\n"
+            + "        try { return f.apply(t, u); } catch (final Exception e) { throw new RuntimeException(e); }\n"
+            + "    }\n"
+            + "    static abstract class Base<S> {\n"
+            + "        abstract S unwrap();\n"
+            + "    }\n"
+            + "    static final class Wrapper<T> extends Base<Stream<T>> {\n"
+            + "        Stream<T> unwrap() { return (Stream<T>) Stream.of(\"a\", \"b\"); }\n"
+            + "        <U> U reduce(final U identity, final IOBiFunction<U, ? super T, U> accumulator, final IOBinaryOperator<U> combiner) {\n"
+            + "            return unwrap().reduce(identity, (t, u) -> apply(accumulator, t, u), (t, u) -> apply(combiner, t, u));\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return new Wrapper<String>().reduce(\"\", (a, b) -> a + b, (a, b) -> a + b);\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** The lambdas of a call on a raw value take objects, which each function they call has to accept. */
+    @Test
+    public void castsEachFunctionWhichTakesTheParametersOfALambdaOnARawValue() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.stream.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface IOBiFunction<T, U, R> { R apply(T t, U u) throws Exception; }\n"
+            + "    interface IOBinaryOperator<T> extends IOBiFunction<T, T, T> { }\n"
+            + "    static <T, U, R> R apply(final IOBiFunction<? super T, ? super U, ? extends R> f, final T t, final U u) {\n"
+            + "        try { return f.apply(t, u); } catch (final Exception e) { throw new RuntimeException(e); }\n"
+            + "    }\n"
+            + "    interface Base<S> { S unwrap(); }\n"
+            + "    interface Wrapper<T> extends Base<Stream<T>> {\n"
+            + "        default <U> U reduce(final U identity, final IOBiFunction<U, ? super T, U> accumulator, final IOBinaryOperator<U> combiner) {\n"
+            + "            return unwrap().reduce(identity, (t, u) -> apply(accumulator, t, u), (t, u) -> apply(combiner, t, u));\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final Wrapper<String> w = () -> Stream.of(\"a\", \"b\");\n"
+            + "        return w.reduce(\"\", (a, b) -> a + b, (a, b) -> a + b);\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** An overload which another function rules out needs no cast. */
+    @Test
+    public void writesNoCastWithARawTypeArgumentOverAMethodReference() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface IOConsumer<T> { void accept(T t) throws Exception; }\n"
+            + "    interface Spliterating<T> { void forEachRemaining(IOConsumer<? super T> action) throws Exception; }\n"
+            + "    interface IOIntConsumer { void accept(int i) throws Exception; }\n"
+            + "    static void accept(final IOIntConsumer consumer, final int i) { }\n"
+            + "    static <T> void accept(final IOConsumer<T> consumer, final T t) {\n"
+            + "        try { consumer.accept(t); } catch (final Exception e) { throw new RuntimeException(e); }\n"
+            + "    }\n"
+            + "    static final class Unchecked<T> {\n"
+            + "        final Spliterating<T> delegate;\n"
+            + "        Unchecked(final Spliterating<T> delegate) { this.delegate = delegate; }\n"
+            + "        void forEachRemaining(final Consumer<? super T> action) {\n"
+            + "            accept(delegate::forEachRemaining, action::accept);\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final StringBuilder b = new StringBuilder();\n"
+            + "        new Unchecked<String>(a -> a.accept(\"x\")).forEachRemaining(b::append);\n"
+            + "        return b.toString();\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** A jump from before a try block to the loop which starts it goes where control goes anyway. */
+    @Test
+    public void dropsAJumpIntoALoopWhichStartsATryBlock() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static String find(final BufferedReader reader, final boolean finished) {\n"
+            + "        if (finished) {\n"
+            + "            return \"done\";\n"
+            + "        }\n"
+            + "        try {\n"
+            + "            while (true) {\n"
+            + "                final String line = reader.readLine();\n"
+            + "                if (line == null) {\n"
+            + "                    return \"none\";\n"
+            + "                }\n"
+            + "                if (line.startsWith(\"x\")) {\n"
+            + "                    return line;\n"
+            + "                }\n"
+            + "            }\n"
+            + "        } catch (final IOException e) {\n"
+            + "            throw new IllegalStateException(e);\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return find(new BufferedReader(new StringReader(\"a\\nxb\")), false);\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** What runs on the way out of a loop may use its variables. */
+    @Test
+    public void keepsCodeWhichLeavesALoopWithinTheScopeOfItsVariables() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n"
+            + "    static int parse(final String word) {\n"
+            + "        return Integer.parseInt(word);\n"
+            + "    }\n"
+            + "    static String find(final String[][] groups) {\n"
+            + "        final StringBuilder all = new StringBuilder();\n"
+            + "        for (final String[] words : groups) {\n"
+            + "            String found = null;\n"
+            + "            try {\n"
+            + "                parse(words[0]);\n"
+            + "            } catch (final NumberFormatException e) {\n"
+            + "                for (final String word : words) {\n"
+            + "                    if (word.length() > 1) {\n"
+            + "                        boolean upper = true;\n"
+            + "                        for (int i = 0; i < word.length(); ++i) {\n"
+            + "                            if (!Character.isUpperCase(word.charAt(i))) {\n"
+            + "                                upper = false;\n"
+            + "                                break;\n"
+            + "                            }\n"
+            + "                        }\n"
+            + "                        if (upper) {\n"
+            + "                            found = word;\n"
+            + "                            break;\n"
+            + "                        }\n"
+            + "                    }\n"
+            + "                }\n"
+            + "            }\n"
+            + "            if (found != null) {\n"
+            + "                all.append(found);\n"
+            + "            }\n"
+            + "        }\n"
+            + "        return all.toString();\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return find(new String[][] { { \"a\", \"Bb\", \"CD\" }, { \"1\" }, { \"x\", \"EF\" } });\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** An argument of a type which names a variable says what the variable of the class is. */
+    @Test
+    public void bindsClassVariablesFromTheDeclaredTypesOfConstructorArguments() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Transformer<I, O> { O transform(I input); }\n"
+            + "    static final class Transforming<I, O> implements Comparator<I> {\n"
+            + "        private final Transformer<? super I, ? extends O> transformer;\n"
+            + "        private final Comparator<O> decorated;\n"
+            + "        Transforming(final Transformer<? super I, ? extends O> transformer, final Comparator<O> decorated) {\n"
+            + "            this.transformer = transformer;\n"
+            + "            this.decorated = decorated;\n"
+            + "        }\n"
+            + "        public int compare(final I a, final I b) {\n"
+            + "            return decorated.compare(transformer.transform(a), transformer.transform(b));\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static <I, O> Comparator<I> transformed(final Comparator<O> comparator, final Transformer<? super I, ? extends O> transformer) {\n"
+            + "        return new Transforming<I, O>(transformer, comparator);\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final Comparator<String> order = Sample.<String, Integer>transformed(Comparator.<Integer>naturalOrder(), String::length);\n"
+            + "        return \"\" + order.compare(\"a\", \"bb\");\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
 }

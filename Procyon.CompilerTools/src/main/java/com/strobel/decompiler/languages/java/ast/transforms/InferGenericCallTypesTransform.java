@@ -39,7 +39,9 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     public Void visitInvocationExpression(final InvocationExpression node, final Void data) {
         super.visitInvocationExpression(node, data);
 
-        removeCastsForErasedLambdaParameters(node);
+        if (context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
+            removeCastsForErasedLambdaParameters(node);
+        }
         writeDelegationTypeArguments(node);
 
         final MethodDefinition method = staticGenericMethod(node);

@@ -1980,6 +1980,8 @@ public final class TypeAnalysis {
             if (bound != null) {
                 inferredType = bound;
             }
+
+            inferredType = boundByDeclaredTypes(inferredType, type, constructor, arguments);
         }
 
         final Map<TypeReference, TypeReference> mappings;
@@ -2126,6 +2128,128 @@ public final class TypeAnalysis {
         }
 
         return derived && !ArrayUtilities.contains(bindings, null) ? definition.makeGenericType(bindings) : null;
+    }
+
+    /**
+     * Binds the variables of a class to the type variables which the declared types of the arguments of its
+     * constructor name: a {@code Comparator<O>} passed as a {@code Comparator<T>} makes {@code T} be {@code O}.
+     */
+    private TypeReference boundByDeclaredTypes(
+        final TypeReference inferred,
+        final TypeReference definition,
+        final MethodReference constructor,
+        final List<Expression> arguments) {
+
+        final List<GenericParameter> variables = definition.getGenericParameters();
+        final List<TypeReference> current = inferred instanceof IGenericInstance
+                                            ? ((IGenericInstance) inferred).getTypeArguments()
+                                            : Collections.<TypeReference>emptyList();
+        final TypeReference[] bindings = new TypeReference[variables.size()];
+        final List<ParameterDefinition> parameters = constructor.getParameters();
+
+        for (int i = 0; i < bindings.length && i < current.size(); i++) {
+            bindings[i] = current.get(i);
+        }
+
+        boolean changed = false;
+
+        for (int i = 0; i < arguments.size() && i < parameters.size(); i++) {
+            changed |= bindDeclaredType(bindings, variables, (TypeDefinition) definition.resolve(), parameters.get(i).getParameterType(), arguments.get(i));
+        }
+
+        if (!changed) {
+            return inferred;
+        }
+
+        for (int i = 0; i < bindings.length; i++) {
+            if (bindings[i] == null) {
+                bindings[i] = BuiltinTypes.Object;
+            }
+        }
+
+        return definition.makeGenericType(bindings);
+    }
+
+    private boolean bindDeclaredType(
+        final TypeReference[] bindings,
+        final List<GenericParameter> variables,
+        final TypeDefinition definition,
+        final TypeReference parameterType,
+        final Expression argument) {
+
+        if (!(parameterType instanceof IGenericInstance) || !match(argument, AstCode.Load) || definition == null) {
+            return false;
+        }
+
+        final TypeReference declared = ((Variable) argument.getOperand()).getType();
+        final TypeReference seen = declared != null ? MetadataHelper.asSuper(parameterType, declared) : null;
+
+        if (!(seen instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> wanted = ((IGenericInstance) parameterType).getTypeArguments();
+        final List<TypeReference> actual = ((IGenericInstance) seen).getTypeArguments();
+        boolean changed = false;
+
+        for (int i = 0; i < wanted.size() && i < actual.size(); i++) {
+            final boolean exact = !wanted.get(i).isWildcardType();
+            final int index = indexOfVariable(variables, withoutWildcard(wanted.get(i)));
+            final TypeReference value = withoutWildcard(actual.get(i));
+
+            if (index < 0 || !isInScope(value) ||
+                // A variable which is already bound to a variable was bound by what the value is used as.
+                bindings[index] != null && bindings[index].isGenericParameter() ||
+                // An exact argument leaves no choice.  Otherwise, only a variable which no supertype names is free.
+                !exact && (bindings[index] != null && !BuiltinTypes.Object.isEquivalentTo(bindings[index]) ||
+                           isNamedBySupertype(definition, variables.get(index).getName()))) {
+
+                continue;
+            }
+
+            if (bindings[index] == null || !MetadataHelper.isSameType(bindings[index], value)) {
+                bindings[index] = value;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private static TypeReference withoutWildcard(final TypeReference type) {
+        if (!type.isWildcardType()) {
+            return type;
+        }
+
+        if (type.hasSuperBound()) {
+            return type.getSuperBound();
+        }
+
+        return type.hasExtendsBound() ? type.getExtendsBound() : type;
+    }
+
+    private boolean isInScope(final TypeReference type) {
+        if (!type.isGenericParameter() || _context.getCurrentMethod() == null) {
+            return false;
+        }
+
+        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(type.getSimpleName());
+
+        return inScope != null && MetadataHelper.isSameType(type, inScope);
+    }
+
+    private static boolean isNamedBySupertype(final TypeDefinition definition, final String name) {
+        return definition.getBaseType() != null && mentionsVariable(definition.getBaseType(), name) ||
+               any(definition.getExplicitInterfaces(), t -> mentionsVariable(t, name));
+    }
+
+    private static boolean mentionsVariable(final TypeReference type, final String name) {
+        if (type.isGenericParameter()) {
+            return type.getSimpleName().equals(name);
+        }
+
+        return type instanceof IGenericInstance &&
+               any(((IGenericInstance) type).getTypeArguments(), t -> mentionsVariable(withoutWildcard(t), name));
     }
 
     private static void bindClassLiteral(
