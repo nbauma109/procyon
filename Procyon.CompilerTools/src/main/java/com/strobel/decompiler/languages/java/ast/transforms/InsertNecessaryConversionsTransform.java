@@ -631,7 +631,8 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
     private boolean isUnnameableInStaticContext(final TypeReference type) {
         final MethodDefinition method = context.getCurrentMethod();
 
-        return method != null && method.isStatic() && !method.isSynthetic() && type.isGenericParameter() &&
+        // A lambda body is static without the code it came from being so.
+        return method != null && method.isStatic() && !method.getName().startsWith("lambda$") && type.isGenericParameter() &&
                type instanceof GenericParameter && ((GenericParameter) type).getOwner() instanceof TypeReference;
     }
 

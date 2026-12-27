@@ -4174,4 +4174,26 @@ public class GenericRecompilationTest extends RoundTripSupport {
 
         assertEquals(code, run(classes), run(compile("ecjvariables-recompiled", "-g", code)));
     }
+
+    /** Without debug information a map has no type arguments, and a cast to wildcards would bind captures. */
+    @Test
+    public void passesARawValueToAGenericMethodAsItIs() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final Map<Integer, String> CODES;\n" +
+            "    static {\n" +
+            "        final Map<Integer, String> map = new HashMap<>();\n" +
+            "        for (final String s : new String[] { \"a\", \"bb\" }) {\n" +
+            "            map.put(s.length(), s);\n" +
+            "        }\n" +
+            "        CODES = Collections.unmodifiableMap(map);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return CODES.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
 }

@@ -3377,6 +3377,7 @@ public class AstMethodBodyBuilder {
                      !isTypedByTarget(method, argument, pType, aType) &&
                      !isErasedForGenericMethod(definition, argument, pType) &&
                      !isUpcastToErasedVariable(method, definition, p.getPosition(), pType, aType) &&
+                     !isRawForMethodVariables(definition, p.getPosition(), aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
                      !leavesResultUnknown(argument, pType) &&
@@ -3541,6 +3542,23 @@ public class AstMethodBodyBuilder {
                BuiltinTypes.Object.isEquivalentTo(parameterType) &&
                definition.getParameters().get(position).getParameterType().isGenericParameter() &&
                !isOverloaded(method);
+    }
+
+    /**
+     * Tells whether a raw value is passed where a generic method takes its own variables: a cast could only write
+     * wildcards there, which bind the variables to captures, while the raw value converts unchecked.
+     */
+    private static boolean isRawForMethodVariables(final MethodDefinition definition, final int position, final TypeReference argumentType) {
+        if (definition == null || !definition.isGenericMethod() || argumentType == null ||
+            !MetadataHelper.isRawType(argumentType)) {
+
+            return false;
+        }
+
+        final TypeReference declared = definition.getParameters().get(position).getParameterType();
+
+        return declared instanceof IGenericInstance &&
+               any(((IGenericInstance) declared).getTypeArguments(), TypeReference::isWildcardType);
     }
 
     /** Tells whether a type is a type variable, or an array of one. */
