@@ -172,6 +172,8 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         if (start != null && startsUnbound(start, typeArguments.size())) {
             final MemberReferenceExpression access = (MemberReferenceExpression) start.getTarget();
 
+            qualify(astBuilder, access, invokedMethod(start), start.getOffset());
+
             for (final TypeReference typeArgument : typeArguments) {
                 access.getTypeArguments().add(astBuilder.convertType(typeArgument));
             }
@@ -544,17 +546,26 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
         final MemberReferenceExpression access = (MemberReferenceExpression) target;
 
-        // Type arguments can only be written on a call which is qualified.
+        qualify(astBuilder, access, method, node.getOffset());
+
+        for (final TypeReference type : typeArguments) {
+            access.getTypeArguments().add(astBuilder.convertType(type));
+        }
+    }
+
+    /** Type arguments can only be written on a call which is qualified. */
+    private static void qualify(
+        final AstBuilder astBuilder,
+        final MemberReferenceExpression access,
+        final MethodDefinition method,
+        final int offset) {
+
         if (access.getTarget().isNull()) {
             final ConvertTypeOptions options = new ConvertTypeOptions();
 
             options.setIncludeTypeArguments(false);
             options.setIncludeTypeParameterDefinitions(false);
-            access.setTarget(new TypeReferenceExpression(node.getOffset(), astBuilder.convertType(method.getDeclaringType(), options)));
-        }
-
-        for (final TypeReference type : typeArguments) {
-            access.getTypeArguments().add(astBuilder.convertType(type));
+            access.setTarget(new TypeReferenceExpression(offset, astBuilder.convertType(method.getDeclaringType(), options)));
         }
     }
 
