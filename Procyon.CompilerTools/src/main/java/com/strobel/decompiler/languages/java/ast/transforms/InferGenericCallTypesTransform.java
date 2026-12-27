@@ -122,7 +122,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
             }
 
             if (method.isStatic()) {
-                return link != value ? (InvocationExpression) link : null;
+                return link == value ? null : (InvocationExpression) link;
             }
 
             if (!namesInOrder(method.getReturnType(), method.getDeclaringType().getGenericParameters())) {
