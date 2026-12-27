@@ -3368,6 +3368,7 @@ public class AstMethodBodyBuilder {
             }
             else if (!ambiguous &&
                      !takesDescriptorTypes &&
+                     !pType.isWildcardType() &&
                      !(constructsThroughAccessor && isOfTypeVariable(aType)) &&
                      !rawArguments.contains(i) &&
                      isCastRequired(pType, aType, true) &&
@@ -3390,6 +3391,9 @@ public class AstMethodBodyBuilder {
                 final AstType writtenType = _astBuilder.convertType(castType, options);
 
                 if (!isRawForMethodVariables(definition, aType, writtenType) &&
+                    // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
+                    (!_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) ||
+                     !claimsObjectParameters(argument, aType, pType, writtenType)) &&
                     (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
                     // Beside an erased value, only the cast gives the variables a type which that value fits.
@@ -3560,6 +3564,46 @@ public class AstMethodBodyBuilder {
 
         return !typeArguments.isEmpty() &&
                all(typeArguments, AstMethodBodyBuilder::isUnboundedWildcard);
+    }
+
+    /**
+     * Tells whether a cast would say less than the compiler knows without it.  {@code ? super Object} and a raw
+     * interface are what is written for a type which is not resolved: neither types a method reference, nor a value which
+     * already has type arguments of its own.
+     */
+    private static boolean claimsObjectParameters(
+        final Expression argument,
+        final TypeReference argumentType,
+        final TypeReference parameterType,
+        final AstType written) {
+
+        if (!(written instanceof SimpleType) ||
+            !(parameterType instanceof IGenericInstance || MetadataHelper.isRawType(parameterType))) {
+            return false;
+        }
+
+        final AstNodeCollection<AstType> typeArguments = ((SimpleType) written).getTypeArguments();
+        final boolean claimsObject = any(typeArguments, AstMethodBodyBuilder::isSuperObjectWildcard);
+
+        if (argument instanceof MethodGroupExpression) {
+            return claimsObject || typeArguments.isEmpty();
+        }
+
+        // A value of the parameter's own interface keeps the cast, which is what makes the other arguments fit.
+        return claimsObject && argumentType instanceof IGenericInstance &&
+               !MetadataHelper.isSameType(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType)) &&
+               MetadataHelper.isAssignableFrom(MetadataHelper.erase(parameterType), MetadataHelper.erase(argumentType));
+    }
+
+    private static boolean isSuperObjectWildcard(final AstType type) {
+        if (!(type instanceof WildcardType)) {
+            return false;
+        }
+
+        return any(
+            ((WildcardType) type).getSuperBounds(),
+            bound -> bound.toTypeReference() != null && BuiltinTypes.Object.isEquivalentTo(bound.toTypeReference())
+        );
     }
 
     private static boolean isUnboundedWildcard(final AstType type) {
@@ -3981,22 +4025,15 @@ public class AstMethodBodyBuilder {
         // The arguments may not cover the leading parameters, such as the enclosing instance of an inner class.
         final Expression value = withoutCast(arguments.get(position));
 
-        if (!(value instanceof InvocationExpression) || method == null) {
+        if (!(value instanceof InvocationExpression || value instanceof NullReferenceExpression) || method == null) {
             return false;
         }
 
         final TypeReference parameterType = method.getParameters().get(position + offset).getParameterType();
-        final MemberReference invoked = value.getUserData(Keys.MEMBER_REFERENCE);
 
-        if (parameterType.isPrimitive() || parameterType.containsGenericParameters() ||
-            !(invoked instanceof MethodReference) || !isOverloaded(method)) {
+        if (parameterType.isPrimitive() || parameterType.containsGenericParameters() || !isOverloaded(method) ||
+            value instanceof InvocationExpression && !isTypedByFunctionsOnly((InvocationExpression) value)) {
 
-            return false;
-        }
-
-        final MethodDefinition definition = ((MethodReference) invoked).resolve();
-
-        if (definition == null || !isTypedByFunctionsOnly(definition, (InvocationExpression) value)) {
             return false;
         }
 
@@ -4014,6 +4051,13 @@ public class AstMethodBodyBuilder {
         );
     }
 
+    private static boolean isTypedByFunctionsOnly(final InvocationExpression value) {
+        final Object invoked = value.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition definition = invoked instanceof MethodReference ? ((MethodReference) invoked).resolve() : null;
+
+        return definition != null && isTypedByFunctionsOnly(definition, value);
+    }
+
     /**
      * Names the type argument of a generic result passed to an ambiguous call as a final class, which
      * is then the only type the result may have.  Unlike a cast, it also types the lambdas of the
@@ -4023,6 +4067,11 @@ public class AstMethodBodyBuilder {
      */
     private boolean specifyTypeArgument(final Expression argument, final TypeReference type) {
         final Expression value = withoutCast(argument);
+
+        if (!(value instanceof InvocationExpression)) {
+            return false;
+        }
+
         final Expression target = ((InvocationExpression) value).getTarget();
         final MethodReference invoked = (MethodReference) value.getUserData(Keys.MEMBER_REFERENCE);
         final MethodDefinition definition = invoked != null ? invoked.resolve() : null;

@@ -19,6 +19,7 @@ package com.strobel.decompiler.ast;
 import com.strobel.assembler.ir.attributes.AttributeNames;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.*;
+import com.strobel.core.ArrayUtilities;
 import com.strobel.core.CollectionUtilities;
 import com.strobel.core.Predicate;
 import com.strobel.core.StringComparison;
@@ -1972,6 +1973,15 @@ public final class TypeAnalysis {
             inferredType = type;
         }
 
+        if (type.isGenericDefinition()) {
+            // What a class literal says of the variables holds whatever the value is expected to be.
+            final TypeReference bound = boundByClassLiterals(type, constructor, arguments);
+
+            if (bound != null) {
+                inferredType = bound;
+            }
+        }
+
         final Map<TypeReference, TypeReference> mappings;
 
         if (inferredType.isGenericDefinition()) {
@@ -2087,6 +2097,101 @@ public final class TypeAnalysis {
         }
 
         return inferredType;
+    }
+
+    /**
+     * The parameterization of a class which its class literal arguments give through the bounds of its variables: with
+     * {@code <P, S extends Subset<P>>}, {@code Lines.class} says what {@code S} is and, by what it extends, {@code P}.
+     * Returns {@code null} unless that gives every variable.
+     */
+    private static TypeReference boundByClassLiterals(
+        final TypeReference definition,
+        final MethodReference constructor,
+        final List<Expression> arguments) {
+
+        final List<GenericParameter> variables = definition.getGenericParameters();
+        final TypeReference[] bindings = new TypeReference[variables.size()];
+        final List<ParameterDefinition> parameters = constructor.getParameters();
+
+        for (int i = 0; i < arguments.size() && i < parameters.size(); i++) {
+            bindClassLiteral(bindings, variables, parameters.get(i).getParameterType(), arguments.get(i));
+        }
+
+        boolean derived = false;
+
+        for (int i = 0; i < bindings.length; i++) {
+            if (bindings[i] != null && variables.get(i).hasExtendsBound()) {
+                derived |= bindFromBound(bindings, variables, variables.get(i).getExtendsBound(), bindings[i]);
+            }
+        }
+
+        return derived && !ArrayUtilities.contains(bindings, null) ? definition.makeGenericType(bindings) : null;
+    }
+
+    private static void bindClassLiteral(
+        final TypeReference[] bindings,
+        final List<GenericParameter> variables,
+        final TypeReference parameterType,
+        final Expression argument) {
+
+        if (!(parameterType instanceof IGenericInstance) || argument.getCode() != AstCode.LdC ||
+            !(argument.getOperand() instanceof TypeReference) ||
+            !"java/lang/Class".equals(parameterType.getInternalName())) {
+
+            return;
+        }
+
+        final TypeDefinition literal = ((TypeReference) argument.getOperand()).resolve();
+        final int index = indexOfVariable(variables, ((IGenericInstance) parameterType).getTypeArguments().get(0));
+
+        if (index >= 0 && literal != null && !literal.isGenericType()) {
+            bindings[index] = literal;
+        }
+    }
+
+    private static boolean bindFromBound(
+        final TypeReference[] bindings,
+        final List<GenericParameter> variables,
+        final TypeReference bound,
+        final TypeReference binding) {
+
+        if (!(bound instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final TypeReference asBound = MetadataHelper.asSuper(bound, binding);
+
+        if (!(asBound instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> declared = ((IGenericInstance) bound).getTypeArguments();
+        final List<TypeReference> actual = ((IGenericInstance) asBound).getTypeArguments();
+        boolean derived = false;
+
+        for (int i = 0; i < declared.size() && i < actual.size(); i++) {
+            final int index = indexOfVariable(variables, declared.get(i));
+
+            if (index >= 0 && bindings[index] == null && !actual.get(i).isGenericParameter() && !actual.get(i).isWildcardType()) {
+                bindings[index] = actual.get(i);
+                derived = true;
+            }
+        }
+
+        return derived;
+    }
+
+    private static int indexOfVariable(final List<GenericParameter> variables, final TypeReference type) {
+        // A variable which a constructor declares is its own, whatever class variable it shares a name with.
+        if (type.isGenericParameter() && !(((GenericParameter) type).getOwner() instanceof MethodReference)) {
+            for (int i = 0; i < variables.size(); i++) {
+                if (variables.get(i).getName().equals(type.getSimpleName())) {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     /**

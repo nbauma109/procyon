@@ -142,9 +142,9 @@ public class AddReferenceQualifiersTransform extends ContextTrackingVisitor<Void
         String name = node.getIdentifier();
         TypeReference type = node.getUserData(Keys.TYPE_REFERENCE);
 
-        if (type.isPrimitive() || type.isGenericParameter()) {
+        if (type == null || type.isPrimitive() || type.isGenericParameter()) {
             //
-            // Ignore primitives and generic parameters; they cannot be qualified.
+            // Ignore `var`, primitives and generic parameters; they cannot be qualified.
             //
             return super.visitSimpleType(node, data);
         }

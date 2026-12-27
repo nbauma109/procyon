@@ -37,6 +37,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     @Override
     public Void visitInvocationExpression(final InvocationExpression node, final Void data) {
         super.visitInvocationExpression(node, data);
+        writeDelegationTypeArguments(node);
 
         final MethodDefinition method = staticGenericMethod(node);
         final TypeDefinition currentType = context.getCurrentType();
@@ -52,6 +53,76 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         }
 
         return null;
+    }
+
+    /** The chains passed to {@code this(..)} are typed like values assigned to what the constructor declares. */
+    private void writeDelegationTypeArguments(final InvocationExpression node) {
+        if (!(node.getTarget() instanceof ThisReferenceExpression)) {
+            return;
+        }
+
+        final MethodDefinition constructor = invokedMethod(node);
+
+        if (constructor == null || constructor.getParameters().size() != node.getArguments().size()) {
+            return;
+        }
+
+        int i = 0;
+
+        for (final Expression argument : node.getArguments()) {
+            writeChainTypeArguments(argument, constructor.getParameters().get(i++).getParameterType());
+        }
+    }
+
+    /** A member which an anonymous class adds can only be reached through a variable declared with {@code var}. */
+    @Override
+    public Void visitVariableDeclaration(final VariableDeclarationStatement node, final Void data) {
+        super.visitVariableDeclaration(node, data);
+
+        if (!context.isSupported(LanguageFeature.LOCAL_TYPE_INFERENCE) || node.getVariables().size() != 1) {
+            return null;
+        }
+
+        final VariableInitializer variable = node.getVariables().firstOrNullObject();
+
+        if (variable.getInitializer() instanceof AnonymousObjectCreationExpression &&
+            usesOwnMembers(node.getParent(), variable.getName(), (AnonymousObjectCreationExpression) variable.getInitializer())) {
+
+            node.setType(new SimpleType("var"));
+        }
+
+        return null;
+    }
+
+    private static boolean usesOwnMembers(
+        final AstNode scope,
+        final String name,
+        final AnonymousObjectCreationExpression creation) {
+
+        final TypeDefinition type = creation.getTypeDeclaration().getUserData(Keys.TYPE_DEFINITION);
+
+        return type != null &&
+               any(
+                   scope.getDescendantsAndSelf(),
+                   node -> node instanceof MemberReferenceExpression && isMemberOf((MemberReferenceExpression) node, name, type)
+               );
+    }
+
+    private static boolean isMemberOf(final MemberReferenceExpression access, final String name, final TypeDefinition type) {
+        if (!(access.getTarget() instanceof IdentifierExpression) ||
+            !name.equals(((IdentifierExpression) access.getTarget()).getIdentifier())) {
+
+            return false;
+        }
+
+        Object member = access.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null) {
+            member = access.getParent().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        return member instanceof MemberReference &&
+               type.getInternalName().equals(((MemberReference) member).getDeclaringType().getInternalName());
     }
 
     @Override
@@ -97,6 +168,8 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
         if (start != null && startsUnbound(start, typeArguments.size())) {
             final MemberReferenceExpression access = (MemberReferenceExpression) start.getTarget();
+
+            qualify(astBuilder, access, invokedMethod(start), start.getOffset());
 
             for (final TypeReference typeArgument : typeArguments) {
                 access.getTypeArguments().add(astBuilder.convertType(typeArgument));
@@ -201,9 +274,10 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
     /**
      * Tells whether a creation states Object where the compiler knows better: the type arguments of its class are only
-     * known from erasure, while a function passed to it, or the call it is passed to in a lambda, types them.
+     * known from erasure, while a function, a generic call or a raw value passed to it, or the call it is passed to in a
+     * lambda, types them.
      */
-    private static boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
+    private boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
         if (!(node.getType() instanceof SimpleType) || node instanceof AnonymousObjectCreationExpression ||
             !any(((SimpleType) node.getType()).getTypeArguments(),
                  t -> t.toTypeReference() != null && BuiltinTypes.Object.isEquivalentTo(t.toTypeReference()))) {
@@ -218,8 +292,53 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
                    isStaticCall((InvocationExpression) parent);
         }
 
-        return (parent instanceof ReturnStatement || parent instanceof LambdaExpression) &&
-               any(node.getArguments(), a -> isFunction(withoutCasts(a)));
+        if (parent instanceof LambdaExpression) {
+            return any(node.getArguments(), this::typesVariables);
+        }
+
+        return parent instanceof ReturnStatement && any(node.getArguments(), a -> isFunction(withoutCasts(a)));
+    }
+
+    private boolean typesVariables(final Expression argument) {
+        final Expression value = withoutCasts(argument);
+
+        return isFunction(value) ||
+               value instanceof InvocationExpression && isStaticCall((InvocationExpression) value) ||
+               isCastThroughRaw(argument);
+    }
+
+    /** Tells whether a variable is cast on its way through a raw type, which hides what it says of the class variables. */
+    private boolean isCastThroughRaw(final Expression argument) {
+        final Expression value = withoutCasts(argument);
+
+        if (!(value instanceof IdentifierExpression)) {
+            return false;
+        }
+
+        for (Expression current = argument; current != value; current = ((CastExpression) current).getExpression()) {
+            if (isRawViewOf(((CastExpression) current).getType(), value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Tells whether a cast only drops the type arguments of what a variable already is, so that it can go. */
+    private boolean isRawViewOf(final AstType type, final Expression value) {
+        final TypeReference reference = type.toTypeReference();
+        final TypeDefinition definition = reference != null ? reference.resolve() : null;
+
+        if (!(type instanceof SimpleType) || !((SimpleType) type).getTypeArguments().isEmpty() ||
+            definition == null || !definition.isGenericType()) {
+
+            return false;
+        }
+
+        final ResolveResult result = _resolver.apply(value);
+
+        return result != null && result.getType() != null &&
+               MetadataHelper.isSubType(MetadataHelper.erase(result.getType()), MetadataHelper.erase(definition));
     }
 
     private static boolean isStaticCall(final InvocationExpression node) {
@@ -244,7 +363,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     /** A raw cast of a function would give the variables of the class nothing to be inferred from. */
-    private static void removeRawFunctionCast(final Expression argument) {
+    private void removeRawFunctionCast(final Expression argument) {
         if (!(argument instanceof CastExpression)) {
             return;
         }
@@ -252,7 +371,9 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         final AstType type = ((CastExpression) argument).getType();
         final Expression value = withoutCasts(argument);
 
-        if (isFunction(value) && type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty()) {
+        if (isCastThroughRaw(argument) ||
+            isFunction(value) && type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty()) {
+
             value.remove();
             argument.replaceWith(value);
         }
@@ -470,17 +591,26 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
         final MemberReferenceExpression access = (MemberReferenceExpression) target;
 
-        // Type arguments can only be written on a call which is qualified.
+        qualify(astBuilder, access, method, node.getOffset());
+
+        for (final TypeReference type : typeArguments) {
+            access.getTypeArguments().add(astBuilder.convertType(type));
+        }
+    }
+
+    /** Type arguments can only be written on a call which is qualified. */
+    private static void qualify(
+        final AstBuilder astBuilder,
+        final MemberReferenceExpression access,
+        final MethodDefinition method,
+        final int offset) {
+
         if (access.getTarget().isNull()) {
             final ConvertTypeOptions options = new ConvertTypeOptions();
 
             options.setIncludeTypeArguments(false);
             options.setIncludeTypeParameterDefinitions(false);
-            access.setTarget(new TypeReferenceExpression(node.getOffset(), astBuilder.convertType(method.getDeclaringType(), options)));
-        }
-
-        for (final TypeReference type : typeArguments) {
-            access.getTypeArguments().add(astBuilder.convertType(type));
+            access.setTarget(new TypeReferenceExpression(offset, astBuilder.convertType(method.getDeclaringType(), options)));
         }
     }
 

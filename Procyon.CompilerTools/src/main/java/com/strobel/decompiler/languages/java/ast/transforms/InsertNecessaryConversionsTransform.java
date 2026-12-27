@@ -40,6 +40,9 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Iterator;
 
 import static com.strobel.core.CollectionUtilities.*;
@@ -102,11 +105,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     public Void visitMemberReferenceExpression(final MemberReferenceExpression node, final Void data) {
         super.visitMemberReferenceExpression(node, data);
 
-        MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
-
-        if (member == null && node.getParent() != null && node.getRole() == Roles.TARGET_EXPRESSION) {
-            member = node.getParent().getUserData(Keys.MEMBER_REFERENCE);
-        }
+        final MemberReference member = accessedMember(node);
 
         if (member == null) {
             return null;
@@ -126,14 +125,12 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             valueResult.getType() != null) {
 
             if (target instanceof LambdaExpression || target instanceof MethodGroupExpression) {
-                final TypeReference finalDeclaringType = adjustDeclaringType(valueResult, declaringType);
-
-                target.replaceWith(
-                    input -> new CastExpression(astBuilder.convertType(finalDeclaringType), target)
-                );
-
+                castFunctionTarget(target, adjustDeclaringType(valueResult, declaringType), astBuilder);
                 recurse(node);
+                return null;
+            }
 
+            if (castToCalledInterface(member, valueResult.getType(), target, astBuilder)) {
                 return null;
             }
 
@@ -155,6 +152,103 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         addCastForAssignment(astBuilder.convertType(declaringType, NO_IMPORT_OPTIONS), target);
 
         return null;
+    }
+
+    /** The member an access names, which for a call is stated by the invocation around it. */
+    private static MemberReference accessedMember(final MemberReferenceExpression node) {
+        final MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null && node.getParent() != null && node.getRole() == Roles.TARGET_EXPRESSION) {
+            return node.getParent().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        return member;
+    }
+
+    /** A lambda or a method reference has no members until a cast says which interface it is. */
+    private static void castFunctionTarget(final Expression target, final TypeReference type, final AstBuilder astBuilder) {
+        target.replaceWith(input -> new CastExpression(astBuilder.convertType(type), target));
+    }
+
+    private static boolean castToCalledInterface(
+        final MemberReference member,
+        final TypeReference receiverType,
+        final Expression target,
+        final AstBuilder astBuilder) {
+
+        final TypeReference through = matchesUnrelatedInterfaces(member, receiverType)
+                                      ? MetadataHelper.asSuper(member.getDeclaringType(), receiverType)
+                                      : null;
+
+        if (through == null) {
+            return false;
+        }
+
+        final AstType castType = astBuilder.convertType(through, NO_IMPORT_OPTIONS);
+
+        target.replaceWith(input -> new CastExpression(castType, target));
+        return true;
+    }
+
+    /**
+     * Tells whether a call of an interface method would also match the method of an unrelated interface on its receiver:
+     * {@code distance(V)} of both a vector and a point. The call was made through one of them, which only a cast says.
+     */
+    private static boolean matchesUnrelatedInterfaces(final MemberReference member, final TypeReference receiverType) {
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        if (method == null || !method.getDeclaringType().isInterface() || !takesVariables(method)) {
+            return false;
+        }
+
+        final Deque<TypeReference> pending = new ArrayDeque<>();
+        final Set<String> seen = new HashSet<>();
+        boolean unrelated = false;
+
+        pending.add(receiverType.isGenericParameter() ? MetadataHelper.getUpperBound(receiverType) : receiverType);
+
+        while (!pending.isEmpty()) {
+            final TypeDefinition type = pending.remove().resolve();
+
+            if (type == null || !seen.add(type.getInternalName())) {
+                continue;
+            }
+
+            if (declaresAlike(type, method)) {
+                // A class which declares the method itself leaves nothing to choose.
+                if (!type.isInterface()) {
+                    return false;
+                }
+
+                unrelated |= !MetadataHelper.isSubType(method.getDeclaringType(), MetadataHelper.erase(type)) &&
+                             !MetadataHelper.isSubType(type, MetadataHelper.erase(method.getDeclaringType()));
+            }
+
+            addSupertypes(pending, type);
+        }
+
+        return unrelated;
+    }
+
+    private static void addSupertypes(final Deque<TypeReference> pending, final TypeDefinition type) {
+        if (type.getBaseType() != null) {
+            pending.add(type.getBaseType());
+        }
+
+        pending.addAll(type.getExplicitInterfaces());
+    }
+
+    private static boolean takesVariables(final MethodDefinition method) {
+        return !method.getParameters().isEmpty() &&
+               all(method.getParameters(), p -> p.getParameterType().isGenericParameter());
+    }
+
+    private static boolean declaresAlike(final TypeDefinition type, final MethodDefinition method) {
+        return any(
+            type.getDeclaredMethods(),
+            m -> !m.isSynthetic() && !m.isStatic() && m.getName().equals(method.getName()) &&
+                 m.getParameters().size() == method.getParameters().size() && takesVariables(m)
+        );
     }
 
     private static TypeReference adjustDeclaringType(final ResolveResult valueResult, final TypeReference declaringType) {
@@ -194,6 +288,22 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         for (final VariableInitializer initializer : node.getVariables()) {
             addCastForAssignment(node, initializer.getInitializer());
+        }
+
+        return null;
+    }
+
+    /** A field of a variable type in a local class may be initialized with a value which only a cast gives it. */
+    @Override
+    public Void visitFieldDeclaration(final FieldDeclaration node, final Void data) {
+        super.visitFieldDeclaration(node, data);
+
+        final ResolveResult declared = _resolver.apply(node.getReturnType());
+
+        if (declared != null && declared.getType() != null && declared.getType().isGenericParameter()) {
+            for (final VariableInitializer variable : node.getVariables()) {
+                addCastForAssignment(node.getReturnType(), variable.getInitializer());
+            }
         }
 
         return null;
@@ -398,22 +508,31 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     @Override
     public Void visitLambdaExpression(final LambdaExpression node, final Void data) {
         super.visitLambdaExpression(node, data);
+        stateInterfaceWherePassedRaw(node);
+        return null;
+    }
 
+    @Override
+    public Void visitMethodGroupExpression(final MethodGroupExpression node, final Void data) {
+        super.visitMethodGroupExpression(node, data);
+        stateInterfaceWherePassedRaw(node);
+        return null;
+    }
+
+    private void stateInterfaceWherePassedRaw(final Expression node) {
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
         final TypeReference required = astBuilder != null && isPassedRaw(node) ? requiredInterface(node) : null;
 
         if (required != null) {
             final AstType castType = astBuilder.convertType(required);
 
-            node.replaceWith(lambda -> new CastExpression(castType, node));
+            node.replaceWith(function -> new CastExpression(castType, node));
         }
-
-        return null;
     }
 
-    /** Tells whether a lambda is stated to be of a raw interface, by its variable or by the receiver it is passed to. */
-    private boolean isPassedRaw(final LambdaExpression lambda) {
-        final AstNode parent = lambda.getParent();
+    /** Tells whether a function is stated to be of a raw interface, by its variable or by the receiver it is passed to. */
+    private boolean isPassedRaw(final Expression function) {
+        final AstNode parent = function.getParent();
 
         if (parent instanceof VariableInitializer && parent.getParent() instanceof VariableDeclarationStatement) {
             return isWrittenRaw(((VariableDeclarationStatement) parent.getParent()).getType());
@@ -425,14 +544,41 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         final Expression target = ((InvocationExpression) parent).getTarget();
 
-        if (!(target instanceof MemberReferenceExpression) ||
-            !(((MemberReferenceExpression) target).getTarget() instanceof IdentifierExpression)) {
+        return target instanceof MemberReferenceExpression &&
+               isRawValue(((MemberReferenceExpression) target).getTarget()) ||
+               function instanceof MethodGroupExpression && startsChain((InvocationExpression) parent);
+    }
 
+    /**
+     * Tells whether a call of a static generic method is the receiver of another: nothing but its arguments then binds
+     * its variables, which a method reference does not do, as in {@code comparingInt(map::get).reversed()}.
+     */
+    private static boolean startsChain(final InvocationExpression call) {
+        final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        return method != null && method.isStatic() && method.isGenericMethod() &&
+               call.getParent() instanceof MemberReferenceExpression &&
+               call.getParent().getParent() instanceof InvocationExpression;
+    }
+
+    /** Tells whether a variable is raw, or a value is what calls on such a variable hand on. */
+    private boolean isRawValue(final Expression value) {
+        if (value instanceof InvocationExpression) {
+            final Expression target = ((InvocationExpression) value).getTarget();
+
+            if (!(target instanceof MemberReferenceExpression) ||
+                !isRawValue(((MemberReferenceExpression) target).getTarget())) {
+
+                return false;
+            }
+        }
+        else if (!(value instanceof IdentifierExpression)) {
             return false;
         }
 
-        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) target).getTarget());
-        final TypeReference type = receiver != null ? receiver.getType() : null;
+        final ResolveResult result = _resolver.apply(value);
+        final TypeReference type = result != null ? result.getType() : null;
 
         return type != null && (type.isGenericDefinition() || MetadataHelper.isRawType(type));
     }
@@ -441,8 +587,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
      * Returns the parameterization of its interface which a lambda needs for its parameters to have the types its body
      * uses them as, or {@code null} if the raw interface gives them those types.
      */
-    private static TypeReference requiredInterface(final LambdaExpression lambda) {
-        final DynamicCallSite callSite = lambda.getUserData(Keys.DYNAMIC_CALL_SITE);
+    private static TypeReference requiredInterface(final Expression function) {
+        final DynamicCallSite callSite = function.getUserData(Keys.DYNAMIC_CALL_SITE);
 
         if (callSite == null) {
             return null;

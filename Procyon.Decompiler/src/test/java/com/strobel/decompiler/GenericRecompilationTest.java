@@ -4243,4 +4243,418 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A method reference passed to a raw receiver needs its interface stated. */
+    @Test
+    public void typesMethodReferencesPassedToRawReceivers() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static void close(final String s) {\n" +
+            "    }\n" +
+            "    static long sum(final int n) {\n" +
+            "        final List<Integer> list = new LinkedList<>();\n" +
+            "        for (int i = 0; i < n; i++) {\n" +
+            "            list.add(i);\n" +
+            "        }\n" +
+            "        final List<String> names = new ArrayList<>();\n" +
+            "        names.add(\"q\");\n" +
+            "        names.forEach(Sample::close);\n" +
+            "        return list.stream().mapToLong(Integer::longValue).sum() + names.size();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + sum(4);\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** Nothing but the method reference types the call which starts a chain. */
+    @Test
+    public void typesAMethodReferenceWhichStartsAChain() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static List<String> sorted(final Map<String, Integer> frequency) {\n" +
+            "        final List<String> candidates = new ArrayList<>(frequency.keySet());\n" +
+            "        candidates.sort(Comparator.<String>comparingInt(frequency::get).reversed().thenComparing(Comparator.<String>naturalOrder()));\n" +
+            "        return candidates;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Map<String, Integer> counts = new HashMap<>();\n" +
+            "        counts.put(\"a\", 1);\n" +
+            "        counts.put(\"b\", 2);\n" +
+            "        return \"\" + sorted(counts);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Java cannot jump into a try block, so the label goes in front of it. */
+    @Test
+    public void keepsATryBlockWhichAJumpEnters() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int divide(int a, int b, String s) {\n" +
+            "        if ((a < 0 && b > 0) || (a > 0 && b < 0)) {\n" +
+            "            try {\n" +
+            "                return Integer.parseInt(s) * -1;\n" +
+            "            } catch (final NumberFormatException e) {\n" +
+            "                return 1;\n" +
+            "            }\n" +
+            "        }\n" +
+            "        try {\n" +
+            "            return Integer.parseInt(s);\n" +
+            "        } catch (final NumberFormatException e) {\n" +
+            "            return 2;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + divide(1, 1, \"7\") + divide(-1, 1, \"7\") + divide(1, -1, \"x\") + divide(1, 1, \"x\") + divide(-1, -1, \"5\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A builder passed to this(..) is typed by what the constructor declares. */
+    @Test
+    public void statesTheTypeArgumentsOfAChainPassedToAnotherConstructor() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static final class Diff<T> {\n" +
+            "        static final class Builder<T> {\n" +
+            "            T value;\n" +
+            "            Builder<T> setValue(final T value) { this.value = value; return this; }\n" +
+            "        }\n" +
+            "        static <T> Builder<T> builder() { return new Builder<>(); }\n" +
+            "        final T value;\n" +
+            "        private Diff(final Builder<T> b) { value = b.value; }\n" +
+            "        Diff(final T value) {\n" +
+            "            this(Diff.<T>builder().setValue(value));\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + new Diff<String>(\"v\").value;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Two unrelated interfaces declare the same method once their variables are bound. */
+    @Test
+    public void castsAReceiverToTheInterfaceItsCallWasMadeThrough() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Vec<V extends Vec<V>> { double distance(V v); }\n" +
+            "    interface Pt<P extends Pt<P>> { double distance(P p); }\n" +
+            "    abstract static class EV<V extends EV<V>> implements Vec<V>, Pt<V> {\n" +
+            "    }\n" +
+            "    static final class V1 extends EV<V1> {\n" +
+            "        public double distance(V1 o) { return 1; }\n" +
+            "    }\n" +
+            "    abstract static class Sphere<V extends EV<V>> {\n" +
+            "        V center;\n" +
+            "        double classify(V pt) {\n" +
+            "            return ((Pt<V>) center).distance(pt);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Sphere<V1> s = new Sphere<V1>() {};\n" +
+            "        s.center = new V1();\n" +
+            "        return \"\" + s.classify(new V1());\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A generic call or a raw value types a creation which a lambda returns. */
+    @Test
+    public void leavesTheTypeArgumentsOfACreationInALambdaToInference() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final class It<T> implements Iterator<T> {\n" +
+            "        private final Function<? super String, T> fn;\n" +
+            "        private int i;\n" +
+            "        It(final Function<? super String, T> fn) { this.fn = fn; }\n" +
+            "        public boolean hasNext() { return i < 2; }\n" +
+            "        public T next() { return fn.apply(\"s\" + i++); }\n" +
+            "    }\n" +
+            "    static Iterable<String> names() {\n" +
+            "        return () -> new It<>(Function.identity());\n" +
+            "    }\n" +
+            "    static <T> Iterable<T> mapped(final Function<String, T> fn) {\n" +
+            "        final Iterable<T> iterable = () -> new It<>(fn);\n" +
+            "        return iterable;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        String r = \"\";\n" +
+            "        for (String s : names()) r += s;\n" +
+            "        for (Integer n : mapped(String::length)) r += n;\n" +
+            "        return r;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A class literal binds one variable, and its bound the other. */
+    @Test
+    public void bindsTheVariablesOfAClassThroughItsClassLiteralArgument() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface Pt<P extends Pt<P>> { }\n" +
+            "    static final class V3 implements Pt<V3> { }\n" +
+            "    interface Plane<P extends Pt<P>> { }\n" +
+            "    interface Sub<P extends Pt<P>> { }\n" +
+            "    interface PlaneSub extends Sub<V3> { }\n" +
+            "    static final class Pl implements Plane<V3> { }\n" +
+            "    static final class Builder<P extends Pt<P>, S extends Sub<P>> {\n" +
+            "        private final Class<S> type;\n" +
+            "        Builder(final Class<S> type) { this.type = type; }\n" +
+            "        List<S> build(final Iterable<? extends Plane<P>> planes) {\n" +
+            "            return new ArrayList<S>();\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static List<PlaneSub> facets(final Iterable<? extends Pl> planes) {\n" +
+            "        final List<PlaneSub> facets = new Builder<V3, PlaneSub>(PlaneSub.class).build(planes);\n" +
+            "        return facets;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + facets(new ArrayList<Pl>()).size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A null picks its overload by a cast, and a wildcard says nothing to cast an argument to. */
+    @Test
+    public void castsArgumentsAndFieldsOnlyWhereTheCompilerNeedsIt() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "import java.nio.charset.Charset;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static String write(StringBuffer data, OutputStream out) {\n" +
+            "        return write(data, out, (String) null);\n" +
+            "    }\n" +
+            "    static String write(StringBuffer data, OutputStream out, String cs) {\n" +
+            "        return \"s\";\n" +
+            "    }\n" +
+            "    static String write(CharSequence data, OutputStream out, Charset cs) {\n" +
+            "        return \"c\";\n" +
+            "    }\n" +
+            "    static final class AW<T extends Appendable> extends Writer {\n" +
+            "        final T target;\n" +
+            "        AW(final T target) { this.target = target; }\n" +
+            "        public void write(char[] b, int o, int l) { }\n" +
+            "        public void flush() { }\n" +
+            "        public void close() { }\n" +
+            "    }\n" +
+            "    static Writer writer(final Appendable appendable) {\n" +
+            "        Objects.requireNonNull(appendable, \"appendable\");\n" +
+            "        if (appendable instanceof Writer) {\n" +
+            "            return (Writer) appendable;\n" +
+            "        }\n" +
+            "        if (appendable instanceof StringBuilder) {\n" +
+            "            return new StringWriter();\n" +
+            "        }\n" +
+            "        return new AW<>(appendable);\n" +
+            "    }\n" +
+            "    static final Object NONE = new Object();\n" +
+            "    static <T> Iterator<T> iterate(final T seed) {\n" +
+            "        return new Iterator<T>() {\n" +
+            "            @SuppressWarnings(\"unchecked\")\n" +
+            "            T t = (T) NONE;\n" +
+            "            public boolean hasNext() { return true; }\n" +
+            "            public T next() { return t == NONE ? (t = seed) : t; }\n" +
+            "        };\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return write(new StringBuffer(), null) + writer(new StringBuffer()).getClass().getSimpleName() + iterate(\"i\").next();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A raw or ? super Object cast types neither a method reference nor a value which has type arguments. */
+    @Test
+    public void writesNoCastToATypeWhichIsNotResolved() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface IOConsumer<T> { void accept(T t) throws Exception; }\n" +
+            "    interface IOFunction<T, R> { R apply(T t) throws Exception; }\n" +
+            "    interface IOBiFunction<T, U, R> { R apply(T t, U u) throws Exception; }\n" +
+            "    static <T> void accept(final IOConsumer<T> consumer, final T t) {\n" +
+            "        try { consumer.accept(t); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static <T, R> R apply(final IOFunction<T, R> function, final T t) {\n" +
+            "        try { return function.apply(t); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static <T, U, R> R erase(final IOBiFunction<? super T, ? super U, ? extends R> function, final T t, final U u) {\n" +
+            "        try { return function.apply(t, u); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    interface IOSpliterator<T> {\n" +
+            "        Spliterator<T> unwrap();\n" +
+            "        default void forEachRemaining(final IOConsumer<? super T> action) throws Exception {\n" +
+            "            unwrap().forEachRemaining(t -> accept((IOConsumer<T>) x -> action.accept(x), t));\n" +
+            "        }\n" +
+            "        default boolean tryAdvance(final IOConsumer<? super T> action) throws Exception {\n" +
+            "            return unwrap().tryAdvance(t -> accept((IOConsumer<T>) x -> action.accept(x), t));\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static final class Unchecked<T> {\n" +
+            "        private final IOSpliterator<T> delegate;\n" +
+            "        Unchecked(final IOSpliterator<T> delegate) { this.delegate = delegate; }\n" +
+            "        void forEachRemaining(final Consumer<? super T> action) {\n" +
+            "            accept(delegate::forEachRemaining, action::accept);\n" +
+            "        }\n" +
+            "        boolean tryAdvance(final Consumer<? super T> action) {\n" +
+            "            return apply(delegate::tryAdvance, action::accept);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    interface Op<T> extends IOBiFunction<T, T, T> { }\n" +
+            "    static <T> Optional<T> reduce(final Stream<T> stream, final Op<T> accumulator) {\n" +
+            "        return stream.reduce((t, u) -> erase(accumulator, t, u));\n" +
+            "    }\n" +
+            "    static <T> T reduce(final Stream<T> stream, final T identity, final Op<T> accumulator) {\n" +
+            "        return stream.reduce(identity, (t, u) -> erase(accumulator, t, u));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final List<String> source = Arrays.asList(\"a\", \"b\", \"c\");\n" +
+            "        final Unchecked<String> u = new Unchecked<>(source::spliterator);\n" +
+            "        final StringBuilder sb = new StringBuilder();\n" +
+            "        u.tryAdvance(sb::append);\n" +
+            "        u.forEachRemaining(sb::append);\n" +
+            "        return sb + reduce(source.stream(), (a, b) -> a + b).get() + reduce(source.stream(), \"-\", (a, b) -> b + a);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Without lambdas, only a cast types what an anonymous class passes on. */
+    @Test
+    public void keepsTheCastsWhichTypeAnonymousClassesStandingForLambdas() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface IOBiFunction<T, U, R> { R apply(T t, U u) throws Exception; }\n" +
+            "    interface Op<T> extends IOBiFunction<T, T, T> { }\n" +
+            "    static <T, U, R> R erase(final IOBiFunction<? super T, ? super U, ? extends R> function, final T t, final U u) {\n" +
+            "        try { return function.apply(t, u); } catch (final Exception e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static <T> Optional<T> reduce(final Stream<T> stream, final Op<T> accumulator) {\n" +
+            "        return stream.reduce((t, u) -> erase(accumulator, t, u));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + reduce(Stream.of(\"a\", \"b\"), (a, b) -> a + b).get();\n" +
+            "    }\n" +
+            "}\n",
+            "-g", "--compiler-target", "1.7");
+    }
+
+    /** A value computed ahead of a loop stays there where the loop would change it. */
+    @Test
+    public void computesOnceWhatALoopConditionMustNotRecompute() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static int sum;\n" +
+            "    static void write(final byte[] buf, int offs, final int len) {\n" +
+            "        for (final int hi = offs + len; offs < hi;) {\n" +
+            "            sum += buf[offs++];\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static void read(final String text) throws IOException {\n" +
+            "        final StringReader reader = new StringReader(text);\n" +
+            "        int c;\n" +
+            "        while ((c = next(reader)) != -1) {\n" +
+            "            sum += c;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static int next(final Reader reader) throws IOException {\n" +
+            "        return reader.read();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        write(new byte[] { 1, 2, 3, 4, 5 }, 1, 3);\n" +
+            "        try {\n" +
+            "            read(\"ab\");\n" +
+            "        } catch (final IOException e) {\n" +
+            "            throw new RuntimeException(e);\n" +
+            "        }\n" +
+            "        return \"\" + sum;\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** A variable which a constructor declares is not the class variable of the same name. */
+    @Test
+    public void keepsApartTheVariableWhichAConstructorDeclares() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static class StringMap extends HashMap<String, Long> { }\n" +
+            "    static class Box<T, U, S extends Map<T, U>> {\n" +
+            "        final String kinds;\n" +
+            "        <V> Box(final Class<V> first, final Class<S> map) {\n" +
+            "            kinds = first.getSimpleName() + map.getSimpleName();\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static class Shadow<T, U, S extends Map<T, U>> {\n" +
+            "        final String kinds;\n" +
+            "        <T> Shadow(final Class<T> first, final Class<S> map) {\n" +
+            "            kinds = first.getSimpleName() + map.getSimpleName();\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Box<String, Long, StringMap> box = new Box<String, Long, StringMap>(Integer.class, StringMap.class);\n" +
+            "        final Shadow<String, Long, StringMap> shadow = new Shadow<String, Long, StringMap>(Integer.class, StringMap.class);\n" +
+            "        return box.kinds + shadow.kinds;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Diamond inference may drop a raw view of a variable, but not a cast which narrows it. */
+    @Test
+    public void keepsACastWhichIsNoRawViewOfAVariable() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static class Box<T> implements Iterator<T> {\n" +
+            "        final T value;\n" +
+            "        Box(final Function<? super String, T> function, final String text) {\n" +
+            "            value = function.apply(text);\n" +
+            "        }\n" +
+            "        public boolean hasNext() { return false; }\n" +
+            "        public T next() { return value; }\n" +
+            "    }\n" +
+            "    static Iterable<Object> boxes(final Object value) {\n" +
+            "        return () -> new Box<Object>(Function.identity(), (String) value);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + boxes(\"a\").iterator().next();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }
