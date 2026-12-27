@@ -4602,4 +4602,59 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g:none");
     }
+
+    /** A variable which a constructor declares is not the class variable of the same name. */
+    @Test
+    public void keepsApartTheVariableWhichAConstructorDeclares() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static class StringMap extends HashMap<String, Long> { }\n" +
+            "    static class Box<T, U, S extends Map<T, U>> {\n" +
+            "        final String kinds;\n" +
+            "        <V> Box(final Class<V> first, final Class<S> map) {\n" +
+            "            kinds = first.getSimpleName() + map.getSimpleName();\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static class Shadow<T, U, S extends Map<T, U>> {\n" +
+            "        final String kinds;\n" +
+            "        <T> Shadow(final Class<T> first, final Class<S> map) {\n" +
+            "            kinds = first.getSimpleName() + map.getSimpleName();\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Box<String, Long, StringMap> box = new Box<String, Long, StringMap>(Integer.class, StringMap.class);\n" +
+            "        final Shadow<String, Long, StringMap> shadow = new Shadow<String, Long, StringMap>(Integer.class, StringMap.class);\n" +
+            "        return box.kinds + shadow.kinds;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Diamond inference may drop a raw view of a variable, but not a cast which narrows it. */
+    @Test
+    public void keepsACastWhichIsNoRawViewOfAVariable() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static class Box<T> implements Iterator<T> {\n" +
+            "        final T value;\n" +
+            "        Box(final Function<? super String, T> function, final String text) {\n" +
+            "            value = function.apply(text);\n" +
+            "        }\n" +
+            "        public boolean hasNext() { return false; }\n" +
+            "        public T next() { return value; }\n" +
+            "    }\n" +
+            "    static Iterable<Object> boxes(final Object value) {\n" +
+            "        return () -> new Box<Object>(Function.identity(), (String) value);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + boxes(\"a\").iterator().next();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

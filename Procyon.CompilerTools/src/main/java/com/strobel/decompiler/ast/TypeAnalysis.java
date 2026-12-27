@@ -2182,7 +2182,8 @@ public final class TypeAnalysis {
     }
 
     private static int indexOfVariable(final List<GenericParameter> variables, final TypeReference type) {
-        if (type.isGenericParameter()) {
+        // A variable which a constructor declares is its own, whatever class variable it shares a name with.
+        if (type.isGenericParameter() && !(((GenericParameter) type).getOwner() instanceof MethodReference)) {
             for (int i = 0; i < variables.size(); i++) {
                 if (variables.get(i).getName().equals(type.getSimpleName())) {
                     return i;

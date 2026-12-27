@@ -26,7 +26,6 @@ import static com.strobel.core.CollectionUtilities.toList;
  */
 public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void> {
     private static final int JAVA_8 = 52;
-    private static final int JAVA_10 = 54;
 
     private final JavaResolver _resolver;
 
@@ -80,9 +79,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     public Void visitVariableDeclaration(final VariableDeclarationStatement node, final Void data) {
         super.visitVariableDeclaration(node, data);
 
-        final TypeDefinition currentType = context.getCurrentType();
-
-        if (currentType == null || currentType.getCompilerMajorVersion() < JAVA_10 || node.getVariables().size() != 1) {
+        if (!context.isSupported(LanguageFeature.LOCAL_TYPE_INFERENCE) || node.getVariables().size() != 1) {
             return null;
         }
 
@@ -280,7 +277,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
      * known from erasure, while a function, a generic call or a raw value passed to it, or the call it is passed to in a
      * lambda, types them.
      */
-    private static boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
+    private boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
         if (!(node.getType() instanceof SimpleType) || node instanceof AnonymousObjectCreationExpression ||
             !any(((SimpleType) node.getType()).getTypeArguments(),
                  t -> t.toTypeReference() != null && BuiltinTypes.Object.isEquivalentTo(t.toTypeReference()))) {
@@ -296,13 +293,13 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         }
 
         if (parent instanceof LambdaExpression) {
-            return any(node.getArguments(), InferGenericCallTypesTransform::typesVariables);
+            return any(node.getArguments(), this::typesVariables);
         }
 
         return parent instanceof ReturnStatement && any(node.getArguments(), a -> isFunction(withoutCasts(a)));
     }
 
-    private static boolean typesVariables(final Expression argument) {
+    private boolean typesVariables(final Expression argument) {
         final Expression value = withoutCasts(argument);
 
         return isFunction(value) ||
@@ -311,18 +308,37 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     /** Tells whether a variable is cast on its way through a raw type, which hides what it says of the class variables. */
-    private static boolean isCastThroughRaw(final Expression argument) {
-        Expression current = argument;
-        boolean raw = false;
+    private boolean isCastThroughRaw(final Expression argument) {
+        final Expression value = withoutCasts(argument);
 
-        while (current instanceof CastExpression) {
-            final AstType type = ((CastExpression) current).getType();
-
-            raw |= type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty();
-            current = ((CastExpression) current).getExpression();
+        if (!(value instanceof IdentifierExpression)) {
+            return false;
         }
 
-        return raw && current instanceof IdentifierExpression;
+        for (Expression current = argument; current != value; current = ((CastExpression) current).getExpression()) {
+            if (isRawViewOf(((CastExpression) current).getType(), value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Tells whether a cast only drops the type arguments of what a variable already is, so that it can go. */
+    private boolean isRawViewOf(final AstType type, final Expression value) {
+        final TypeReference reference = type.toTypeReference();
+        final TypeDefinition definition = reference != null ? reference.resolve() : null;
+
+        if (!(type instanceof SimpleType) || !((SimpleType) type).getTypeArguments().isEmpty() ||
+            definition == null || !definition.isGenericType()) {
+
+            return false;
+        }
+
+        final ResolveResult result = _resolver.apply(value);
+
+        return result != null && result.getType() != null &&
+               MetadataHelper.isSubType(MetadataHelper.erase(result.getType()), MetadataHelper.erase(definition));
     }
 
     private static boolean isStaticCall(final InvocationExpression node) {
@@ -347,7 +363,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     /** A raw cast of a function would give the variables of the class nothing to be inferred from. */
-    private static void removeRawFunctionCast(final Expression argument) {
+    private void removeRawFunctionCast(final Expression argument) {
         if (!(argument instanceof CastExpression)) {
             return;
         }
