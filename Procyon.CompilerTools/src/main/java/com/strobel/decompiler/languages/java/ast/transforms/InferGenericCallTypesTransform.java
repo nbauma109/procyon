@@ -676,10 +676,9 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         }
     }
 
-    /** Type arguments can only be written on a call which is qualified. */
     /**
-     * A generic call which takes nothing gives a type of objects under a cast, which cannot then be cast to other type
-     * arguments: {@code (List<String>) List.of()} is {@code List.<String>of()}.
+     * A method newer than the runtime, such as {@code List.of()}, does not say what its type variables are.  A cast of
+     * its result to type arguments then has to go through the raw type, as its type cannot be cast to them.
      */
     @Override
     public Void visitCastExpression(final CastExpression node, final Void data) {
@@ -688,50 +687,15 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
         final Expression value = node.getExpression();
 
-        if (astBuilder == null || !(value instanceof InvocationExpression) ||
-            !((InvocationExpression) value).getArguments().isEmpty()) {
+        if (astBuilder != null && value instanceof InvocationExpression &&
+            ((InvocationExpression) value).getArguments().isEmpty() && invokedMethod((InvocationExpression) value) == null) {
 
-            return null;
-        }
-
-        final Expression target = ((InvocationExpression) value).getTarget();
-        final MethodDefinition method = invokedMethod((InvocationExpression) value);
-        final TypeReference castType = node.getType().toTypeReference();
-
-        if (method == null) {
             castThroughRawType(astBuilder, node, (InvocationExpression) value);
-            return null;
         }
 
-        if (!method.isStatic() || method.getGenericParameters().size() != 1 ||
-            !(castType instanceof IGenericInstance) || !(method.getReturnType() instanceof IGenericInstance) ||
-            !MetadataHelper.isSameType(MetadataHelper.erase(castType), MetadataHelper.erase(method.getReturnType())) ||
-            !(target instanceof MemberReferenceExpression) ||
-            !((MemberReferenceExpression) target).getTypeArguments().isEmpty()) {
-
-            return null;
-        }
-
-        final List<TypeReference> returned = ((IGenericInstance) method.getReturnType()).getTypeArguments();
-        final List<TypeReference> stated = ((IGenericInstance) castType).getTypeArguments();
-
-        if (returned.size() != 1 || stated.size() != 1 || !returned.get(0).isGenericParameter() ||
-            stated.get(0).isWildcardType() || BuiltinTypes.Object.isEquivalentTo(stated.get(0)) ||
-            ((GenericParameter) method.getGenericParameters().get(0)).hasExtendsBound()) {
-
-            return null;
-        }
-
-        final MemberReferenceExpression access = (MemberReferenceExpression) target;
-
-        qualify(astBuilder, access, method, ((InvocationExpression) value).getOffset());
-        access.getTypeArguments().add(astBuilder.convertType(stated.get(0)));
-        value.remove();
-        node.replaceWith(value);
         return null;
     }
 
-    /** A method newer than the runtime, such as {@code List.of()}, does not say what its type variables are. */
     private static void castThroughRawType(final AstBuilder astBuilder, final CastExpression cast, final InvocationExpression call) {
         final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
         final TypeReference castType = cast.getType().toTypeReference();
@@ -752,6 +716,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         call.replaceWith(input -> new CastExpression(rawType, call));
     }
 
+    /** Type arguments can only be written on a call which is qualified. */
     private static void qualify(
         final AstBuilder astBuilder,
         final MemberReferenceExpression access,

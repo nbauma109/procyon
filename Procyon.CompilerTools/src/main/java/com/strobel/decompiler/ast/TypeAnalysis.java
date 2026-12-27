@@ -2154,7 +2154,7 @@ public final class TypeAnalysis {
         boolean changed = false;
 
         for (int i = 0; i < arguments.size() && i < parameters.size(); i++) {
-            changed |= bindDeclaredType(bindings, variables, (TypeDefinition) definition.resolve(), parameters.get(i).getParameterType(), arguments.get(i));
+            changed |= bindDeclaredType(bindings, variables, definition.resolve(), parameters.get(i).getParameterType(), arguments.get(i));
         }
 
         if (!changed) {
@@ -2197,13 +2197,7 @@ public final class TypeAnalysis {
             final int index = indexOfVariable(variables, withoutWildcard(wanted.get(i)));
             final TypeReference value = withoutWildcard(actual.get(i));
 
-            if (index < 0 || !isInScope(value) ||
-                // A variable which is already bound to a variable was bound by what the value is used as.
-                bindings[index] != null && bindings[index].isGenericParameter() ||
-                // An exact argument leaves no choice.  Otherwise, only a variable which no supertype names is free.
-                !exact && (bindings[index] != null && !BuiltinTypes.Object.isEquivalentTo(bindings[index]) ||
-                           isNamedBySupertype(definition, variables.get(index).getName()))) {
-
+            if (index < 0 || !isInScope(value) || !isOpenTo(bindings[index], exact, definition, variables.get(index))) {
                 continue;
             }
 
@@ -2214,6 +2208,26 @@ public final class TypeAnalysis {
         }
 
         return changed;
+    }
+
+    /**
+     * Tells whether an argument may say what a variable is.  A variable which is already bound to a variable was bound
+     * by what the value is used as.  An exact argument leaves no choice; otherwise, only a variable which no supertype
+     * names is free.
+     */
+    private static boolean isOpenTo(
+        final TypeReference binding,
+        final boolean exact,
+        final TypeDefinition definition,
+        final GenericParameter variable) {
+
+        if (binding != null && binding.isGenericParameter()) {
+            return false;
+        }
+
+        return exact ||
+               (binding == null || BuiltinTypes.Object.isEquivalentTo(binding)) &&
+               !isNamedBySupertype(definition, variable.getName());
     }
 
     private static TypeReference withoutWildcard(final TypeReference type) {
