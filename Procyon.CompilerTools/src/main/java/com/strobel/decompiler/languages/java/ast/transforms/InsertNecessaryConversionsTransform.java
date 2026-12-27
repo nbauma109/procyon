@@ -40,6 +40,9 @@ import com.strobel.decompiler.patterns.INode;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Iterator;
 
 import static com.strobel.core.CollectionUtilities.*;
@@ -137,6 +140,17 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                 return null;
             }
 
+            if (matchesUnrelatedInterfaces(member, valueResult.getType())) {
+                final TypeReference through = MetadataHelper.asSuper(declaringType, valueResult.getType());
+
+                if (through != null) {
+                    final AstType castType = astBuilder.convertType(through, NO_IMPORT_OPTIONS);
+
+                    target.replaceWith(input -> new CastExpression(castType, target));
+                    return null;
+                }
+            }
+
             if (MetadataHelper.isAssignableFrom(declaringType, valueResult.getType())) {
                 return null;
             }
@@ -155,6 +169,63 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         addCastForAssignment(astBuilder.convertType(declaringType, NO_IMPORT_OPTIONS), target);
 
         return null;
+    }
+
+    /**
+     * Tells whether a call of an interface method would also match the method of an unrelated interface on its receiver:
+     * {@code distance(V)} of both a vector and a point. The call was made through one of them, which only a cast says.
+     */
+    private static boolean matchesUnrelatedInterfaces(final MemberReference member, final TypeReference receiverType) {
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        if (method == null || !method.getDeclaringType().isInterface() || !takesVariables(method)) {
+            return false;
+        }
+
+        final Deque<TypeReference> pending = new ArrayDeque<>();
+        final Set<String> seen = new HashSet<>();
+        boolean unrelated = false;
+
+        pending.add(receiverType.isGenericParameter() ? MetadataHelper.getUpperBound(receiverType) : receiverType);
+
+        while (!pending.isEmpty()) {
+            final TypeDefinition type = pending.remove().resolve();
+
+            if (type == null || !seen.add(type.getInternalName())) {
+                continue;
+            }
+
+            if (declaresAlike(type, method)) {
+                // A class which declares the method itself leaves nothing to choose.
+                if (!type.isInterface()) {
+                    return false;
+                }
+
+                unrelated |= !MetadataHelper.isSubType(method.getDeclaringType(), MetadataHelper.erase(type)) &&
+                             !MetadataHelper.isSubType(type, MetadataHelper.erase(method.getDeclaringType()));
+            }
+
+            if (type.getBaseType() != null) {
+                pending.add(type.getBaseType());
+            }
+
+            pending.addAll(type.getExplicitInterfaces());
+        }
+
+        return unrelated;
+    }
+
+    private static boolean takesVariables(final MethodDefinition method) {
+        return !method.getParameters().isEmpty() &&
+               all(method.getParameters(), p -> p.getParameterType().isGenericParameter());
+    }
+
+    private static boolean declaresAlike(final TypeDefinition type, final MethodDefinition method) {
+        return any(
+            type.getDeclaredMethods(),
+            m -> !m.isSynthetic() && !m.isStatic() && m.getName().equals(method.getName()) &&
+                 m.getParameters().size() == method.getParameters().size() && takesVariables(m)
+        );
     }
 
     private static TypeReference adjustDeclaringType(final ResolveResult valueResult, final TypeReference declaringType) {

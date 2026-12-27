@@ -4243,4 +4243,192 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A method reference passed to a raw receiver needs its interface stated. */
+    @Test
+    public void typesMethodReferencesPassedToRawReceivers() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static void close(final String s) {\n" +
+            "    }\n" +
+            "    static long sum(final int n) {\n" +
+            "        final List<Integer> list = new LinkedList<>();\n" +
+            "        for (int i = 0; i < n; i++) {\n" +
+            "            list.add(i);\n" +
+            "        }\n" +
+            "        final List<String> names = new ArrayList<>();\n" +
+            "        names.add(\"q\");\n" +
+            "        names.forEach(Sample::close);\n" +
+            "        return list.stream().mapToLong(Integer::longValue).sum() + names.size();\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + sum(4);\n" +
+            "    }\n" +
+            "}\n",
+            "-g:none");
+    }
+
+    /** Nothing but the method reference types the call which starts a chain. */
+    @Test
+    public void typesAMethodReferenceWhichStartsAChain() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static List<String> sorted(final Map<String, Integer> frequency) {\n" +
+            "        final List<String> candidates = new ArrayList<>(frequency.keySet());\n" +
+            "        candidates.sort(Comparator.<String>comparingInt(frequency::get).reversed().thenComparing(Comparator.<String>naturalOrder()));\n" +
+            "        return candidates;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Map<String, Integer> counts = new HashMap<>();\n" +
+            "        counts.put(\"a\", 1);\n" +
+            "        counts.put(\"b\", 2);\n" +
+            "        return \"\" + sorted(counts);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Java cannot jump into a try block, so the label goes in front of it. */
+    @Test
+    public void keepsATryBlockWhichAJumpEnters() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static int divide(int a, int b, String s) {\n" +
+            "        if ((a < 0 && b > 0) || (a > 0 && b < 0)) {\n" +
+            "            try {\n" +
+            "                return Integer.parseInt(s) * -1;\n" +
+            "            } catch (final NumberFormatException e) {\n" +
+            "                return 1;\n" +
+            "            }\n" +
+            "        }\n" +
+            "        try {\n" +
+            "            return Integer.parseInt(s);\n" +
+            "        } catch (final NumberFormatException e) {\n" +
+            "            return 2;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + divide(1, 1, \"7\") + divide(-1, 1, \"7\") + divide(1, -1, \"x\") + divide(1, 1, \"x\") + divide(-1, -1, \"5\");\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A builder passed to this(..) is typed by what the constructor declares. */
+    @Test
+    public void statesTheTypeArgumentsOfAChainPassedToAnotherConstructor() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static final class Diff<T> {\n" +
+            "        static final class Builder<T> {\n" +
+            "            T value;\n" +
+            "            Builder<T> setValue(final T value) { this.value = value; return this; }\n" +
+            "        }\n" +
+            "        static <T> Builder<T> builder() { return new Builder<>(); }\n" +
+            "        final T value;\n" +
+            "        private Diff(final Builder<T> b) { value = b.value; }\n" +
+            "        Diff(final T value) {\n" +
+            "            this(Diff.<T>builder().setValue(value));\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + new Diff<String>(\"v\").value;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Two unrelated interfaces declare the same method once their variables are bound. */
+    @Test
+    public void castsAReceiverToTheInterfaceItsCallWasMadeThrough() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    interface Vec<V extends Vec<V>> { double distance(V v); }\n" +
+            "    interface Pt<P extends Pt<P>> { double distance(P p); }\n" +
+            "    abstract static class EV<V extends EV<V>> implements Vec<V>, Pt<V> {\n" +
+            "    }\n" +
+            "    static final class V1 extends EV<V1> {\n" +
+            "        public double distance(V1 o) { return 1; }\n" +
+            "    }\n" +
+            "    abstract static class Sphere<V extends EV<V>> {\n" +
+            "        V center;\n" +
+            "        double classify(V pt) {\n" +
+            "            return ((Pt<V>) center).distance(pt);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        Sphere<V1> s = new Sphere<V1>() {};\n" +
+            "        s.center = new V1();\n" +
+            "        return \"\" + s.classify(new V1());\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A generic call or a raw value types a creation which a lambda returns. */
+    @Test
+    public void leavesTheTypeArgumentsOfACreationInALambdaToInference() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final class It<T> implements Iterator<T> {\n" +
+            "        private final Function<? super String, T> fn;\n" +
+            "        private int i;\n" +
+            "        It(final Function<? super String, T> fn) { this.fn = fn; }\n" +
+            "        public boolean hasNext() { return i < 2; }\n" +
+            "        public T next() { return fn.apply(\"s\" + i++); }\n" +
+            "    }\n" +
+            "    static Iterable<String> names() {\n" +
+            "        return () -> new It<>(Function.identity());\n" +
+            "    }\n" +
+            "    static <T> Iterable<T> mapped(final Function<String, T> fn) {\n" +
+            "        final Iterable<T> iterable = () -> new It<>(fn);\n" +
+            "        return iterable;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        String r = \"\";\n" +
+            "        for (String s : names()) r += s;\n" +
+            "        for (Integer n : mapped(String::length)) r += n;\n" +
+            "        return r;\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A class literal binds one variable, and its bound the other. */
+    @Test
+    public void bindsTheVariablesOfAClassThroughItsClassLiteralArgument() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface Pt<P extends Pt<P>> { }\n" +
+            "    static final class V3 implements Pt<V3> { }\n" +
+            "    interface Plane<P extends Pt<P>> { }\n" +
+            "    interface Sub<P extends Pt<P>> { }\n" +
+            "    interface PlaneSub extends Sub<V3> { }\n" +
+            "    static final class Pl implements Plane<V3> { }\n" +
+            "    static final class Builder<P extends Pt<P>, S extends Sub<P>> {\n" +
+            "        private final Class<S> type;\n" +
+            "        Builder(final Class<S> type) { this.type = type; }\n" +
+            "        List<S> build(final Iterable<? extends Plane<P>> planes) {\n" +
+            "            return new ArrayList<S>();\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static List<PlaneSub> facets(final Iterable<? extends Pl> planes) {\n" +
+            "        final List<PlaneSub> facets = new Builder<V3, PlaneSub>(PlaneSub.class).build(planes);\n" +
+            "        return facets;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return \"\" + facets(new ArrayList<Pl>()).size();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
 }

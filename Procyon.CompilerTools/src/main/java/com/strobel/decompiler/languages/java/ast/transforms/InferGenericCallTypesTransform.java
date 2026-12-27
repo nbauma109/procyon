@@ -277,7 +277,8 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
     /**
      * Tells whether a creation states Object where the compiler knows better: the type arguments of its class are only
-     * known from erasure, while a function passed to it, or the call it is passed to in a lambda, types them.
+     * known from erasure, while a function, a generic call or a raw value passed to it, or the call it is passed to in a
+     * lambda, types them.
      */
     private static boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
         if (!(node.getType() instanceof SimpleType) || node instanceof AnonymousObjectCreationExpression ||
@@ -295,7 +296,30 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         }
 
         return (parent instanceof ReturnStatement || parent instanceof LambdaExpression) &&
-               any(node.getArguments(), a -> isFunction(withoutCasts(a)));
+               any(node.getArguments(), InferGenericCallTypesTransform::typesVariables);
+    }
+
+    private static boolean typesVariables(final Expression argument) {
+        final Expression value = withoutCasts(argument);
+
+        return isFunction(value) ||
+               value instanceof InvocationExpression && isStaticCall((InvocationExpression) value) ||
+               isCastThroughRaw(argument);
+    }
+
+    /** Tells whether a variable is cast on its way through a raw type, which hides what it says of the class variables. */
+    private static boolean isCastThroughRaw(final Expression argument) {
+        Expression current = argument;
+        boolean raw = false;
+
+        while (current instanceof CastExpression) {
+            final AstType type = ((CastExpression) current).getType();
+
+            raw |= type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty();
+            current = ((CastExpression) current).getExpression();
+        }
+
+        return raw && current instanceof IdentifierExpression;
     }
 
     private static boolean isStaticCall(final InvocationExpression node) {
@@ -328,7 +352,9 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         final AstType type = ((CastExpression) argument).getType();
         final Expression value = withoutCasts(argument);
 
-        if (isFunction(value) && type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty()) {
+        if (isCastThroughRaw(argument) ||
+            isFunction(value) && type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty()) {
+
             value.remove();
             argument.replaceWith(value);
         }
