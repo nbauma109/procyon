@@ -74,6 +74,10 @@ subprojects {
 
     base.archivesName = "procyon-${(it.name as String).split('\\.')[1].toLowerCase()}"
 
+    tasks.withType(Jar).configureEach {
+        entryCompression = ZipEntryCompression.STORED
+    }
+
     jar {
         metaInf {
             from 'License.txt'
