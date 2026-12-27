@@ -3801,4 +3801,377 @@ public class GenericRecompilationTest extends RoundTripSupport {
             "}\n",
             "-g");
     }
+
+    /** A cast which erases the result of a method reference, or lacks parentheses as its target, does not compile. */
+    @Test
+    public void keepsCastsAndParenthesesAroundStreamsAndReferences() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static List<String> toList(final String... filters) {\n" +
+            "        return Stream.of(Objects.requireNonNull(filters, \"filters\")).map(Objects::requireNonNull).collect(Collectors.toList());\n" +
+            "    }\n" +
+            "    static Set<String> keys(final List<Map.Entry<String, Object>> list) {\n" +
+            "        return list.stream().map(Map.Entry::getKey).collect(Collectors.toSet());\n" +
+            "    }\n" +
+            "    static List<String> upper(final List<String> list) {\n" +
+            "        return list.stream().map(String::toUpperCase).collect(Collectors.toCollection(ArrayList::new));\n" +
+            "    }\n" +
+            "    static void addAll(final List<String> out, final String... in) {\n" +
+            "        Stream.of(Objects.requireNonNull(in, \"in\")).forEach(out::add);\n" +
+            "    }\n" +
+            "    static boolean flag(final Object[] holder) {\n" +
+            "        if ((boolean) holder[0]) {\n" +
+            "            return false;\n" +
+            "        }\n" +
+            "        holder[0] = true;\n" +
+            "        return true;\n" +
+            "    }\n" +
+            "    static byte[] read(final Object input) throws Exception {\n" +
+            "        final IntSupplier s = ((java.io.InputStream) Objects.requireNonNull(input, \"input\"))::hashCode;\n" +
+            "        return new byte[0];\n" +
+            "    }\n" +
+            "    static <T extends Appendable> T id(T t) { return t; }\n" +
+            "    static final class W<T extends Appendable> { final T t; W(T t) { this.t = t; } }\n" +
+            "    static W<Appendable> writer(final Appendable appendable) {\n" +
+            "        if (appendable instanceof StringBuffer) {\n" +
+            "            return null;\n" +
+            "        }\n" +
+            "        return new W<>(appendable);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final List<String> out = new ArrayList<>();\n" +
+            "        addAll(out, \"a\", \"b\");\n" +
+            "        final List<Map.Entry<String, Object>> l = new ArrayList<>();\n" +
+            "        l.add(new AbstractMap.SimpleEntry<String, Object>(\"k\", 1));\n" +
+            "        return toList(\"x\", \"y\") + \" \" + keys(l) + upper(out) + out + flag(new Object[] { false }) + (writer(new StringBuilder()).t == null);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Only its cast unboxes an Object tested as a condition. */
+    @Test
+    public void keepsUnboxingCastsInConditions() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static boolean a(final Object[] h) { return (boolean) h[0]; }\n" +
+            "    static int b(final Object[] h) { if ((Boolean) h[0]) { return 1; } return 0; }\n" +
+            "    static int c(final Object o) { return (boolean) o ? 1 : 2; }\n" +
+            "    static boolean d(final Object[] h) { return !(Boolean) h[0]; }\n" +
+            "    static int e(final Object[] h) { if ((Integer) h[0] > 0) { return (char) (Character) h[1]; } return (int) h[0]; }\n" +
+            "    static int f(final Object[] h) { int n = 0; while ((boolean) h[0]) { h[0] = false; n++; } return n; }\n" +
+            "    public static String run() { return \"\" + a(new Object[] { true }) + b(new Object[] { true }) + c(true) + d(new Object[] { true }) + e(new Object[] { 1, 'a' }) + f(new Object[] { true }); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A conditional choosing a lambda, and a generic method called with this, are typed without casts. */
+    @Test
+    public void typesLambdasAndVarargsFromTheirTargets() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.IOException;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    interface IOFn<T, R> {\n" +
+            "        R apply(T t) throws IOException;\n" +
+            "        default Function<T, R> asFunction() {\n" +
+            "            return t -> apply2(this, t);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    static <T, R> R apply2(final IOFn<T, R> f, final T t) {\n" +
+            "        try { return f.apply(t); } catch (IOException e) { throw new RuntimeException(e); }\n" +
+            "    }\n" +
+            "    static final class And {\n" +
+            "        final List<String> all = new ArrayList<>();\n" +
+            "        void add(final String s) { all.add(s); }\n" +
+            "        void add(final String... s) { for (String x : s) add(x); }\n" +
+            "        And(final String... f) { Stream.of(Objects.requireNonNull(f, \"f\")).forEach(this::add); }\n" +
+            "    }\n" +
+            "    static final class W<T extends Appendable> { final T t; W(T t) { this.t = t; } }\n" +
+            "    static Object writer(final Appendable appendable) {\n" +
+            "        if (appendable instanceof StringBuffer) {\n" +
+            "            return null;\n" +
+            "        }\n" +
+            "        return new W<>(appendable);\n" +
+            "    }\n" +
+            "    static <T> T first(final Stream<T> s, final T identity) {\n" +
+            "        final Object none = \"none\";\n" +
+            "        @SuppressWarnings(\"unchecked\")\n" +
+            "        T t = (T) none;\n" +
+            "        return s.findFirst().orElse(t);\n" +
+            "    }\n" +
+            "    static int w(CharSequence c, String s) { return 1; }\n" +
+            "    static int w(StringBuffer c, Integer s) { return 2; }\n" +
+            "    static int w(CharSequence c, Integer s) { return 3; }\n" +
+            "    static BiFunction<Integer, Integer, Integer> pick(final BiFunction<Integer, Integer, Integer> f) {\n" +
+            "        return f != null ? f : (a, b) -> a + b;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final IOFn<String, Integer> len = String::length;\n" +
+            "        return \"\" + len.asFunction().apply(\"abc\") + new And(\"a\", \"b\").all + (writer(new StringBuilder()) != null)\n" +
+            "                + first(Stream.of(\"z\"), \"i\") + w(\"x\", (String) null) + w(\"x\", (Integer) null) + pick(null).apply(1, 2);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** An array cast to the erasure of a varargs parameter still binds its type variable. */
+    @Test
+    public void typesArraysSpreadIntoVarargsMethods() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    final List<String> all = new ArrayList<>();\n" +
+            "    void add(final String s) { all.add(s); }\n" +
+            "    void add(final String... s) { for (String x : s) add(x); }\n" +
+            "    void a(final String... f) { Stream.of(f).forEach(this::add); }\n" +
+            "    void b(final String[] f) { Stream.of(Objects.requireNonNull(f, \"f\")).forEach(this::add); }\n" +
+            "    void c(final List<String> f) { f.stream().forEach(this::add); }\n" +
+            "    void d(final String[] f) { Arrays.stream(f).forEach(this::add); }\n" +
+            "    void e(final String f) { Stream.of(f).forEach(this::add); }\n" +
+            "    public static String run() {\n" +
+            "        final Sample s = new Sample();\n" +
+            "        s.a(\"a\"); s.b(new String[] { \"b\" }); s.c(Arrays.asList(\"c\")); s.d(new String[] { \"d\" }); s.e(\"e\");\n" +
+            "        return s.all.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A field naming its class's variables is seen through the arguments of its receiver. */
+    @Test
+    public void seesFieldTypesThroughSwappedTypeArguments() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final class Bi<K, V> {\n" +
+            "        Bi<V, K> inverse;\n" +
+            "        final Map<K, V> map;\n" +
+            "        Bi(final Map<K, V> map) { this.map = map; }\n" +
+            "        Bi<V, K> inverseOf() {\n" +
+            "            if (inverse == null) {\n" +
+            "                inverse = new Bi<V, K>(new HashMap<V, K>());\n" +
+            "                inverse.inverse = this;\n" +
+            "            }\n" +
+            "            return inverse;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    interface Trans<I, O> { O transform(I i); }\n" +
+            "    static final class It<I, O> {\n" +
+            "        final Iterator<? extends I> it; final Trans<? super I, ? extends O> t;\n" +
+            "        It(Iterator<? extends I> it, Trans<? super I, ? extends O> t) { this.it = it; this.t = t; }\n" +
+            "        O next() { return t.transform(it.next()); }\n" +
+            "    }\n" +
+            "    static <K, V> String entries(final K key, final List<V> values) {\n" +
+            "        final Trans<V, Map.Entry<K, V>> tr = v -> new AbstractMap.SimpleImmutableEntry<K, V>(key, v);\n" +
+            "        return new It<V, Map.Entry<K, V>>(values.iterator(), tr).next().toString();\n" +
+            "    }\n" +
+            "    static Set<Map.Entry<Object, Object>> props(final Map<Object, Object> m) {\n" +
+            "        return m.keySet().stream().map(k -> new AbstractMap.SimpleEntry<>(k, m.get(k))).collect(Collectors.toCollection(LinkedHashSet::new));\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        final Map<Object, Object> m = new HashMap<>();\n" +
+            "        m.put(\"a\", 1);\n" +
+            "        return (new Bi<String, Integer>(null).inverseOf().inverse != null) + entries(\"k\", Arrays.asList(1)) + props(m);\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A raw creation as a lambda's value leaves what collects it unknown. */
+    @Test
+    public void statesTypeArgumentsOfPairsCreatedInLambdas() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static Object a(Object k, Object v) { return new AbstractMap.SimpleEntry<>(k, v); }\n" +
+            "    static Function<Object, Object> b(Map<Object, Object> m) { return k -> new AbstractMap.SimpleEntry<>(k, m.get(k)); }\n" +
+            "    static Supplier<Object> c(Object k) { return () -> new AbstractMap.SimpleEntry<>(k, k); }\n" +
+            "    static Function<String, Object> d() { return k -> { Object o = new ArrayList<>(Arrays.asList(k)); return o; }; }\n" +
+            "    public static String run() { return \"\" + a(1, 2) + b(new HashMap<>()).apply(\"z\") + c(3).get() + d().apply(\"q\"); }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Nothing carries the type of a chain back to the generic method which starts it. */
+    @Test
+    public void namesTheTypeArgumentsOfBuilderChains() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final class J<T> {\n" +
+            "        String d; BiFunction<StringBuilder, T, StringBuilder> f;\n" +
+            "        static <T> B<T> builder() { return new B<>(); }\n" +
+            "    }\n" +
+            "    static final class B<T> implements Supplier<J<T>> {\n" +
+            "        String d; BiFunction<StringBuilder, T, StringBuilder> f;\n" +
+            "        B<T> setD(String d) { this.d = d; return this; }\n" +
+            "        B<T> setF(BiFunction<StringBuilder, T, StringBuilder> f) { this.f = f; return this; }\n" +
+            "        public J<T> get() { J<T> j = new J<>(); j.d = d; j.f = f; return j; }\n" +
+            "    }\n" +
+            "    static final J<Class<?>> JOINER;\n" +
+            "    static final ThreadLocal<Set<Class<?>>> VISITING;\n" +
+            "    static {\n" +
+            "        JOINER = J.<Class<?>>builder().setD(\" & \").setF((a, e) -> a.append(e.getName())).get();\n" +
+            "        VISITING = ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));\n" +
+            "    }\n" +
+            "    static <E extends Enum<E>> long vector(final Iterable<? extends E> values, final Class<E> c) {\n" +
+            "        final EnumSet<E> condensed = EnumSet.noneOf(c);\n" +
+            "        values.forEach(constant -> condensed.add(Objects.requireNonNull(constant, \"x\")));\n" +
+            "        return condensed.size();\n" +
+            "    }\n" +
+            "    static <E> Collector<E, ?, String> joining(final CharSequence sep) {\n" +
+            "        return Collector.of(() -> new StringJoiner(sep), (j, t) -> j.add(String.valueOf(t)), StringJoiner::merge, StringJoiner::toString);\n" +
+            "    }\n" +
+            "    static Collector<Object, ?, String> concat() {\n" +
+            "        return Collector.of(StringBuilder::new, StringBuilder::append, StringBuilder::append, StringBuilder::toString);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        VISITING.get().add(String.class);\n" +
+            "        return JOINER.f.apply(new StringBuilder(), String.class).toString() + VISITING.get().size()\n" +
+            "            + vector(Arrays.asList(Thread.State.NEW), Thread.State.class) + Stream.of(\"a\", \"b\").collect(joining(\",\")) + Stream.<Object>of(1, 2).collect(concat());\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** Functions passed to a constructor type the variables which erasure lost. */
+    @Test
+    public void leavesTypeArgumentsToInferenceBesideFunctions() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "import java.util.stream.*;\n" +
+            "\n" +
+            "public class Sample {\n" +
+            "    static final class C<T, A, R> implements Collector<T, A, R> {\n" +
+            "        final Supplier<A> s; final BiConsumer<A, T> a; final BinaryOperator<A> m; final Function<A, R> f;\n" +
+            "        C(Supplier<A> s, BiConsumer<A, T> a, BinaryOperator<A> m, Function<A, R> f) { this.s = s; this.a = a; this.m = m; this.f = f; }\n" +
+            "        public Supplier<A> supplier() { return s; }\n" +
+            "        public BiConsumer<A, T> accumulator() { return a; }\n" +
+            "        public BinaryOperator<A> combiner() { return m; }\n" +
+            "        public Function<A, R> finisher() { return f; }\n" +
+            "        public Set<Characteristics> characteristics() { return Collections.emptySet(); }\n" +
+            "    }\n" +
+            "    static Collector<Object, ?, String> concat() {\n" +
+            "        return new C<>(StringBuilder::new, StringBuilder::append, StringBuilder::append, StringBuilder::toString);\n" +
+            "    }\n" +
+            "    static Collector<Object, ?, String> join(final String d, final Function<Object, String> fn) {\n" +
+            "        return new C<>(() -> new StringJoiner(d), (a, t) -> a.add(fn.apply(t)), StringJoiner::merge, StringJoiner::toString);\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return Stream.<Object>of(1, 2).collect(concat()) + Stream.<Object>of(1, 2).collect(join(\"-\", String::valueOf));\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A finally block nested in another one is copied to its catch clauses once. */
+    @Test
+    public void removesTheFinallyCopyOfACatchInsideAFinallyBlock() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static final StringBuilder log = new StringBuilder();\n" +
+            "    static void step(final boolean fail) {\n" +
+            "        if (fail) { throw new IllegalStateException(); }\n" +
+            "        log.append('r');\n" +
+            "    }\n" +
+            "    static void nested(final boolean a, final boolean b) {\n" +
+            "        try {\n" +
+            "            step(a);\n" +
+            "        }\n" +
+            "        finally {\n" +
+            "            try {\n" +
+            "                step(b);\n" +
+            "            }\n" +
+            "            catch (IllegalStateException e) {\n" +
+            "                log.append('g');\n" +
+            "            }\n" +
+            "            finally {\n" +
+            "                log.append('f');\n" +
+            "            }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        log.setLength(0);\n" +
+            "        nested(false, false);\n" +
+            "        nested(false, true);\n" +
+            "        try { nested(true, false); } catch (IllegalStateException e) { log.append('x'); }\n" +
+            "        return log.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /** A break leaving a loop from a catch clause inside a finally block is kept. */
+    @Test
+    public void keepsTheBreakOfACatchInsideALoopOfAFinallyBlock() throws Exception {
+        assertRoundTripsOf(
+            "public class Sample {\n" +
+            "    static final StringBuilder log = new StringBuilder();\n" +
+            "    static void step(final int i) {\n" +
+            "        if (i == 1) { throw new IllegalArgumentException(); }\n" +
+            "        log.append('r');\n" +
+            "    }\n" +
+            "    static void mixed(final int n) {\n" +
+            "        try {\n" +
+            "            step(0);\n" +
+            "        }\n" +
+            "        finally {\n" +
+            "            int i = 0;\n" +
+            "            while (i < n) {\n" +
+            "                try {\n" +
+            "                    step(i++);\n" +
+            "                }\n" +
+            "                catch (IllegalArgumentException e) {\n" +
+            "                    log.append('a');\n" +
+            "                    break;\n" +
+            "                }\n" +
+            "                finally {\n" +
+            "                    log.append('f');\n" +
+            "                }\n" +
+            "            }\n" +
+            "            log.append('z');\n" +
+            "        }\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        log.setLength(0);\n" +
+            "        mixed(3);\n" +
+            "        return log.toString();\n" +
+            "    }\n" +
+            "}\n",
+            "-g");
+    }
+
+    /**
+     * ECJ passes a value from one type variable to another without any check, and casts to the erasure of an array of a
+     * variable.  A static method cannot name the variables of its class.
+     */
+    @Test
+    public void writesTheCastsBetweenVariablesWhichEcjLeavesOut() throws Exception {
+        final File classes = folder.newFolder("ecjvariables");
+
+        Files.copy(getClass().getResourceAsStream("/class/ecjvariables/Sample.class"), new File(classes, "Sample.class").toPath());
+
+        final String code = decompile(new File(classes, "Sample.class").getAbsolutePath());
+
+        assertEquals(code, run(classes), run(compile("ecjvariables-recompiled", "-g", code)));
+    }
 }
