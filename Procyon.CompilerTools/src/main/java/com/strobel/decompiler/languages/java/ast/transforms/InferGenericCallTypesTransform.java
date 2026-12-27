@@ -55,6 +55,104 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     @Override
+    public Void visitAssignmentExpression(final AssignmentExpression node, final Void data) {
+        super.visitAssignmentExpression(node, data);
+
+        // The type of a field as it is declared, which keeps its type arguments.
+        final Object member = node.getLeft().getUserData(Keys.MEMBER_REFERENCE);
+        final FieldDefinition field = member instanceof FieldReference ? ((FieldReference) member).resolve() : null;
+
+        if (field != null) {
+            writeChainTypeArguments(node.getRight(), field.getFieldType());
+        }
+        else {
+            final ResolveResult left = _resolver.apply(node.getLeft());
+
+            if (left != null) {
+                writeChainTypeArguments(node.getRight(), left.getType());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Writes {@code Joiner.<Name>builder().add(..).build()} where the chain starts with a generic method which nothing
+     * but the type of the whole chain binds: javac does not carry that type back through the receivers of a chain.
+     */
+    private void writeChainTypeArguments(final Expression value, final TypeReference target) {
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null || !(target instanceof IGenericInstance)) {
+            return;
+        }
+
+        final List<TypeReference> typeArguments = ((IGenericInstance) target).getTypeArguments();
+
+        if (any(typeArguments, TypeReference::isWildcardType)) {
+            return;
+        }
+
+        Expression link = value;
+        String built = target.getInternalName();
+
+        while (link instanceof InvocationExpression &&
+               ((InvocationExpression) link).getTarget() instanceof MemberReferenceExpression) {
+
+            final MemberReferenceExpression access = (MemberReferenceExpression) ((InvocationExpression) link).getTarget();
+            final Object member = link.getUserData(Keys.MEMBER_REFERENCE);
+            final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+            if (method == null || !built.equals(method.getReturnType().getInternalName())) {
+                return;
+            }
+
+            if (method.isStatic()) {
+                if (link != value && method.getParameters().isEmpty() && access.getTypeArguments().isEmpty() &&
+                    method.getGenericParameters().size() == typeArguments.size() &&
+                    namesInOrder(method.getReturnType(), method.getGenericParameters())) {
+
+                    for (final TypeReference typeArgument : typeArguments) {
+                        access.getTypeArguments().add(astBuilder.convertType(typeArgument));
+                    }
+                }
+
+                return;
+            }
+
+            // Each link has to hand on the variables of its class as they are.
+            if (!namesInOrder(method.getReturnType(), method.getDeclaringType().getGenericParameters())) {
+                return;
+            }
+
+            built = method.getDeclaringType().getInternalName();
+            link = access.getTarget();
+        }
+    }
+
+    private static boolean namesInOrder(final TypeReference type, final List<GenericParameter> variables) {
+        if (!(type instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) type).getTypeArguments();
+
+        if (arguments.size() != variables.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < arguments.size(); i++) {
+            if (!arguments.get(i).isGenericParameter() ||
+                !arguments.get(i).getSimpleName().equals(variables.get(i).getName())) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    @Override
     public Void visitObjectCreationExpression(final ObjectCreationExpression node, final Void data) {
         super.visitObjectCreationExpression(node, data);
 
