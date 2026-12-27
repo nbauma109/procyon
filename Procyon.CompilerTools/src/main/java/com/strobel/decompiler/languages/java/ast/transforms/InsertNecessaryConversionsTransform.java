@@ -129,14 +129,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             valueResult.getType() != null) {
 
             if (target instanceof LambdaExpression || target instanceof MethodGroupExpression) {
-                final TypeReference finalDeclaringType = adjustDeclaringType(valueResult, declaringType);
-
-                target.replaceWith(
-                    input -> new CastExpression(astBuilder.convertType(finalDeclaringType), target)
-                );
-
+                castFunctionTarget(target, adjustDeclaringType(valueResult, declaringType), astBuilder);
                 recurse(node);
-
                 return null;
             }
 
@@ -162,6 +156,11 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         addCastForAssignment(astBuilder.convertType(declaringType, NO_IMPORT_OPTIONS), target);
 
         return null;
+    }
+
+    /** A lambda or a method reference has no members until a cast says which interface it is. */
+    private static void castFunctionTarget(final Expression target, final TypeReference type, final AstBuilder astBuilder) {
+        target.replaceWith(input -> new CastExpression(astBuilder.convertType(type), target));
     }
 
     private static boolean castToCalledInterface(
