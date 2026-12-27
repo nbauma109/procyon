@@ -1647,7 +1647,7 @@ public class GenericsTests extends DecompilerTest {
             "        Stream.of(\"abc\").map((Function<? super String, ?>)StringBuilder::new).forEach(AdaptedReferences::print);\n" +
             "    }\n" +
             "    long overloadedConstruction() {\n" +
-            "        return Stream.of(\"abc\").map((Function<? super String, ?>)StringBuilder::new).count();\n" +
+            "        return Stream.of(\"abc\").map(StringBuilder::new).count();\n" +
             "    }\n" +
             "    long castWhichCannotCompile() {\n" +
             "        return Stream.of(\"abc\").map(String::toCharArray).mapToLong(a -> a.length).sum();\n" +

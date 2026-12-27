@@ -1721,7 +1721,14 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writeIdentifier(node.getIdentifierToken(), node.getIdentifier());
         }
 
-        writeTypeArguments(node.getTypeArguments());
+        if (node.getUserData(Keys.DIAMOND) != null) {
+            writeToken(Roles.LEFT_CHEVRON);
+            writeToken(Roles.RIGHT_CHEVRON);
+        }
+        else {
+            writeTypeArguments(node.getTypeArguments());
+        }
+
         endNode(node);
         return null;
     }

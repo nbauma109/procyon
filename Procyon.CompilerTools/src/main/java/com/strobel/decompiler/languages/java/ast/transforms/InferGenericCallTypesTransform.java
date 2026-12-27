@@ -54,6 +54,246 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         return null;
     }
 
+    @Override
+    public Void visitAssignmentExpression(final AssignmentExpression node, final Void data) {
+        super.visitAssignmentExpression(node, data);
+
+        // The type of a field as it is declared, which keeps its type arguments.
+        final Object member = node.getLeft().getUserData(Keys.MEMBER_REFERENCE);
+        final FieldDefinition field = member instanceof FieldReference ? ((FieldReference) member).resolve() : null;
+
+        if (field != null) {
+            writeChainTypeArguments(node.getRight(), field.getFieldType());
+        }
+        else {
+            final ResolveResult left = _resolver.apply(node.getLeft());
+
+            if (left != null) {
+                writeChainTypeArguments(node.getRight(), left.getType());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Writes {@code Joiner.<Name>builder().add(..).build()} where the chain starts with a generic method which nothing
+     * but the type of the whole chain binds: javac does not carry that type back through the receivers of a chain.
+     */
+    private void writeChainTypeArguments(final Expression value, final TypeReference target) {
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null || !(target instanceof IGenericInstance)) {
+            return;
+        }
+
+        final List<TypeReference> typeArguments = ((IGenericInstance) target).getTypeArguments();
+
+        if (any(typeArguments, TypeReference::isWildcardType)) {
+            return;
+        }
+
+        final InvocationExpression start = chainStart(value, target.getInternalName());
+
+        if (start != null && startsUnbound(start, typeArguments.size())) {
+            final MemberReferenceExpression access = (MemberReferenceExpression) start.getTarget();
+
+            for (final TypeReference typeArgument : typeArguments) {
+                access.getTypeArguments().add(astBuilder.convertType(typeArgument));
+            }
+        }
+    }
+
+    /**
+     * The static call which a chain of calls building the given class starts with, where each link hands on the variables
+     * of its class as they are.  A value which is that call itself is no chain.
+     */
+    private static InvocationExpression chainStart(final Expression value, final String built) {
+        Expression link = value;
+        String expected = built;
+
+        while (link instanceof InvocationExpression &&
+               ((InvocationExpression) link).getTarget() instanceof MemberReferenceExpression) {
+
+            final MethodDefinition method = invokedMethod((InvocationExpression) link);
+
+            if (method == null || !expected.equals(method.getReturnType().getInternalName())) {
+                return null;
+            }
+
+            if (method.isStatic()) {
+                return link == value ? null : (InvocationExpression) link;
+            }
+
+            if (!namesInOrder(method.getReturnType(), method.getDeclaringType().getGenericParameters())) {
+                return null;
+            }
+
+            expected = method.getDeclaringType().getInternalName();
+            link = ((MemberReferenceExpression) ((InvocationExpression) link).getTarget()).getTarget();
+        }
+
+        return null;
+    }
+
+    /** Tells whether nothing written binds the variables of a static method, which are those of what it returns. */
+    private static boolean startsUnbound(final InvocationExpression start, final int variableCount) {
+        final MethodDefinition method = invokedMethod(start);
+
+        return method != null && method.getParameters().isEmpty() &&
+               ((MemberReferenceExpression) start.getTarget()).getTypeArguments().isEmpty() &&
+               method.getGenericParameters().size() == variableCount &&
+               namesInOrder(method.getReturnType(), method.getGenericParameters());
+    }
+
+    private static MethodDefinition invokedMethod(final InvocationExpression call) {
+        final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
+        return member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+    }
+
+    private static boolean namesInOrder(final TypeReference type, final List<GenericParameter> variables) {
+        if (!(type instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final List<TypeReference> arguments = ((IGenericInstance) type).getTypeArguments();
+
+        if (arguments.size() != variables.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < arguments.size(); i++) {
+            if (!arguments.get(i).isGenericParameter() ||
+                !arguments.get(i).getSimpleName().equals(variables.get(i).getName())) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    @Override
+    public Void visitObjectCreationExpression(final ObjectCreationExpression node, final Void data) {
+        super.visitObjectCreationExpression(node, data);
+
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        // The value of a lambda is what a generic call infers its result from, which a raw type leaves unknown.
+        if (astBuilder != null && node.getParent() instanceof LambdaExpression && createsFromObjects(node)) {
+            final SimpleType type = (SimpleType) node.getType();
+
+            for (int i = 0, n = node.getArguments().size(); i < n; i++) {
+                type.getTypeArguments().add(astBuilder.convertType(BuiltinTypes.Object));
+            }
+        }
+
+        if (context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) && leavesArgumentsToInference(node)) {
+            node.getType().putUserData(Keys.DIAMOND, Boolean.TRUE);
+
+            for (final Expression argument : node.getArguments()) {
+                removeRawFunctionCast(argument);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Tells whether a creation states Object where the compiler knows better: the type arguments of its class are only
+     * known from erasure, while a function passed to it, or the call it is passed to in a lambda, types them.
+     */
+    private static boolean leavesArgumentsToInference(final ObjectCreationExpression node) {
+        if (!(node.getType() instanceof SimpleType) || node instanceof AnonymousObjectCreationExpression ||
+            !any(((SimpleType) node.getType()).getTypeArguments(),
+                 t -> t.toTypeReference() != null && BuiltinTypes.Object.isEquivalentTo(t.toTypeReference()))) {
+
+            return false;
+        }
+
+        final AstNode parent = node.getParent();
+
+        if (node.getArguments().isEmpty()) {
+            return parent instanceof InvocationExpression && parent.getParent() instanceof LambdaExpression &&
+                   isStaticCall((InvocationExpression) parent);
+        }
+
+        return (parent instanceof ReturnStatement || parent instanceof LambdaExpression) &&
+               any(node.getArguments(), a -> isFunction(withoutCasts(a)));
+    }
+
+    private static boolean isStaticCall(final InvocationExpression node) {
+        final Object member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        return method != null && method.isStatic() && method.isGenericMethod();
+    }
+
+    private static boolean isFunction(final Expression value) {
+        return value instanceof LambdaExpression || value instanceof MethodGroupExpression;
+    }
+
+    private static Expression withoutCasts(final Expression value) {
+        Expression result = value;
+
+        while (result instanceof CastExpression) {
+            result = ((CastExpression) result).getExpression();
+        }
+
+        return result;
+    }
+
+    /** A raw cast of a function would give the variables of the class nothing to be inferred from. */
+    private static void removeRawFunctionCast(final Expression argument) {
+        if (!(argument instanceof CastExpression)) {
+            return;
+        }
+
+        final AstType type = ((CastExpression) argument).getType();
+        final Expression value = withoutCasts(argument);
+
+        if (isFunction(value) && type instanceof SimpleType && ((SimpleType) type).getTypeArguments().isEmpty()) {
+            value.remove();
+            argument.replaceWith(value);
+        }
+    }
+
+    /** Tells whether a raw creation has one argument per variable of its class, in order, and each of them is an Object. */
+    private boolean createsFromObjects(final ObjectCreationExpression node) {
+        final Object member = node.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition constructor = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        if (constructor == null || !(node.getType() instanceof SimpleType) ||
+            !((SimpleType) node.getType()).getTypeArguments().isEmpty()) {
+
+            return false;
+        }
+
+        final List<GenericParameter> variables = constructor.getDeclaringType().getGenericParameters();
+        final List<ParameterDefinition> parameters = constructor.getParameters();
+        final List<Expression> arguments = toList(node.getArguments());
+
+        if (variables.isEmpty() || parameters.size() != variables.size() || arguments.size() != variables.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < variables.size(); i++) {
+            final TypeReference parameterType = parameters.get(i).getParameterType();
+            final ResolveResult value = _resolver.apply(arguments.get(i));
+
+            if (!parameterType.isGenericParameter() ||
+                !parameterType.getSimpleName().equals(variables.get(i).getName()) ||
+                !BuiltinTypes.Object.isEquivalentTo(MetadataHelper.erase(variables.get(i))) ||
+                value == null || value.getType() == null ||
+                !BuiltinTypes.Object.isEquivalentTo(value.getType())) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * The synthetic method of a lambda names only erased types, and so do the casts made for the arguments of the calls
      * in its body.  What the lambda reads has its type arguments again, and a cast would take them away.

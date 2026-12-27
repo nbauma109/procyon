@@ -175,7 +175,15 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     public Void visitAssignmentExpression(final AssignmentExpression node, final Void data) {
         super.visitAssignmentExpression(node, data);
 
-        addCastForAssignment(node.getLeft(), node.getRight());
+        final TypeReference fieldType = declaredTargetType(node.getLeft());
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (fieldType != null && astBuilder != null) {
+            addCastForAssignment(astBuilder.convertType(fieldType, NO_IMPORT_OPTIONS), node.getRight());
+        }
+        else {
+            addCastForAssignment(node.getLeft(), node.getRight());
+        }
 
         return null;
     }
@@ -279,6 +287,96 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final TypeReference declared = declaredType((invoked ? value : access).getUserData(Keys.MEMBER_REFERENCE));
 
         return declared != null && declared.isGenericParameter() ? MetadataHelper.erase(declared) : null;
+    }
+
+    /** The type of an assignment target where its declaration says more than the value stored there is typed with. */
+    private TypeReference declaredTargetType(final Expression left) {
+        if (left instanceof IndexerExpression) {
+            final TypeReference array = genericArrayParameterType(((IndexerExpression) left).getTarget());
+            return array != null ? array.getElementType() : null;
+        }
+
+        final TypeReference array = genericArrayParameterType(left);
+
+        return array != null ? array : fieldTypeSeenThroughReceiver(left);
+    }
+
+    /** The declared type of a parameter which is an array of a variable, which a value stored in it may hide. */
+    private static TypeReference genericArrayParameterType(final Expression value) {
+        final com.strobel.decompiler.ast.Variable variable = value.getUserData(Keys.VARIABLE);
+
+        if (!(value instanceof IdentifierExpression) || variable == null || !variable.isParameter()) {
+            return null;
+        }
+
+        final ParameterDefinition parameter = variable.getOriginalParameter();
+        final TypeReference type = parameter != null ? parameter.getParameterType() : null;
+
+        return type != null && type.isArray() && type.getElementType().isGenericParameter() ? type : null;
+    }
+
+    /**
+     * The type of a field naming variables of its class, as its parameterized receiver states it: a field declared
+     * {@code Pair<V, K>} on a {@code Pair<V, K>} holds a {@code Pair<K, V>}.  Each variable is replaced once, as the
+     * arguments of the receiver may name the same variables in another order.
+     */
+    private TypeReference fieldTypeSeenThroughReceiver(final Expression left) {
+        if (!(left instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        final Object member = left.getUserData(Keys.MEMBER_REFERENCE);
+        final FieldDefinition field = member instanceof FieldReference ? ((FieldReference) member).resolve() : null;
+
+        if (field == null || field.isStatic() || !(field.getFieldType() instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) left).getTarget());
+        final TypeReference receiverType = receiver != null ? receiver.getType() : null;
+
+        if (!(receiverType instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final List<GenericParameter> variables = field.getDeclaringType().getGenericParameters();
+        final List<TypeReference> bindings = ((IGenericInstance) receiverType).getTypeArguments();
+        final List<TypeReference> declared = ((IGenericInstance) field.getFieldType()).getTypeArguments();
+
+        // A nested class of a generic class is generic without arguments of its own.
+        if (declared.isEmpty() ||
+            !field.getDeclaringType().getInternalName().equals(receiverType.getInternalName()) ||
+            variables.size() != bindings.size()) {
+
+            return null;
+        }
+
+        final TypeReference[] seen = new TypeReference[declared.size()];
+
+        for (int i = 0; i < seen.length; i++) {
+            final TypeReference argument = declared.get(i);
+            final int index = argument.isGenericParameter() ? indexOfVariable(variables, argument) : -1;
+
+            if (index < 0) {
+                return null;
+            }
+
+            seen[i] = bindings.get(index);
+        }
+
+        final TypeDefinition fieldClass = field.getFieldType().resolve();
+
+        return fieldClass != null ? fieldClass.makeGenericType(seen) : null;
+    }
+
+    private static int indexOfVariable(final List<GenericParameter> variables, final TypeReference variable) {
+        for (int i = 0; i < variables.size(); i++) {
+            if (variables.get(i).getName().equals(variable.getSimpleName())) {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /** The type which the declaration of an instance method or field states for its value. */
@@ -440,6 +538,16 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
             return false;
         }
 
+        if (isUnnameableInStaticContext(targetResult.getType())) {
+            return false;
+        }
+
+        if (castToArrayOfVariable(targetResult.getType(), right) ||
+            castToOtherVariable(targetResult.getType(), valueResult.getType(), right)) {
+
+            return true;
+        }
+
         final TypeReference unboxedTargetType = MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(targetResult.getType());
         final TypeReference erasedType = erasedThroughRawReceiver(right);
         final TypeReference valueType = erasedType != null ? erasedType
@@ -454,6 +562,11 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         final ConversionType conversionType = MetadataHelper.getConversionType(targetResult.getType(), valueType);
 
         AstNode replacement = null;
+
+        if (choosesFunction(right) && branchesFit(MetadataHelper.erase(targetResult.getType()), (ConditionalExpression) right)) {
+
+            return false;
+        }
 
         if (conversionType == ConversionType.EXPLICIT || conversionType == ConversionType.EXPLICIT_TO_UNBOXED) {
             final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
@@ -514,6 +627,90 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         }
 
         return false;
+    }
+
+    /** Tells whether a type is a variable of the class, which a static method cannot name. */
+    private boolean isUnnameableInStaticContext(final TypeReference type) {
+        final MethodDefinition method = context.getCurrentMethod();
+
+        // A lambda body is static without the code it came from being so.
+        return method != null && method.isStatic() && !method.getName().startsWith("lambda$") && type.isGenericParameter() &&
+               type instanceof GenericParameter && ((GenericParameter) type).getOwner() instanceof TypeReference;
+    }
+
+    /**
+     * Writes {@code (T[]) value} where only the erasure of the array is cast to: ECJ checks the class of the array, and
+     * the cast to the variable is what lets it be assigned.
+     */
+    private boolean castToArrayOfVariable(final TypeReference targetType, final Expression value) {
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null || !(value instanceof CastExpression) ||
+            !targetType.isArray() || !targetType.getElementType().isGenericParameter()) {
+
+            return false;
+        }
+
+        final CastExpression cast = (CastExpression) value;
+        final TypeReference castType = cast.getType().toTypeReference();
+
+        if (castType == null || !castType.isArray() ||
+            !MetadataHelper.isSameType(castType, MetadataHelper.erase(targetType))) {
+
+            return false;
+        }
+
+        cast.setType(astBuilder.convertType(targetType));
+        return true;
+    }
+
+    /** Writes {@code (T) value} for a value of another variable, which ECJ passes on without any check. */
+    private boolean castToOtherVariable(final TypeReference targetType, final TypeReference valueType, final Expression value) {
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null || !targetType.isGenericParameter() || !valueType.isGenericParameter() ||
+            targetType.getSimpleName().equals(valueType.getSimpleName()) ||
+            MetadataHelper.isAssignableFrom(targetType, valueType)) {
+
+            return false;
+        }
+
+        value.replaceWith(e -> new CastExpression(astBuilder.convertType(targetType), value));
+        return true;
+    }
+
+    private static boolean choosesFunction(final Expression value) {
+        if (!(value instanceof ConditionalExpression)) {
+            return false;
+        }
+
+        final ConditionalExpression conditional = (ConditionalExpression) value;
+
+        return isFunction(conditional.getTrueExpression()) || isFunction(conditional.getFalseExpression());
+    }
+
+    /** Tells whether what a conditional chooses besides functions can be assigned to the target as it is. */
+    private boolean branchesFit(final TypeReference target, final ConditionalExpression conditional) {
+        return branchFits(target, conditional.getTrueExpression()) && branchFits(target, conditional.getFalseExpression());
+    }
+
+    private boolean branchFits(final TypeReference target, final Expression branch) {
+        if (branch instanceof ConditionalExpression) {
+            return branchesFit(target, (ConditionalExpression) branch);
+        }
+
+        if (isFunction(branch)) {
+            return true;
+        }
+
+        final ResolveResult result = _resolver.apply(branch);
+
+        return result != null && result.getType() != null &&
+               MetadataHelper.isAssignableFrom(target, MetadataHelper.erase(result.getType()));
+    }
+
+    private static boolean isFunction(final Expression value) {
+        return value instanceof LambdaExpression || value instanceof MethodGroupExpression || choosesFunction(value);
     }
 
     private TypeReference takenType(final TypeReference targetType, final Expression value, final TypeReference valueType) {

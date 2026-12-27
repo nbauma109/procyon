@@ -3375,6 +3375,8 @@ public class AstMethodBodyBuilder {
                        !mayBeSpreadByVarargs(argument, aType)) &&
                      !mentionsForeignTypeVariable(pType) &&
                      !isTypedByTarget(method, argument, pType, aType) &&
+                     !isErasedForGenericMethod(definition, argument, pType) &&
+                     !isUpcastToErasedVariable(method, definition, p.getPosition(), pType, aType) &&
                      !losesBoundedVariables(method, method.getParameters().indexOf(p), pType, aType) &&
                      !hasUnwritableLowerBound(pType) &&
                      !leavesResultUnknown(argument, pType) &&
@@ -3387,12 +3389,14 @@ public class AstMethodBodyBuilder {
 
                 final AstType writtenType = _astBuilder.convertType(castType, options);
 
-                if (argument instanceof MethodGroupExpression ||
+                if (!isRawForMethodVariables(definition, aType, writtenType) &&
+                    (argument instanceof MethodGroupExpression ||
                     !hasUnknownTypeArgument(writtenType) ||
                     // Beside an erased value, only the cast gives the variables a type which that value fits.
                     any(argumentTypes.entrySet(),
                         e -> e.getKey() != p.getPosition() && BuiltinTypes.Object.isEquivalentTo(e.getValue())) ||
-                    !isInferredFromArgument(definition, p.getPosition(), aType)) {
+                    !isInferredFromArgument(definition, p.getPosition(), aType))) {
+
                     arguments.set(i, new CastExpression(writtenType, argument));
                 }
             }
@@ -3511,6 +3515,59 @@ public class AstMethodBodyBuilder {
         return type;
     }
 
+    /**
+     * Tells whether {@code this} is asked to be erased only because nothing else binds the variables of a generic method:
+     * the arguments beside it are erased, as the parameters of a method holding a lambda body are, and {@code this} is
+     * what gives the variables their names in the source.
+     */
+    private static boolean isErasedForGenericMethod(final MethodDefinition method, final Expression argument, final TypeReference parameterType) {
+        return argument instanceof ThisReferenceExpression &&
+               method != null && method.isGenericMethod() &&
+               parameterType instanceof IGenericInstance &&
+               all(((IGenericInstance) parameterType).getTypeArguments(), BuiltinTypes.Object::isEquivalentTo);
+    }
+
+    /**
+     * Tells whether an argument would be cast to Object only because that is the erasure of a variable of the invoked
+     * class: the receiver may name a narrower type for it, which an Object cannot be passed as.
+     */
+    private boolean isUpcastToErasedVariable(
+        final MethodReference method,
+        final MethodDefinition definition,
+        final int position,
+        final TypeReference parameterType,
+        final TypeReference argumentType) {
+
+        return definition != null &&
+               argumentType != null && !argumentType.isPrimitive() &&
+               BuiltinTypes.Object.isEquivalentTo(parameterType) &&
+               definition.getParameters().get(position).getParameterType().isGenericParameter() &&
+               !isOverloaded(method);
+    }
+
+    /**
+     * Tells whether a raw value is passed to a generic method where a cast could only write unbounded wildcards, which
+     * would bind the variables of the method to captures, while the raw value converts unchecked.
+     */
+    private static boolean isRawForMethodVariables(final MethodDefinition definition, final TypeReference argumentType, final AstType written) {
+        if (definition == null || !definition.isGenericMethod() || argumentType == null ||
+            !MetadataHelper.isRawType(argumentType) || !(written instanceof SimpleType)) {
+
+            return false;
+        }
+
+        final AstNodeCollection<AstType> typeArguments = ((SimpleType) written).getTypeArguments();
+
+        return !typeArguments.isEmpty() &&
+               all(typeArguments, AstMethodBodyBuilder::isUnboundedWildcard);
+    }
+
+    private static boolean isUnboundedWildcard(final AstType type) {
+        return type instanceof WildcardType &&
+               ((WildcardType) type).getExtendsBounds().isEmpty() &&
+               ((WildcardType) type).getSuperBounds().isEmpty();
+    }
+
     /** Tells whether a type is a type variable, or an array of one. */
     private static boolean isOfTypeVariable(final TypeReference type) {
         return type.isArray() ? isOfTypeVariable(type.getElementType()) : type.isGenericParameter();
@@ -3622,24 +3679,15 @@ public class AstMethodBodyBuilder {
     }
 
     /**
-     * Tells whether casting a constructor reference of a generic class to the parameter type would give the compiler no result type: javac takes
+     * Tells whether casting a method reference to the parameter type would give the compiler no result type: javac takes
      * {@code Function<? super T, ?>} as a function to Object, and what the call collects is then typed by that.
      */
     private boolean leavesResultUnknown(final Expression argument, final TypeReference parameterType) {
         // Where lambdas become anonymous classes, the cast is what gives the class its type arguments.
         if (!(argument instanceof MethodGroupExpression) || !(parameterType instanceof IGenericInstance) ||
-            !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS)) {
+            !_context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) ||
+            widensResult((MethodGroupExpression) argument)) {
 
-            return false;
-        }
-
-        // The type arguments of a generic class, as in ArrayList::new, come from the target; the result of other references is what the cast tells.
-        final MemberReference referenced = argument.getUserData(Keys.MEMBER_REFERENCE);
-        final TypeDefinition declaring = referenced instanceof MethodReference && ((MethodReference) referenced).isConstructor()
-                                         ? referenced.getDeclaringType().resolve()
-                                         : null;
-
-        if (declaring == null || !declaring.isGenericDefinition()) {
             return false;
         }
 
@@ -3647,6 +3695,40 @@ public class AstMethodBodyBuilder {
             ((IGenericInstance) parameterType).getTypeArguments(),
             t -> t.isWildcardType() && !t.hasExtendsBound() && !t.hasSuperBound()
         );
+    }
+
+    /**
+     * Tells whether a method reference is taken as a function to a supertype of what the method returns, which only a cast
+     * keeps: {@code (Function<String, Object>) String::length} types what follows by Object.  A generic class which is
+     * constructed gets its type arguments from the target instead.
+     */
+    private static boolean widensResult(final MethodGroupExpression methodGroup) {
+        final DynamicCallSite callSite = methodGroup.getUserData(Keys.DYNAMIC_CALL_SITE);
+        final MethodReference target = (MethodReference) methodGroup.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (callSite == null || target == null ||
+            callSite.getBootstrapArguments().size() < 3 ||
+            !(callSite.getBootstrapArguments().get(2) instanceof IMethodSignature)) {
+
+            return false;
+        }
+
+        if (target.isConstructor()) {
+            final TypeDefinition declaring = target.getDeclaringType().resolve();
+
+            if (declaring != null && declaring.isGenericDefinition()) {
+                return false;
+            }
+        }
+
+        final TypeReference implemented = MetadataHelper.erase(((IMethodSignature) callSite.getBootstrapArguments().get(2)).getReturnType());
+        final TypeReference returned = MetadataHelper.erase(
+            MetadataHelper.getBoxedTypeOrSelf(target.isConstructor() ? target.getDeclaringType() : target.getReturnType())
+        );
+
+        return !implemented.isPrimitive() && !implemented.isVoid() &&
+               !MetadataHelper.isSameType(implemented, returned) &&
+               MetadataHelper.isAssignableFrom(implemented, returned);
     }
 
     /** Tells whether the value of a lambda is another lambda, as in {@code () -> () -> work()}. */
