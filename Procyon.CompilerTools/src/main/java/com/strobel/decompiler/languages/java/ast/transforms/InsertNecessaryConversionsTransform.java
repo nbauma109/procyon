@@ -140,15 +140,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                 return null;
             }
 
-            if (matchesUnrelatedInterfaces(member, valueResult.getType())) {
-                final TypeReference through = MetadataHelper.asSuper(declaringType, valueResult.getType());
-
-                if (through != null) {
-                    final AstType castType = astBuilder.convertType(through, NO_IMPORT_OPTIONS);
-
-                    target.replaceWith(input -> new CastExpression(castType, target));
-                    return null;
-                }
+            if (castToCalledInterface(member, valueResult.getType(), target, astBuilder)) {
+                return null;
             }
 
             if (MetadataHelper.isAssignableFrom(declaringType, valueResult.getType())) {
@@ -169,6 +162,26 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         addCastForAssignment(astBuilder.convertType(declaringType, NO_IMPORT_OPTIONS), target);
 
         return null;
+    }
+
+    private static boolean castToCalledInterface(
+        final MemberReference member,
+        final TypeReference receiverType,
+        final Expression target,
+        final AstBuilder astBuilder) {
+
+        final TypeReference through = matchesUnrelatedInterfaces(member, receiverType)
+                                      ? MetadataHelper.asSuper(member.getDeclaringType(), receiverType)
+                                      : null;
+
+        if (through == null) {
+            return false;
+        }
+
+        final AstType castType = astBuilder.convertType(through, NO_IMPORT_OPTIONS);
+
+        target.replaceWith(input -> new CastExpression(castType, target));
+        return true;
     }
 
     /**
@@ -205,14 +218,18 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                              !MetadataHelper.isSubType(type, MetadataHelper.erase(method.getDeclaringType()));
             }
 
-            if (type.getBaseType() != null) {
-                pending.add(type.getBaseType());
-            }
-
-            pending.addAll(type.getExplicitInterfaces());
+            addSupertypes(pending, type);
         }
 
         return unrelated;
+    }
+
+    private static void addSupertypes(final Deque<TypeReference> pending, final TypeDefinition type) {
+        if (type.getBaseType() != null) {
+            pending.add(type.getBaseType());
+        }
+
+        pending.addAll(type.getExplicitInterfaces());
     }
 
     private static boolean takesVariables(final MethodDefinition method) {

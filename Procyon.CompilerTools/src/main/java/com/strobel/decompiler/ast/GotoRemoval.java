@@ -65,10 +65,11 @@ final class GotoRemoval {
         for (int i = blocks.size() - 1; i >= 0; i--) {
             final List<Node> body = blocks.get(i).getBody();
 
-            for (int j = 0; j < body.size(); j++) {
-                if (body.get(j) instanceof TryCatchBlock) {
-                    j += hoistEntryLabel(method, body, j);
-                }
+            int j = 0;
+
+            while (j < body.size()) {
+                // A label moved in front of its try block shifts that block by one.
+                j += 1 + (body.get(j) instanceof TryCatchBlock ? hoistEntryLabel(method, body, j) : 0);
             }
         }
     }
