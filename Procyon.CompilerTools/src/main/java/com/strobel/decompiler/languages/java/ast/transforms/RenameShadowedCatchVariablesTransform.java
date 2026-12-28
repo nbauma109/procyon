@@ -256,19 +256,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
     }
 
     static String unusedNameLike(final AstNode node, final String name) {
-        final Set<String> used = new HashSet<>();
-        AstNode root = node;
-
-        while (root.getParent() != null) {
-            root = root.getParent();
-        }
-
-        // Every name of the tree is reserved, whatever it names: the binding of a pattern is only an identifier.
-        for (final AstNode other : root.getDescendantsAndSelf()) {
-            if (other instanceof Identifier) {
-                used.add(((Identifier) other).getName());
-            }
-        }
+        final Set<String> used = usedNames(node);
 
         int end = name.length();
 
@@ -284,5 +272,24 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
         }
 
         return base + suffix;
+    }
+
+    /** Returns every name of the tree of a node. */
+    static Set<String> usedNames(final AstNode node) {
+        final Set<String> used = new HashSet<>();
+        AstNode root = node;
+
+        while (root.getParent() != null) {
+            root = root.getParent();
+        }
+
+        // Every name of the tree is reserved, whatever it names: the binding of a pattern is only an identifier.
+        for (final AstNode other : root.getDescendantsAndSelf()) {
+            if (other instanceof Identifier) {
+                used.add(((Identifier) other).getName());
+            }
+        }
+
+        return used;
     }
 }

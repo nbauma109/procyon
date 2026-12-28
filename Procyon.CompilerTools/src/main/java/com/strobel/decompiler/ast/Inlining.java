@@ -526,6 +526,14 @@ final class Inlining {
             if (Boolean.TRUE.equals(result)) {
                 return result;
             }
+
+            // What a call reads must not be read after an earlier call which may change it.
+            if (Boolean.FALSE.equals(result) &&
+                any(expressionBeingMoved.getSelfAndChildrenRecursive(Expression.class), Inlining::dependsOnState) &&
+                any(argument.getSelfAndChildrenRecursive(Expression.class), Inlining::isInvocation)) {
+
+                return Boolean.FALSE;
+            }
         }
 
         if (isSafeForInlineOver(expression, expressionBeingMoved)) {
@@ -805,6 +813,34 @@ final class Inlining {
     // </editor-fold>
 
     // <editor-fold defaultstate="collapsed" desc="Helper Methods">
+
+    private static boolean isInvocation(final Node node) {
+        switch (((Expression) node).getCode()) {
+            case InvokeVirtual:
+            case InvokeSpecial:
+            case InvokeStatic:
+            case InvokeInterface:
+            case InvokeDynamic:
+            case InitObject:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /** Tells whether the value of an expression may differ once a method has run: a call, or a read of the heap. */
+    private static boolean dependsOnState(final Node node) {
+        switch (((Expression) node).getCode()) {
+            case GetField:
+            case GetStatic:
+            case LoadElement:
+                return true;
+
+            default:
+                return isInvocation(node);
+        }
+    }
 
     static boolean hasNoSideEffect(final Expression expression) {
         switch (expression.getCode()) {

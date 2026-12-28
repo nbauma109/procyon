@@ -84,7 +84,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     public Void visitVariableDeclaration(final VariableDeclarationStatement node, final Void data) {
         super.visitVariableDeclaration(node, data);
 
-        if (!context.isSupported(LanguageFeature.LOCAL_TYPE_INFERENCE) || node.getVariables().size() != 1) {
+        if (node.getVariables().size() != 1) {
             return null;
         }
 
@@ -93,10 +93,52 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         if (variable.getInitializer() instanceof AnonymousObjectCreationExpression &&
             usesOwnMembers(node.getParent(), variable.getName(), (AnonymousObjectCreationExpression) variable.getInitializer())) {
 
-            node.setType(new SimpleType("var"));
+            if (context.isSupported(LanguageFeature.LOCAL_TYPE_INFERENCE)) {
+                node.setType(new SimpleType("var"));
+            }
+            else {
+                declareAsLocalClass(node, variable);
+            }
         }
 
         return null;
+    }
+
+    /** Without {@code var}, only a named class gives a variable which reaches the members that the class adds. */
+    private static void declareAsLocalClass(final VariableDeclarationStatement node, final VariableInitializer variable) {
+        final AnonymousObjectCreationExpression creation = (AnonymousObjectCreationExpression) variable.getInitializer();
+        final AstType base = creation.getType();
+
+        // Only a plain object can be declared this way without knowing what the base class takes.
+        if (!(base instanceof SimpleType) || !"Object".equals(((SimpleType) base).getIdentifier()) ||
+            !creation.getArguments().isEmpty()) {
+
+            return;
+        }
+
+        final String wanted = Character.toUpperCase(variable.getName().charAt(0)) + variable.getName().substring(1) + "Type";
+        final String name = RenameShadowedCatchVariablesTransform.usedNames(node).contains(wanted)
+                            ? RenameShadowedCatchVariablesTransform.unusedNameLike(node, wanted)
+                            : wanted;
+        final TypeDeclaration declaration = creation.getTypeDeclaration();
+
+        declaration.remove();
+        declaration.setName(name);
+        // A class cannot be declared where the variable is, as among the initializers of a loop: it goes before
+        // the statement of a block which holds the variable.
+        AstNode anchor = node;
+
+        while (!(anchor.getParent() instanceof BlockStatement) && !(anchor.getParent() instanceof SwitchSection)) {
+            anchor = anchor.getParent();
+        }
+
+        anchor.getParent().insertChildBefore(
+            anchor,
+            new LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, declaration),
+            anchor.getRole()
+        );
+        node.setType(new SimpleType(name));
+        creation.replaceWith(new ObjectCreationExpression(Expression.MYSTERY_OFFSET, new SimpleType(name)));
     }
 
     private static boolean usesOwnMembers(

@@ -340,6 +340,11 @@ public class ControlFlowGraphBuilder {
         }
 
         @Override
+        public ControlFlowNode visitLocalTypeDeclarationStatement(final LocalTypeDeclarationStatement node, final ControlFlowNode data) {
+            return createConnectedEndNode(node, data);
+        }
+
+        @Override
         public ControlFlowNode visitExpressionStatement(final ExpressionStatement node, final ControlFlowNode data) {
             return createConnectedEndNode(node, data);
         }

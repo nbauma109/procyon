@@ -3074,7 +3074,9 @@ public final class TypeAnalysis {
                         new AddMappingsForArgumentVisitor(cType).visit(rType, newMappings);
                     }
 
-                    if (aType != null && rType.containsGenericParameters()) {
+                    if (aType != null && rType.containsGenericParameters() &&
+                        !isTypedByItsTarget(arguments.get(hasThis ? i + 1 : i))) {
+
                         new AddMappingsForArgumentVisitor(aType).visit(rType, inferredMappings);
                     }
                 }
@@ -3558,6 +3560,18 @@ public final class TypeAnalysis {
                    MetadataHelper.getGenericSubTypeMappings(definition.getDeclaringType(), inherited)
                )
                : getFieldType(field);
+    }
+
+    /** A generic factory which takes nothing, such as {@code emptyList()}, says nothing of its type arguments. */
+    private static boolean isTypedByItsTarget(final Expression argument) {
+        if (argument.getCode() != AstCode.InvokeStatic || !argument.getArguments().isEmpty()) {
+            return false;
+        }
+
+        final MethodDefinition method = ((MethodReference) argument.getOperand()).resolve();
+
+        return method != null && method.isGenericMethod() && method.getReturnType() instanceof IGenericInstance &&
+               ((IGenericInstance) method.getReturnType()).getTypeArguments().get(0).isGenericParameter();
     }
 
     private boolean isThisOfSubclass(final Expression target, final TypeReference declaringType) {

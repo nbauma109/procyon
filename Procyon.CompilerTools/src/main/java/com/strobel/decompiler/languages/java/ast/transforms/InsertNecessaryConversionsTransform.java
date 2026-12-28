@@ -367,9 +367,49 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         final Expression right = node.getExpression();
 
-        addCastForAssignment(left, right);
+        if (!castErasedArrayResult(left, right)) {
+            addCastForAssignment(left, right);
+        }
 
         return null;
+    }
+
+    /**
+     * {@code toArray} returns what it is given: an {@code Object[]}, or any array on a raw receiver, which javac does
+     * not take for the generic array returned here.
+     */
+    private boolean castErasedArrayResult(final AstType left, final Expression right) {
+        final TypeReference wanted = left.toTypeReference();
+
+        if (wanted == null || !wanted.isArray() || !wanted.getElementType().isGenericParameter() ||
+            !(right instanceof InvocationExpression)) {
+
+            return false;
+        }
+
+        final InvocationExpression invocation = (InvocationExpression) right;
+        final Expression target = invocation.getTarget();
+
+        if (!(target instanceof MemberReferenceExpression) ||
+            !"toArray".equals(((MemberReferenceExpression) target).getMemberName()) ||
+            invocation.getArguments().size() != 1) {
+
+            return false;
+        }
+
+        final ResolveResult argument = _resolver.apply(invocation.getArguments().firstOrNullObject());
+        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) target).getTarget());
+        final TypeReference given = argument != null ? argument.getType() : null;
+
+        final boolean isErased = given != null && given.isArray() && !given.getElementType().isGenericParameter() ||
+                                 receiver != null && receiver.getType() != null &&
+                                 MetadataHelper.isRawType(receiver.getType());
+
+        if (isErased) {
+            right.replaceWith(e -> new CastExpression(left.clone(), right));
+        }
+
+        return isErased;
     }
 
     @Override

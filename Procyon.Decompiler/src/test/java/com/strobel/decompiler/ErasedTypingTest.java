@@ -238,4 +238,122 @@ public class ErasedTypingTest extends RoundTripSupport {
             + "}\n",
             "-g");
     }
+
+    /** What a generic factory without arguments returns is inferred from the call, and says nothing of its variables. */
+    @Test
+    public void keepsACallOfOverloadsUnambiguous() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Transformer<I, O> { O transform(I input); }\n"
+            + "    static <I> Transformer<I, I> nop() {\n"
+            + "        return new Transformer<I, I>() { public I transform(final I input) { return input; } };\n"
+            + "    }\n"
+            + "    interface MultiMap<K, V> extends Map<K, Object> { }\n"
+            + "    static final class Multi<K, V> extends HashMap<K, Object> implements MultiMap<K, V> { }\n"
+            + "    static <K, V, E> void populate(final Map<K, V> map, final Iterable<? extends E> elements, final Transformer<E, K> key, final Transformer<E, V> value) {\n"
+            + "        for (final E e : elements) map.put(key.transform(e), value.transform(e));\n"
+            + "    }\n"
+            + "    static <K, V> void populate(final Map<K, V> map, final Iterable<? extends V> elements, final Transformer<V, K> key) {\n"
+            + "        populate(map, elements, key, Sample.<V>nop());\n"
+            + "    }\n"
+            + "    static <K, V, E> void populate(final MultiMap<K, V> map, final Iterable<? extends E> elements, final Transformer<E, K> key, final Transformer<E, V> value) {\n"
+            + "        for (final E e : elements) map.put(key.transform(e), value.transform(e));\n"
+            + "    }\n"
+            + "    static <K, V> void populate(final MultiMap<K, V> map, final Iterable<? extends V> elements, final Transformer<V, K> key) {\n"
+            + "        populate(map, elements, key, Sample.<V>nop());\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final Multi<Integer, String> map = new Multi<Integer, String>();\n"
+            + "        populate(map, Arrays.asList(\"a\", \"bb\"), new Transformer<String, Integer>() {\n"
+            + "            public Integer transform(final String s) { return s.length(); }\n"
+            + "        });\n"
+            + "        return \"\" + map;\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
+
+    /** Without debug information, a value read before a call stays before it, and a parameter does not hide a capture. */
+    @Test
+    public void keepsTheOrderAndNamesWithoutDebugInformation() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static int read(final List<String> in) { final int n = in.size(); in.clear(); return n; }\n"
+            + "    static boolean shortRead(final List<String> in) {\n"
+            + "        final int expected = in.size();\n"
+            + "        final int read = read(in);\n"
+            + "        return read < expected;\n"
+            + "    }\n"
+            + "    static abstract class Visitor {\n"
+            + "        final String root;\n"
+            + "        Visitor(final String root) { this.root = root; }\n"
+            + "        abstract String visit(String path);\n"
+            + "    }\n"
+            + "    static String relative(final String directory) {\n"
+            + "        return new Visitor(directory) {\n"
+            + "            String visit(final String path) { return path.substring(directory.length()); }\n"
+            + "        }.visit(\"/a/b\");\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return \"\" + shortRead(new ArrayList<String>(Arrays.asList(\"a\"))) + relative(\"/a\");\n"
+            + "    }\n"
+            + "}\n",
+            "-g:none");
+    }
+
+    /** A read of the heap stays before a call, or a constructor, which may change what it reads. */
+    @Test
+    public void readsTheHeapBeforeWhatMayChangeIt() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static int[] cells = {1};\n"
+            + "    static int counter = 1;\n"
+            + "    static final class Clearer {\n"
+            + "        Clearer() {\n"
+            + "            cells[0] = 9;\n"
+            + "            counter = 9;\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static int clear() {\n"
+            + "        cells[0] = 7;\n"
+            + "        counter = 7;\n"
+            + "        return 0;\n"
+            + "    }\n"
+            + "    static String two(Object first, int second) {\n"
+            + "        return \"\" + second;\n"
+            + "    }\n"
+            + "    static String order() {\n"
+            + "        counter = 1;\n"
+            + "        cells[0] = 1;\n"
+            + "        final int field = counter;\n"
+            + "        final String a = two(clear(), field);\n"
+            + "        counter = 1;\n"
+            + "        final int cell = cells[0];\n"
+            + "        final String b = two(new Clearer(), cell);\n"
+            + "        return a + b;\n"
+            + "    }\n"
+            + "    static class Both {\n"
+            + "        final String made;\n"
+            + "        private Both(Integer number) {\n"
+            + "            made = \"n\" + number;\n"
+            + "        }\n"
+            + "        private Both(Function<String, String> f) {\n"
+            + "            made = f.apply(\"f\");\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final Runnable r = () -> new Both(x -> x + x).made.length();\n"
+            + "        return order() + new Both(x -> x + x).made + new Both(3).made;\n"
+            + "    }\n"
+            + "}\n",
+            "-g:none",
+            "--compiler-target", "1.7");
+    }
 }
