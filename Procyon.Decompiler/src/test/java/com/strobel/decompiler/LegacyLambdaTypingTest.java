@@ -617,4 +617,108 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
             "-g",
             "--compiler-target", "1.7");
     }
+
+    /** A local class of the source and one made for an anonymous object are placed in the same method. */
+    @Test
+    public void placesALocalClassBesideOneMadeForAnAnonymousObject() throws Exception {
+        final File compiled = folder.newFolder("varlocals");
+
+        for (final String name : new String[] { "Sample", "Sample$1", "Sample$1Other" }) {
+            Files.copy(getClass().getResourceAsStream("/class/varlocals/" + name + ".class"),
+                       new File(compiled, name + ".class").toPath());
+        }
+
+        final File sources = folder.newFolder("varlocals-sources");
+
+        decompile("--compiler-target", "1.8", "-o", sources.getAbsolutePath(), new File(compiled, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), "UTF-8");
+
+        assertTrue(code, code.contains("class Other") && code.contains("class ObjectType"));
+    }
+
+    /** A sibling argument, an overload or a catch clause each limit what a rewritten lambda may be typed with. */
+    @Test
+    public void keepsTheTypesWhichTheSurroundingsOfALambdaAllow() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n"
+            + "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static <T> String consume(T a, T b, Consumer<T> c) {\n"
+            + "        c.accept(a);\n"
+            + "        c.accept(b);\n"
+            + "        return \";\";\n"
+            + "    }\n"
+            + "    static <T> String one(T a, Consumer<T> c) {\n"
+            + "        c.accept(a);\n"
+            + "        return \".\";\n"
+            + "    }\n"
+            + "    static Object val() {\n"
+            + "        return Integer.valueOf(7);\n"
+            + "    }\n"
+            + "    static List<String> wrap(List<Object> in) {\n"
+            + "        return Arrays.asList(\"objects\" + in.size());\n"
+            + "    }\n"
+            + "    static List<String> wrap(ArrayList<String> in) {\n"
+            + "        return Arrays.asList(\"strings\");\n"
+            + "    }\n"
+            + "    interface Fn<A, T> {\n"
+            + "        T apply(A receiver, T value);\n"
+            + "    }\n"
+            + "    static class Box<X> {\n"
+            + "        final X x;\n"
+            + "        Box(X x) {\n"
+            + "            this.x = x;\n"
+            + "        }\n"
+            + "        X get(Object value) {\n"
+            + "            return x;\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static <A, T> T call(Fn<A, T> fn, A a, T t) {\n"
+            + "        return fn.apply(a, t);\n"
+            + "    }\n"
+            + "    static <T> T apply(Function<List<String>, T> f, Iterable<? extends List<String>> unused) {\n"
+            + "        return f.apply(new ArrayList<String>());\n"
+            + "    }\n"
+            + "    interface Action<T extends Throwable> {\n"
+            + "        void run() throws T;\n"
+            + "    }\n"
+            + "    static <T extends Throwable> void run(Action<T> a) throws T {\n"
+            + "        a.run();\n"
+            + "    }\n"
+            + "    static void thrower(StringBuilder b) throws Throwable {\n"
+            + "        try {\n"
+            + "            Sample.<Throwable>run(() -> {\n"
+            + "                throw new IOException(\"io\");\n"
+            + "            });\n"
+            + "        } catch (InterruptedException e) {\n"
+            + "            b.append(\"never\");\n"
+            + "        } catch (IOException e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final StringBuilder b = new StringBuilder();\n"
+            + "        b.append(consume(\"s\", val(), x -> b.append(x)));\n"
+            + "        b.append(one(null, x -> b.append(x)));\n"
+            + "        b.append(one(5, x -> b.append(x)));\n"
+            + "        final Supplier<List<String>> wrapped = () -> wrap(new ArrayList<Object>());\n"
+            + "        b.append(wrapped.get());\n"
+            + "        final Object got = call(Box::get, new Box<String>(\"boxed\"), (Object) \"v\");\n"
+            + "        b.append(got);\n"
+            + "        final Iterable<? extends List<String>> i = new ArrayList<List<String>>();\n"
+            + "        b.append(1 + apply(l -> 42, i));\n"
+            + "        try {\n"
+            + "            thrower(b);\n"
+            + "        } catch (Throwable e) {\n"
+            + "            b.append(\"never\");\n"
+            + "        }\n"
+            + "        return b.toString();\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
 }

@@ -1787,12 +1787,35 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return;
         }
 
+        // The type arguments of a creation may be what tells overloads apart.
+        if (isOverloaded(invokedMethod(value))) {
+            return;
+        }
+
         for (final Expression argument : value.getArguments()) {
             if (argument instanceof ObjectCreationExpression) {
                 // The call infers its result from what it is given.
                 restoreCreation((ObjectCreationExpression) argument, returnType, true);
             }
         }
+    }
+
+    private static boolean isOverloaded(final MethodDefinition method) {
+        if (method == null) {
+            return false;
+        }
+
+        int candidates = 0;
+
+        for (final MethodDefinition other : method.getDeclaringType().getDeclaredMethods()) {
+            if (!other.isSynthetic() && other.getName().equals(method.getName()) &&
+                other.getParameters().size() == method.getParameters().size()) {
+
+                candidates++;
+            }
+        }
+
+        return candidates > 1;
     }
 
     private void castErasedResult(final Expression value, final TypeReference returnType) {
@@ -1914,21 +1937,41 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final List<ParameterDefinition> parameters = method.getParameters();
         final JavaResolver resolver = new JavaResolver(context);
 
+        TypeReference bound = null;
         int i = 0;
 
         for (final Expression argument : call.getArguments()) {
-            if (i < parameters.size() && isSameVariable(parameters.get(i).getParameterType(), variable)) {
-                final ResolveResult result = resolver.apply(argument);
-
-                if (result != null && result.getType() != null) {
-                    return result.getType();
-                }
-            }
+            final TypeReference type = i < parameters.size() && isSameVariable(parameters.get(i).getParameterType(), variable)
+                                       ? givenType(resolver, argument)
+                                       : null;
 
             i++;
+
+            // Each argument only bounds the variable: the type has to take all of them.
+            if (type == null || bound != null && MetadataHelper.isAssignableFrom(bound, type)) {
+                continue;
+            }
+
+            if (bound != null && !MetadataHelper.isAssignableFrom(type, bound)) {
+                return null;
+            }
+
+            bound = type;
         }
 
-        return null;
+        return bound;
+    }
+
+    /** Returns what an argument says of a type variable: a null literal says nothing, and a primitive is boxed. */
+    private static TypeReference givenType(final JavaResolver resolver, final Expression argument) {
+        final ResolveResult result = resolver.apply(argument);
+        final TypeReference type = result != null ? result.getType() : null;
+
+        if (type == null || type == BuiltinTypes.Null) {
+            return null;
+        }
+
+        return MetadataHelper.getBoxedTypeOrSelf(type);
     }
 
     private TypeReference boundByReceiver(
@@ -1981,7 +2024,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         for (int i = 0; i < variables.size() && i < arguments.size(); i++) {
             if (THROWABLE.equals(arguments.get(i).getInternalName()) &&
-                isThrown(method, variables.get(i)) && isThrownByCall(node, i)) {
+                isThrown(method, variables.get(i)) && isThrownByCall(node, i) && !isThrowableHandled(node)) {
 
                 arguments.set(i, callbackThrow(node));
                 changed = true;
@@ -1989,6 +2032,33 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return changed ? definition.makeGenericType(arguments) : parameterized;
+    }
+
+    /**
+     * Where the surroundings take any Throwable, the broad type compiles, and a narrower one may leave a catch clause
+     * with nothing to catch.
+     */
+    private static boolean isThrowableHandled(final AstNode node) {
+        for (final AstNode child : node.getAncestorsAndSelf()) {
+            final AstNode parent = child.getParent();
+
+            if (parent instanceof LambdaExpression) {
+                return false;
+            }
+
+            if (parent instanceof MethodDeclaration) {
+                return any(((MethodDeclaration) parent).getThrownTypes(),
+                           thrown -> THROWABLE.equals(thrown.toTypeReference().getInternalName()));
+            }
+
+            if (parent instanceof TryCatchStatement && child == ((TryCatchStatement) parent).getTryBlock() &&
+                isCaught((TryCatchStatement) parent, MetadataSystem.instance().lookupType(THROWABLE))) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean isThrown(final MethodDefinition method, final GenericParameter variable) {
@@ -2368,13 +2438,39 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                !BuiltinTypes.Object.isEquivalentTo(result) && isTypeInScope(result);
     }
 
+    /** Tells whether a parameter has the variable which the method returns: the two can only change together. */
+    private static boolean takesItsResult(final MethodDefinition method) {
+        final String variable = method.getReturnType().getSimpleName();
+
+        return any(method.getParameters(), p -> mentionsVariable(p.getParameterType(), variable));
+    }
+
+    private static boolean mentionsVariable(final TypeReference type, final String name) {
+        if (type.isGenericParameter()) {
+            return type.getSimpleName().equals(name);
+        }
+
+        if (type.isArray()) {
+            return mentionsVariable(type.getElementType(), name);
+        }
+
+        if (type.isWildcardType()) {
+            final TypeReference bound = boundOf(type);
+
+            return bound != null && mentionsVariable(bound, name);
+        }
+
+        return type instanceof IGenericInstance &&
+               any(((IGenericInstance) type).getTypeArguments(), argument -> mentionsVariable(argument, name));
+    }
+
     /** Gives the variable which the interface method returns, and the method itself, the type of the result. */
     private static void stateResult(final Function function, final TypeReference result) {
         final TypeDefinition definition = function.type.resolve();
         final List<TypeReference> arguments = new ArrayList<>(((IGenericInstance) function.type).getTypeArguments());
 
         for (final MethodDefinition declared : definition.getDeclaredMethods()) {
-            if (declared.isAbstract() && declared.getName().equals(function.name)) {
+            if (declared.isAbstract() && declared.getName().equals(function.name) && !takesItsResult(declared)) {
                 for (int i = 0; i < arguments.size(); i++) {
                     if (definition.getGenericParameters().get(i).getName().equals(declared.getReturnType().getSimpleName())) {
                         arguments.set(i, result);
@@ -2974,8 +3070,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final List<TypeReference> arguments = ((IGenericInstance) function.type).getTypeArguments();
         final JavaResolver resolver = new JavaResolver(context);
 
-        for (final Expression argument : ((InvocationExpression) creation.getParent()).getArguments()) {
-            final ResolveResult result = argument == creation ? null : resolver.apply(argument);
+        final InvocationExpression call = (InvocationExpression) creation.getParent();
+
+        for (final Expression argument : call.getArguments()) {
+            final ResolveResult result = argument == creation || !sharesVariable(creation, argument) ? null : resolver.apply(argument);
 
             if (result != null && holdsSubtypeOfAny(result.getType(), arguments)) {
                 return true;
@@ -2983,6 +3081,21 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return false;
+    }
+
+    /** Tells whether the parameters taking two arguments have a type variable in common, which ties their types. */
+    private static boolean sharesVariable(final Expression first, final Expression second) {
+        final TypeReference one = declaredParameterType(first);
+        final TypeReference other = declaredParameterType(second);
+
+        if (one == null || other == null) {
+            return false;
+        }
+
+        final MethodDefinition method = calledMethod(first);
+
+        return any(method.getGenericParameters(),
+                   v -> mentionsVariable(one, v.getName()) && mentionsVariable(other, v.getName()));
     }
 
     private static boolean holdsSubtypeOfAny(final TypeReference holder, final List<TypeReference> types) {
