@@ -279,4 +279,25 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
         assertTrue(code, !code.contains("var "));
         assertEquals(code, "10", run(compile("varmember-recompiled", "-g", code)));
     }
+
+    /** A factory returning a lambda which captures nothing gives equal results each time. */
+    @Test
+    public void givesEqualInstancesFromAFactory() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Op<T> extends Function<T, T> {\n"
+            + "        static <T> Op<T> identity() { return t -> t; }\n"
+            + "    }\n"
+            + "    static Supplier<String> empty() { return String::new; }\n"
+            + "    static Supplier<String> named(final String n) { return () -> n; }\n"
+            + "    public static String run() {\n"
+            + "        return \"\" + Op.identity().equals(Op.identity()) + (Op.identity().hashCode() == Op.identity().hashCode())\n"
+            + "            + empty().equals(empty()) + named(\"a\").equals(named(\"a\")) + Op.<String>identity().apply(\"x\") + Op.identity().equals(empty());\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
 }

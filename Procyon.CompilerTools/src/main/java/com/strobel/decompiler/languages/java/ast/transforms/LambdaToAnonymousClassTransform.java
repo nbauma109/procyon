@@ -2654,6 +2654,12 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             declaration.addChild(member, Roles.TYPE_MEMBER);
         }
 
+        if (members.length == 1 && isWholeFactory(node) && !function.name.equals("equals") &&
+            !function.name.equals("hashCode")) {
+
+            declareEquality(declaration);
+        }
+
         final AstType type = makeType(function.type);
         final AnonymousObjectCreationExpression creation = new AnonymousObjectCreationExpression(
             node.getOffset(),
@@ -2674,6 +2680,84 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return creation;
+    }
+
+    /** Tells whether a static method without parameters only returns the expression. */
+    private static boolean isWholeFactory(final Expression node) {
+        AstNode result = node;
+
+        while (result.getParent() instanceof CastExpression) {
+            result = result.getParent();
+        }
+
+        final AstNode statement = result.getParent();
+
+        if (!(statement instanceof ReturnStatement) || !(statement.getParent() instanceof BlockStatement) ||
+            !(statement.getParent().getParent() instanceof MethodDeclaration)) {
+
+            return false;
+        }
+
+        final MethodDeclaration method = (MethodDeclaration) statement.getParent().getParent();
+
+        return ((BlockStatement) statement.getParent()).getStatements().size() == 1 &&
+               method.getParameters().isEmpty() &&
+               any(method.getModifiers(), m -> m.getModifier() == Flags.Flag.STATIC);
+    }
+
+    /**
+     * A lambda which captures nothing gives the same instance each time, so that two calls of a factory returning one
+     * give equal results.  Instances of the anonymous class which replaces it are equal to each other likewise.
+     */
+    private void declareEquality(final TypeDeclaration declaration) {
+        final IdentifierExpression other = new IdentifierExpression(Expression.MYSTERY_OFFSET, "other");
+
+        declaration.addChild(
+            equalityMethod(
+                "equals",
+                BuiltinTypes.Boolean,
+                new BinaryOperatorExpression(
+                    new BinaryOperatorExpression(other, BinaryOperatorType.INEQUALITY, new NullReferenceExpression(Expression.MYSTERY_OFFSET)),
+                    BinaryOperatorType.LOGICAL_AND,
+                    new BinaryOperatorExpression(
+                        other.clone().invoke("getClass"),
+                        BinaryOperatorType.EQUALITY,
+                        ownClass()
+                    )
+                ),
+                new ParameterDeclaration("other", makeType(BuiltinTypes.Object))
+            ),
+            Roles.TYPE_MEMBER
+        );
+
+        declaration.addChild(equalityMethod("hashCode", BuiltinTypes.Integer, ownClass().invoke("hashCode")), Roles.TYPE_MEMBER);
+    }
+
+    private static Expression ownClass() {
+        return new ThisReferenceExpression(Expression.MYSTERY_OFFSET).invoke("getClass");
+    }
+
+    private MethodDeclaration equalityMethod(
+        final String name,
+        final TypeReference returnType,
+        final Expression result,
+        final ParameterDeclaration... parameters) {
+
+        final MethodDeclaration method = new MethodDeclaration();
+        final BlockStatement body = new BlockStatement();
+
+        method.setName(name);
+        method.setReturnType(makeType(returnType));
+        declareModifier(method, Flags.Flag.PUBLIC);
+
+        for (final ParameterDeclaration parameter : parameters) {
+            method.getParameters().add(parameter);
+        }
+
+        body.getStatements().add(new ReturnStatement(Expression.MYSTERY_OFFSET, result));
+        method.setBody(body);
+
+        return method;
     }
 
     /**

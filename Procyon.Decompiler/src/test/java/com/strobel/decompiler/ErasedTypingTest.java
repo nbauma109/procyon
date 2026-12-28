@@ -274,4 +274,35 @@ public class ErasedTypingTest extends RoundTripSupport {
             + "}\n",
             "-g");
     }
+
+    /** Without debug information, a value read before a call stays before it, and a parameter does not hide a capture. */
+    @Test
+    public void keepsTheOrderAndNamesWithoutDebugInformation() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static int read(final List<String> in) { final int n = in.size(); in.clear(); return n; }\n"
+            + "    static boolean shortRead(final List<String> in) {\n"
+            + "        final int expected = in.size();\n"
+            + "        final int read = read(in);\n"
+            + "        return read < expected;\n"
+            + "    }\n"
+            + "    static abstract class Visitor {\n"
+            + "        final String root;\n"
+            + "        Visitor(final String root) { this.root = root; }\n"
+            + "        abstract String visit(String path);\n"
+            + "    }\n"
+            + "    static String relative(final String directory) {\n"
+            + "        return new Visitor(directory) {\n"
+            + "            String visit(final String path) { return path.substring(directory.length()); }\n"
+            + "        }.visit(\"/a/b\");\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return \"\" + shortRead(new ArrayList<String>(Arrays.asList(\"a\"))) + relative(\"/a\");\n"
+            + "    }\n"
+            + "}\n",
+            "-g:none");
+    }
 }

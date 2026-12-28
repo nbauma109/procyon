@@ -526,6 +526,13 @@ final class Inlining {
             if (Boolean.TRUE.equals(result)) {
                 return result;
             }
+
+            // What a call reads must not be read after an earlier call which may change it.
+            if (Boolean.FALSE.equals(result) && isInvocation(expressionBeingMoved) &&
+                any(argument.getSelfAndChildrenRecursive(Expression.class), Inlining::isInvocation)) {
+
+                return Boolean.FALSE;
+            }
         }
 
         if (isSafeForInlineOver(expression, expressionBeingMoved)) {
@@ -805,6 +812,20 @@ final class Inlining {
     // </editor-fold>
 
     // <editor-fold defaultstate="collapsed" desc="Helper Methods">
+
+    private static boolean isInvocation(final Node node) {
+        switch (((Expression) node).getCode()) {
+            case InvokeVirtual:
+            case InvokeSpecial:
+            case InvokeStatic:
+            case InvokeInterface:
+            case InvokeDynamic:
+                return true;
+
+            default:
+                return false;
+        }
+    }
 
     static boolean hasNoSideEffect(final Expression expression) {
         switch (expression.getCode()) {
