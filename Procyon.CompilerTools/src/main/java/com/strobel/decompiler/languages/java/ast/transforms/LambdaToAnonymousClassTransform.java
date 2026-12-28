@@ -18,9 +18,9 @@ import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import static com.strobel.core.CollectionUtilities.any;
-import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -1975,7 +1975,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             if ("java/lang/Throwable".equals(arguments.get(i).getInternalName()) &&
                 isThrown(method, variables.get(i)) && isThrownByCall(node, i)) {
 
-                arguments.set(i, declaredThrow(node));
+                arguments.set(i, callbackThrow(node));
                 changed = true;
             }
         }
@@ -1987,15 +1987,181 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return any(method.getThrownTypes(), t -> t.isGenericParameter() && t.getSimpleName().equals(variable.getName()));
     }
 
-    /** Returns the one type which the surrounding method throws, or else RuntimeException. */
-    private static TypeReference declaredThrow(final AstNode node) {
-        final MethodDeclaration method = firstOrDefault(node.getAncestors(MethodDeclaration.class));
+    /**
+     * Returns the type which a callback throws: one which covers the checked exceptions of its body, as a catch clause
+     * or a throws clause around it expects them.  A body which throws none leaves what the surroundings name.
+     */
+    private TypeReference callbackThrow(final Expression node) {
+        Expression callback = node;
 
-        if (method != null && method.getThrownTypes().size() == 1) {
-            return method.getThrownTypes().firstOrNullObject().toTypeReference();
+        while (callback instanceof CastExpression) {
+            callback = ((CastExpression) callback).getExpression();
+        }
+
+        final List<TypeReference> thrown = callback instanceof MethodGroupExpression
+                                           ? thrownBy((MethodGroupExpression) callback)
+                                           : thrownWithin(callback);
+
+        return thrown.isEmpty() ? surroundingThrow(node) : commonSuperType(thrown);
+    }
+
+    private List<TypeReference> thrownBy(final MethodGroupExpression node) {
+        final Reference reference = referenceOf(node);
+        final List<TypeReference> thrown = new ArrayList<>();
+
+        if (reference != null && reference.definition != null) {
+            addChecked(reference.definition.getThrownTypes(), thrown);
+        }
+
+        return thrown;
+    }
+
+    private List<TypeReference> thrownWithin(final Expression lambda) {
+        final List<TypeReference> thrown = new ArrayList<>();
+
+        for (final AstNode n : lambda.getDescendantsAndSelf()) {
+            final List<TypeReference> types = new ArrayList<>();
+
+            addChecked(thrownAt(n), types);
+
+            for (final TypeReference type : types) {
+                if (escapes(n, lambda, type)) {
+                    thrown.add(type);
+                }
+            }
+        }
+
+        return thrown;
+    }
+
+    private List<TypeReference> thrownAt(final AstNode node) {
+        if (node instanceof ThrowStatement) {
+            final ResolveResult result = new JavaResolver(context).apply(((ThrowStatement) node).getExpression());
+
+            return result != null && result.getType() != null ? Collections.singletonList(result.getType())
+                                                             : Collections.<TypeReference>emptyList();
+        }
+
+        if (!(node instanceof InvocationExpression) && !(node instanceof ObjectCreationExpression)) {
+            return Collections.emptyList();
+        }
+
+        MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null && node instanceof InvocationExpression) {
+            member = ((InvocationExpression) node).getTarget().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        return method != null ? method.getThrownTypes() : Collections.<TypeReference>emptyList();
+    }
+
+    private void addChecked(final List<TypeReference> types, final List<TypeReference> checked) {
+        for (final TypeReference type : types) {
+            if (isChecked(type) && (!type.isGenericParameter() || isTypeInScope(type))) {
+                checked.add(type);
+            }
+        }
+    }
+
+    private static boolean isChecked(final TypeReference type) {
+        return !isSubTypeOf(type, "java/lang/RuntimeException") && !isSubTypeOf(type, "java/lang/Error");
+    }
+
+    private static boolean isSubTypeOf(final TypeReference type, final String baseName) {
+        return MetadataHelper.isSubType(type, MetadataSystem.instance().lookupType(baseName));
+    }
+
+    /** Tells whether an exception thrown at a node leaves the body of the lambda. */
+    private static boolean escapes(final AstNode node, final AstNode lambda, final TypeReference type) {
+        for (AstNode child = node; child != lambda; child = child.getParent()) {
+            final AstNode parent = child.getParent();
+
+            if (parent instanceof LambdaExpression && parent != lambda || parent instanceof TypeDeclaration) {
+                return false;
+            }
+
+            if (parent instanceof TryCatchStatement && child == ((TryCatchStatement) parent).getTryBlock() &&
+                isCaught((TryCatchStatement) parent, type)) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean isCaught(final TryCatchStatement statement, final TypeReference type) {
+        for (final CatchClause clause : statement.getCatchClauses()) {
+            for (final AstType caught : clause.getExceptionTypes()) {
+                if (MetadataHelper.isSubType(type, caught.toTypeReference())) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static TypeReference commonSuperType(final List<TypeReference> types) {
+        TypeReference common = types.get(0);
+
+        for (final TypeReference type : types) {
+            while (common != null && !MetadataHelper.isSubType(type, common)) {
+                final TypeDefinition definition = common.resolve();
+
+                common = definition != null ? definition.getBaseType() : null;
+            }
+        }
+
+        return common != null ? common : MetadataSystem.instance().lookupType("java/lang/Throwable");
+    }
+
+    /**
+     * Returns a checked exception which a catch clause around the node names, and which something therefore has to
+     * throw, or else the one type which the surrounding method throws, or else RuntimeException.
+     */
+    private static TypeReference surroundingThrow(final AstNode node) {
+        for (AstNode child = node; child.getParent() != null; child = child.getParent()) {
+            final AstNode parent = child.getParent();
+
+            if (parent instanceof MethodDeclaration) {
+                final MethodDeclaration method = (MethodDeclaration) parent;
+
+                if (method.getThrownTypes().size() == 1) {
+                    return method.getThrownTypes().firstOrNullObject().toTypeReference();
+                }
+
+                break;
+            }
+
+            if (parent instanceof TryCatchStatement && child == ((TryCatchStatement) parent).getTryBlock()) {
+                final TypeReference caught = caughtChecked((TryCatchStatement) parent);
+
+                if (caught != null) {
+                    return caught;
+                }
+            }
         }
 
         return MetadataSystem.instance().lookupType("java/lang/RuntimeException");
+    }
+
+    /** Exception and Throwable are left aside: a clause may name them where nothing checked is thrown. */
+    private static TypeReference caughtChecked(final TryCatchStatement statement) {
+        for (final CatchClause clause : statement.getCatchClauses()) {
+            for (final AstType caught : clause.getExceptionTypes()) {
+                final TypeReference type = caught.toTypeReference();
+                final String name = type.getInternalName();
+
+                if (isChecked(type) && !"java/lang/Exception".equals(name) && !"java/lang/Throwable".equals(name)) {
+                    return type;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static boolean isAssigned(final AstNode node, final String name) {

@@ -372,4 +372,73 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
             "-g",
             "--compiler-target", "1.7");
     }
+
+    /** A catch clause around a call with a generic throws clause needs what the callback throws. */
+    @Test
+    public void typesAThrowsVariableByWhatTheCallbackThrows() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Action<T extends Throwable> { void run(StringBuilder b) throws T; }\n"
+            + "    static <T extends Throwable> void perform(final Action<T> action, final StringBuilder b) throws T {\n"
+            + "        action.run(b);\n"
+            + "    }\n"
+            + "    static void bad(final StringBuilder b) throws Throwable {\n"
+            + "        throw new Throwable(\"bad\");\n"
+            + "    }\n"
+            + "    static void read(final StringBuilder b) throws IOException {\n"
+            + "        throw new FileNotFoundException(\"missing\");\n"
+            + "    }\n"
+            + "    static String caught() {\n"
+            + "        final StringBuilder b = new StringBuilder();\n"
+            + "        try {\n"
+            + "            perform(x -> bad(x), b);\n"
+            + "        } catch (final Throwable e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "        try {\n"
+            + "            perform(Sample::read, b);\n"
+            + "        } catch (final IOException e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "        try {\n"
+            + "            perform(x -> {\n"
+            + "                x.append('-');\n"
+            + "                read(x);\n"
+            + "            }, b);\n"
+            + "        } catch (final IOException e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "        perform(x -> {\n"
+            + "            try {\n"
+            + "                read(x);\n"
+            + "            } catch (final IOException e) {\n"
+            + "                x.append(\"inner\");\n"
+            + "            }\n"
+            + "        }, b);\n"
+            + "        try {\n"
+            + "            perform(x -> {\n"
+            + "                if (x.length() > 1000) {\n"
+            + "                    throw new EOFException();\n"
+            + "                }\n"
+            + "                throw new FileNotFoundException(\"thrown\");\n"
+            + "            }, b);\n"
+            + "        } catch (final IOException e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "        try {\n"
+            + "            Sample.<IOException>perform(x -> x.append('!'), b);\n"
+            + "        } catch (final IOException e) {\n"
+            + "            b.append(\"never\");\n"
+            + "        }\n"
+            + "        return b.toString();\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return caught();\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
 }
