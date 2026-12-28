@@ -968,7 +968,7 @@ public final class TypeAnalysis {
                             List<TypeReference> mappingsToRemove = null;
 
                             for (final TypeReference key : mappings.keySet()) {
-                                final GenericParameter gp = _context.getCurrentMethod().findTypeVariable(key.getSimpleName());
+                                final GenericParameter gp = findVisibleVariable(key.getSimpleName());
 
                                 if (MetadataHelper.isSameType(gp, key, true)) {
                                     if (mappingsToRemove == null) {
@@ -1655,7 +1655,7 @@ public final class TypeAnalysis {
 
                                 if (declaringType.isGenericType()) {
                                     for (final GenericParameter gp : declaringType.getGenericParameters()) {
-                                        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(gp.getName());
+                                        final GenericParameter inScope = findVisibleVariable(gp.getName());
 
                                         if (inScope != null && MetadataHelper.isSameType(gp, inScope)) {
                                             continue;
@@ -1830,7 +1830,7 @@ public final class TypeAnalysis {
 
                             if (boundDeclaringType != null && boundDeclaringType.isGenericType()) {
                                 for (final GenericParameter gp : boundDeclaringType.getGenericParameters()) {
-                                    final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(gp.getName());
+                                    final GenericParameter inScope = findVisibleVariable(gp.getName());
 
                                     if (inScope != null && MetadataHelper.isSameType(gp, inScope)) {
                                         continue;
@@ -2226,8 +2226,13 @@ public final class TypeAnalysis {
         }
 
         return exact ||
-               (binding == null || BuiltinTypes.Object.isEquivalentTo(binding)) &&
+               (binding == null || BuiltinTypes.Object.isEquivalentTo(binding) || isUnbounded(binding)) &&
                !isNamedBySupertype(definition, variable.getName());
+    }
+
+    private static boolean isUnbounded(final TypeReference type) {
+        return type.isWildcardType() && !type.hasSuperBound() &&
+               (!type.hasExtendsBound() || BuiltinTypes.Object.isEquivalentTo(type.getExtendsBound()));
     }
 
     private static TypeReference withoutWildcard(final TypeReference type) {
@@ -2242,12 +2247,41 @@ public final class TypeAnalysis {
         return type.hasExtendsBound() ? type.getExtendsBound() : type;
     }
 
+    /**
+     * Returns the type variable which a name stands for in the current method, which may be one of a method or class
+     * around the local or anonymous class declaring it.
+     */
+    private GenericParameter findVisibleVariable(final String name) {
+        final MethodDefinition current = _context.getCurrentMethod();
+
+        GenericParameter variable = current.findTypeVariable(name);
+        TypeDefinition type = current.getDeclaringType();
+
+        while (variable == null && type != null) {
+            final MethodReference method = type.getDeclaringMethod();
+
+            if (method != null) {
+                variable = method.findTypeVariable(name);
+            }
+
+            TypeReference outer = type.getDeclaringType();
+
+            if (outer == null && method != null) {
+                outer = method.getDeclaringType();
+            }
+
+            type = outer != null ? outer.resolve() : null;
+        }
+
+        return variable;
+    }
+
     private boolean isInScope(final TypeReference type) {
         if (!type.isGenericParameter() || _context.getCurrentMethod() == null) {
             return false;
         }
 
-        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(type.getSimpleName());
+        final GenericParameter inScope = findVisibleVariable(type.getSimpleName());
 
         return inScope != null && MetadataHelper.isSameType(type, inScope);
     }
@@ -3082,7 +3116,7 @@ public final class TypeAnalysis {
                     }
 
                     for (final GenericParameter gp : boundDeclaringType.getGenericParameters()) {
-                        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(gp.getName());
+                        final GenericParameter inScope = findVisibleVariable(gp.getName());
 
                         if (inScope != null && MetadataHelper.isSameType(gp, inScope)) {
                             continue;
