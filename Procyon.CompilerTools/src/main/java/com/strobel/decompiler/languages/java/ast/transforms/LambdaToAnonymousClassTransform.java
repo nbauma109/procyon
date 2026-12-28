@@ -376,13 +376,20 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return null;
         }
 
-        MemberReference member = parent.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = invokedMethod(parent);
 
-        if (member == null && parent instanceof InvocationExpression) {
-            member = ((InvocationExpression) parent).getTarget().getUserData(Keys.MEMBER_REFERENCE);
+        return method != null ? declaredMethod(method) : null;
+    }
+
+    /** Returns the definition of what an invocation or a creation calls, where it is known. */
+    private static MethodDefinition invokedMethod(final AstNode node) {
+        MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null && node instanceof InvocationExpression) {
+            member = ((InvocationExpression) node).getTarget().getUserData(Keys.MEMBER_REFERENCE);
         }
 
-        return member instanceof MethodReference ? declaredMethod(((MethodReference) member).resolve()) : null;
+        return member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
     }
 
     /**
@@ -2047,13 +2054,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             return Collections.emptyList();
         }
 
-        MemberReference member = node.getUserData(Keys.MEMBER_REFERENCE);
-
-        if (member == null && node instanceof InvocationExpression) {
-            member = ((InvocationExpression) node).getTarget().getUserData(Keys.MEMBER_REFERENCE);
-        }
-
-        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+        final MethodDefinition method = invokedMethod(node);
 
         return method != null ? method.getThrownTypes() : Collections.<TypeReference>emptyList();
     }
@@ -2109,14 +2110,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         TypeReference common = types.get(0);
 
         for (final TypeReference type : types) {
-            while (common != null && !MetadataHelper.isSubType(type, common)) {
-                final TypeDefinition definition = common.resolve();
-
-                common = definition != null ? definition.getBaseType() : null;
-            }
+            common = MetadataHelper.findCommonSuperType(common, type);
         }
 
-        return common != null ? common : MetadataSystem.instance().lookupType(THROWABLE);
+        return common;
     }
 
     /**
@@ -2124,7 +2121,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
      * throw, or else the one type which the surrounding method throws, or else RuntimeException.
      */
     private static TypeReference surroundingThrow(final AstNode node) {
-        for (AstNode child = node; child.getParent() != null; child = child.getParent()) {
+        for (final AstNode child : node.getAncestorsAndSelf()) {
             final AstNode parent = child.getParent();
 
             if (parent instanceof MethodDeclaration) {
