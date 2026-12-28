@@ -238,4 +238,40 @@ public class ErasedTypingTest extends RoundTripSupport {
             + "}\n",
             "-g");
     }
+
+    /** What a generic factory without arguments returns is inferred from the call, and says nothing of its variables. */
+    @Test
+    public void keepsACallOfOverloadsUnambiguous() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Transformer<I, O> { O transform(I input); }\n"
+            + "    static <I> Transformer<I, I> nop() {\n"
+            + "        return new Transformer<I, I>() { public I transform(final I input) { return input; } };\n"
+            + "    }\n"
+            + "    interface MultiMap<K, V> extends Map<K, Object> { }\n"
+            + "    static final class Multi<K, V> extends HashMap<K, Object> implements MultiMap<K, V> { }\n"
+            + "    static <K, V, E> void populate(final Map<K, V> map, final Iterable<? extends E> elements, final Transformer<E, K> key, final Transformer<E, V> value) {\n"
+            + "        for (final E e : elements) map.put(key.transform(e), value.transform(e));\n"
+            + "    }\n"
+            + "    static <K, V> void populate(final Map<K, V> map, final Iterable<? extends V> elements, final Transformer<V, K> key) {\n"
+            + "        populate(map, elements, key, Sample.<V>nop());\n"
+            + "    }\n"
+            + "    static <K, V, E> void populate(final MultiMap<K, V> map, final Iterable<? extends E> elements, final Transformer<E, K> key, final Transformer<E, V> value) {\n"
+            + "        for (final E e : elements) map.put(key.transform(e), value.transform(e));\n"
+            + "    }\n"
+            + "    static <K, V> void populate(final MultiMap<K, V> map, final Iterable<? extends V> elements, final Transformer<V, K> key) {\n"
+            + "        populate(map, elements, key, Sample.<V>nop());\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final Multi<Integer, String> map = new Multi<Integer, String>();\n"
+            + "        populate(map, Arrays.asList(\"a\", \"bb\"), new Transformer<String, Integer>() {\n"
+            + "            public Integer transform(final String s) { return s.length(); }\n"
+            + "        });\n"
+            + "        return \"\" + map;\n"
+            + "    }\n"
+            + "}\n",
+            "-g");
+    }
 }

@@ -2365,6 +2365,14 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final TypeReference wanted = parameters.get(targetIndex).getParameterType();
         final TypeReference resolvedWanted = resolvedParameterType(target, targetIndex);
+
+        // A receiver of `? super T` only takes a T.
+        if (wanted.hasSuperBound() && wanted.getSuperBound().isGenericParameter() &&
+            BuiltinTypes.Object.isEquivalentTo(declared) && isTypeInScope(wanted.getSuperBound())) {
+
+            return new CastExpression(makeType(wanted.getSuperBound()), argument);
+        }
+
         final GenericParameter genericWanted = genericParameterOf(target, wanted, resolvedWanted);
 
         if (genericWanted != null) {
