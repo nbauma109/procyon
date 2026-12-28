@@ -482,7 +482,11 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final TypeReference receiverType = receiver != null ? receiver.getType() : null;
 
         if (receiverType != null && !field.getDeclaringType().getInternalName().equals(receiverType.getInternalName())) {
-            return inheritedFieldType(field, receiverType);
+            // Elsewhere than on this, a type given without arguments is raw and says nothing.
+            return receiverType instanceof IGenericInstance ||
+                   ((MemberReferenceExpression) left).getTarget() instanceof ThisReferenceExpression
+                   ? inheritedFieldType(field, receiverType)
+                   : null;
         }
 
         if (!(receiverType instanceof IGenericInstance)) {
@@ -521,9 +525,28 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     private static TypeReference inheritedFieldType(final FieldDefinition field, final TypeReference receiverType) {
         final TypeReference declaring = MetadataHelper.asSuper(field.getDeclaringType(), receiverType);
 
-        return declaring instanceof IGenericInstance && field.getFieldType().containsGenericParameters()
-               ? MetadataHelper.substituteGenericArguments(field.getFieldType(), declaring)
+        return declaring instanceof IGenericInstance && !isOwnParameters((IGenericInstance) declaring) && field.getFieldType().containsGenericParameters()
+               ? TypeSubstitutionVisitor.instance().visit(
+                   field.getFieldType(),
+                   MetadataHelper.getGenericSubTypeMappings(field.getDeclaringType(), declaring)
+               )
                : null;
+    }
+
+    /** Tells whether a supertype is given the variables of the same names, which leaves its members as declared. */
+    private static boolean isOwnParameters(final IGenericInstance supertype) {
+        final List<TypeReference> arguments = supertype.getTypeArguments();
+        final List<GenericParameter> parameters = ((TypeReference) supertype).resolve().getGenericParameters();
+
+        for (int i = 0; i < arguments.size(); i++) {
+            if (!arguments.get(i).isGenericParameter() ||
+                !arguments.get(i).getSimpleName().equals(parameters.get(i).getName())) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int indexOfVariable(final List<GenericParameter> variables, final TypeReference variable) {

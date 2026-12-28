@@ -3127,7 +3127,7 @@ public final class TypeAnalysis {
                 if (mappings != null && targetType != null && targetType.isGenericDefinition() &&
                     !targetType.getInternalName().equals(actualMethod.getDeclaringType().getInternalName())) {
 
-                    addInheritedTypeMappings(actualMethod, targetType, mappings);
+                    keepInheritedPlainTypes(actualMethod, targetType, mappings);
                 }
 
                 if (mappings != null) {
@@ -3274,6 +3274,25 @@ public final class TypeAnalysis {
         }
 
         return boundMethod.getReturnType();
+    }
+
+    /** Restores what a class gives its parent where that is a plain class, such as {@code Object}. */
+    private static void keepInheritedPlainTypes(
+        final MethodReference method,
+        final TypeReference targetType,
+        final Map<TypeReference, TypeReference> mappings) {
+
+        final Map<TypeReference, TypeReference> inherited = new HashMap<>();
+
+        addInheritedTypeMappings(method, targetType, inherited);
+
+        for (final Map.Entry<TypeReference, TypeReference> entry : inherited.entrySet()) {
+            final TypeReference type = entry.getValue();
+
+            if (mappings.containsKey(entry.getKey()) && !type.isGenericParameter() && !(type instanceof IGenericInstance)) {
+                mappings.put(entry.getKey(), type);
+            }
+        }
     }
 
     /**
@@ -3533,8 +3552,11 @@ public final class TypeAnalysis {
 
         final TypeReference inherited = MetadataHelper.asSuper(definition.getDeclaringType(), _context.getCurrentType());
 
-        return inherited instanceof IGenericInstance
-               ? MetadataHelper.substituteGenericArguments(definition.getFieldType(), inherited)
+        return inherited instanceof IGenericInstance && !isOwnParameters((IGenericInstance) inherited)
+               ? TypeSubstitutionVisitor.instance().visit(
+                   definition.getFieldType(),
+                   MetadataHelper.getGenericSubTypeMappings(definition.getDeclaringType(), inherited)
+               )
                : getFieldType(field);
     }
 
@@ -3545,6 +3567,22 @@ public final class TypeAnalysis {
                variable.get().isParameter() &&
                variable.get().getOriginalParameter() == _context.getCurrentMethod().getBody().getThisParameter() &&
                !_context.getCurrentType().getInternalName().equals(declaringType.getInternalName());
+    }
+
+    /** Tells whether a supertype is given the variables of the same names, which leaves its members as declared. */
+    private static boolean isOwnParameters(final IGenericInstance supertype) {
+        final List<TypeReference> arguments = supertype.getTypeArguments();
+        final List<GenericParameter> parameters = ((TypeReference) supertype).resolve().getGenericParameters();
+
+        for (int i = 0; i < arguments.size(); i++) {
+            if (!arguments.get(i).isGenericParameter() ||
+                !arguments.get(i).getSimpleName().equals(parameters.get(i).getName())) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     static TypeReference getFieldType(final FieldReference field) {
