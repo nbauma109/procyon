@@ -124,10 +124,18 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
 
         declaration.remove();
         declaration.setName(name);
-        node.getParent().insertChildBefore(
-            node,
+        // A class cannot be declared where the variable is, as among the initializers of a loop: it goes before
+        // the statement of a block which holds the variable.
+        AstNode anchor = node;
+
+        while (!(anchor.getParent() instanceof BlockStatement) && !(anchor.getParent() instanceof SwitchSection)) {
+            anchor = anchor.getParent();
+        }
+
+        anchor.getParent().insertChildBefore(
+            anchor,
             new LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, declaration),
-            node.getRole()
+            anchor.getRole()
         );
         node.setType(new SimpleType(name));
         creation.replaceWith(new ObjectCreationExpression(Expression.MYSTERY_OFFSET, new SimpleType(name)));

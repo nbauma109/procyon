@@ -809,4 +809,67 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
             "-g",
             "--compiler-target", "1.7");
     }
+
+    /** A method which is not inherited, or not visible, is no overload of another. */
+    @Test
+    public void countsOnlyTheMethodsWhichACallCanChoose() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static class Other {\n"
+            + "        static class Base {\n"
+            + "            private static List<String> wrap(ArrayList<String> in) {\n"
+            + "                return Arrays.asList(\"hidden\");\n"
+            + "            }\n"
+            + "        }\n"
+            + "        static class Sub extends Base {\n"
+            + "            static <T> List<T> wrap(List<T> in) {\n"
+            + "                return in;\n"
+            + "            }\n"
+            + "            static Supplier<List<String>> wrapped() {\n"
+            + "                return () -> wrap(new ArrayList<String>());\n"
+            + "            }\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static class Parent {\n"
+            + "        static List<String> pick(List<Object> in) {\n"
+            + "            return Arrays.asList(\"objects\" + in.size());\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static class Child extends Parent {\n"
+            + "        static List<String> pick(ArrayList<String> in) {\n"
+            + "            return Arrays.asList(\"strings\");\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static Supplier<List<String>> picked() {\n"
+            + "        return () -> Child.pick(new ArrayList<Object>());\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return \"\" + Other.Sub.wrapped().get() + picked().get();\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
+
+    /** A class cannot be declared among the initializers of a loop, so it goes before the loop. */
+    @Test
+    public void declaresALocalClassBeforeTheLoopWhichStartsWithIt() throws Exception {
+        final File compiled = folder.newFolder("varloop");
+
+        for (final String name : new String[] { "Sample", "Sample$1", "Sample$2" }) {
+            Files.copy(getClass().getResourceAsStream("/class/varloop/" + name + ".class"),
+                       new File(compiled, name + ".class").toPath());
+        }
+
+        final File sources = folder.newFolder("varloop-sources");
+
+        decompile("--compiler-target", "1.8", "-o", sources.getAbsolutePath(), new File(compiled, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), "UTF-8");
+
+        assertTrue(code, code.contains("class ObjectType") && !code.contains("for (class"));
+    }
 }

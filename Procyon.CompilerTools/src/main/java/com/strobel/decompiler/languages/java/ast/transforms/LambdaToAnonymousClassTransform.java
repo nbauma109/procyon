@@ -1803,7 +1803,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         // The type arguments of a creation may be what tells overloads apart.
-        if (isOverloaded(invokedMethod(value))) {
+        if (isOverloaded(value)) {
             return;
         }
 
@@ -1815,28 +1815,44 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
     }
 
-    /** Tells whether the class of a method, or a type which it extends, has another one which takes as many arguments. */
-    private static boolean isOverloaded(final MethodDefinition method) {
+    /** Tells whether the call chooses among several methods of its name which take as many arguments. */
+    private boolean isOverloaded(final InvocationExpression call) {
+        final MethodDefinition method = invokedMethod(call);
+
         if (method == null) {
             return false;
         }
 
+        // The class which the call names may add to the overloads of the one which declares the method.
+        MemberReference member = call.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null) {
+            member = call.getTarget().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        final TypeDefinition named = member.getDeclaringType().resolve();
+
         // By erased signature, so that a method and the one which it overrides count once.
         final Set<String> signatures = new HashSet<>();
 
-        addSignatures(method.getDeclaringType(), method, signatures);
+        addSignatures(named != null ? named : method.getDeclaringType(), method, false, signatures);
 
         return signatures.size() > 1;
     }
 
-    private static void addSignatures(final TypeDefinition type, final MethodDefinition method, final Set<String> signatures) {
+    private void addSignatures(
+        final TypeDefinition type,
+        final MethodDefinition method,
+        final boolean inherited,
+        final Set<String> signatures) {
+
         if (type == null) {
             return;
         }
 
         for (final MethodDefinition other : type.getDeclaredMethods()) {
             if (!other.isSynthetic() && other.getName().equals(method.getName()) &&
-                other.getParameters().size() == method.getParameters().size()) {
+                other.getParameters().size() == method.getParameters().size() && isCandidate(other, inherited)) {
 
                 signatures.add(erasedParameters(other));
             }
@@ -1844,11 +1860,38 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         final TypeReference base = type.getBaseType();
 
-        addSignatures(base != null ? base.resolve() : null, method, signatures);
+        addSignatures(base != null ? base.resolve() : null, method, true, signatures);
 
         for (final TypeReference implemented : type.getExplicitInterfaces()) {
-            addSignatures(implemented.resolve(), method, signatures);
+            addSignatures(implemented.resolve(), method, true, signatures);
         }
+    }
+
+    /** Tells whether a method can be chosen: it has to be visible here and, from a supertype, inherited. */
+    private boolean isCandidate(final MethodDefinition method, final boolean inherited) {
+        final TypeDefinition owner = method.getDeclaringType();
+        final TypeDefinition current = context.getCurrentType();
+
+        if (method.isPrivate()) {
+            return !inherited && current != null && outermost(owner).equals(outermost(current));
+        }
+
+        if (inherited && method.isStatic() && owner.isInterface()) {
+            return false;
+        }
+
+        return method.isPublic() || method.isProtected() ||
+               current != null && owner.getPackageName().equals(current.getPackageName());
+    }
+
+    private static String outermost(final TypeReference type) {
+        TypeReference outer = type;
+
+        while (outer.getDeclaringType() != null) {
+            outer = outer.getDeclaringType();
+        }
+
+        return outer.getInternalName();
     }
 
     private static String erasedParameters(final MethodDefinition method) {
