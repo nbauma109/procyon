@@ -10,8 +10,20 @@ jar {
     }
 }
 
+// JCommander is already embedded in the executable decompiler JAR.
+// Keep it on local compile, runtime and test classpaths, but not in the published dependency graph.
+configurations {
+    bundled {
+        canBeConsumed = false
+        canBeResolved = false
+    }
+    compileOnly.extendsFrom(bundled)
+    runtimeClasspath.extendsFrom(bundled)
+    testImplementation.extendsFrom(bundled)
+}
+
 dependencies {
-    implementation 'com.beust:jcommander:1.82'
+    bundled 'com.beust:jcommander:1.82'
     implementation project(':Procyon.Core')
     implementation project(':Procyon.CompilerTools')
     testImplementation 'commons-io:commons-io:2.22.0'
