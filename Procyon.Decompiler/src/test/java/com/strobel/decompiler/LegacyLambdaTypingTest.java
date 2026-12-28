@@ -3,6 +3,7 @@ package com.strobel.decompiler;
 import java.io.File;
 import java.nio.file.Files;
 import org.junit.Test;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /** How the anonymous classes which replace lambdas for a compiler target without them are typed. */
@@ -218,5 +219,64 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
             + "}\n",
             "-g",
             "--compiler-target", "1.7");
+    }
+
+    /** Private constructors, silent throws clauses and creations passed on are typed like any other. */
+    @Test
+    public void typesWhatPrivateConstructorsAndSilentThrowsTake() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Action<T extends Throwable> { void run(StringBuilder b) throws T; }\n"
+            + "    static <T extends Throwable> void perform(final Action<T> action, final StringBuilder b) throws T {\n"
+            + "        action.run(b);\n"
+            + "    }\n"
+            + "    static String quiet() {\n"
+            + "        final StringBuilder b = new StringBuilder();\n"
+            + "        perform(s -> s.append(\"q\"), b);\n"
+            + "        return b.toString();\n"
+            + "    }\n"
+            + "    static final class Joined<A, R> {\n"
+            + "        private final Supplier<A> supplier;\n"
+            + "        private final Function<A, R> finisher;\n"
+            + "        private Joined(final Supplier<A> supplier, final Function<A, R> finisher) { this.supplier = supplier; this.finisher = finisher; }\n"
+            + "        R get() { return finisher.apply(supplier.get()); }\n"
+            + "    }\n"
+            + "    static Joined<?, String> joined() {\n"
+            + "        return new Joined<>(() -> new StringJoiner(\"+\", \"[\", \"]\"), StringJoiner::toString);\n"
+            + "    }\n"
+            + "    static final ThreadLocal<Set<CharSequence>> SEEN = ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));\n"
+            + "    public static String run() {\n"
+            + "        return quiet() + joined().get() + SEEN.get().size();\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
+
+    /**
+     * Without {@code var}, a member which an anonymous class adds is reached through a local class.  The fixture is
+     * compiled with {@code --release 11} from a variable declared {@code var} and initialized with
+     * {@code new Object() { int value; }}.
+     */
+    @Test
+    public void declaresALocalClassWhereVarIsMissing() throws Exception {
+        final File compiled = folder.newFolder("varmember");
+
+        for (final String name : new String[] { "Sample", "Sample$1" }) {
+            Files.copy(getClass().getResourceAsStream("/class/varmember/" + name + ".class"),
+                       new File(compiled, name + ".class").toPath());
+        }
+
+        final File sources = folder.newFolder("varmember-sources");
+
+        decompile("--compiler-target", "1.8", "-o", sources.getAbsolutePath(), new File(compiled, "Sample.class").getAbsolutePath());
+
+        final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), "UTF-8");
+
+        assertTrue(code, !code.contains("var "));
+        assertEquals(code, "10", run(compile("varmember-recompiled", "-g", code)));
     }
 }

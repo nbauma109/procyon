@@ -1889,6 +1889,16 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final MethodDefinition method,
         final TypeReference variable) {
 
+        final TypeReference given = boundByArguments(call, method, variable);
+
+        return given != null ? given : boundByReceiver(call, method.getReturnType(), variable);
+    }
+
+    private TypeReference boundByArguments(
+        final InvocationExpression call,
+        final MethodDefinition method,
+        final TypeReference variable) {
+
         final List<ParameterDefinition> parameters = method.getParameters();
         final JavaResolver resolver = new JavaResolver(context);
 
@@ -1906,7 +1916,14 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             i++;
         }
 
-        final TypeReference returnType = method.getReturnType();
+        return null;
+    }
+
+    private TypeReference boundByReceiver(
+        final InvocationExpression call,
+        final TypeReference returnType,
+        final TypeReference variable) {
+
         final TypeReference received = returnType instanceof IGenericInstance ? declaredReceiver(call) : null;
 
         if (!(received instanceof IGenericInstance) || !isSameErasure(received, returnType)) {
@@ -1950,22 +1967,24 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         boolean changed = false;
 
-        for (final TypeReference thrown : method.getThrownTypes()) {
-            for (int i = 0; i < variables.size() && i < arguments.size(); i++) {
-                if (thrown.isGenericParameter() && thrown.getSimpleName().equals(variables.get(i).getName()) &&
-                    "java/lang/Throwable".equals(arguments.get(i).getInternalName()) && isThrownByCall(node, i)) {
+        for (int i = 0; i < variables.size() && i < arguments.size(); i++) {
+            if ("java/lang/Throwable".equals(arguments.get(i).getInternalName()) &&
+                isThrown(method, variables.get(i)) && isThrownByCall(node, i)) {
 
-                    final TypeReference declared = declaredThrow(node);
+                final TypeReference declared = declaredThrow(node);
 
-                    if (declared != null) {
-                        arguments.set(i, declared);
-                        changed = true;
-                    }
+                if (declared != null) {
+                    arguments.set(i, declared);
+                    changed = true;
                 }
             }
         }
 
         return changed ? definition.makeGenericType(arguments) : parameterized;
+    }
+
+    private static boolean isThrown(final MethodDefinition method, final GenericParameter variable) {
+        return any(method.getThrownTypes(), t -> t.isGenericParameter() && t.getSimpleName().equals(variable.getName()));
     }
 
     /** Returns the one type which the surrounding method throws, or RuntimeException where it declares none. */
@@ -2180,14 +2199,19 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         final MethodReference referenced = MetadataHelper.asMemberOf(reference.definition, function.parameterTypes.get(0));
-        final TypeReference result = referenced != null ? referenced.getReturnType() : null;
 
-        if (result == null || result.isPrimitive() || result.isWildcardType() ||
-            BuiltinTypes.Object.isEquivalentTo(result) || !isTypeInScope(result)) {
-
-            return;
+        if (referenced != null && saysMoreThanObject(referenced.getReturnType())) {
+            stateResult(function, referenced.getReturnType());
         }
+    }
 
+    private boolean saysMoreThanObject(final TypeReference result) {
+        return !result.isPrimitive() && !result.isWildcardType() &&
+               !BuiltinTypes.Object.isEquivalentTo(result) && isTypeInScope(result);
+    }
+
+    /** Gives the variable which the interface method returns, and the method itself, the type of the result. */
+    private static void stateResult(final Function function, final TypeReference result) {
         final TypeDefinition definition = function.type.resolve();
         final List<TypeReference> arguments = new ArrayList<>(((IGenericInstance) function.type).getTypeArguments());
 
@@ -2709,21 +2733,22 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final JavaResolver resolver = new JavaResolver(context);
 
         for (final Expression argument : ((InvocationExpression) creation.getParent()).getArguments()) {
-            final ResolveResult result = argument != creation ? resolver.apply(argument) : null;
+            final ResolveResult result = argument == creation ? null : resolver.apply(argument);
 
-            if (result != null && result.getType() instanceof IGenericInstance) {
-                for (final TypeReference given : ((IGenericInstance) result.getType()).getTypeArguments()) {
-                    if (given.isWildcardType() && given.hasExtendsBound() &&
-                        given.getExtendsBound() instanceof IGenericInstance &&
-                        any(arguments, a -> MetadataHelper.isSameType(a, given.getExtendsBound()))) {
-
-                        return true;
-                    }
-                }
+            if (result != null && holdsSubtypeOfAny(result.getType(), arguments)) {
+                return true;
             }
         }
 
         return false;
+    }
+
+    private static boolean holdsSubtypeOfAny(final TypeReference holder, final List<TypeReference> types) {
+        return holder instanceof IGenericInstance &&
+               any(((IGenericInstance) holder).getTypeArguments(),
+                   given -> given.isWildcardType() && given.hasExtendsBound() &&
+                            given.getExtendsBound() instanceof IGenericInstance &&
+                            any(types, t -> MetadataHelper.isSameType(t, given.getExtendsBound())));
     }
 
     /**
