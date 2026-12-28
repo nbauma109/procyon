@@ -373,6 +373,29 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     }
 
     @Override
+    public Void visitForEachStatement(final ForEachStatement node, final Void data) {
+        super.visitForEachStatement(node, data);
+
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+        final Expression source = node.getInExpression();
+        final TypeReference element = node.getVariableType().toTypeReference();
+
+        // What a raw receiver holds is iterated as objects.
+        if (astBuilder != null && source instanceof MemberReferenceExpression && element != null &&
+            element.isGenericParameter() | element instanceof IGenericInstance &&
+            ((MemberReferenceExpression) source).getTarget() instanceof CastExpression &&
+            isWrittenRaw(((CastExpression) ((MemberReferenceExpression) source).getTarget()).getType())) {
+
+            final AstType iterable = new SimpleType("Iterable");
+
+            ((SimpleType) iterable).getTypeArguments().add(node.getVariableType().clone());
+            source.replaceWith(e -> new CastExpression(iterable, source));
+        }
+
+        return null;
+    }
+
+    @Override
     public Void visitArrayInitializerExpression(final ArrayInitializerExpression node, final Void data) {
         super.visitArrayInitializerExpression(node, data);
 
@@ -458,6 +481,10 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) left).getTarget());
         final TypeReference receiverType = receiver != null ? receiver.getType() : null;
 
+        if (receiverType != null && !field.getDeclaringType().getInternalName().equals(receiverType.getInternalName())) {
+            return inheritedFieldType(field, receiverType);
+        }
+
         if (!(receiverType instanceof IGenericInstance)) {
             return null;
         }
@@ -467,9 +494,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final List<TypeReference> declared = ((IGenericInstance) field.getFieldType()).getTypeArguments();
 
         // A nested class of a generic class is generic without arguments of its own.
-        if (declared.isEmpty() ||
-            !field.getDeclaringType().getInternalName().equals(receiverType.getInternalName()) ||
-            variables.size() != bindings.size()) {
+        if (declared.isEmpty() || variables.size() != bindings.size()) {
 
             return null;
         }
@@ -490,6 +515,15 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final TypeDefinition fieldClass = field.getFieldType().resolve();
 
         return fieldClass != null ? fieldClass.makeGenericType(seen) : null;
+    }
+
+    /** The type of an inherited field, with the arguments which a subclass gives for the variables it names. */
+    private static TypeReference inheritedFieldType(final FieldDefinition field, final TypeReference receiverType) {
+        final TypeReference declaring = MetadataHelper.asSuper(field.getDeclaringType(), receiverType);
+
+        return declaring instanceof IGenericInstance && field.getFieldType().containsGenericParameters()
+               ? MetadataHelper.substituteGenericArguments(field.getFieldType(), declaring)
+               : null;
     }
 
     private static int indexOfVariable(final List<GenericParameter> variables, final TypeReference variable) {
@@ -1063,8 +1097,15 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
                 continue;
             }
 
-            final TypeReference wanted = method.isConstructor() ? rawTypeFor(declared, actual)
-                                                                 : variableFor(node, method, declared, actual);
+            final TypeReference wanted;
+
+            if (argument instanceof ClassOfExpression && isBoundedFromBelow(method, declared)) {
+                wanted = MetadataHelper.erase(declared);
+            }
+            else {
+                wanted = method.isConstructor() ? rawTypeFor(declared, actual)
+                                                : variableFor(node, method, declared, actual);
+            }
 
             if (wanted != null) {
                 final ConvertTypeOptions options = new ConvertTypeOptions();
@@ -1077,6 +1118,29 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
                 argument.replaceWith(e -> new CastExpression(type, argument));
             }
         }
+    }
+
+    /**
+     * Tells whether a class literal of a generic class is passed for a {@code Class<C>} where another parameter takes a
+     * {@code ? super C}: the raw class is then not the C which the other argument allows.
+     */
+    private static boolean isBoundedFromBelow(final MethodDefinition method, final TypeReference declared) {
+        if (!(declared instanceof IGenericInstance)) {
+            return false;
+        }
+
+        final TypeReference variable = ((IGenericInstance) declared).getTypeArguments().get(0);
+
+        if (!variable.isGenericParameter() || !((GenericParameter) variable).hasExtendsBound() ||
+            !(((GenericParameter) variable).getExtendsBound() instanceof IGenericInstance)) {
+
+            return false;
+        }
+
+        return any(method.getParameters(), p -> p.getParameterType() instanceof IGenericInstance &&
+                                                any(((IGenericInstance) p.getParameterType()).getTypeArguments(),
+                                                    t -> t.isWildcardType() && t.hasSuperBound() &&
+                                                         variable.getSimpleName().equals(t.getSuperBound().getSimpleName())));
     }
 
     /** A constructor chained to, taking a {@code Collection<E>}, only takes a {@code List<? extends E>} as a raw one. */

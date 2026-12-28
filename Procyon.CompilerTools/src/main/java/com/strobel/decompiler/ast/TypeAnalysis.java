@@ -1085,6 +1085,8 @@ public final class TypeAnalysis {
                 }
 
                 case PutField: {
+                    final TypeReference fieldType = storedFieldType((FieldReference) operand, arguments.get(0));
+
                     if (forceInferChildren) {
                         inferTypeForExpression(
                             arguments.get(0),
@@ -1093,11 +1095,11 @@ public final class TypeAnalysis {
 
                         inferTypeForExpression(
                             arguments.get(1),
-                            getFieldType((FieldReference) operand)
+                            fieldType
                         );
                     }
 
-                    return getFieldType((FieldReference) operand);
+                    return fieldType;
                 }
 
                 case PutStatic: {
@@ -3101,6 +3103,13 @@ public final class TypeAnalysis {
                     }
                 }
 
+                // Nor can it choose what the class extends its parent with.
+                if (mappings != null && targetType != null && targetType.isGenericDefinition() &&
+                    !targetType.getInternalName().equals(actualMethod.getDeclaringType().getInternalName())) {
+
+                    addInheritedTypeMappings(actualMethod, targetType, mappings);
+                }
+
                 if (mappings != null) {
                     boundMethod = TypeSubstitutionVisitor.instance().visitMethod(r != null ? r : actualMethod, mappings);
                     actualMethod = boundMethod;
@@ -3490,6 +3499,32 @@ public final class TypeAnalysis {
             default:
                 return 100;
         }
+    }
+
+    /** A field which this inherits holds what the class extends its parent with. */
+    private TypeReference storedFieldType(final FieldReference field, final Expression target) {
+        final FieldDefinition definition = field.resolve();
+
+        if (definition == null || !definition.getFieldType().containsGenericParameters() ||
+            !isThisOfSubclass(target, definition.getDeclaringType())) {
+
+            return getFieldType(field);
+        }
+
+        final TypeReference inherited = MetadataHelper.asSuper(definition.getDeclaringType(), _context.getCurrentType());
+
+        return inherited instanceof IGenericInstance
+               ? MetadataHelper.substituteGenericArguments(definition.getFieldType(), inherited)
+               : getFieldType(field);
+    }
+
+    private boolean isThisOfSubclass(final Expression target, final TypeReference declaringType) {
+        final StrongBox<Variable> variable = new StrongBox<>();
+
+        return matchGetOperand(target, AstCode.Load, variable) &&
+               variable.get().isParameter() &&
+               variable.get().getOriginalParameter() == _context.getCurrentMethod().getBody().getThisParameter() &&
+               !_context.getCurrentType().getInternalName().equals(declaringType.getInternalName());
     }
 
     static TypeReference getFieldType(final FieldReference field) {
