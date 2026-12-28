@@ -68,6 +68,7 @@ public final class TransformationPipeline {
             new CastThroughRawTypeTransform(context),
             new MethodHandleConstantRewriter(context),
             new IntroduceStringConcatenationTransform(context),
+            new RewriteTypeSwitchTransform(context),
             new InvokeDynamicRewriter(context),
             new SimplifyAssignmentsTransform(context), // (again due to inlined synthetic accessors, string concatenation)
             new InlineEscapingAssignmentsTransform(context),

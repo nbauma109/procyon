@@ -21,6 +21,14 @@ public class SwitchExpressionArm extends AstNode {
         return getChildrenByRole(VALUE_ROLE);
     }
 
+    public final ParameterDeclaration getPattern() {
+        return getChildByRole(Roles.PARAMETER);
+    }
+
+    public final void setPattern(final ParameterDeclaration pattern) {
+        addChild(pattern, Roles.PARAMETER);
+    }
+
     private boolean defaultCase;
     private boolean isClassicStyle;
 
@@ -62,6 +70,7 @@ public class SwitchExpressionArm extends AstNode {
             final SwitchExpressionArm otherSection = (SwitchExpressionArm) other;
 
             return !otherSection.isNull() &&
+                   getChildrenByRole(Roles.PARAMETER).matches(otherSection.getChildrenByRole(Roles.PARAMETER), match) &&
                    getValues().matches(otherSection.getValues(), match) &&
                    getStatements().matches(otherSection.getStatements(), match);
         }

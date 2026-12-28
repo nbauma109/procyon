@@ -58,6 +58,11 @@ public class InstanceOfExpression extends PatternExpression {
         setChildByRole(Roles.EXPRESSION, value);
     }
 
+    /** Components of a Java 21 record pattern, in declaration order. */
+    public final AstNodeCollection<ParameterDeclaration> getRecordComponents() {
+        return getChildrenByRole(Roles.PARAMETER);
+    }
+
     public final Identifier getIdentifier() {
         return getChildByRole(Roles.IDENTIFIER);
     }
@@ -110,6 +115,7 @@ public class InstanceOfExpression extends PatternExpression {
             return !otherExpression.isNull() &&
                    getExpression().matches(otherExpression.getExpression(), match) &&
                    getType().matches(otherExpression.getType(), match) &&
+                   getRecordComponents().matches(otherExpression.getRecordComponents(), match) &&
                    (getIdentifier().isNull() && otherExpression.getIdentifier().isNull() ||
                     getIdentifier().matches(otherExpression.getIdentifier())) &&
                    (isAnyModifiers() ||

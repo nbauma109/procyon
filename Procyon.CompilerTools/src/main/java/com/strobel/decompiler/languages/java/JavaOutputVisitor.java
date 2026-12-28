@@ -1456,12 +1456,16 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         startNode(node);
 
         final AstNodeCollection<Expression> values = node.getValues();
-        final boolean isDefault = values.isEmpty();
+        final boolean isDefault = values.isEmpty() && node.getPattern() == null;
 
         writeKeyword(isDefault ? SwitchExpressionArm.DEFAULT_KEYWORD_ROLE
                                : SwitchExpressionArm.CASE_KEYWORD_ROLE);
 
-        if (!isDefault) {
+        if (node.getPattern() != null) {
+            space();
+            node.getPattern().acceptVisitor(this, ignored);
+        }
+        else if (!isDefault) {
             final int startColumn = output.getIndentToken().length() * output.indentDepth();
             final int endColumn = output.getColumn();
 
@@ -1486,6 +1490,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
                 value.acceptVisitor(this, ignored);
                 comma = true;
             }
+        }
+
+        if (node.isDefaultCase() && values.size() == 1 && values.firstOrNullObject() instanceof NullReferenceExpression) {
+            writeToken(Roles.COMMA);
+            space();
+            writeKeyword(SwitchExpressionArm.DEFAULT_KEYWORD_ROLE);
         }
 
         if (node.isClassicStyle()) {
@@ -1556,7 +1566,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     public Void visitCaseLabel(final CaseLabel node, final Void ignored) {
         startNode(node);
 
-        if (node.getExpression().isNull()) {
+        if (node.getPattern() != null) {
+            writeKeyword(CaseLabel.CASE_KEYWORD_ROLE);
+            space();
+            node.getPattern().acceptVisitor(this, ignored);
+        }
+        else if (node.getExpression().isNull()) {
             writeKeyword(CaseLabel.DEFAULT_KEYWORD_ROLE);
         }
         else {
@@ -2349,6 +2364,9 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         if (!StringUtilities.isNullOrEmpty(node.getLiteralValue())) {
             formatter.writeLiteral(node.getLiteralValue());
         }
+        else if (node.getValue() instanceof Double && isShortWidenedFloatInitializer(node)) {
+            writePrimitiveValue(((Double) node.getValue()).floatValue());
+        }
         else if (node.getValue() instanceof Number) {
             final long longValue = ((Number) node.getValue()).longValue();
 
@@ -2370,6 +2388,23 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         endNode(node);
         return null;
+    }
+
+    /** Only shorten in a primitive double initializer: elsewhere a float literal could change promotion or overloads. */
+    private static boolean isShortWidenedFloatInitializer(final PrimitiveExpression node) {
+        final double value = (Double) node.getValue();
+        final float narrowed = (float) value;
+        if (!Double.isFinite(value) || value == Math.rint(value) || Double.doubleToRawLongBits(value) != Double.doubleToRawLongBits((double) narrowed) ||
+            Float.toString(narrowed).length() + 1 >= Double.toString(value).length()) {
+            return false;
+        }
+        if (!(node.getParent() instanceof VariableInitializer)) {
+            return false;
+        }
+        final AstNode declaration = node.getParent().getParent();
+        final AstType type = declaration instanceof VariableDeclarationStatement ? ((VariableDeclarationStatement) declaration).getType() :
+                             declaration instanceof FieldDeclaration ? ((FieldDeclaration) declaration).getReturnType() : null;
+        return type instanceof SimpleType && "double".equals(((SimpleType) type).getIdentifier());
     }
 
     private boolean isBitwiseContext(AstNode parent, AstNode node) {
@@ -2675,7 +2710,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         node.getType().acceptVisitor(this, ignored);
 
-        if (isPattern) {
+        if (!node.getRecordComponents().isEmpty()) {
+            writeToken(Roles.LEFT_PARENTHESIS);
+            writeCommaSeparatedList(node.getRecordComponents());
+            writeToken(Roles.RIGHT_PARENTHESIS);
+        }
+        else if (isPattern) {
             identifier.acceptVisitor(this, ignored);
         }
 

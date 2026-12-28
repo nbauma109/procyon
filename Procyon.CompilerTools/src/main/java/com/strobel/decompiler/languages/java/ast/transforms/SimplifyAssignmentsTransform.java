@@ -51,6 +51,25 @@ public class SimplifyAssignmentsTransform extends ContextTrackingVisitor<AstNode
     private static final PrimitiveExpression FALSE_CONSTANT = new PrimitiveExpression(Expression.MYSTERY_OFFSET, false);
 
     @Override
+    public AstNode visitExpressionStatement(final ExpressionStatement node, final Void data) {
+        super.visitExpressionStatement(node, data);
+        final Expression expression = node.getExpression();
+        if (expression instanceof BinaryOperatorExpression &&
+            (node.getParent() instanceof BlockStatement || node.getParent() instanceof SwitchSection)) {
+            final BinaryOperatorType operator = ((BinaryOperatorExpression) expression).getOperator();
+            if (operator == BinaryOperatorType.LOGICAL_AND || operator == BinaryOperatorType.LOGICAL_OR) {
+                // The result is discarded, but short-circuit evaluation (including assignments) must still occur.
+                // Java only allows certain expressions as statements; an empty if preserves this evaluation.
+                expression.remove();
+                final IfElseStatement replacement = new IfElseStatement(node.getOffset(), expression, new BlockStatement());
+                node.replaceWith(replacement);
+                return replacement;
+            }
+        }
+        return node;
+    }
+
+    @Override
     public AstNode visitConditionalExpression(final ConditionalExpression node, final Void data) {
         final Expression condition = node.getCondition();
         final Expression trueExpression = node.getTrueExpression();

@@ -21,6 +21,7 @@ import com.strobel.assembler.metadata.FieldReference;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.core.VerifyArgument;
@@ -104,6 +105,21 @@ public final class LocalClassHelper {
         final Set<Expression> argumentsToRemove = new LinkedHashSet<>();
 
         for (final ObjectCreationExpression instantiation : instantiations) {
+            // javac can omit an unused enclosing-instance field while retaining the mandated constructor parameter.
+            // It is not a source-level argument of an anonymous class with a top-level (or static) base type.
+            if (instantiation instanceof AnonymousObjectCreationExpression &&
+                instantiation.getArguments().firstOrNullObject() instanceof ThisReferenceExpression) {
+                final MemberReference member = instantiation.getUserData(Keys.MEMBER_REFERENCE);
+                final MethodDefinition constructor = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+                final TypeDefinition base = instantiation.getType().toTypeReference() != null ?
+                                            instantiation.getType().toTypeReference().resolve() : null;
+                if (constructor != null && constructor.getDeclaringType().isAnonymous() &&
+                    base != null && (!base.isNested() || base.isStatic()) &&
+                    constructor.getParameters().size() == instantiation.getArguments().size() &&
+                    constructor.getParameters().get(0).isMandated()) {
+                    argumentsToRemove.add(instantiation.getArguments().firstOrNullObject());
+                }
+            }
             for (final ParameterDefinition p : parametersToRemove) {
                 final Expression argument = getOrDefault(instantiation.getArguments(), p.getPosition());
 

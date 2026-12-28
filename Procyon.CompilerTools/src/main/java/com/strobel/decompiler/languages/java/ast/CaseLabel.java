@@ -46,6 +46,14 @@ public class CaseLabel extends AstNode {
         return getChildByRole(Roles.COLON);
     }
 
+    public final ParameterDeclaration getPattern() {
+        return getChildByRole(Roles.PARAMETER);
+    }
+
+    public final void setPattern(final ParameterDeclaration pattern) {
+        addChild(pattern, Roles.PARAMETER);
+    }
+
     public final Expression getExpression() {
         return getChildByRole(Roles.EXPRESSION);
     }
@@ -63,6 +71,7 @@ public class CaseLabel extends AstNode {
     public boolean matches(final INode other, final Match match) {
         return other instanceof CaseLabel &&
                !other.isNull() &&
+               getChildrenByRole(Roles.PARAMETER).matches(((CaseLabel) other).getChildrenByRole(Roles.PARAMETER), match) &&
                getExpression().matches(((CaseLabel) other).getExpression(), match);
     }
 }
