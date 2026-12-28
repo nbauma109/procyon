@@ -4,7 +4,6 @@ import com.strobel.assembler.metadata.*;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.languages.java.ast.WildcardType;
-import com.strobel.decompiler.patterns.Role;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
@@ -106,7 +105,6 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
     }
 
     /** Without {@code var}, only a named class gives a variable which reaches the members that the class adds. */
-    @SuppressWarnings("unchecked")
     private static void declareAsLocalClass(final VariableDeclarationStatement node, final VariableInitializer variable) {
         final AnonymousObjectCreationExpression creation = (AnonymousObjectCreationExpression) variable.getInitializer();
         final AstType base = creation.getType();
@@ -129,7 +127,7 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
         node.getParent().insertChildBefore(
             node,
             new LocalTypeDeclarationStatement(Expression.MYSTERY_OFFSET, declaration),
-            (Role<Statement>) node.getRole()
+            node.getRole()
         );
         node.setType(new SimpleType(name));
         creation.replaceWith(new ObjectCreationExpression(Expression.MYSTERY_OFFSET, new SimpleType(name)));
