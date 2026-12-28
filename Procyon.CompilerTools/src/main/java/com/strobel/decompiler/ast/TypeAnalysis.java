@@ -2150,7 +2150,8 @@ public final class TypeAnalysis {
         final List<ParameterDefinition> parameters = constructor.getParameters();
 
         for (int i = 0; i < bindings.length && i < current.size(); i++) {
-            bindings[i] = current.get(i);
+            // A variable of the method being called says nothing here, even where the arguments have one so named.
+            bindings[i] = isVariableOfAnotherMethod(current.get(i)) ? null : current.get(i);
         }
 
         boolean changed = false;
@@ -2170,6 +2171,25 @@ public final class TypeAnalysis {
         }
 
         return definition.makeGenericType(bindings);
+    }
+
+    private boolean isVariableOfAnotherMethod(final TypeReference type) {
+        if (!type.isGenericParameter() || !(((GenericParameter) type).getOwner() instanceof MethodReference)) {
+            return false;
+        }
+
+        final GenericParameter visible = findVisibleVariable(type.getSimpleName());
+
+        if (visible == null || !(visible.getOwner() instanceof MethodReference)) {
+            return true;
+        }
+
+        final MethodReference owner = (MethodReference) ((GenericParameter) type).getOwner();
+        final MethodReference visibleOwner = (MethodReference) visible.getOwner();
+
+        return !owner.getName().equals(visibleOwner.getName()) ||
+               !owner.getErasedSignature().equals(visibleOwner.getErasedSignature()) ||
+               !owner.getDeclaringType().getInternalName().equals(visibleOwner.getDeclaringType().getInternalName());
     }
 
     private boolean bindDeclaredType(
