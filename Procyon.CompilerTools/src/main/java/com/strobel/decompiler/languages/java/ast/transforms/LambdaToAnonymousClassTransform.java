@@ -38,6 +38,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
     private static final String RECEIVER_NAME = "receiver";
     private static final String PARAMETER_PREFIX = "arg";
+    private static final String THROWABLE = "java/lang/Throwable";
     private static final String GET_CLASS = "getClass";
     private static final String EQUALS = "equals";
     private static final String HASH_CODE = "hashCode";
@@ -1972,7 +1973,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         boolean changed = false;
 
         for (int i = 0; i < variables.size() && i < arguments.size(); i++) {
-            if ("java/lang/Throwable".equals(arguments.get(i).getInternalName()) &&
+            if (THROWABLE.equals(arguments.get(i).getInternalName()) &&
                 isThrown(method, variables.get(i)) && isThrownByCall(node, i)) {
 
                 arguments.set(i, callbackThrow(node));
@@ -2115,7 +2116,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             }
         }
 
-        return common != null ? common : MetadataSystem.instance().lookupType("java/lang/Throwable");
+        return common != null ? common : MetadataSystem.instance().lookupType(THROWABLE);
     }
 
     /**
@@ -2155,7 +2156,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 final TypeReference type = caught.toTypeReference();
                 final String name = type.getInternalName();
 
-                if (isChecked(type) && !"java/lang/Exception".equals(name) && !"java/lang/Throwable".equals(name)) {
+                if (isChecked(type) && !"java/lang/Exception".equals(name) && !THROWABLE.equals(name)) {
                     return type;
                 }
             }
