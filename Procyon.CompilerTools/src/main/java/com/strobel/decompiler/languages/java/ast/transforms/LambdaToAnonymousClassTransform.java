@@ -18,6 +18,7 @@ import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.semantics.ResolveResult;
 
 import static com.strobel.core.CollectionUtilities.any;
+import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -1971,12 +1972,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             if ("java/lang/Throwable".equals(arguments.get(i).getInternalName()) &&
                 isThrown(method, variables.get(i)) && isThrownByCall(node, i)) {
 
-                final TypeReference declared = declaredThrow(node);
-
-                if (declared != null) {
-                    arguments.set(i, declared);
-                    changed = true;
-                }
+                arguments.set(i, declaredThrow(node));
+                changed = true;
             }
         }
 
@@ -1987,21 +1984,15 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         return any(method.getThrownTypes(), t -> t.isGenericParameter() && t.getSimpleName().equals(variable.getName()));
     }
 
-    /** Returns the one type which the surrounding method throws, or RuntimeException where it declares none. */
+    /** Returns the one type which the surrounding method throws, or else RuntimeException. */
     private static TypeReference declaredThrow(final AstNode node) {
-        for (AstNode n = node.getParent(); n != null; n = n.getParent()) {
-            if (n instanceof MethodDeclaration) {
-                final AstNodeCollection<AstType> thrown = ((MethodDeclaration) n).getThrownTypes();
+        final MethodDeclaration method = firstOrDefault(node.getAncestors(MethodDeclaration.class));
 
-                if (thrown.isEmpty()) {
-                    return MetadataSystem.instance().lookupType("java/lang/RuntimeException");
-                }
-
-                return thrown.size() == 1 ? thrown.firstOrNullObject().toTypeReference() : null;
-            }
+        if (method != null && method.getThrownTypes().size() == 1) {
+            return method.getThrownTypes().firstOrNullObject().toTypeReference();
         }
 
-        return null;
+        return MetadataSystem.instance().lookupType("java/lang/RuntimeException");
     }
 
     private static boolean isAssigned(final AstNode node, final String name) {
