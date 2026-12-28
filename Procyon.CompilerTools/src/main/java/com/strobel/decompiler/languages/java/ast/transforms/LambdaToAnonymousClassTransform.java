@@ -38,6 +38,9 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
     private static final String RECEIVER_NAME = "receiver";
     private static final String PARAMETER_PREFIX = "arg";
+    private static final String GET_CLASS = "getClass";
+    private static final String EQUALS = "equals";
+    private static final String HASH_CODE = "hashCode";
 
     public LambdaToAnonymousClassTransform(final DecompilerContext context) {
         super(context);
@@ -2564,7 +2567,7 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final InstanceInitializer initializer = new InstanceInitializer();
         final BlockStatement body = new BlockStatement();
 
-        body.getStatements().add(new ExpressionStatement(receiver.invoke("getClass")));
+        body.getStatements().add(new ExpressionStatement(receiver.invoke(GET_CLASS)));
         initializer.setBody(body);
 
         return initializer;
@@ -2645,8 +2648,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             declaration.addChild(member, Roles.TYPE_MEMBER);
         }
 
-        if (members.length == 1 && isWholeFactory(node) && !function.name.equals("equals") &&
-            !function.name.equals("hashCode")) {
+        if (members.length == 1 && isWholeFactory(node) && !function.name.equals(EQUALS) &&
+            !function.name.equals(HASH_CODE)) {
 
             declareEquality(declaration);
         }
@@ -2705,13 +2708,13 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         declaration.addChild(
             equalityMethod(
-                "equals",
+                EQUALS,
                 BuiltinTypes.Boolean,
                 new BinaryOperatorExpression(
                     new BinaryOperatorExpression(other, BinaryOperatorType.INEQUALITY, new NullReferenceExpression(Expression.MYSTERY_OFFSET)),
                     BinaryOperatorType.LOGICAL_AND,
                     new BinaryOperatorExpression(
-                        other.clone().invoke("getClass"),
+                        other.clone().invoke(GET_CLASS),
                         BinaryOperatorType.EQUALITY,
                         ownClass()
                     )
@@ -2721,11 +2724,11 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             Roles.TYPE_MEMBER
         );
 
-        declaration.addChild(equalityMethod("hashCode", BuiltinTypes.Integer, ownClass().invoke("hashCode")), Roles.TYPE_MEMBER);
+        declaration.addChild(equalityMethod(HASH_CODE, BuiltinTypes.Integer, ownClass().invoke(HASH_CODE)), Roles.TYPE_MEMBER);
     }
 
     private static Expression ownClass() {
-        return new ThisReferenceExpression(Expression.MYSTERY_OFFSET).invoke("getClass");
+        return new ThisReferenceExpression(Expression.MYSTERY_OFFSET).invoke(GET_CLASS);
     }
 
     private MethodDeclaration equalityMethod(
@@ -3178,8 +3181,8 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         static boolean isObjectMethod(final String name) {
-            return "equals".equals(name) || "hashCode".equals(name) || "toString".equals(name) ||
-                   "getClass".equals(name) || "clone".equals(name) || "finalize".equals(name) ||
+            return EQUALS.equals(name) || HASH_CODE.equals(name) || "toString".equals(name) ||
+                   GET_CLASS.equals(name) || "clone".equals(name) || "finalize".equals(name) ||
                    "notify".equals(name) || "notifyAll".equals(name) || "wait".equals(name);
         }
     }
