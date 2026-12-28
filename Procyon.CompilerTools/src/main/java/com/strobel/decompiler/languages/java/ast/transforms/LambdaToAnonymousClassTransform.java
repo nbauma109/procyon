@@ -109,9 +109,13 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final List<MethodReference> declarations = abstractMethods(definition, callSite.getMethodName(), (IMethodSignature) erased);
         final MethodReference declaration = findFunctionMethod(declarations, (IMethodSignature) erased);
         final TypeReference initialParameterized = statedInterface(node, contextType, functionType, definition, declaration);
-        final TypeReference parameterized = contextType == null
-                                            ? adjustParameterizedType(node, initialParameterized, definition, declaration, (IMethodSignature) instantiated)
-                                            : initialParameterized;
+        final TypeReference adjusted = contextType == null
+                                       ? adjustParameterizedType(node, initialParameterized, definition, declaration, (IMethodSignature) instantiated)
+                                       : initialParameterized;
+        // A cast around the expression states what was inferred, not what receives it.
+        final Expression received = node.getParent() instanceof CastExpression ? (Expression) node.getParent() : node;
+        final TypeReference required = statedByTarget(received, adjusted, definition);
+        final TypeReference parameterized = required != null ? required : adjusted;
         final TypeReference implemented = implementedType(definition, parameterized);
         final MethodReference method = asMemberOf(declaration, implemented);
 
@@ -280,6 +284,100 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return result;
+    }
+
+    /**
+     * Returns the interface as the parameter or the field receiving the expression states it, when that says more than
+     * what was inferred from the body and differs from it: a {@code Supplier<Lock>} is wanted where the body returns a
+     * {@code ReentrantLock}, and type arguments of one generic type cannot stand for those of another.
+     */
+    private TypeReference statedByTarget(final Expression node, final TypeReference inferred, final TypeDefinition definition) {
+        final TypeReference expected = isInferredFromArgument(node) ? null : expectedFunctionalType(node);
+
+        if (!(expected instanceof IGenericInstance) || !(inferred instanceof IGenericInstance) ||
+            !isSameErasure(expected, inferred)) {
+
+            return null;
+        }
+
+        final List<TypeReference> wanted = ((IGenericInstance) expected).getTypeArguments();
+        final List<TypeReference> found = ((IGenericInstance) inferred).getTypeArguments();
+
+        if (wanted.size() != found.size()) {
+            return null;
+        }
+
+        final List<TypeReference> arguments = new ArrayList<>(wanted.size());
+
+        boolean differs = false;
+
+        for (int i = 0; i < wanted.size(); i++) {
+            final TypeReference argument = boundOf(wanted.get(i));
+
+            if (argument == null || !isTypeInScope(argument) ||
+                !MetadataHelper.isSameType(found.get(i), BuiltinTypes.Object) &&
+                !MetadataHelper.isAssignableFrom(MetadataHelper.erase(argument), MetadataHelper.erase(found.get(i)))) {
+
+                return null;
+            }
+
+            differs |= !MetadataHelper.isSameType(argument, found.get(i));
+            arguments.add(argument);
+        }
+
+        return differs ? definition.makeGenericType(arguments) : null;
+    }
+
+    /** Tells whether an argument is of a type which the called generic method takes its type arguments from. */
+    private static boolean isInferredFromArgument(final Expression node) {
+        final TypeReference declared = declaredParameterType(node);
+
+        return declared != null && mentionsMethodVariable(declared);
+    }
+
+    /** Returns the type of the parameter taking an argument, as the called method declares it. */
+    private static TypeReference declaredParameterType(final Expression node) {
+        final AstNode parent = node.getParent();
+        final AstNodeCollection<Expression> arguments;
+
+        if (parent instanceof InvocationExpression) {
+            arguments = ((InvocationExpression) parent).getArguments();
+        }
+        else if (parent instanceof ObjectCreationExpression) {
+            arguments = ((ObjectCreationExpression) parent).getArguments();
+        }
+        else {
+            return null;
+        }
+
+        MemberReference member = parent.getUserData(Keys.MEMBER_REFERENCE);
+
+        if (member == null && parent instanceof InvocationExpression) {
+            member = ((InvocationExpression) parent).getTarget().getUserData(Keys.MEMBER_REFERENCE);
+        }
+
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+        final int index = argumentIndex(arguments, node);
+
+        return method != null && index >= 0 && index < method.getParameters().size()
+               ? method.getParameters().get(index).getParameterType()
+               : null;
+    }
+
+    private static boolean mentionsMethodVariable(final TypeReference type) {
+        if (type.isGenericParameter()) {
+            return ((GenericParameter) type).getOwner() instanceof MethodReference;
+        }
+
+        if (type.isWildcardType()) {
+            final TypeReference bound = boundOf(type);
+
+            return bound != null && mentionsMethodVariable(bound);
+        }
+
+        return type instanceof IGenericInstance &&
+               com.strobel.core.CollectionUtilities.any(((IGenericInstance) type).getTypeArguments(),
+                                                     LambdaToAnonymousClassTransform::mentionsMethodVariable);
     }
 
     /**
@@ -581,6 +679,14 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
             }
         }
         if (parent instanceof AssignmentExpression && ((AssignmentExpression) parent).getRight() == expr) {
+            final Object target = ((AssignmentExpression) parent).getLeft().getUserData(Keys.MEMBER_REFERENCE);
+            final FieldDefinition field = target instanceof FieldReference ? ((FieldReference) target).resolve() : null;
+
+            // A field says more in its declaration than the reference of the instruction which stores it.
+            if (field != null) {
+                return field.getFieldType();
+            }
+
             final com.strobel.decompiler.semantics.ResolveResult resolved =
                 new JavaResolver(context).apply(((AssignmentExpression) parent).getLeft());
             return resolved != null ? resolved.getType() : null;
@@ -1679,9 +1785,23 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         reference.isUnbound = reference.isType && !reference.isConstructor &&
-                              reference.definition != null && !reference.definition.isStatic();
+                              (reference.definition != null ? !reference.definition.isStatic()
+                                                            : invokesInstanceMethod(node.getUserData(Keys.DYNAMIC_CALL_SITE)));
 
         return reference;
+    }
+
+    /** A method which the runtime does not have, such as {@code Optional.stream}, is only described by its handle. */
+    private static boolean invokesInstanceMethod(final DynamicCallSite callSite) {
+        if (callSite == null || callSite.getBootstrapArguments().size() < 2 ||
+            !(callSite.getBootstrapArguments().get(1) instanceof MethodHandle)) {
+
+            return false;
+        }
+
+        final MethodHandleType kind = ((MethodHandle) callSite.getBootstrapArguments().get(1)).getHandleType();
+
+        return kind == MethodHandleType.InvokeVirtual || kind == MethodHandleType.InvokeInterface;
     }
 
     private AnonymousObjectCreationExpression rewriteMethodGroup(final MethodGroupExpression node) {
@@ -2173,7 +2293,86 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
 
         node.replaceWith(creation);
 
+        if (leavesCallUnchecked(creation, function)) {
+            castUncheckedOutcome(creation);
+        }
+
         return creation;
+    }
+
+    /**
+     * A raw interface does, and so does a supplier of a raw class where a variable bounded by a parameterized type takes
+     * it: a raw LinkedList is only a Collection of the elements by an unchecked conversion.
+     */
+    private static boolean leavesCallUnchecked(final Expression creation, final Function function) {
+        if (function.type.isGenericDefinition()) {
+            return true;
+        }
+
+        final TypeReference declared = declaredParameterType(creation);
+
+        if (!function.parameterTypes.isEmpty() || !MetadataHelper.isRawType(function.returnType) ||
+            !(declared instanceof IGenericInstance)) {
+
+            return false;
+        }
+
+        final TypeReference result = boundOf(((IGenericInstance) declared).getTypeArguments().get(0));
+
+        return result instanceof GenericParameter && ((GenericParameter) result).hasExtendsBound() &&
+               ((GenericParameter) result).getExtendsBound() instanceof IGenericInstance;
+    }
+
+    /**
+     * A generic call which takes a raw argument is unchecked, so that javac erases its type, and the type of each call
+     * made on its result: a chain which collects a list then only gives an Object.  A cast restores what is declared
+     * to receive the outcome.
+     */
+    private void castUncheckedOutcome(final Expression argument) {
+        Expression outcome = argument;
+
+        while (true) {
+            final AstNode parent = outcome.getParent();
+
+            if (parent instanceof InvocationExpression && outcome.getRole() == Roles.ARGUMENT) {
+                outcome = (Expression) parent;
+            }
+            else if (parent instanceof MemberReferenceExpression && parent.getParent() instanceof InvocationExpression) {
+                outcome = (Expression) parent.getParent();
+            }
+            else {
+                break;
+            }
+        }
+
+        if (outcome == argument) {
+            return;
+        }
+
+        final TypeReference declared = declaredReceiver(outcome);
+
+        if (declared != null && !declared.isPrimitive() && isTypeInScope(declared) &&
+            !MetadataHelper.isSameType(declared, BuiltinTypes.Object)) {
+
+            final AstType type = makeType(declared);
+
+            outcome.replaceWith(input -> new CastExpression(type, (Expression) input));
+        }
+    }
+
+    /** Returns the type of the variable, field or method result which directly receives a value, if there is one. */
+    private TypeReference declaredReceiver(final Expression value) {
+        if (value.getParent() instanceof ReturnStatement) {
+            for (AstNode node = value.getParent().getParent(); node != null; node = node.getParent()) {
+                if (node instanceof MethodDeclaration) {
+                    return ((MethodDeclaration) node).getReturnType().toTypeReference();
+                }
+            }
+
+            return null;
+        }
+
+        return value.getParent() instanceof CastExpression ? null : expectedTypeFromContext(value);
     }
 
     // </editor-fold>

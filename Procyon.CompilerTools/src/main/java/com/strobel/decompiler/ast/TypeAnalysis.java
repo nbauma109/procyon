@@ -968,7 +968,7 @@ public final class TypeAnalysis {
                             List<TypeReference> mappingsToRemove = null;
 
                             for (final TypeReference key : mappings.keySet()) {
-                                final GenericParameter gp = _context.getCurrentMethod().findTypeVariable(key.getSimpleName());
+                                final GenericParameter gp = findVisibleVariable(key.getSimpleName());
 
                                 if (MetadataHelper.isSameType(gp, key, true)) {
                                     if (mappingsToRemove == null) {
@@ -1085,6 +1085,8 @@ public final class TypeAnalysis {
                 }
 
                 case PutField: {
+                    final TypeReference fieldType = storedFieldType((FieldReference) operand, arguments.get(0));
+
                     if (forceInferChildren) {
                         inferTypeForExpression(
                             arguments.get(0),
@@ -1093,11 +1095,11 @@ public final class TypeAnalysis {
 
                         inferTypeForExpression(
                             arguments.get(1),
-                            getFieldType((FieldReference) operand)
+                            fieldType
                         );
                     }
 
-                    return getFieldType((FieldReference) operand);
+                    return fieldType;
                 }
 
                 case PutStatic: {
@@ -1655,7 +1657,7 @@ public final class TypeAnalysis {
 
                                 if (declaringType.isGenericType()) {
                                     for (final GenericParameter gp : declaringType.getGenericParameters()) {
-                                        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(gp.getName());
+                                        final GenericParameter inScope = findVisibleVariable(gp.getName());
 
                                         if (inScope != null && MetadataHelper.isSameType(gp, inScope)) {
                                             continue;
@@ -1830,7 +1832,7 @@ public final class TypeAnalysis {
 
                             if (boundDeclaringType != null && boundDeclaringType.isGenericType()) {
                                 for (final GenericParameter gp : boundDeclaringType.getGenericParameters()) {
-                                    final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(gp.getName());
+                                    final GenericParameter inScope = findVisibleVariable(gp.getName());
 
                                     if (inScope != null && MetadataHelper.isSameType(gp, inScope)) {
                                         continue;
@@ -2148,7 +2150,8 @@ public final class TypeAnalysis {
         final List<ParameterDefinition> parameters = constructor.getParameters();
 
         for (int i = 0; i < bindings.length && i < current.size(); i++) {
-            bindings[i] = current.get(i);
+            // A variable of the method being called says nothing here, even where the arguments have one so named.
+            bindings[i] = isVariableOfAnotherMethod(current.get(i)) ? null : current.get(i);
         }
 
         boolean changed = false;
@@ -2168,6 +2171,25 @@ public final class TypeAnalysis {
         }
 
         return definition.makeGenericType(bindings);
+    }
+
+    private boolean isVariableOfAnotherMethod(final TypeReference type) {
+        if (!type.isGenericParameter() || !(((GenericParameter) type).getOwner() instanceof MethodReference)) {
+            return false;
+        }
+
+        final GenericParameter visible = findVisibleVariable(type.getSimpleName());
+
+        if (visible == null || !(visible.getOwner() instanceof MethodReference)) {
+            return true;
+        }
+
+        final MethodReference owner = (MethodReference) ((GenericParameter) type).getOwner();
+        final MethodReference visibleOwner = (MethodReference) visible.getOwner();
+
+        return !owner.getName().equals(visibleOwner.getName()) ||
+               !owner.getErasedSignature().equals(visibleOwner.getErasedSignature()) ||
+               !owner.getDeclaringType().getInternalName().equals(visibleOwner.getDeclaringType().getInternalName());
     }
 
     private boolean bindDeclaredType(
@@ -2226,8 +2248,13 @@ public final class TypeAnalysis {
         }
 
         return exact ||
-               (binding == null || BuiltinTypes.Object.isEquivalentTo(binding)) &&
+               (binding == null || BuiltinTypes.Object.isEquivalentTo(binding) || isUnbounded(binding)) &&
                !isNamedBySupertype(definition, variable.getName());
+    }
+
+    private static boolean isUnbounded(final TypeReference type) {
+        return type.isWildcardType() && !type.hasSuperBound() &&
+               (!type.hasExtendsBound() || BuiltinTypes.Object.isEquivalentTo(type.getExtendsBound()));
     }
 
     private static TypeReference withoutWildcard(final TypeReference type) {
@@ -2242,12 +2269,41 @@ public final class TypeAnalysis {
         return type.hasExtendsBound() ? type.getExtendsBound() : type;
     }
 
+    /**
+     * Returns the type variable which a name stands for in the current method, which may be one of a method or class
+     * around the local or anonymous class declaring it.
+     */
+    private GenericParameter findVisibleVariable(final String name) {
+        final MethodDefinition current = _context.getCurrentMethod();
+
+        GenericParameter variable = current.findTypeVariable(name);
+        TypeDefinition type = current.getDeclaringType();
+
+        while (variable == null && type != null) {
+            final MethodReference method = type.getDeclaringMethod();
+
+            if (method != null) {
+                variable = method.findTypeVariable(name);
+            }
+
+            TypeReference outer = type.getDeclaringType();
+
+            if (outer == null && method != null) {
+                outer = method.getDeclaringType();
+            }
+
+            type = outer != null ? outer.resolve() : null;
+        }
+
+        return variable;
+    }
+
     private boolean isInScope(final TypeReference type) {
         if (!type.isGenericParameter() || _context.getCurrentMethod() == null) {
             return false;
         }
 
-        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(type.getSimpleName());
+        final GenericParameter inScope = findVisibleVariable(type.getSimpleName());
 
         return inScope != null && MetadataHelper.isSameType(type, inScope);
     }
@@ -3067,6 +3123,13 @@ public final class TypeAnalysis {
                     }
                 }
 
+                // Nor can it choose what the class extends its parent with.
+                if (mappings != null && targetType != null && targetType.isGenericDefinition() &&
+                    !targetType.getInternalName().equals(actualMethod.getDeclaringType().getInternalName())) {
+
+                    keepInheritedPlainTypes(actualMethod, targetType, mappings);
+                }
+
                 if (mappings != null) {
                     boundMethod = TypeSubstitutionVisitor.instance().visitMethod(r != null ? r : actualMethod, mappings);
                     actualMethod = boundMethod;
@@ -3082,7 +3145,7 @@ public final class TypeAnalysis {
                     }
 
                     for (final GenericParameter gp : boundDeclaringType.getGenericParameters()) {
-                        final GenericParameter inScope = _context.getCurrentMethod().findTypeVariable(gp.getName());
+                        final GenericParameter inScope = findVisibleVariable(gp.getName());
 
                         if (inScope != null && MetadataHelper.isSameType(gp, inScope)) {
                             continue;
@@ -3211,6 +3274,25 @@ public final class TypeAnalysis {
         }
 
         return boundMethod.getReturnType();
+    }
+
+    /** Restores what a class gives its parent where that is a plain class, such as {@code Object}. */
+    private static void keepInheritedPlainTypes(
+        final MethodReference method,
+        final TypeReference targetType,
+        final Map<TypeReference, TypeReference> mappings) {
+
+        final Map<TypeReference, TypeReference> inherited = new HashMap<>();
+
+        addInheritedTypeMappings(method, targetType, inherited);
+
+        for (final Map.Entry<TypeReference, TypeReference> entry : inherited.entrySet()) {
+            final TypeReference type = entry.getValue();
+
+            if (mappings.containsKey(entry.getKey()) && !type.isGenericParameter() && !(type instanceof IGenericInstance)) {
+                mappings.put(entry.getKey(), type);
+            }
+        }
     }
 
     /**
@@ -3456,6 +3538,51 @@ public final class TypeAnalysis {
             default:
                 return 100;
         }
+    }
+
+    /** A field which this inherits holds what the class extends its parent with. */
+    private TypeReference storedFieldType(final FieldReference field, final Expression target) {
+        final FieldDefinition definition = field.resolve();
+
+        if (definition == null || !definition.getFieldType().containsGenericParameters() ||
+            !isThisOfSubclass(target, definition.getDeclaringType())) {
+
+            return getFieldType(field);
+        }
+
+        final TypeReference inherited = MetadataHelper.asSuper(definition.getDeclaringType(), _context.getCurrentType());
+
+        return inherited instanceof IGenericInstance && !isOwnParameters((IGenericInstance) inherited)
+               ? TypeSubstitutionVisitor.instance().visit(
+                   definition.getFieldType(),
+                   MetadataHelper.getGenericSubTypeMappings(definition.getDeclaringType(), inherited)
+               )
+               : getFieldType(field);
+    }
+
+    private boolean isThisOfSubclass(final Expression target, final TypeReference declaringType) {
+        final StrongBox<Variable> variable = new StrongBox<>();
+
+        return matchGetOperand(target, AstCode.Load, variable) &&
+               variable.get().isParameter() &&
+               variable.get().getOriginalParameter() == _context.getCurrentMethod().getBody().getThisParameter() &&
+               !_context.getCurrentType().getInternalName().equals(declaringType.getInternalName());
+    }
+
+    /** Tells whether a supertype is given the variables of the same names, which leaves its members as declared. */
+    private static boolean isOwnParameters(final IGenericInstance supertype) {
+        final List<TypeReference> arguments = supertype.getTypeArguments();
+        final List<GenericParameter> parameters = ((TypeReference) supertype).resolve().getGenericParameters();
+
+        for (int i = 0; i < arguments.size(); i++) {
+            if (!arguments.get(i).isGenericParameter() ||
+                !arguments.get(i).getSimpleName().equals(parameters.get(i).getName())) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     static TypeReference getFieldType(final FieldReference field) {
