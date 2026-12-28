@@ -382,7 +382,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         // What a raw receiver holds is iterated as objects.
         if (astBuilder != null && source instanceof MemberReferenceExpression && element != null &&
-            element.isGenericParameter() | element instanceof IGenericInstance &&
+            (element.isGenericParameter() || element instanceof IGenericInstance) &&
             ((MemberReferenceExpression) source).getTarget() instanceof CastExpression &&
             isWrittenRaw(((CastExpression) ((MemberReferenceExpression) source).getTarget()).getType())) {
 
@@ -489,17 +489,19 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                    : null;
         }
 
-        if (!(receiverType instanceof IGenericInstance)) {
-            return null;
-        }
+        return receiverType instanceof IGenericInstance
+               ? reorderedFieldType(field, (IGenericInstance) receiverType)
+               : null;
+    }
 
+    /** The type of a field whose arguments are variables of its class, as those of the receiver replace them. */
+    private static TypeReference reorderedFieldType(final FieldDefinition field, final IGenericInstance receiverType) {
         final List<GenericParameter> variables = field.getDeclaringType().getGenericParameters();
-        final List<TypeReference> bindings = ((IGenericInstance) receiverType).getTypeArguments();
+        final List<TypeReference> bindings = receiverType.getTypeArguments();
         final List<TypeReference> declared = ((IGenericInstance) field.getFieldType()).getTypeArguments();
 
         // A nested class of a generic class is generic without arguments of its own.
         if (declared.isEmpty() || variables.size() != bindings.size()) {
-
             return null;
         }
 
@@ -1112,35 +1114,46 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
                 break;
             }
 
-            final TypeReference declared = parameters.next().getParameterType();
-            final ResolveResult result = _resolver.apply(argument);
-            final TypeReference actual = result != null ? result.getType() : null;
-
-            if (actual == null) {
-                continue;
-            }
-
-            final TypeReference wanted;
-
-            if (argument instanceof ClassOfExpression && isBoundedFromBelow(method, declared)) {
-                wanted = MetadataHelper.erase(declared);
-            }
-            else {
-                wanted = method.isConstructor() ? rawTypeFor(declared, actual)
-                                                : variableFor(node, method, declared, actual);
-            }
-
-            if (wanted != null) {
-                final ConvertTypeOptions options = new ConvertTypeOptions();
-
-                options.setIncludeTypeArguments(false);
-                options.setIncludeTypeParameterDefinitions(false);
-
-                final AstType type = astBuilder.convertType(wanted, options);
-
-                argument.replaceWith(e -> new CastExpression(type, argument));
-            }
+            castUnrecordedArgument(node, method, argument, parameters.next().getParameterType(), astBuilder);
         }
+    }
+
+    private void castUnrecordedArgument(
+        final InvocationExpression node,
+        final MethodDefinition method,
+        final Expression argument,
+        final TypeReference declared,
+        final AstBuilder astBuilder) {
+
+        final ResolveResult result = _resolver.apply(argument);
+        final TypeReference actual = result != null ? result.getType() : null;
+        final TypeReference wanted = actual != null ? unrecordedType(node, method, argument, declared, actual) : null;
+
+        if (wanted != null) {
+            final ConvertTypeOptions options = new ConvertTypeOptions();
+
+            options.setIncludeTypeArguments(false);
+            options.setIncludeTypeParameterDefinitions(false);
+
+            final AstType type = astBuilder.convertType(wanted, options);
+
+            argument.replaceWith(e -> new CastExpression(type, argument));
+        }
+    }
+
+    private TypeReference unrecordedType(
+        final InvocationExpression node,
+        final MethodDefinition method,
+        final Expression argument,
+        final TypeReference declared,
+        final TypeReference actual) {
+
+        if (argument instanceof ClassOfExpression && isBoundedFromBelow(method, declared)) {
+            return MetadataHelper.erase(declared);
+        }
+
+        return method.isConstructor() ? rawTypeFor(declared, actual)
+                                      : variableFor(node, method, declared, actual);
     }
 
     /**
