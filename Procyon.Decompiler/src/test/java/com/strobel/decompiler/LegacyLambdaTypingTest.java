@@ -780,4 +780,33 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
             "-g",
             "--compiler-target", "1.7");
     }
+
+    /** An inherited overload is one too: the type arguments of a creation still have to tell them apart. */
+    @Test
+    public void keepsCreationTypesWhichSelectAnInheritedOverload() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static class Base {\n"
+            + "        static List<String> wrap(ArrayList<String> in) {\n"
+            + "            return Arrays.asList(\"strings\");\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static class Sub extends Base {\n"
+            + "        static List<String> wrap(List<Object> in) {\n"
+            + "            return Arrays.asList(\"objects\" + in.size());\n"
+            + "        }\n"
+            + "        static Supplier<List<String>> wrapped() {\n"
+            + "            return () -> wrap(new ArrayList<Object>());\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        return \"\" + Sub.wrapped().get();\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
 }

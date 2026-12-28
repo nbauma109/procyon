@@ -1815,22 +1815,50 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
     }
 
+    /** Tells whether the class of a method, or a type which it extends, has another one which takes as many arguments. */
     private static boolean isOverloaded(final MethodDefinition method) {
         if (method == null) {
             return false;
         }
 
-        int candidates = 0;
+        // By erased signature, so that a method and the one which it overrides count once.
+        final Set<String> signatures = new HashSet<>();
 
-        for (final MethodDefinition other : method.getDeclaringType().getDeclaredMethods()) {
+        addSignatures(method.getDeclaringType(), method, signatures);
+
+        return signatures.size() > 1;
+    }
+
+    private static void addSignatures(final TypeDefinition type, final MethodDefinition method, final Set<String> signatures) {
+        if (type == null) {
+            return;
+        }
+
+        for (final MethodDefinition other : type.getDeclaredMethods()) {
             if (!other.isSynthetic() && other.getName().equals(method.getName()) &&
                 other.getParameters().size() == method.getParameters().size()) {
 
-                candidates++;
+                signatures.add(erasedParameters(other));
             }
         }
 
-        return candidates > 1;
+        final TypeReference base = type.getBaseType();
+
+        addSignatures(base != null ? base.resolve() : null, method, signatures);
+
+        for (final TypeReference implemented : type.getExplicitInterfaces()) {
+            addSignatures(implemented.resolve(), method, signatures);
+        }
+    }
+
+    private static String erasedParameters(final MethodDefinition method) {
+        final StringBuilder signature = new StringBuilder();
+
+        for (final ParameterDefinition parameter : method.getParameters()) {
+            signature.append(MetadataHelper.erase(parameter.getParameterType()).getInternalName()).append(';');
+        }
+
+        return signature.toString();
     }
 
     private void castErasedResult(final Expression value, final TypeReference returnType) {
