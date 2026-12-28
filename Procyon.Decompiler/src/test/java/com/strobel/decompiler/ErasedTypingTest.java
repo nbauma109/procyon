@@ -305,4 +305,55 @@ public class ErasedTypingTest extends RoundTripSupport {
             + "}\n",
             "-g:none");
     }
+
+    /** A read of the heap stays before a call, or a constructor, which may change what it reads. */
+    @Test
+    public void readsTheHeapBeforeWhatMayChangeIt() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.function.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    static int[] cells = {1};\n"
+            + "    static int counter = 1;\n"
+            + "    static final class Clearer {\n"
+            + "        Clearer() {\n"
+            + "            cells[0] = 9;\n"
+            + "            counter = 9;\n"
+            + "        }\n"
+            + "    }\n"
+            + "    static int clear() {\n"
+            + "        cells[0] = 7;\n"
+            + "        counter = 7;\n"
+            + "        return 0;\n"
+            + "    }\n"
+            + "    static String two(Object first, int second) {\n"
+            + "        return \"\" + second;\n"
+            + "    }\n"
+            + "    static String order() {\n"
+            + "        counter = 1;\n"
+            + "        cells[0] = 1;\n"
+            + "        final int field = counter;\n"
+            + "        final String a = two(clear(), field);\n"
+            + "        counter = 1;\n"
+            + "        final int cell = cells[0];\n"
+            + "        final String b = two(new Clearer(), cell);\n"
+            + "        return a + b;\n"
+            + "    }\n"
+            + "    static class Both {\n"
+            + "        final String made;\n"
+            + "        private Both(Integer number) {\n"
+            + "            made = \"n\" + number;\n"
+            + "        }\n"
+            + "        private Both(Function<String, String> f) {\n"
+            + "            made = f.apply(\"f\");\n"
+            + "        }\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        final Runnable r = () -> new Both(x -> x + x).made.length();\n"
+            + "        return order() + new Both(x -> x + x).made + new Both(3).made;\n"
+            + "    }\n"
+            + "}\n",
+            "-g:none",
+            "--compiler-target", "1.7");
+    }
 }

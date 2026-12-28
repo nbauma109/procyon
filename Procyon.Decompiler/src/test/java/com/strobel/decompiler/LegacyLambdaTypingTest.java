@@ -623,7 +623,7 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
     public void placesALocalClassBesideOneMadeForAnAnonymousObject() throws Exception {
         final File compiled = folder.newFolder("varlocals");
 
-        for (final String name : new String[] { "Sample", "Sample$1", "Sample$1Other" }) {
+        for (final String name : new String[] { "Sample", "Sample$1", "Sample$1ObjectType", "Sample$1Other", "Sample$2" }) {
             Files.copy(getClass().getResourceAsStream("/class/varlocals/" + name + ".class"),
                        new File(compiled, name + ".class").toPath());
         }
@@ -635,6 +635,8 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
         final String code = new String(Files.readAllBytes(new File(sources, "Sample.java").toPath()), "UTF-8");
 
         assertTrue(code, code.contains("class Other") && code.contains("class ObjectType"));
+        // The name made for the anonymous object steps aside for the class which the source declares.
+        assertTrue(code, code.contains("class ObjectType2"));
     }
 
     /** A sibling argument, an overload or a catch clause each limit what a rewritten lambda may be typed with. */

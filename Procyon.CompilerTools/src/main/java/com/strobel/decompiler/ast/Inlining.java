@@ -528,7 +528,8 @@ final class Inlining {
             }
 
             // What a call reads must not be read after an earlier call which may change it.
-            if (Boolean.FALSE.equals(result) && isInvocation(expressionBeingMoved) &&
+            if (Boolean.FALSE.equals(result) &&
+                any(expressionBeingMoved.getSelfAndChildrenRecursive(Expression.class), Inlining::dependsOnState) &&
                 any(argument.getSelfAndChildrenRecursive(Expression.class), Inlining::isInvocation)) {
 
                 return Boolean.FALSE;
@@ -820,10 +821,24 @@ final class Inlining {
             case InvokeStatic:
             case InvokeInterface:
             case InvokeDynamic:
+            case InitObject:
                 return true;
 
             default:
                 return false;
+        }
+    }
+
+    /** Tells whether the value of an expression may differ once a method has run: a call, or a read of the heap. */
+    private static boolean dependsOnState(final Node node) {
+        switch (((Expression) node).getCode()) {
+            case GetField:
+            case GetStatic:
+            case LoadElement:
+                return true;
+
+            default:
+                return isInvocation(node);
         }
     }
 

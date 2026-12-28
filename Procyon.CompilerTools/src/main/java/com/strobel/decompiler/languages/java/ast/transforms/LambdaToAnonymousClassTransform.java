@@ -404,12 +404,27 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         final int count = method.getParameters().size() - 1;
 
         for (final MethodDefinition constructor : method.getDeclaringType().getDeclaredMethods()) {
-            if (constructor.isConstructor() && !constructor.isSynthetic() && constructor.getParameters().size() == count) {
+            if (constructor.isConstructor() && !constructor.isSynthetic() && constructor.getParameters().size() == count &&
+                takesTheFirstOf(constructor, method)) {
+
                 return constructor;
             }
         }
 
         return method;
+    }
+
+    private static boolean takesTheFirstOf(final MethodDefinition constructor, final MethodDefinition accessor) {
+        for (int i = 0; i < constructor.getParameters().size(); i++) {
+            final TypeReference own = constructor.getParameters().get(i).getParameterType();
+            final TypeReference passed = accessor.getParameters().get(i).getParameterType();
+
+            if (!MetadataHelper.erase(own).getInternalName().equals(MetadataHelper.erase(passed).getInternalName())) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Tells whether the called method throws what the argument's interface is given for one of its variables. */
