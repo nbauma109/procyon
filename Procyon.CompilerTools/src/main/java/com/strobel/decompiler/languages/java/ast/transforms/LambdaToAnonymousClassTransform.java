@@ -2210,11 +2210,10 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
                 if (thrown.size() == 1) {
                     return thrown.firstOrNullObject().toTypeReference();
                 }
-
-                break;
             }
 
-            if (parent instanceof TypeDeclaration) {
+            // Nothing beyond the method, or beyond a class declared inside it, takes what is thrown here.
+            if (isExecutable(parent) || parent instanceof TypeDeclaration) {
                 break;
             }
 
