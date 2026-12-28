@@ -721,4 +721,61 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
             "-g",
             "--compiler-target", "1.7");
     }
+
+    /** A constructor or an initializer of a local class answers to its own throws clause, not to what surrounds it. */
+    @Test
+    public void narrowsAThrowsVariableInAConstructorOfALocalClass() throws Exception {
+        assertRoundTripsOf(
+            "import java.io.*;\n"
+            + "\n"
+            + "public class Sample {\n"
+            + "    interface Action<T extends Throwable> { void run() throws T; }\n"
+            + "    static <T extends Throwable> void perform(final Action<T> a) throws T {\n"
+            + "        a.run();\n"
+            + "    }\n"
+            + "    static String nested() throws Throwable {\n"
+            + "        final StringBuilder b = new StringBuilder();\n"
+            + "        class Local {\n"
+            + "            Local() throws IOException {\n"
+            + "                perform(() -> {\n"
+            + "                    throw new FileNotFoundException(\"ctor\");\n"
+            + "                });\n"
+            + "            }\n"
+            + "        }\n"
+            + "        try {\n"
+            + "            new Local();\n"
+            + "        } catch (final IOException e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "        try {\n"
+            + "            class Caught {\n"
+            + "                Caught() throws IOException {\n"
+            + "                    perform(() -> {\n"
+            + "                        throw new EOFException(\"caught\");\n"
+            + "                    });\n"
+            + "                }\n"
+            + "\n"
+            + "                final int size;\n"
+            + "                {\n"
+            + "                    perform(() -> b.append('i'));\n"
+            + "                    size = 1;\n"
+            + "                }\n"
+            + "            }\n"
+            + "            new Caught();\n"
+            + "        } catch (final Throwable e) {\n"
+            + "            b.append(e.getMessage());\n"
+            + "        }\n"
+            + "        return b.toString();\n"
+            + "    }\n"
+            + "    public static String run() {\n"
+            + "        try {\n"
+            + "            return nested();\n"
+            + "        } catch (final Throwable e) {\n"
+            + "            return \"x\";\n"
+            + "        }\n"
+            + "    }\n"
+            + "}\n",
+            "-g",
+            "--compiler-target", "1.7");
+    }
 }

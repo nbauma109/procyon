@@ -2042,13 +2042,14 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         for (final AstNode child : node.getAncestorsAndSelf()) {
             final AstNode parent = child.getParent();
 
-            if (parent instanceof LambdaExpression) {
-                return false;
+            if (isExecutable(parent)) {
+                return any(declaredThrows((EntityDeclaration) parent),
+                           thrown -> THROWABLE.equals(thrown.toTypeReference().getInternalName()));
             }
 
-            if (parent instanceof MethodDeclaration) {
-                return any(((MethodDeclaration) parent).getThrownTypes(),
-                           thrown -> THROWABLE.equals(thrown.toTypeReference().getInternalName()));
+            // Code of a lambda or of a class answers to nothing around it.
+            if (parent instanceof LambdaExpression || parent instanceof TypeDeclaration) {
+                return false;
             }
 
             if (parent instanceof TryCatchStatement && child == ((TryCatchStatement) parent).getTryBlock() &&
@@ -2059,6 +2060,15 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         }
 
         return false;
+    }
+
+    private static boolean isExecutable(final AstNode node) {
+        return node instanceof MethodDeclaration || node instanceof ConstructorDeclaration;
+    }
+
+    private static AstNodeCollection<AstType> declaredThrows(final EntityDeclaration executable) {
+        return executable instanceof MethodDeclaration ? ((MethodDeclaration) executable).getThrownTypes()
+                                                       : ((ConstructorDeclaration) executable).getThrownTypes();
     }
 
     private static boolean isThrown(final MethodDefinition method, final GenericParameter variable) {
@@ -2194,13 +2204,17 @@ public class LambdaToAnonymousClassTransform extends ContextTrackingVisitor<Void
         for (final AstNode child : node.getAncestorsAndSelf()) {
             final AstNode parent = child.getParent();
 
-            if (parent instanceof MethodDeclaration) {
-                final MethodDeclaration method = (MethodDeclaration) parent;
+            if (isExecutable(parent)) {
+                final AstNodeCollection<AstType> thrown = declaredThrows((EntityDeclaration) parent);
 
-                if (method.getThrownTypes().size() == 1) {
-                    return method.getThrownTypes().firstOrNullObject().toTypeReference();
+                if (thrown.size() == 1) {
+                    return thrown.firstOrNullObject().toTypeReference();
                 }
 
+                break;
+            }
+
+            if (parent instanceof TypeDeclaration) {
                 break;
             }
 
