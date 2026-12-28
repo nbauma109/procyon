@@ -990,7 +990,13 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
 
         final MethodDefinition method = definitionOf(node);
 
-        if (method == null || !(node.getTarget() instanceof MemberReferenceExpression)) {
+        if (method == null) {
+            return null;
+        }
+
+        castUnrecordedArguments(node, method);
+
+        if (!(node.getTarget() instanceof MemberReferenceExpression)) {
             return null;
         }
 
@@ -1029,6 +1035,108 @@ private boolean addCastForAssignment(final AstNode left, final Expression right)
         target.getTypeArguments().add(astBuilder.convertType(parser.parseTypeDescriptor("java/lang/RuntimeException"), options));
 
         return null;
+    }
+
+    /**
+     * Adds casts which erasure left no trace of in the bytecode, to arguments javac would not take for what the
+     * called method declares.
+     */
+    private void castUnrecordedArguments(final InvocationExpression node, final MethodDefinition method) {
+        final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
+
+        if (astBuilder == null) {
+            return;
+        }
+
+        final Iterator<ParameterDefinition> parameters = method.getParameters().iterator();
+
+        for (final Expression argument : toList(node.getArguments())) {
+            if (!parameters.hasNext()) {
+                break;
+            }
+
+            final TypeReference declared = parameters.next().getParameterType();
+            final ResolveResult result = _resolver.apply(argument);
+            final TypeReference actual = result != null ? result.getType() : null;
+
+            if (actual == null) {
+                continue;
+            }
+
+            final TypeReference wanted = method.isConstructor() ? rawTypeFor(declared, actual)
+                                                                 : variableFor(node, method, declared, actual);
+
+            if (wanted != null) {
+                final ConvertTypeOptions options = new ConvertTypeOptions();
+
+                options.setIncludeTypeArguments(false);
+                options.setIncludeTypeParameterDefinitions(false);
+
+                final AstType type = astBuilder.convertType(wanted, options);
+
+                argument.replaceWith(e -> new CastExpression(type, argument));
+            }
+        }
+    }
+
+    /** A constructor chained to, taking a {@code Collection<E>}, only takes a {@code List<? extends E>} as a raw one. */
+    private static TypeReference rawTypeFor(final TypeReference declared, final TypeReference actual) {
+        if (!(declared instanceof IGenericInstance) || !(actual instanceof IGenericInstance) ||
+            !declared.containsGenericParameters() ||
+            any(((IGenericInstance) declared).getTypeArguments(), TypeReference::isWildcardType) ||
+            !any(((IGenericInstance) actual).getTypeArguments(), TypeReference::isWildcardType)) {
+
+            return null;
+        }
+
+        return MetadataHelper.erase(declared);
+    }
+
+    /**
+     * An Object is not taken for a variable which has a bound, such as {@code T extends Comparable<T>}, nor by a method
+     * of a receiver which binds the variable from below, such as {@code Function<? super K, V>}.
+     */
+    private TypeReference variableFor(
+        final InvocationExpression node,
+        final MethodDefinition method,
+        final TypeReference declared,
+        final TypeReference actual) {
+
+        if (!declared.isGenericParameter() || !BuiltinTypes.Object.isEquivalentTo(actual)) {
+            return null;
+        }
+
+        final GenericParameter variable = (GenericParameter) declared;
+
+        if (variable.getOwner() instanceof MethodReference) {
+            final TypeReference bound = MetadataHelper.erase(variable);
+
+            return BuiltinTypes.Object.isEquivalentTo(bound) ? null : bound;
+        }
+
+        if (!(node.getTarget() instanceof MemberReferenceExpression)) {
+            return null;
+        }
+
+        final ResolveResult receiver = _resolver.apply(((MemberReferenceExpression) node.getTarget()).getTarget());
+        final TypeReference type = receiver != null ? receiver.getType() : null;
+
+        if (!(type instanceof IGenericInstance)) {
+            return null;
+        }
+
+        final int index = indexOfVariable(method.getDeclaringType().getGenericParameters(), variable);
+        final List<TypeReference> arguments = ((IGenericInstance) type).getTypeArguments();
+
+        if (index < 0 || index >= arguments.size() || !arguments.get(index).isWildcardType() ||
+            !arguments.get(index).hasSuperBound()) {
+
+            return null;
+        }
+
+        final TypeReference bound = arguments.get(index).getSuperBound();
+
+        return bound.isGenericParameter() ? bound : null;
     }
 
     /**
