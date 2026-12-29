@@ -188,6 +188,7 @@ public class IntroducePatternMatchingTransformTests {
             new InstanceOfExpression(new IdentifierExpression("value"), new SimpleType("String")),
             new IdentifierExpression("condition"), "flag", "done");
         final LabeledStatement[] labels = {
+            notABlock,
             anonymousPattern,
             booleanTest(new IdentifierExpression("plain"), new BlockStatement(), null),
             booleanTest(pattern(), new BlockStatement(), new BlockStatement()),
@@ -280,7 +281,7 @@ public class IntroducePatternMatchingTransformTests {
             s -> s.handler.getStatements().add(new ReturnStatement()),
             s -> s.handler.getStatements().firstOrNullObject().replaceWith(new ReturnStatement()),
             s -> s.thrown.setExpression(new IdentifierExpression("e")),
-            s -> s.creation.setType(type(s.record.getDeclaredMethods().get(0).getReturnType())),
+            s -> s.creation.setType(type(s.recordType.getDeclaredMethods().get(0).getReturnType())),
             s -> s.creation.getArguments().lastOrNullObject().remove(),
             s -> s.creation.getArguments().firstOrNullObject().replaceWith(new PrimitiveExpression("message")),
             s -> s.creation.getArguments().lastOrNullObject().replaceWith(new PrimitiveExpression("cause")),
@@ -291,10 +292,10 @@ public class IntroducePatternMatchingTransformTests {
             s -> s.catchClause.setVariableName("other"),
             s -> s.first.replaceWith(new ReturnStatement()),
             s -> s.first.getVariables().add(new VariableInitializer("extra")),
-            s -> s.first.setType(type(s.record)),
+            s -> s.first.setType(type(s.recordType)),
             s -> s.first.getVariables().firstOrNullObject().setInitializer(new PrimitiveExpression(0)),
             s -> s.firstCall.putUserData(Keys.MEMBER_REFERENCE, null),
-            s -> s.firstCall.putUserData(Keys.MEMBER_REFERENCE, method(s.record, "value")),
+            s -> s.firstCall.putUserData(Keys.MEMBER_REFERENCE, method(s.recordType, "value")),
             s -> s.firstCall.setTarget(new IdentifierExpression("number")),
             s -> ((MemberReferenceExpression) s.firstCall.getTarget()).setTarget(new IdentifierExpression("other")),
             s -> {
@@ -349,15 +350,15 @@ public class IntroducePatternMatchingTransformTests {
         return type.resolve();
     }
 
-    private static IntroducePatternMatchingTransform recordTransform(final TypeDefinition record, final String methodName) {
+    private static IntroducePatternMatchingTransform recordTransform(final TypeDefinition recordType, final String methodName) {
         final DecompilerContext context = new DecompilerContext();
-        context.setCurrentType(record);
-        context.setCurrentMethod(method(record, methodName));
+        context.setCurrentType(recordType);
+        context.setCurrentMethod(method(recordType, methodName));
         return new IntroducePatternMatchingTransform(context);
     }
 
-    private static MethodDefinition method(final TypeDefinition record, final String name) {
-        for (final MethodDefinition method : record.getDeclaredMethods()) {
+    private static MethodDefinition method(final TypeDefinition recordType, final String name) {
+        for (final MethodDefinition method : recordType.getDeclaredMethods()) {
             if (method.getName().equals(name)) {
                 return method;
             }
@@ -373,7 +374,7 @@ public class IntroducePatternMatchingTransformTests {
 
     /** The statements which javac's record pattern bytecode decompiles to. */
     private static final class RecordLoop {
-        final TypeDefinition record;
+        final TypeDefinition recordType;
         final WhileStatement loop = new WhileStatement(new PrimitiveExpression(true));
         final InstanceOfExpression pattern;
         final IfElseStatement test;
@@ -388,16 +389,16 @@ public class IntroducePatternMatchingTransformTests {
         VariableDeclarationStatement first;
         InvocationExpression firstCall;
 
-        RecordLoop(final TypeDefinition record) {
-            this.record = record;
-            pattern = new InstanceOfExpression(new IdentifierExpression("p"), type(record));
+        RecordLoop(final TypeDefinition recordType) {
+            this.recordType = recordType;
+            pattern = new InstanceOfExpression(new IdentifierExpression("p"), type(recordType));
 
             final BlockStatement tryBlock = new BlockStatement();
-            final RecordAttribute attribute = SourceAttribute.find(AttributeNames.Record, record.getSourceAttributes());
+            final RecordAttribute attribute = SourceAttribute.find(AttributeNames.Record, recordType.getSourceAttributes());
             for (final RecordComponentInfo component : attribute.getComponents()) {
                 final InvocationExpression accessor = new InvocationExpression(
                     new MemberReferenceExpression(new IdentifierExpression("p"), component.getName()));
-                accessor.putUserData(Keys.MEMBER_REFERENCE, method(record, component.getName()));
+                accessor.putUserData(Keys.MEMBER_REFERENCE, method(recordType, component.getName()));
                 final VariableDeclarationStatement declaration =
                     new VariableDeclarationStatement(type(component.getType()), component.getName() + "Value", accessor);
                 tryBlock.getStatements().add(declaration);
