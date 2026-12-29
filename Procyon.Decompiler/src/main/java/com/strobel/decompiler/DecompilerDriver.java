@@ -599,10 +599,13 @@ public class DecompilerDriver {
             outputFile = new File(outputPath);
 
             if (!holdsAnotherType(outputFile, type, outputFiles)) {
-                System.err.printf(
-                    "!!! WARNING: File names ignore case here, so %s is written to %s.%n",
-                    type.getInternalName(),
-                    outputPath
+                // Logged as severe, being the least level which is shown unless verbosity is asked for.
+                Logger.getLogger(DecompilerDriver.class.getName()).severe(
+                    String.format(
+                        "File names ignore case here, so %s is written to %s.",
+                        type.getInternalName(),
+                        outputPath
+                    )
                 );
             }
         }

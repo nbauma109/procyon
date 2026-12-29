@@ -3,6 +3,7 @@ package com.strobel.decompiler;
 import java.io.File;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -39,6 +40,6 @@ public class LambdaLineNumberTest extends RoundTripSupport {
     public void stretchesALambdaBodyToItsOwnLine() throws Exception {
         final String code = assertRoundTripsOf(SAMPLE, "-g", "-sl");
 
-        assertTrue(code, lineOf(code, "System.out.print") == 9);
+        assertEquals(code, 9, lineOf(code, "System.out.print"));
     }
 }
