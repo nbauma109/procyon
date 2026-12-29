@@ -23,7 +23,9 @@ jobs:
           distribution: 'zulu'
           java-version: '8'
       - name: Compile classes and collect libraries
-        run: ./gradlew --no-daemon testClasses sonarLibraries
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testClasses sonarLibraries
       - name: Stage analysis inputs as data
         run: |
           set -euo pipefail
