@@ -1,7 +1,9 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.assembler.metadata.CompilerTarget;
+import com.strobel.assembler.metadata.MetadataParser;
 import com.strobel.assembler.metadata.MetadataSystem;
+import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.*;
@@ -14,7 +16,7 @@ public class IntroducePatternMatchingTransformTests {
         final DecompilerContext context = new DecompilerContext();
         context.setCurrentType(MetadataSystem.instance().lookupType("java/lang/String").resolve());
         context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK21);
-        context.setCurrentMethod(new com.strobel.assembler.metadata.MetadataParser().parseMethod(context.getCurrentType(), "substring", "(I)Ljava/lang/String;").resolve());
+        context.setCurrentMethod(new MetadataParser().parseMethod(context.getCurrentType(), "substring", "(I)Ljava/lang/String;").resolve());
         return new IntroducePatternMatchingTransform(context);
     }
 
@@ -132,5 +134,29 @@ public class IntroducePatternMatchingTransformTests {
         final BlockStatement block = new BlockStatement(label);
         transform().run(block);
         assertSame(label, block.getStatements().firstOrNullObject());
+    }
+
+    @Test
+    public void leavesRecordPatternCandidatesWithoutBytecodeUnchanged() {
+        final DecompilerContext context = new DecompilerContext();
+        context.setCurrentType(MetadataSystem.instance().lookupType("java/lang/Runnable").resolve());
+        context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK21);
+        final MethodDefinition abstractMethod = new MetadataParser().parseMethod(context.getCurrentType(), "run", "()V").resolve();
+        assertNotNull(abstractMethod);
+        assertNull(abstractMethod.getBody());
+
+        for (final MethodDefinition method : new MethodDefinition[] { null, abstractMethod }) {
+            context.setCurrentMethod(method);
+            final InstanceOfExpression condition = new InstanceOfExpression(new IdentifierExpression("value"), new SimpleType("Pair"));
+            final WhileStatement loop = new WhileStatement(new PrimitiveExpression(true));
+            loop.setEmbeddedStatement(new BlockStatement(
+                new IfElseStatement(condition, new BlockStatement(new ReturnStatement())), new ContinueStatement(0)));
+            final BlockStatement block = new BlockStatement(loop);
+
+            new IntroducePatternMatchingTransform(context).run(block);
+
+            assertSame(loop, block.getStatements().firstOrNullObject());
+            assertTrue(condition.getRecordComponents().isEmpty());
+        }
     }
 }

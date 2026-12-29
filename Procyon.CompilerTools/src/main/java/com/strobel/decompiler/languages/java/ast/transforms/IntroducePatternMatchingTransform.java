@@ -8,6 +8,8 @@ import com.strobel.assembler.ir.attributes.RecordComponentInfo;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.CompilerTarget;
 import com.strobel.assembler.metadata.Flags;
+import com.strobel.assembler.metadata.MethodBody;
+import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.LanguageFeature;
@@ -18,6 +20,7 @@ import com.strobel.decompiler.languages.java.analysis.Correlator;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.*;
 
+import java.util.Collections;
 import java.util.List;
 
 import static com.strobel.core.CollectionUtilities.*;
@@ -86,6 +89,11 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
         if (test == null) {
             return null;
         }
+        final MethodDefinition method = context.getCurrentMethod();
+        final MethodBody methodBody = method != null ? method.getBody() : null;
+        if (methodBody == null) {
+            return null;
+        }
         final InstanceOfExpression pattern = (InstanceOfExpression) test.getCondition();
         final TypeReference patternType = pattern.getType().toTypeReference();
         final TypeDefinition recordType = patternType != null ? patternType.resolve() : null;
@@ -100,8 +108,8 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
         }
         final List<Statement> body = toList(guarded.getTryBlock().getStatements());
         final List<RecordComponentInfo> components = attribute.getComponents();
-        final List<ParameterDeclaration> bindings = recordBindings(pattern, recordType, components, body);
-        if (bindings == null) {
+        final List<ParameterDeclaration> bindings = recordBindings(methodBody, pattern, recordType, components, body);
+        if (bindings.isEmpty()) {
             return null;
         }
         for (int i = 0; i < components.size(); ++i) {
@@ -122,8 +130,7 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
         if (target.compareTo(CompilerTarget.JDK21) < 0 ||
             !new PrimitiveExpression(Expression.MYSTERY_OFFSET, true).matches(node.getCondition()) ||
             !(node.getEmbeddedStatement() instanceof BlockStatement) || !(node.getParent() instanceof BlockStatement) ||
-            node.getNextSibling(BlockStatement.STATEMENT_ROLE) != null || context.getCurrentMethod() == null ||
-            context.getCurrentMethod().getBody() == null) {
+            node.getNextSibling(BlockStatement.STATEMENT_ROLE) != null) {
             return null;
         }
         final List<Statement> loop = toList(((BlockStatement) node.getEmbeddedStatement()).getStatements());
@@ -152,21 +159,22 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
         return isMatchExceptionHandler(guarded.getCatchClauses().firstOrNullObject()) ? guarded : null;
     }
 
-    private List<ParameterDeclaration> recordBindings(final InstanceOfExpression pattern, final TypeDefinition recordType,
-                                                       final List<RecordComponentInfo> components, final List<Statement> body) {
-        final List<ExceptionHandler> handlers = context.getCurrentMethod().getBody().getExceptionHandlers();
-        if (body.size() < components.size() || handlers.size() != components.size() || hasBackwardBranch()) {
-            return null;
+    private static List<ParameterDeclaration> recordBindings(final MethodBody methodBody, final InstanceOfExpression pattern,
+                                                              final TypeDefinition recordType, final List<RecordComponentInfo> components,
+                                                              final List<Statement> body) {
+        final List<ExceptionHandler> handlers = methodBody.getExceptionHandlers();
+        if (body.size() < components.size() || handlers.size() != components.size() || hasBackwardBranch(methodBody)) {
+            return Collections.emptyList();
         }
         final java.util.ArrayList<ParameterDeclaration> bindings = new java.util.ArrayList<>();
         for (int i = 0; i < components.size(); ++i) {
             final RecordComponentInfo component = components.get(i);
             if (!isAccessorHandler(handlers.get(i), handlers.get(0), recordType, component)) {
-                return null;
+                return Collections.emptyList();
             }
             final ParameterDeclaration binding = recordBinding(body.get(i), pattern, recordType, component);
             if (binding == null) {
-                return null;
+                return Collections.emptyList();
             }
             bindings.add(binding);
         }
@@ -174,8 +182,8 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
     }
 
     // A genuine source loop must not be rewritten. This javac shape has no backward branches.
-    private boolean hasBackwardBranch() {
-        for (final Instruction instruction : context.getCurrentMethod().getBody().getInstructions()) {
+    private static boolean hasBackwardBranch(final MethodBody methodBody) {
+        for (final Instruction instruction : methodBody.getInstructions()) {
             if (instruction.getOpCode().isBranch() && instruction.getOperandCount() != 0 &&
                 (!(instruction.getOperand(0) instanceof Instruction) ||
                  ((Instruction) instruction.getOperand(0)).getOffset() <= instruction.getOffset())) {
