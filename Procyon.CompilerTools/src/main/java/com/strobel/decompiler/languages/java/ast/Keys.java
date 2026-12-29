@@ -40,6 +40,7 @@ public final class Keys {
     public static final Key<PackageReference> PACKAGE_REFERENCE = Key.create("PackageReference");
     public static final Key<FieldDefinition> FIELD_DEFINITION = Key.create("FieldDefinition");
     public static final Key<MethodDefinition> METHOD_DEFINITION = Key.create("MethodDefinition");
+    public static final Key<MethodDefinition> LAMBDA_METHOD = Key.create("LambdaMethod");
     public static final Key<TypeDefinition> TYPE_DEFINITION = Key.create("TypeDefinition");
     public static final Key<ModuleReference> MODULE_REFERENCE = Key.create("ModuleReference");
     public static final Key<TypeReference> TYPE_REFERENCE = Key.create("TypeReference");

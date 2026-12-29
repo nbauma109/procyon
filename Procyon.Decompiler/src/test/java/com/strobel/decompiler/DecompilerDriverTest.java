@@ -6,9 +6,14 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Files;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
@@ -52,6 +57,58 @@ public class DecompilerDriverTest {
 
         assertTrue(new File(target, "java/lang/Runnable.java").isFile());
         assertFalse(new File(target, "java/lang/Cloneable.java").exists());
+    }
+
+    @Test
+    public void keepsBothClassesWhoseNamesDifferOnlyByCase() throws IOException {
+        final File jar = folder.newFile("case.jar");
+
+        try (JarOutputStream output = new JarOutputStream(new FileOutputStream(jar))) {
+            for (final String name : new String[] { "aa", "Aa" }) {
+                output.putNextEntry(new JarEntry(name + ".class"));
+                output.write(emptyClass(name));
+                output.closeEntry();
+            }
+        }
+
+        final File target = folder.newFolder();
+        final File lower = new File(target, "aa.java");
+        final File upper = new File(target, "Aa.java");
+
+        // Where file names regard case, a link makes "Aa.java" name the same file as "aa.java".
+        assertTrue(lower.createNewFile());
+
+        if (!upper.exists()) {
+            Files.createSymbolicLink(upper.toPath(), lower.toPath());
+        }
+
+        DecompilerDriver.main(jar.getPath(), "-o", target.getAbsolutePath());
+
+        assertTrue(getFileAsString(target, "aa.java").contains("class aa"));
+        assertTrue(getFileAsString(target, "Aa_2.java").contains("class Aa"));
+    }
+
+    private static byte[] emptyClass(final String name) throws IOException {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final DataOutputStream output = new DataOutputStream(bytes);
+
+        output.writeInt(0xCAFEBABE);
+        output.writeInt(52);                 // minor and major version
+        output.writeShort(5);                // constant pool count
+        output.writeByte(7);
+        output.writeShort(2);
+        output.writeByte(1);
+        output.writeUTF(name);
+        output.writeByte(7);
+        output.writeShort(4);
+        output.writeByte(1);
+        output.writeUTF("java/lang/Object");
+        output.writeShort(0x0021);           // public super
+        output.writeShort(1);                // this class
+        output.writeShort(3);                // super class
+        output.writeLong(0L);                // no interfaces, fields, methods or attributes
+
+        return bytes.toByteArray();
     }
 
     @Test(expected = ParameterException.class)

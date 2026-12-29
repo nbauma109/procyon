@@ -38,8 +38,12 @@ import static com.strobel.reflection.Flags.*;
 final class ClassWriter {
     private static final int JAVA_MAGIC = 0xCAFEBABE;
 
-    /** The class files written are those of Java 5. */
-    private static final short CLASS_MAJOR_VERSION = 49;
+    /** The class files written are those of Java 5, unless their type states otherwise. */
+    static final short DEFAULT_MAJOR_VERSION = 49;
+
+    /** The oldest class files which may invoke a static method of an interface: those of Java 8. */
+    static final short STATIC_INTERFACE_CALL_VERSION = 52;
+
     private static final short CLASS_MINOR_VERSION = 0;
 
     private static final int DATA_BUFFER_SIZE = 0x0fff0;
@@ -158,7 +162,7 @@ final class ClassWriter {
 
         _poolBuffer.putInt(JAVA_MAGIC);
         _poolBuffer.putShort(CLASS_MINOR_VERSION);
-        _poolBuffer.putShort(CLASS_MAJOR_VERSION);
+        _poolBuffer.putShort(t.classMajorVersion);
 
         t.constantPool.write(_poolBuffer);
 

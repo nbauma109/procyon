@@ -3575,6 +3575,7 @@ public final class AstOptimizer {
                 final Lambda lambda = new Lambda(body, functionType);
 
                 lambda.setMethod(functionMethod);
+                lambda.setBodyMethod(resolvedMethod);
                 lambda.setCallSite(callSite);
 
                 final List<Variable> lambdaParameters = lambda.getParameters();

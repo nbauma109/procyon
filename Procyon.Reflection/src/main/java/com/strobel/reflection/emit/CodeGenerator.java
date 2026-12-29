@@ -510,7 +510,9 @@ public class CodeGenerator {
             throw Error.bytecodeGeneratorNotOwnedByMethodBuilder();
         }
 
-        final int methodToken = methodBuilder.getDeclaringType().getMethodToken(method);
+        final TypeBuilder<?> owner = methodBuilder.getDeclaringType();
+        final int methodToken = opCode == OpCode.INVOKESTATIC ? owner.getStaticCallToken(method)
+                                                              : owner.getMethodToken(method);
 
         emit(opCode, (short)methodToken);
 

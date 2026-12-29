@@ -265,6 +265,15 @@ public class AstMethodBodyBuilder {
 
                     if (m.success()) {
                         final AstNode bodyNode = first(m.<AstNode>get("body"));
+
+                        // The body takes over the offset of its statement, or that of the first instruction, for its
+                        // line number to be known.
+                        if (bodyNode instanceof Expression && bodyNode.getParent() instanceof Statement &&
+                            ((Expression) bodyNode).getOffset() == Expression.MYSTERY_OFFSET) {
+
+                            ((Expression) bodyNode).setOffset(Math.max(0, ((Statement) bodyNode.getParent()).getOffset()));
+                        }
+
                         bodyNode.remove();
                         node.setBody(bodyNode);
 
@@ -1129,6 +1138,8 @@ public class AstMethodBodyBuilder {
 
                 lambdaExpression.setBody(body);
                 lambdaExpression.putUserData(Keys.TYPE_REFERENCE, byteCode.getInferredType());
+
+                lambdaExpression.putUserData(Keys.LAMBDA_METHOD, lambda.getBodyMethod());
 
                 final DynamicCallSite callSite = lambda.getCallSite();
 

@@ -20,10 +20,13 @@ import com.strobel.util.ContractUtils;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.GenericDeclaration;
+import java.lang.reflect.MalformedParametersException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
@@ -891,6 +894,8 @@ final class Resolver {
             genericParameters = TypeBindings.createUnbound(Type.list(resolvedTypeParameters));
         }
 
+        final String[] names = parameterNames(m, parameterTypes.length);
+
         for (int i = 0; i < parameterTypes.length; i++) {
             final Type<?> resolvedParameterType = frame.resolveType(parameterTypes[i]);
 
@@ -898,7 +903,7 @@ final class Resolver {
                 return null;
             }
 
-            parameters[i] = new ParameterInfo("p" + i, i, resolvedParameterType);
+            parameters[i] = new ParameterInfo(names[i], i, resolvedParameterType);
         }
 
         for (int i = 0; i < thrownTypes.length; i++) {
@@ -965,6 +970,44 @@ final class Resolver {
         return declaringType;
     }
 
+    /**
+     * Returns the names of the last {@code count} parameters of a method or constructor, taking those which the class
+     * file does not record to be {@code p0}, {@code p1} and so on.
+     */
+    private static String[] parameterNames(final Executable executable, final int count) {
+        final String[] names = new String[count];
+
+        for (int i = 0; i < count; i++) {
+            names[i] = "p" + i;
+        }
+
+        final Parameter[] declared;
+
+        try {
+            declared = executable.getParameters();
+        }
+        catch (final MalformedParametersException ignored) {
+            return names;
+        }
+
+        // A constructor may take leading parameters which its signature leaves out, such as an enclosing instance.
+        final int offset = declared.length - count;
+
+        for (int i = 0; i < offset; i++) {
+            if (!declared[i].isSynthetic() && !declared[i].isImplicit()) {
+                return names;
+            }
+        }
+
+        for (int i = 0; i < count && offset >= 0; i++) {
+            if (declared[offset + i].isNamePresent()) {
+                names[i] = declared[offset + i].getName();
+            }
+        }
+
+        return names;
+    }
+
     @SuppressWarnings({ "UnusedReturnValue", "ConstantConditions", "DuplicatedCode" })
     private Type<?> visitConstructor(final Constructor<?> c, final Frame frame) {
         java.lang.reflect.Type[] parameterTypes = c.getGenericParameterTypes();
@@ -981,6 +1024,8 @@ final class Resolver {
         final Type<?>[] resolvedThrownTypes = new Type<?>[thrownTypes.length];
         final ParameterInfo[] parameters = new ParameterInfo[parameterTypes.length];
 
+        final String[] names = parameterNames(c, parameterTypes.length);
+
         for (int i = 0; i < parameterTypes.length; i++) {
             final Type<?> resolvedParameterType = frame.resolveType(parameterTypes[i]);
 
@@ -988,7 +1033,7 @@ final class Resolver {
                 return null;
             }
 
-            parameters[i] = new ParameterInfo("p" + i, i, resolvedParameterType);
+            parameters[i] = new ParameterInfo(names[i], i, resolvedParameterType);
         }
 
         for (int i = 0; i < thrownTypes.length; i++) {

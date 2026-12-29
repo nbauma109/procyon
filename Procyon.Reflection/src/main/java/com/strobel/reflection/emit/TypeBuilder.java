@@ -78,6 +78,8 @@ public final class TypeBuilder<T> extends Type<T> {
     private int _modifiers;
     private boolean _hasBeenCreated;
     private Class<T> _generatedClass;
+    private final Map<java.lang.reflect.Method, MethodInfo> _staticCalls = new HashMap<>();
+    int classMajorVersion = ClassWriter.DEFAULT_MAJOR_VERSION;
     private Type<T> _generatedType;
     private Type<?> _extendsBound;
 
@@ -87,7 +89,7 @@ public final class TypeBuilder<T> extends Type<T> {
     private TypeBindings _typeBindings;
     private ReadOnlyList<AnnotationBuilder<? extends Annotation>> _annotations;
     private Map<Class<? extends Annotation>, AnnotationBuilder<? extends Annotation>> _annotationMap;
-    private final ProtectionDomain _protectionDomain;
+    private ProtectionDomain _protectionDomain;
     private final Class<?> _declarationSite;
     private MethodHandles.Lookup _packageAccess;
 
@@ -278,12 +280,10 @@ public final class TypeBuilder<T> extends Type<T> {
 
         final int lastDotIndex = typeName.lastIndexOf('.');
 
-        if (lastDotIndex == -1 || lastDotIndex == 0) {
-            _name = typeName;
-        }
-        else {
-            _name = typeName.substring(lastDotIndex + 1);
-        }
+        //
+        // A name which starts with a dot is one qualified by the default package.
+        //
+        _name = typeName.substring(lastDotIndex + 1);
 
         _isGenericTypeDefinition = false;
         _isGenericParameter = false;
@@ -1234,6 +1234,79 @@ public final class TypeBuilder<T> extends Type<T> {
             return (short) (constantPool.getInterfaceMethodReference((MethodInfo) method).index & 0xFFFF);
         }
         return (short) (constantPool.getMethodReference(method).index & 0xFFFF);
+    }
+
+    /**
+     * Returns the constant pool token by which this type invokes a static method.
+     */
+    short getStaticCallToken(final MethodInfo method) {
+        VerifyArgument.notNull(method, "method");
+
+        final Type<?> declaringType = method.getDeclaringType();
+
+        //
+        // Only class files of Java 8 or later may invoke a static method of an interface, and those of this type
+        // are older unless stated otherwise.  Such a call goes through a class which may.
+        //
+        if (classMajorVersion < ClassWriter.STATIC_INTERFACE_CALL_VERSION &&
+            declaringType.isInterface() &&
+            !(declaringType instanceof TypeBuilder<?>)) {
+
+            return (short) (constantPool.getMethodReference(defineStaticCall(method)).index & 0xFFFF);
+        }
+
+        return getMethodToken(method);
+    }
+
+    private MethodInfo defineStaticCall(final MethodInfo method) {
+        MethodInfo staticCall = _staticCalls.get(method.getRawMethod());
+
+        if (staticCall != null) {
+            return staticCall;
+        }
+
+        final java.lang.reflect.Method target = method.getRawMethod();
+        final Class<?>[] rawParameterTypes = target.getParameterTypes();
+        final Type<?>[] parameterTypes = new Type<?>[rawParameterTypes.length];
+
+        for (int i = 0; i < rawParameterTypes.length; i++) {
+            parameterTypes[i] = Type.of(rawParameterTypes[i]).getErasedType();
+        }
+
+        final TypeBuilder<Object> bridge = new TypeBuilder<>(
+            _name + "$StaticCall" + _staticCalls.size(),
+            Modifier.PUBLIC | Modifier.FINAL,
+            Types.Object,
+            TypeList.empty(),
+            null,
+            _packageAccess
+        );
+
+        bridge.classMajorVersion = ClassWriter.STATIC_INTERFACE_CALL_VERSION;
+        bridge._protectionDomain = _protectionDomain;
+
+        final Type<?> returnType = Type.of(target.getReturnType()).getErasedType();
+
+        final MethodBuilder builder = bridge.defineMethod(
+            target.getName(),
+            Modifier.PUBLIC | Modifier.STATIC,
+            returnType,
+            Type.list(parameterTypes)
+        );
+
+        final CodeGenerator generator = builder.getCodeGenerator();
+
+        for (int i = 0; i < parameterTypes.length; i++) {
+            generator.emitLoadArgument(i);
+        }
+
+        generator.call(method);
+        generator.emitReturn(returnType);
+
+        staticCall = bridge.createType().getMethod(target.getName(), BindingFlags.PublicStaticDeclared);
+        _staticCalls.put(target, staticCall);
+
+        return staticCall;
     }
 
     short getFieldToken(final FieldInfo field) {
