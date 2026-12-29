@@ -657,8 +657,11 @@ public final class AstBuilder {
             astType.addChild(convertType(interfaceType), Roles.IMPLEMENTED_INTERFACE);
         }
 
-        for (final TypeReference permittedSubclass : type.getPermittedSubclasses()) {
-            astType.addChild(convertType(permittedSubclass), Roles.PERMITTED_SUBCLASSES);
+        // Enum constant bodies make an enum implicitly sealed; Java does not allow an explicit permits clause.
+        if (!type.isEnum()) {
+            for (final TypeReference permittedSubclass : type.getPermittedSubclasses()) {
+                astType.addChild(convertType(permittedSubclass), Roles.PERMITTED_SUBCLASSES);
+            }
         }
 
         for (final CustomAnnotation annotation : type.getAnnotations()) {

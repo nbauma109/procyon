@@ -20,3 +20,17 @@ test {
         classpath += files(replayArchives.split(File.pathSeparator))
     }
 }
+
+// Keep the Java 8 class files for both test tasks so JaCoCo can merge their execution data.
+if (project.hasProperty('modernJavaExecutable')) {
+    tasks.register('modernSyntaxTest', Test) {
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        executable = project.property('modernJavaExecutable')
+        filter {
+            includeTestsMatching 'com.strobel.decompiler.VineflowerComparisonTests'
+            includeTestsMatching 'com.strobel.decompiler.languages.java.ast.transforms.IntroducePatternMatchingTransformTests'
+        }
+        shouldRunAfter test
+    }
+}

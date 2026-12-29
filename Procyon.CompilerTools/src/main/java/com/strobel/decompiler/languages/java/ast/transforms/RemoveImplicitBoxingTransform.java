@@ -118,7 +118,8 @@ public class RemoveImplicitBoxingTransform extends ContextTrackingVisitor<Void> 
     }
 
     private boolean isValidPrimitiveParent(final InvocationExpression node, final AstNode parent) {
-        if (parent == null || parent.isNull()) {
+        // A discarded invocation must remain a legal Java statement expression.
+        if (parent == null || parent.isNull() || parent instanceof ExpressionStatement) {
             return false;
         }
 

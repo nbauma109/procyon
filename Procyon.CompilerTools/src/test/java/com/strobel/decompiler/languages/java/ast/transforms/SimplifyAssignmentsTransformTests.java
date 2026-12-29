@@ -1,12 +1,7 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.decompiler.DecompilerContext;
-import com.strobel.decompiler.languages.java.ast.ConditionalExpression;
-import com.strobel.decompiler.languages.java.ast.IdentifierExpression;
-import com.strobel.decompiler.languages.java.ast.PrimitiveExpression;
-import com.strobel.decompiler.languages.java.ast.ReturnStatement;
-import com.strobel.decompiler.languages.java.ast.UnaryOperatorExpression;
-import com.strobel.decompiler.languages.java.ast.UnaryOperatorType;
+import com.strobel.decompiler.languages.java.ast.*;
 import org.junit.Test;
 
 import static org.junit.Assert.assertSame;
@@ -53,5 +48,22 @@ public final class SimplifyAssignmentsTransformTests {
         new SimplifyAssignmentsTransform(new DecompilerContext()).run(statement);
 
         assertSame(conditional, statement.getExpression());
+    }
+
+    @Test
+    public void preservesDiscardedShortCircuitExpressions() {
+        for (final BinaryOperatorType operator :
+            new BinaryOperatorType[] {
+                BinaryOperatorType.LOGICAL_AND,
+                BinaryOperatorType.LOGICAL_OR }) {
+            final BinaryOperatorExpression expression =
+                new BinaryOperatorExpression(new IdentifierExpression("flag"), operator, new IdentifierExpression("other"));
+            final BlockStatement body =
+                new BlockStatement(new ExpressionStatement(expression));
+            new SimplifyAssignmentsTransform(new DecompilerContext()).run(body);
+            final IfElseStatement replacement =
+                (IfElseStatement) body.getStatements().firstOrNullObject();
+            assertSame(expression, replacement.getCondition());
+        }
     }
 }
