@@ -56,6 +56,8 @@ import java.util.Date;
 import java.util.EnumSet;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.logging.ConsoleHandler;
@@ -352,7 +354,7 @@ public class DecompilerDriver {
         // Line numbers are applied to the whole source, which has to be buffered when writing to the console.
         final boolean bufferForConsole = !writeToFile && !lineNumberOptions.isEmpty();
 
-        final Writer writer = createWriter(resolvedType, settings);
+        final Writer writer = createWriter(resolvedType, settings, commandLineOptions.getOutputFiles());
         final Writer sink = bufferForConsole ? new StringWriter() : writer;
         final PlainTextOutput output;
 
@@ -564,7 +566,11 @@ public class DecompilerDriver {
         return result;
     }
 
-    private static Writer createWriter(final TypeDefinition type, final DecompilerSettings settings) throws IOException {
+    private static Writer createWriter(
+        final TypeDefinition type,
+        final DecompilerSettings settings,
+        final Map<String, OutputFile> outputFiles) throws IOException {
+
         final String outputDirectory = settings.getOutputDirectory();
 
         if (StringUtilities.isNullOrWhitespace(outputDirectory)) {
@@ -575,22 +581,34 @@ public class DecompilerDriver {
             );
         }
 
-        final String outputPath;
-        final String fileName = type.getName() + settings.getLanguage().getFileExtension();
+        final String extension = settings.getLanguage().getFileExtension();
         final String packageName = type.getPackageName();
+        final String directory = StringUtilities.isNullOrWhitespace(packageName)
+                                 ? outputDirectory
+                                 : PathHelper.combine(outputDirectory, packageName.replace('.', PathHelper.DirectorySeparator));
 
-        if (StringUtilities.isNullOrWhitespace(packageName)) {
-            outputPath = PathHelper.combine(outputDirectory, fileName);
-        }
-        else {
-            outputPath = PathHelper.combine(
-                outputDirectory,
-                packageName.replace('.', PathHelper.DirectorySeparator),
-                fileName
-            );
+        String outputPath = PathHelper.combine(directory, type.getName() + extension);
+        File outputFile = new File(outputPath);
+
+        //
+        // Where file names ignore case, classes such as "aa" and "Aa" name the same file.  Write the later one under
+        // another name rather than over the former.
+        //
+        for (int i = 2; holdsAnotherType(outputFile, type, outputFiles); i++) {
+            outputPath = PathHelper.combine(directory, type.getName() + '_' + i + extension);
+            outputFile = new File(outputPath);
+
+            if (!holdsAnotherType(outputFile, type, outputFiles)) {
+                System.err.printf(
+                    "!!! WARNING: File names ignore case here, so %s is written to %s.%n",
+                    type.getInternalName(),
+                    outputPath
+                );
+            }
         }
 
-        final File outputFile = new File(outputPath);
+        outputFiles.put(outputPath.toLowerCase(Locale.ROOT), new OutputFile(outputFile, type.getInternalName()));
+
         final File parentFile = outputFile.getParentFile();
 
         if (parentFile != null && !parentFile.exists() && !parentFile.mkdirs()) {
@@ -612,6 +630,32 @@ public class DecompilerDriver {
         }
 
         return new FileOutputWriter(outputFile, settings);
+    }
+
+    private static boolean holdsAnotherType(
+        final File file,
+        final TypeDefinition type,
+        final Map<String, OutputFile> outputFiles) throws IOException {
+
+        final OutputFile written = outputFiles.get(file.getPath().toLowerCase(Locale.ROOT));
+
+        return written != null &&
+               !written.internalName.equals(type.getInternalName()) &&
+               file.exists() &&
+               Files.isSameFile(file.toPath(), written.file.toPath());
+    }
+}
+
+/**
+ * A file written during a run, and the type it holds.
+ */
+final class OutputFile {
+    final File file;
+    final String internalName;
+
+    OutputFile(final File file, final String internalName) {
+        this.file = file;
+        this.internalName = internalName;
     }
 }
 

@@ -680,6 +680,13 @@ public class TextOutputFormatter implements IOutputFormatter {
         this.offset2LineNumber = offset2LineNumber;
     }
 
+    @Override
+    public OffsetToLineNumberConverter replaceLineNumberOffsets(final OffsetToLineNumberConverter offset2LineNumber) {
+        final OffsetToLineNumberConverter previous = this.offset2LineNumber;
+        this.offset2LineNumber = offset2LineNumber;
+        return previous;
+    }
+
     /**
      * Returns the mapping from original to decompiler-emitted line numbers.
      */

@@ -22,6 +22,8 @@ import com.beust.jcommander.Parameter;
 import com.beust.jcommander.ParameterException;
 import com.strobel.assembler.metadata.CompilerTarget;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -470,6 +472,13 @@ public class CommandLineOptions {
 
     public final void setCompilerTargetOverride(final CompilerTarget compilerTargetOverride) {
         _compilerTargetOverride = compilerTargetOverride != null ? compilerTargetOverride.name : null;
+    }
+
+    /** The files written so far by the run which these options configure, by their paths in lower case. */
+    private final Map<String, OutputFile> _outputFiles = new HashMap<>();
+
+    Map<String, OutputFile> getOutputFiles() {
+        return _outputFiles;
     }
 
     public static final class CompilerTargetValidator implements IParameterValidator {

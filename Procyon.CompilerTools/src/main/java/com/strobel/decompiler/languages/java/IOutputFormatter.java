@@ -50,5 +50,14 @@ public interface IOutputFormatter {
      * number offsets in the source code
      */
     void resetLineNumberOffsets( OffsetToLineNumberConverter offset2LineNumber);
+
+    /**
+     * Changes the mapping from bytecode offsets to line numbers, for code which is printed within a method but compiled
+     * into another, keeping the line number reached so far.  Returns the previous mapping, or {@code null} if this
+     * formatter records no line numbers.
+     */
+    default OffsetToLineNumberConverter replaceLineNumberOffsets(final OffsetToLineNumberConverter offset2LineNumber) {
+        return null;
+    }
     
 }

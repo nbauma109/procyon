@@ -3029,10 +3029,30 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             space();
         }
 
-        node.getBody().acceptVisitor(this, ignored);
+        writeLambdaBody(node, ignored);
         endNode(node);
 
         return null;
+    }
+
+    private void writeLambdaBody(final LambdaExpression node, final Void ignored) {
+        final MethodDefinition method = node.getUserData(Keys.LAMBDA_METHOD);
+
+        final LineNumberTableAttribute lineNumberTable = SourceAttribute.find(
+            AttributeNames.LineNumberTable,
+            method != null ? method.getSourceAttributes()
+                           : Collections.<SourceAttribute>emptyList()
+        );
+
+        final OffsetToLineNumberConverter enclosing =
+            lineNumberTable != null ? formatter.replaceLineNumberOffsets(new LineNumberTableConverter(lineNumberTable))
+                                    : null;
+
+        node.getBody().acceptVisitor(this, ignored);
+
+        if (enclosing != null) {
+            formatter.replaceLineNumberOffsets(enclosing);
+        }
     }
 
     private static boolean lambdaNeedsParenthesis(final LambdaExpression lambda) {

@@ -18,6 +18,7 @@ package com.strobel.decompiler.ast;
 
 import com.strobel.assembler.Collection;
 import com.strobel.assembler.metadata.DynamicCallSite;
+import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeReference;
@@ -88,6 +89,19 @@ public class Lambda extends Node {
 
     public final void setFunctionType(final TypeReference functionType) {
         _functionType = functionType;
+    }
+
+    private MethodDefinition _bodyMethod;
+
+    /**
+     * The method which the body was compiled into, if known.
+     */
+    public final MethodDefinition getBodyMethod() {
+        return _bodyMethod;
+    }
+
+    public final void setBodyMethod(final MethodDefinition bodyMethod) {
+        _bodyMethod = bodyMethod;
     }
 
     public final MethodReference getMethod() {

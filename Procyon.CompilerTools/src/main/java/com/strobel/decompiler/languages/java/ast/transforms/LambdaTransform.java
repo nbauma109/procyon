@@ -86,15 +86,6 @@ public class LambdaTransform extends ContextTrackingVisitor<Void> {
         final AstNodeCollection<Expression> closureArguments = methodGroup.getClosureArguments();
         final Statement firstStatement = body.getStatements().firstOrNullObject();
 
-        final int offset;
-
-        if (firstStatement != null && !firstStatement.isNull()) {
-            offset = firstStatement.getOffset();
-        }
-        else {
-            offset = Expression.MYSTERY_OFFSET;
-        }
-
         Expression a = closureArguments.firstOrNullObject();
 
         for (ParameterDeclaration p = parameters.firstOrNullObject();
@@ -142,7 +133,10 @@ public class LambdaTransform extends ContextTrackingVisitor<Void> {
             null
         );
 
-        final LambdaExpression lambda = new LambdaExpression(offset);
+        // The lambda stands where it is created; its body keeps the offsets and line numbers of its own method.
+        final LambdaExpression lambda = new LambdaExpression(methodGroup.getOffset());
+
+        lambda.putUserData(Keys.LAMBDA_METHOD, method);
         final DynamicCallSite callSite = methodGroup.getUserData(Keys.DYNAMIC_CALL_SITE);
 
         TypeReference lambdaType = methodGroup.getUserData(Keys.TYPE_REFERENCE);
@@ -169,6 +163,13 @@ public class LambdaTransform extends ContextTrackingVisitor<Void> {
             final Expression simpleBody = firstStatement.getChildByRole(Roles.EXPRESSION);
 
             simpleBody.remove();
+
+            // The body takes over the offset of its statement, or that of the first instruction, for its line number
+            // to be known.
+            if (simpleBody.getOffset() == Expression.MYSTERY_OFFSET) {
+                simpleBody.setOffset(Math.max(0, firstStatement.getOffset()));
+            }
+
             lambda.setBody(simpleBody);
         }
         else {
