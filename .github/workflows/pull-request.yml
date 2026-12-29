@@ -14,6 +14,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fork-analysis-build:
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !startsWith(github.head_ref, 'dependabot/') &&
+      github.base_ref == 'master'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fork-analysis-build.yml
+
   coverage:
     if: github.base_ref == 'master'
     uses: ./.github/workflows/coverage.yml
