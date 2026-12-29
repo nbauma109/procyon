@@ -2394,7 +2394,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     private static boolean isShortWidenedFloatInitializer(final PrimitiveExpression node) {
         final double value = (Double) node.getValue();
         final float narrowed = (float) value;
-        if (!Double.isFinite(value) || value == Math.rint(value) || Double.doubleToRawLongBits(value) != Double.doubleToRawLongBits((double) narrowed) ||
+        if (!Double.isFinite(value) || value == Math.rint(value) || Double.doubleToRawLongBits(value) != Double.doubleToRawLongBits(narrowed) ||
             Float.toString(narrowed).length() + 1 >= Double.toString(value).length()) {
             return false;
         }
@@ -2402,8 +2402,16 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             return false;
         }
         final AstNode declaration = node.getParent().getParent();
-        final AstType type = declaration instanceof VariableDeclarationStatement ? ((VariableDeclarationStatement) declaration).getType() :
-                             declaration instanceof FieldDeclaration ? ((FieldDeclaration) declaration).getReturnType() : null;
+        final AstType type;
+        if (declaration instanceof VariableDeclarationStatement) {
+            type = ((VariableDeclarationStatement) declaration).getType();
+        }
+        else if (declaration instanceof FieldDeclaration) {
+            type = ((FieldDeclaration) declaration).getReturnType();
+        }
+        else {
+            return false;
+        }
         return type instanceof SimpleType && "double".equals(((SimpleType) type).getIdentifier());
     }
 

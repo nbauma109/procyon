@@ -63,8 +63,7 @@ public class VineflowerComparisonTests extends DecompilerTest {
 
     @Test
     public void recoversModernPatternsAndImplicitEnumSealing() throws Exception {
-        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));
+        requireJava21();
         final String source = "public class ComparisonFixture {\n" +
             "  public enum Choice { A {{ System.out.print(\"a\"); }}, B {{ System.out.print(\"b\"); }} }\n" +
             "  public record Pair(int number, Object value) { public int number() { if (number < 0) throw new IllegalArgumentException(\"accessor\"); return number; } }\n" +
@@ -102,20 +101,70 @@ public class VineflowerComparisonTests extends DecompilerTest {
             final Class<?> pair = loader.loadClass("ComparisonFixture$Pair");
             final Object receiver = type.getConstructor().newInstance();
             type.getMethod("destructure", pair).invoke(receiver, new Object[]{null});
+            final java.lang.reflect.Method destructure = type.getMethod("destructure", pair);
+            final Object badAccessor = pair.getConstructor(int.class, Object.class).newInstance(-1, "ok");
+            final Object badBody = pair.getConstructor(int.class, Object.class).newInstance(1, null);
             try {
-                type.getMethod("destructure", pair).invoke(receiver, pair.getConstructor(int.class, Object.class).newInstance(-1, "ok"));
+                destructure.invoke(receiver, badAccessor);
                 fail("Expected a MatchException from the accessor");
             } catch (InvocationTargetException e) {
                 assertEquals("java.lang.MatchException", e.getCause().getClass().getName());
                 assertTrue(e.getCause().getCause() instanceof IllegalArgumentException);
             }
             try {
-                type.getMethod("destructure", pair).invoke(receiver, pair.getConstructor(int.class, Object.class).newInstance(1, null));
+                destructure.invoke(receiver, badBody);
                 fail("Expected the original exception from the pattern body");
             } catch (InvocationTargetException e) {
                 assertTrue(e.getCause() instanceof IllegalStateException);
             }
         }
+    }
+
+    @Test
+    public void recoversSwitchResultsAndStatementPatterns() throws Exception {
+        requireJava21();
+        final String source = "public class ComparisonFixture {\n" +
+            "  Object value; double widened = 0.3f; double ordinary = 0.3;\n" +
+            "  public String field() { return switch(value) { case Integer n -> Integer.toString(n); case String s -> s; default -> null; }; }\n" +
+            "  public static String supplied(java.util.function.Supplier<Object> s) { return switch(s.get()) { case Integer n -> Integer.toString(n); case String t -> t; default -> \"other\"; }; }\n" +
+            "  public static void statement(Object value) { switch(value) { case Integer i: System.out.println(Integer.toString(i)); break; case String s: System.out.println(s); break; default: break; } }\n" +
+            "  public static String printed(Object value) { return switch(value) { case Integer n -> Integer.toString(n); case String s -> s; case null, default -> \"other\"; }; }\n" +
+            "  public void inlineAgain(Object value) { boolean b = value instanceof String s && s.length() > 2; accept(value, b); }\n" +
+            "  private void accept(Object value, boolean flag) {}\n" +
+            "}";
+        final File original = compile(source, "21");
+        final String output = decompile(original);
+        assertTrue(output, output.contains("case String"));
+        assertTrue(output, output.contains("double widened = 0.3f"));
+        final File recompiled = compile(output, "21");
+        try (URLClassLoader first = loader(original); URLClassLoader second = loader(recompiled)) {
+            final Class<?> a = first.loadClass("ComparisonFixture");
+            final Class<?> b = second.loadClass("ComparisonFixture");
+            for (final Object value : new Object[] { "text", 4, new Object(), null }) {
+                assertEquals(a.getMethod("printed", Object.class).invoke(null, value),
+                             b.getMethod("printed", Object.class).invoke(null, value));
+            }
+        }
+    }
+
+    @Test
+    public void leavesUnsupportedPatternShapesUnchanged() throws Exception {
+        requireJava21();
+        final String source = "public class ComparisonFixture {\n" +
+            "  record Pair(int number, Object value) {}\n" +
+            "  public void guarded(Object value) { switch(value) { case String s when s.length() > 2: System.out.print(s); break; default: break; } }\n" +
+            "  public void constants(Object value) { switch(value) { case String s: System.out.print(s); break; case null: break; default: break; } }\n" +
+            "  public void loop(Pair pair) { while(pair instanceof Pair(int n, Object value)) { System.out.println(n); if (value == null) break; } }\n" +
+            "  public void ordinary(Object value) { while(true) { if (value instanceof String) { System.out.println(value); return; } if (value == null) break; } }\n" +
+            "}";
+        final String output = decompile(compile(source, "21"));
+        assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
+        assertTrue(output, output.contains("while"));
+    }
+
+    private static void requireJava21() {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));
     }
 
     private File compile(final String source, final String version) throws Exception {

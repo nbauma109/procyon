@@ -28,7 +28,13 @@ jobs:
           # SonarQube Cloud needs the history to date issues and find new code.
           fetch-depth: 0
 
-      - name: Set up Java
+      - name: Set up Java 21 for modern syntax regressions
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+
+      - name: Set up Java 8 for the main build
         uses: actions/setup-java@v6
         with:
           distribution: zulu
@@ -47,7 +53,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run tests and generate merged JaCoCo report
-        run: ./gradlew --no-daemon --offline clean test jacocoRootReport
+        run: ./gradlew --no-daemon --offline clean test jacocoRootReport -PmodernJavaExecutable="$JAVA_HOME_21_X64/bin/java"
       - name: Preserve JaCoCo XML
         uses: actions/upload-artifact@v7
         with:
@@ -105,14 +111,3 @@ jobs:
           args: >-
             -Dsonar.java.jdkHome=${{ env.JAVA_HOME }}
             -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
-
-      # The ordinary suite runs on Java 8. Exercise the Java 21 pattern round trips on the same runner
-      # after the Java 8 coverage reports and Sonar analysis have been collected.
-      - name: Set up Java 21 for modern syntax regressions
-        uses: actions/setup-java@v6
-        with:
-          distribution: zulu
-          java-version: "21"
-
-      - name: Verify the Vineflower comparison fixtures
-        run: ./gradlew --no-daemon --offline :Procyon.CompilerTools:test --tests com.strobel.decompiler.VineflowerComparisonTests -x :Procyon.CompilerTools:jacocoTestReport
