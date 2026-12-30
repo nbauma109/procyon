@@ -168,7 +168,8 @@ final class TypeAnnotationApplier {
         if (resolved != null) {
             AstBuilder.addTypeArguments(resolved, type);
 
-            if (type instanceof SimpleType) {
+            // Left implicit otherwise: a type variable of the method may hide one of the owner's.
+            if (type instanceof SimpleType && annotatesAnOwner(annotations, resolved)) {
                 writeGenericOwners((SimpleType) type, resolved);
             }
         }
@@ -187,6 +188,28 @@ final class TypeAnnotationApplier {
         else {
             declaration.insertChildBefore(first, receiver, Roles.PARAMETER);
         }
+    }
+
+    private static boolean annotatesAnOwner(final List<TypeAnnotation> annotations, final TypeDefinition receiverType) {
+        final int enclosingTypes = countEnclosingTypes(receiverType);
+
+        for (final TypeAnnotation annotation : annotations) {
+            if (countInnerTypeSteps(annotation, 0) < enclosingTypes) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int countInnerTypeSteps(final TypeAnnotation annotation, final int step) {
+        int next = step;
+
+        while (next < annotation.getPathLength() && annotation.getPathKind(next) == TypeAnnotation.INNER_TYPE_PATH) {
+            ++next;
+        }
+
+        return next - step;
     }
 
     /** A receiver has to name the generic types which it is an inner class of, with their parameters. */
@@ -398,11 +421,7 @@ final class TypeAnnotationApplier {
     private void applyToSimpleType(final SimpleType node, final TypeAnnotation annotation, final int step) {
         final int length = annotation.getPathLength();
 
-        int next = step;
-
-        while (next < length && annotation.getPathKind(next) == TypeAnnotation.INNER_TYPE_PATH) {
-            ++next;
-        }
+        final int next = step + countInnerTypeSteps(annotation, step);
 
         TypeReference type = node.getUserData(Keys.TYPE_REFERENCE);
         SimpleType target = node;

@@ -183,6 +183,22 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertTrue(code, code.contains("@N Sample<T>.In this"));
     }
 
+    @Test
+    public void leavesTheOwnerOfAReceiverImplicitWhereNoAnnotationNeedsIt() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample<T extends Number> {\n" +
+            ANNOTATIONS +
+            "  class In {\n" +
+            "    <T> void shadowing(@N In this) {}\n" +
+            "  }\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "8");
+
+        assertTrue(code, code.contains("@N In this"));
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);
