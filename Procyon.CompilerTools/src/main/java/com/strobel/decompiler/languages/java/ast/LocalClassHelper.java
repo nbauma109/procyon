@@ -88,6 +88,8 @@ public final class LocalClassHelper {
             originalArguments = new ArrayList<>(instantiations.get(0).getArguments());
         }
 
+        final boolean isNamedLocalClass = !declarations.isEmpty() && isNamedLocalClass(declarations.get(0));
+
         for (final TypeDeclaration declaration : declarations) {
             final Map<String, Expression> initializers = new HashMap<>();
             final Map<String, Expression> replacements = new HashMap<>();
@@ -96,6 +98,10 @@ public final class LocalClassHelper {
             final List<ParameterDefinition> declarationParameters = new ArrayList<>();
 
             new ClosureRewriterPhaseOneVisitor(context, originalArguments, replacements, initializers, declarationParameters, declarationNodes, capturedParameters).run(declaration);
+
+            if (isNamedLocalClass) {
+                removeDelegatedCaptures(declaration, capturedParameters, declarationNodes, declarationParameters);
+            }
 
             rewriteThisReferences(context, declaration, initializers);
 
@@ -128,7 +134,11 @@ public final class LocalClassHelper {
                 }
             }
             for (final ParameterDefinition p : parametersToRemove) {
-                final Expression argument = getOrDefault(instantiation.getArguments(), p.getPosition());
+                // Constructors have different arities, but all of them take the captured variables last.
+                final int position = isNamedLocalClass && !isEnclosingInstanceParameter(p)
+                                     ? instantiation.getArguments().size() - (p.getMethod().getParameters().size() - p.getPosition())
+                                     : p.getPosition();
+                final Expression argument = getOrDefault(instantiation.getArguments(), position);
 
                 if (argument != null) {
                     argumentsToRemove.add(argument);
@@ -141,7 +151,13 @@ public final class LocalClassHelper {
 
             if (argumentIndex >= 0) {
                 for (final ObjectCreationExpression instantiation : instantiations) {
-                    final Expression argument = getOrDefault(instantiation.getArguments(), argumentIndex);
+                    final boolean fromEnd = isNamedLocalClass &&
+                                            (argumentIndex != 0 || !(n instanceof ThisReferenceExpression));
+                    final Expression argument = getOrDefault(
+                        instantiation.getArguments(),
+                        fromEnd ? instantiation.getArguments().size() - (originalArguments.size() - argumentIndex)
+                                : argumentIndex
+                    );
 
                     if (argument != null) {
                         argumentsToRemove.add(argument);
@@ -159,6 +175,106 @@ public final class LocalClassHelper {
                 n.remove();
             }
         }
+    }
+
+    private static boolean isNamedLocalClass(final TypeDeclaration declaration) {
+        final TypeDefinition type = declaration.getUserData(Keys.TYPE_DEFINITION);
+        return type != null && type.isLocalClass() && !type.isAnonymous();
+    }
+
+    private static boolean isEnclosingInstanceParameter(final ParameterDefinition parameter) {
+        return parameter.getPosition() == 0 &&
+               parameter.getMethod() instanceof MethodDefinition &&
+               hasEnclosingInstanceParameter((MethodDefinition) parameter.getMethod());
+    }
+
+    /**
+     * A constructor which delegates with {@code this(...)} does not store the captured variables, but passes them on
+     * to the other constructor.  Neither its parameters for them nor these arguments are part of the source.
+     */
+    private static void removeDelegatedCaptures(
+        final TypeDeclaration declaration,
+        final Map<ParameterDefinition, Expression> capturedParameters,
+        final List<AstNode> nodesToRemove,
+        final List<ParameterDefinition> parametersToRemove) {
+
+        // The values of the captured variables, which may be unknown, by the distance of their parameter from the end.
+        final Map<Integer, Expression> captured = new HashMap<>();
+
+        for (final ParameterDefinition p : parametersToRemove) {
+            if (!isEnclosingInstanceParameter(p)) {
+                captured.put(p.getMethod().getParameters().size() - p.getPosition(), capturedParameters.get(p));
+            }
+        }
+
+        for (final ConstructorDeclaration constructor : ofType(declaration.getMembers(), ConstructorDeclaration.class)) {
+            removeDelegatedCaptures(constructor, captured, capturedParameters, nodesToRemove, parametersToRemove);
+        }
+    }
+
+    private static void removeDelegatedCaptures(
+        final ConstructorDeclaration constructor,
+        final Map<Integer, Expression> captured,
+        final Map<ParameterDefinition, Expression> capturedParameters,
+        final List<AstNode> nodesToRemove,
+        final List<ParameterDefinition> parametersToRemove) {
+
+        final MethodDefinition method = constructor.getUserData(Keys.METHOD_DEFINITION);
+        final InvocationExpression call = delegatingCall(constructor);
+
+        if (method == null || call == null) {
+            return;
+        }
+
+        final List<ParameterDefinition> parameters = method.getParameters();
+        final List<Expression> arguments = new ArrayList<>(call.getArguments());
+
+        for (final Map.Entry<Integer, Expression> entry : captured.entrySet()) {
+            final ParameterDefinition parameter = getOrDefault(parameters, parameters.size() - entry.getKey());
+            final Expression argument = getOrDefault(arguments, arguments.size() - entry.getKey());
+
+            if (parameter != null && argument != null) {
+                parametersToRemove.add(parameter);
+
+                if (entry.getValue() != null) {
+                    capturedParameters.put(parameter, entry.getValue());
+                }
+
+                addParameterDeclaration(constructor, parameter, nodesToRemove);
+
+                // At once: the identifier would otherwise be replaced by the captured value.
+                argument.remove();
+            }
+        }
+    }
+
+    private static void addParameterDeclaration(
+        final ConstructorDeclaration constructor,
+        final ParameterDefinition parameter,
+        final List<AstNode> nodes) {
+
+        for (final ParameterDeclaration p : constructor.getParameters()) {
+            if (p.getUserData(Keys.PARAMETER_DEFINITION) == parameter) {
+                nodes.add(p);
+                return;
+            }
+        }
+    }
+
+    /** The {@code this(...)} call with which a constructor starts, or {@code null}. */
+    private static InvocationExpression delegatingCall(final ConstructorDeclaration constructor) {
+        final Statement first = firstOrDefault(constructor.getBody().getStatements());
+
+        if (!(first instanceof ExpressionStatement)) {
+            return null;
+        }
+
+        final Expression call = ((ExpressionStatement) first).getExpression();
+
+        return call instanceof InvocationExpression &&
+               ((InvocationExpression) call).getTarget() instanceof ThisReferenceExpression
+               ? (InvocationExpression) call
+               : null;
     }
 
     /**
@@ -367,11 +483,7 @@ public final class LocalClassHelper {
                                 return null;
                             }
 
-                            int parameterIndex = parameter.getPosition();
-
-                            if (parameter.getMethod().getParameters().size() > _originalArguments.size()) {
-                                parameterIndex -= (parameter.getMethod().getParameters().size() - _originalArguments.size());
-                            }
+                            final int parameterIndex = argumentIndex(parameter);
 
                             if (parameterIndex >= 0 && parameterIndex < _originalArguments.size()) {
                                 final Expression argument = _originalArguments.get(parameterIndex);
@@ -432,7 +544,7 @@ public final class LocalClassHelper {
                                     return null;
                                 }
                                 
-                                final int parameterIndex = parameter.getPosition();
+                                final int parameterIndex = argumentIndex(parameter);
 
                                 if (parameterIndex >= 0 && parameterIndex < _originalArguments.size()) {
                                     final Expression argument = _originalArguments.get(parameterIndex);
@@ -504,6 +616,20 @@ public final class LocalClassHelper {
             return null;
         }
 
+        /** The position, among the arguments of the first instantiation, of the one for a parameter. */
+        private int argumentIndex(final ParameterDefinition parameter) {
+            final int position = parameter.getPosition();
+            final int extra = parameter.getMethod().getParameters().size() - _originalArguments.size();
+            final TypeDefinition type = context.getCurrentType();
+
+            // The first instantiation of a local class may call a constructor of another arity.
+            if (extra > 0 || type.isLocalClass() && !type.isAnonymous() && !isEnclosingInstanceParameter(parameter)) {
+                return position - extra;
+            }
+
+            return position;
+        }
+
         /**
          * The Eclipse compiler passes a variable which only the initializer of a field reads to the
          * constructor of an anonymous class, without keeping it in a synthetic field.
@@ -537,14 +663,7 @@ public final class LocalClassHelper {
             final ConstructorDeclaration constructorDeclaration = node.getParent(ConstructorDeclaration.class);
 
             if (constructorDeclaration != null) {
-                final AstNodeCollection<ParameterDeclaration> parameters = constructorDeclaration.getParameters();
-
-                for (final ParameterDeclaration p : parameters) {
-                    if (p.getUserData(Keys.PARAMETER_DEFINITION) == parameter) {
-                        _nodesToRemove.add(p);
-                        break;
-                    }
-                }
+                addParameterDeclaration(constructorDeclaration, parameter, _nodesToRemove);
             }
         }
     }
