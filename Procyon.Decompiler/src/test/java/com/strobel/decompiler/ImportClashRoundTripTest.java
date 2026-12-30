@@ -3,11 +3,13 @@ package com.strobel.decompiler;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import javax.lang.model.SourceVersion;
 import javax.tools.ToolProvider;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Checks that the simple names of the decompiled sources still name the types of the originals.
@@ -50,6 +52,7 @@ public class ImportClashRoundTripTest extends RoundTripSupport {
 
     @Test
     public void testNestedTypesNamedAsJavaLangTypesForRelease8() throws Exception {
+        assumeTrue("JDK 8 has no --release, and the other tests compile for 8 there", SourceVersion.latest().ordinal() >= 9);
         compilerOptions.add("--release");
         compilerOptions.add("8");
         testNestedTypesNamedAsJavaLangTypesWithCollapsedImports();
