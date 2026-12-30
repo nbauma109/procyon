@@ -24,6 +24,7 @@ import com.strobel.decompiler.languages.java.ast.TypeDeclaration;
 import com.strobel.decompiler.languages.java.ast.VariableDeclarationStatement;
 import com.strobel.decompiler.languages.java.ast.VariableInitializer;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -235,7 +236,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
     }
 
     /** The name which a node declares as a parameter or a variable, or {@code null}. */
-    private static String declaredName(final AstNode node) {
+    static String declaredName(final AstNode node) {
         if (node instanceof ParameterDeclaration) {
             return ((ParameterDeclaration) node).getName();
         }
@@ -256,7 +257,14 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
     }
 
     static String unusedNameLike(final AstNode node, final String name) {
+        return unusedNameLike(node, name, Collections.<String>emptySet());
+    }
+
+    /** As {@link #unusedNameLike(AstNode, String)}, also avoiding names which the tree does not show to be taken. */
+    static String unusedNameLike(final AstNode node, final String name, final Set<String> reserved) {
         final Set<String> used = usedNames(node);
+
+        used.addAll(reserved);
 
         int end = name.length();
 
