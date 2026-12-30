@@ -51,9 +51,15 @@ if (project.hasProperty('compilerMatrixJava')) {
         testLogging.events = ['failed']
 
         def ecj = configurations.compilerMatrixEcj
+        def results = layout.buildDirectory.file('compiler-matrix/results.tsv')
         inputs.files(ecj)
+        outputs.file(results)
         doFirst {
             systemProperty 'compilerMatrix.ecj', ecj.asPath
+            def file = results.get().asFile
+            file.parentFile.mkdirs()
+            file.delete()
+            systemProperty 'compilerMatrix.results', file.path
         }
 
         if (project.hasProperty('compilerMatrixFilter')) {

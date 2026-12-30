@@ -21,22 +21,9 @@ jobs:
     uses: ./.github/workflows/prepare-gradle.yml
 
   compiler-matrix:
-    name: ${{ matrix.name }}
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: javac 8 to 16
-            filter: " javac-release-(8|9|1[0-6]) "
-          - name: javac 17 to 25 and older JDKs
-            filter: " javac-(release-(1[7-9]|2[0-5])|jdk-[0-9]+) "
-          - name: ECJ 8 to 16
-            filter: " ecj-(8|9|1[0-6]) "
-          - name: ECJ 17 to 25
-            filter: " ecj-(1[7-9]|2[0-5]) "
 
     steps:
       - name: Checkout
@@ -68,29 +55,97 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run the compiler matrix
-        env:
-          FILTER: ${{ matrix.filter }}
         run: >-
           ./gradlew --no-daemon --offline :Procyon.CompilerTools:compilerMatrixTest
           -PcompilerMatrixJava="$JAVA_HOME_25_X64/bin/java"
-          -PcompilerMatrixFilter="$FILTER"
 
-      - name: List the new failures
-        if: failure()
-        run: |
-          {
-            echo '### New failures, as lines of known-failures.txt'
-            echo '```'
-            grep -rhoE 'known-failures.txt line: [^&<]+' build/Procyon.CompilerTools/test-results/compilerMatrixTest |
-              sed 's/^known-failures.txt line: //' | sort -u
-            grep -rhoE 'Passes now, so remove it[^&<]+' build/Procyon.CompilerTools/test-results/compilerMatrixTest | sort -u
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the outcomes
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-matrix-outcomes
+          path: build/Procyon.CompilerTools/compiler-matrix/results.tsv
+          if-no-files-found: error
+          overwrite: true
 
-      - name: Keep the results
+      - name: Keep the test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: compiler-matrix ${{ matrix.name }}
+          name: compiler-matrix-tests
           path: build/Procyon.CompilerTools/test-results/compilerMatrixTest/
           overwrite: true
+
+  # Fails a pull request which breaks a combination passing on its base branch, listed or not.
+  differential:
+    name: differential report
+    needs: compiler-matrix
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the outcomes of this pull request
+        uses: actions/download-artifact@v8
+        with:
+          pattern: compiler-matrix-outcomes*
+          path: head
+
+      # The run of the base commit, or else the latest of the base branch which has finished.
+      - name: Find the outcomes of the base branch
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # The workflow is unknown until it has reached the base branch.
+          runs="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow compiler-matrix.yml --branch "${BASE_REF}" \
+            --status completed --limit 20 --json databaseId,headSha,conclusion 2>/dev/null || echo '[]')"
+          found="$(jq -r --arg sha "${BASE_SHA}" \
+            '[.[] | select(.conclusion != "cancelled")] | (map(select(.headSha == $sha)) + .)[0] | select(. != null) | "\(.databaseId) \(.headSha)"' <<< "${runs}")"
+          echo "run=${found% *}" >> "${GITHUB_OUTPUT}"
+          echo "commit=${found#* }" >> "${GITHUB_OUTPUT}"
+
+      - name: Download the outcomes of the base branch
+        if: steps.base.outputs.run != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: compiler-matrix-outcomes*
+          path: base
+          run-id: ${{ steps.base.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Compare
+        id: compare
+        env:
+          BASE_COMMIT: ${{ steps.base.outputs.commit }}
+        run: |
+          status=0
+          python3 roundtrip/matrix_report.py --head head --base base --base-commit "${BASE_COMMIT}" \
+            --markdown diff.md || status=$?
+          head -c 60000 diff.md >> "${GITHUB_STEP_SUMMARY}"
+          exit "${status}"
+
+      # One comment, updated by each run. The token of a fork or of Dependabot cannot write it.
+      - name: Comment on the pull request
+        if: ${{ !cancelled() && steps.compare.outcome != 'skipped' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          head -c 60000 diff.md > comment.md
+          existing="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- compiler-matrix-differential -->"))) | .id' | head -n 1)"
+          if [[ -n "${existing}" ]]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -F body=@comment.md > /dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" -F body=@comment.md > /dev/null
+          fi

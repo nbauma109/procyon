@@ -39,6 +39,10 @@ jobs:
 
   compiler-matrix:
     if: github.base_ref == 'master'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
     uses: ./.github/workflows/compiler-matrix.yml
 
   static-analysis:

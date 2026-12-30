@@ -18,8 +18,14 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
@@ -37,6 +43,7 @@ import static org.junit.Assert.fail;
 @RunWith(Parameterized.class)
 public class CompilerMatrixTest {
     private static final String[] DEBUG_OPTIONS = { "-g", "-g:none" };
+    private static final long TIME_LIMIT_SECONDS = 30;
     private static final KnownFailures KNOWN_FAILURES = KnownFailures.load();
 
     /** A check which failed, named as in the list of known failures. */
@@ -117,7 +124,10 @@ public class CompilerMatrixTest {
     public void roundTrips() throws Exception {
         final String unavailable = compiler.unavailability();
 
-        Assume.assumeTrue(compiler.id() + " skipped: " + unavailable, unavailable == null);
+        if (unavailable != null) {
+            record("skipped", "");
+            Assume.assumeTrue(compiler.id() + " skipped: " + unavailable, false);
+        }
 
         final KnownFailures.Entry known = KNOWN_FAILURES.find(testCase.name, compiler.id(), debug);
 
@@ -126,12 +136,16 @@ public class CompilerMatrixTest {
         }
         catch (final CheckFailure failure) {
             if (known == null || !known.check.equals(failure.check)) {
-                fail("New failure; known-failures.txt line: " + testCase.name + " " + compiler.id() + " " + debug +
-                     " " + failure.check + "\n" + failure.getMessage());
+                record("fail", failure.check);
+                fail("New failure; known-failures.txt line: " + name() + " " + failure.check + "\n" +
+                     failure.getMessage());
             }
 
+            record("known", failure.check);
             Assume.assumeTrue("Known failure (" + known.check + "): " + known.reason, false);
         }
+
+        record("pass", "");
 
         if (known != null) {
             fail("Passes now, so remove it from known-failures.txt: " + known.testCase + " " + known.check +
@@ -139,15 +153,31 @@ public class CompilerMatrixTest {
         }
     }
 
+    private String name() {
+        return testCase.name + " " + compiler.id() + " " + debug;
+    }
+
+    /** Keeps what happened, for the report which compares a pull request with its base branch. */
+    private void record(final String outcome, final String check) throws IOException {
+        final String results = System.getProperty("compilerMatrix.results");
+
+        if (results != null) {
+            final String line = name() + "\t" + outcome + "\t" + check + "\n";
+
+            Files.write(new File(results).toPath(), line.getBytes(StandardCharsets.UTF_8),
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+    }
+
     private void check() throws Exception {
         final File original = compile("original", testCase.source, null);
-        final Object expected = run(original);
-        final String decompiled = decompile(original);
+        final Object expected = within("original", () -> run(original));
+        final String decompiled = within("decompile", () -> decompile(original));
         final File recompiled = compile("recompiled", decompiled, "compile");
         final Object actual;
 
         try {
-            actual = run(recompiled);
+            actual = within("behaviour", () -> run(recompiled));
         }
         catch (final InvocationTargetException | LinkageError e) {
             final Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
@@ -212,6 +242,29 @@ public class CompilerMatrixTest {
         }
 
         return output.toString();
+    }
+
+    /** Fails the check, rather than the whole matrix hanging, if the action does not end. */
+    private static <T> T within(final String check, final Callable<T> action) throws Exception {
+        final FutureTask<T> task = new FutureTask<>(action);
+        final Thread thread = new Thread(task, "compiler-matrix-" + check);
+
+        thread.setDaemon(true);
+        thread.start();
+
+        try {
+            return task.get(TIME_LIMIT_SECONDS, TimeUnit.SECONDS);
+        }
+        catch (final TimeoutException e) {
+            thread.interrupt();
+            throw new CheckFailure(check, "Did not finish within " + TIME_LIMIT_SECONDS + " seconds");
+        }
+        catch (final ExecutionException e) {
+            if (e.getCause() instanceof Error) {
+                throw (Error) e.getCause();
+            }
+            throw (Exception) e.getCause();
+        }
     }
 
     private Object run(final File classes) throws IOException, ReflectiveOperationException {
