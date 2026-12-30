@@ -1,0 +1,149 @@
+package com.strobel.decompiler;
+
+import org.junit.Assume;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import java.io.File;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+/** Recompiles decompiled Java 21 pattern switches and compares their behavior with the original. */
+public class PatternSwitchRoundTripTests {
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void enumConstantLabels() throws Exception {
+        assertRoundTrip(
+            "  sealed interface Shape permits Kind, Box {}\n" +
+            "  enum Kind implements Shape { A, B }\n" +
+            "  record Box(int size) implements Shape {}\n" +
+            "  static int size(Shape shape) {\n" +
+            "    return switch (shape) { case Kind.A -> 1; case Kind.B -> 2; case Box box -> box.size(); };\n" +
+            "  }\n" +
+            "  static String name(Shape shape) {\n" +
+            "    switch (shape) { case Kind.A -> { return \"a\"; } case Kind.B -> { return \"b\"; } case Box box -> { return \"\" + box.size(); } }\n" +
+            "  }\n" +
+            "  static int mixed(Object o) {\n" +
+            "    return switch (o) { case Kind.A -> 1; case String s -> s.length(); default -> 0; };\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    String out = \"\";\n" +
+            "    for (Shape s : new Shape[] { Kind.A, Kind.B, new Box(7) }) out += size(s) + name(s) + \";\";\n" +
+            "    for (Object o : new Object[] { Kind.A, Kind.B, \"four\", 5 }) out += mixed(o) + \",\";\n" +
+            "    try { size(null); } catch (NullPointerException e) { out += \"npe\"; }\n" +
+            "    return out;\n" +
+            "  }\n");
+    }
+
+    @Test
+    public void stringIntegerAndCharacterConstantLabels() throws Exception {
+        assertRoundTrip(
+            "  static int text(String s) {\n" +
+            "    return switch (s) { case \"a\" -> 1; case String t -> t.length(); };\n" +
+            "  }\n" +
+            "  static int number(Integer n) {\n" +
+            "    return switch (n) { case -1 -> 9; case 1 -> 1; case Integer i when i > 5 -> 3; case Integer i -> 4; };\n" +
+            "  }\n" +
+            "  static int letter(Character c) {\n" +
+            "    return switch (c) { case 'a' -> 1; case Character x when x > 'm' -> 2; case Character x -> 3; };\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    String out = text(\"a\") + \",\" + text(\"abc\") + \";\";\n" +
+            "    for (int n : new int[] { -1, 1, 3, 8 }) out += number(n);\n" +
+            "    for (char c : new char[] { 'a', 'b', 'z' }) out += letter(c);\n" +
+            "    return out;\n" +
+            "  }\n");
+    }
+
+    @Test
+    public void guardedLabelsAmongConstants() throws Exception {
+        assertRoundTrip(
+            "  enum E { X, Y, Z }\n" +
+            "  static int rank(String text) {\n" +
+            "    return switch (text) { case \"a\" -> 1; case String t when t.length() > 2 -> 2; case String t -> 3; };\n" +
+            "  }\n" +
+            "  static int ordinal(E e) {\n" +
+            "    return switch (e) { case X -> 1; case E o when o.ordinal() > 1 -> 2; case E o -> 3; };\n" +
+            "  }\n" +
+            "  static String mixed(Object o) {\n" +
+            "    String out = \"\";\n" +
+            "    switch (o) {\n" +
+            "      case null -> out = \"null\";\n" +
+            "      case E.X -> out = \"x\";\n" +
+            "      case String s when s.length() > 2 && s.startsWith(\"x\") -> out = s;\n" +
+            "      case Integer i when i > 3 || i < -3 -> out = \"big\";\n" +
+            "      case Double d when d > 1.5 -> out = \"double\";\n" +
+            "      case Long l when !(l == 2L) -> out = \"long\";\n" +
+            "      default -> {}\n" +
+            "    }\n" +
+            "    return out + \".\";\n" +
+            "  }\n" +
+            "  static int total(Object[] items) {\n" +
+            "    int total = 0;\n" +
+            "    for (Object o : items) {\n" +
+            "      if (o == null) continue;\n" +
+            "      total = total * 7 + switch (o) { case Integer i when i > 0 -> i; case String s when !s.isEmpty() -> s.length(); default -> 1; };\n" +
+            "    }\n" +
+            "    return total;\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    String out = \"\" + rank(\"a\") + rank(\"abc\") + rank(\"bc\") + ordinal(E.X) + ordinal(E.Y) + ordinal(E.Z) + \";\";\n" +
+            "    Object[] items = { null, E.X, E.Y, \"xyz\", \"xy\", \"abc\", \"\", 9, -9, 0, 1.0, 2.0, Double.NaN, 2L, 3L };\n" +
+            "    for (Object o : items) out += mixed(o);\n" +
+            "    return out + total(items);\n" +
+            "  }\n");
+    }
+
+    private void assertRoundTrip(final String members) throws Exception {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));
+
+        final String source = "public class Fixture {\n" + members + "}\n";
+
+        for (final String debug : new String[] { "-g", "-g:none" }) {
+            final File original = compile(compiler, source, debug);
+            final PlainTextOutput output = new PlainTextOutput();
+
+            Decompiler.decompile(new File(original, "Fixture.class").getAbsolutePath(), output, DecompilerSettings.javaDefaults());
+
+            final String decompiled = output.toString();
+
+            assertFalse(decompiled, decompiled.contains("invokedynamic"));
+            assertEquals(decompiled, run(original), run(compile(compiler, decompiled, debug)));
+        }
+    }
+
+    private File compile(final JavaCompiler compiler, final String source, final String debug) throws Exception {
+        final File directory = folder.newFolder();
+        final File file = new File(directory, "Fixture.java");
+
+        Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
+
+        final List<String> arguments = new ArrayList<>(Arrays.asList(debug, "--release", "21", "-d", directory.getPath()));
+
+        arguments.add(file.getPath());
+
+        assertEquals(source, 0, compiler.run(null, null, null, arguments.toArray(new String[0])));
+        return directory;
+    }
+
+    private static Object run(final File directory) throws Exception {
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { directory.toURI().toURL() }, null)) {
+            final Method method = loader.loadClass("Fixture").getMethod("run");
+            return method.invoke(null);
+        }
+    }
+}

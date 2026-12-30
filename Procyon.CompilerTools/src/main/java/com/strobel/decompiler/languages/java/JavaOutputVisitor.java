@@ -1570,6 +1570,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writeKeyword(CaseLabel.CASE_KEYWORD_ROLE);
             space();
             node.getPattern().acceptVisitor(this, ignored);
+            if (!node.getGuard().isNull()) {
+                space();
+                writeKeyword(CaseLabel.WHEN_KEYWORD_ROLE);
+                space();
+                node.getGuard().acceptVisitor(this, ignored);
+            }
         }
         else if (node.getExpression().isNull()) {
             writeKeyword(CaseLabel.DEFAULT_KEYWORD_ROLE);

@@ -9,7 +9,7 @@ import java.util.List;
 
 import static com.strobel.core.CollectionUtilities.toList;
 
-/** Recover unguarded Java 21 type switches before the generic invokedynamic fallback runs. */
+/** Recover Java 21 pattern switches before the generic invokedynamic fallback runs. */
 public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Void> {
     public RewriteTypeSwitchTransform(final DecompilerContext context) {
         super(context);
@@ -21,40 +21,30 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
                (forced != null ? forced : context.getCurrentType().getCompilerTarget()).compareTo(CompilerTarget.JDK21) >= 0;
     }
 
-    private static InvocationExpression typeSwitch(final Expression expression) {
-        if (!(expression instanceof InvocationExpression)) {
+    private TypeSwitchLabels typeSwitch(final Expression expression) {
+        final TypeSwitchLabels labels = TypeSwitchLabels.of(context, expression);
+        if (labels == null) {
             return null;
         }
-        final InvocationExpression call = (InvocationExpression) expression;
-        final DynamicCallSite site = call.getUserData(Keys.DYNAMIC_CALL_SITE);
-        if (site == null || !"typeSwitch".equals(site.getBootstrapMethod().getName()) ||
-            !"java/lang/runtime/SwitchBootstraps".equals(site.getBootstrapMethod().getDeclaringType().getInternalName()) ||
-            call.getArguments().size() != 2 || !(call.getArguments().firstOrNullObject() instanceof IdentifierExpression) ||
-            !(call.getArguments().lastOrNullObject() instanceof PrimitiveExpression)) {
-            return null;
-        }
-        final Object restart = ((PrimitiveExpression) call.getArguments().lastOrNullObject()).getValue();
-        return isOrderedTypeList(site.getBootstrapArguments()) &&
-               (Integer.valueOf(0).equals(restart) || Boolean.FALSE.equals(restart)) ? call : null;
+        final Object restart = labels.restart() instanceof PrimitiveExpression ? ((PrimitiveExpression) labels.restart()).getValue() : null;
+        return (Integer.valueOf(0).equals(restart) || Boolean.FALSE.equals(restart)) && isOrderedLabelList(labels) ? labels : null;
     }
 
-    // Only complete, ordered runs of distinct type labels, not guarded or constant patterns.
-    private static boolean isOrderedTypeList(final List<Object> labels) {
+    // Only complete, ordered runs of constants and distinct type labels, not guarded patterns.
+    private static boolean isOrderedLabelList(final TypeSwitchLabels labels) {
         for (int i = 0; i < labels.size(); ++i) {
-            if (!(labels.get(i) instanceof TypeReference)) {
-                return false;
-            }
-            final TypeReference type = (TypeReference) labels.get(i);
-            if (type.isPrimitive() || "java/lang/Object".equals(type.getInternalName()) || isDominated(labels, i, type)) {
+            final TypeReference type = labels.type(i);
+            if (type != null ? isDominated(labels, i, type) : labels.constant(i) == null) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean isDominated(final List<Object> labels, final int index, final TypeReference type) {
+    private static boolean isDominated(final TypeSwitchLabels labels, final int index, final TypeReference type) {
         for (int j = 0; j < index; ++j) {
-            if (MetadataHelper.isAssignableFrom((TypeReference) labels.get(j), type)) {
+            final TypeReference previous = labels.type(j);
+            if (previous != null && MetadataHelper.isAssignableFrom(previous, type)) {
                 return true;
             }
         }
@@ -71,17 +61,11 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         return list.size() == 1 && list.get(0) instanceof BlockStatement ? toList(((BlockStatement) list.get(0)).getStatements()) : list;
     }
 
-    private static ParameterDeclaration binding(final InvocationExpression call, final int index, final List<Statement> body) {
-        final DynamicCallSite site = call.getUserData(Keys.DYNAMIC_CALL_SITE);
-        if (site == null) {
+    private static ParameterDeclaration binding(final InvocationExpression call, final TypeReference expected,
+                                                final List<Statement> body) {
+        if (expected == null || body.isEmpty() || !(body.get(0) instanceof VariableDeclarationStatement)) {
             return null;
         }
-        final List<Object> labels = site.getBootstrapArguments();
-        if (index < 0 || index >= labels.size() || !(labels.get(index) instanceof TypeReference) ||
-            body.isEmpty() || !(body.get(0) instanceof VariableDeclarationStatement)) {
-            return null;
-        }
-        final TypeReference expected = (TypeReference) labels.get(index);
         final VariableDeclarationStatement declaration = (VariableDeclarationStatement) body.get(0);
         final TypeReference declared = declaration.getType().toTypeReference();
         if (declaration.getVariables().size() != 1 || declared == null || !expected.isEquivalentTo(declared) || expected.isPrimitive()) {
@@ -104,23 +88,41 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
     }
 
     @Override
+    public Void visitWhileStatement(final WhileStatement node, final Void data) {
+        super.visitWhileStatement(node, data);
+        if (supported()) {
+            // Guards re-run the bootstrap from a later label, which javac expresses as a loop around the switch.
+            new GuardedTypeSwitchRewriter(context, node).rewrite();
+        }
+        return null;
+    }
+
+    @Override
     public Void visitSwitchExpression(final SwitchExpression node, final Void data) {
         if (!supported()) {
             return super.visitSwitchExpression(node, data);
         }
-        final InvocationExpression call = typeSwitch(node.getGoverningExpression());
-        if (call == null) {
+        final TypeSwitchLabels labels = typeSwitch(node.getGoverningExpression());
+        if (labels == null) {
             return super.visitSwitchExpression(node, data);
         }
-        final SwitchCases cases = expressionCases(node, call);
+        final SwitchCases cases = expressionCases(node, labels);
         if (cases != null) {
-            final Expression selector = call.getArguments().firstOrNullObject();
+            final Expression selector = labels.call().getArguments().firstOrNullObject();
             selector.remove();
             node.setGoverningExpression(selector);
             int i = 0;
-            for (final SwitchExpressionArm arm : node.getArms()) {
-                rewriteArm(arm, cases.patterns.get(i), cases.bodies.get(i));
-                ++i;
+            SwitchExpressionArm fallback = null;
+            for (final SwitchExpressionArm arm : toList(node.getArms())) {
+                if (cases.isDefault(i)) {
+                    fallback = arm;
+                }
+                rewriteArm(arm, cases, i++);
+            }
+            // A default label would dominate any pattern label which follows it.
+            if (fallback != null) {
+                fallback.remove();
+                node.getArms().add(fallback);
             }
         }
         return super.visitSwitchExpression(node, data);
@@ -128,64 +130,130 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
 
     private static final class SwitchCases {
         final List<ParameterDeclaration> patterns = new ArrayList<>();
+        final List<Expression> constants = new ArrayList<>();
+        /** The statement declaring each arm's binding, or {@code null} if the arm has none. */
+        final List<Statement> declarations = new ArrayList<>();
         final List<List<Statement>> bodies = new ArrayList<>();
         final List<Expression> results = new ArrayList<>();
         boolean hasDefault;
+        boolean hasNull;
         int expectedIndex;
 
-        boolean complete(final InvocationExpression call) {
-            final DynamicCallSite site = call.getUserData(Keys.DYNAMIC_CALL_SITE);
-            return site != null && expectedIndex == site.getBootstrapArguments().size();
+        boolean complete(final TypeSwitchLabels labels) {
+            if (expectedIndex == labels.size()) {
+                return true;
+            }
+            // javac gives a final unconditional pattern no index of its own: it is the default target.
+            if (!hasDefault || expectedIndex != labels.size() - 1) {
+                return false;
+            }
+            for (int i = 0; i < patterns.size(); ++i) {
+                if (isDefault(i)) {
+                    return labels.isTotal(expectedIndex, bodies.get(i));
+                }
+            }
+            return false;
         }
 
-        boolean acceptsIndex(final Integer index) {
-            return !hasDefault && Integer.valueOf(expectedIndex++).equals(index);
+        boolean isDefault(final int i) {
+            return patterns.get(i) == null && constants.get(i) == null;
         }
 
-        void add(final ParameterDeclaration pattern, final List<Statement> body) {
+        /** Adds the arm for the given bootstrap index; {@code -1} stands for {@code case null}. */
+        boolean addLabelled(final TypeSwitchLabels labels, final Integer index, final AstNode arm, final List<Statement> body) {
+            if (index == null) {
+                return false;
+            }
+            if (index == -1) {
+                if (hasNull) {
+                    return false;
+                }
+                hasNull = true;
+                add(null, new NullReferenceExpression(), null, body);
+                return true;
+            }
+            if (index != expectedIndex || index >= labels.size()) {
+                return false;
+            }
+            ++expectedIndex;
+            final Expression constant = labels.constant(index);
+            ParameterDeclaration pattern = constant == null ? binding(labels.call(), labels.type(index), body) : null;
+            final Statement declaration = pattern != null ? body.get(0) : null;
+            if (constant == null && pattern == null) {
+                pattern = labels.unusedBinding(index, arm);
+                if (pattern == null) {
+                    return false;
+                }
+            }
+            add(pattern, constant, declaration, body);
+            return true;
+        }
+
+        boolean addDefault(final List<Statement> body) {
+            if (hasDefault) {
+                return false;
+            }
+            add(null, null, null, body);
+            return true;
+        }
+
+        private void add(final ParameterDeclaration pattern, final Expression constant, final Statement declaration,
+                         final List<Statement> body) {
             patterns.add(pattern);
+            constants.add(constant);
+            declarations.add(declaration);
             bodies.add(body);
-            hasDefault |= pattern == null;
+            hasDefault |= pattern == null && constant == null;
         }
     }
 
-    private static SwitchCases expressionCases(final SwitchExpression node, final InvocationExpression call) {
+    private static SwitchCases expressionCases(final SwitchExpression node, final TypeSwitchLabels labels) {
         final SwitchCases cases = new SwitchCases();
         for (final SwitchExpressionArm arm : node.getArms()) {
             final List<Statement> body = statements(arm.getStatements());
             if (arm.getValues().isEmpty()) {
-                cases.add(null, body);
+                if (!cases.addDefault(body)) {
+                    return null;
+                }
                 continue;
             }
-            final Integer labelIndex = index(arm.getValues().firstOrNullObject());
-            if (labelIndex == null || !cases.acceptsIndex(labelIndex) || arm.getValues().size() != 1) {
+            if (arm.getValues().size() != 1 || !cases.addLabelled(labels, index(arm.getValues().firstOrNullObject()), arm, body)) {
                 return null;
             }
-            final ParameterDeclaration pattern = binding(call, labelIndex, body);
-            if (pattern == null || bindingInitializer(body) instanceof AssignmentExpression) {
+            if (cases.declarations.get(cases.declarations.size() - 1) != null && bindingInitializer(body) instanceof AssignmentExpression) {
                 return null;
             }
-            cases.add(pattern, body);
         }
-        return cases.hasDefault && cases.complete(call) ? cases : null;
+        return cases.hasDefault && cases.complete(labels) ? cases : null;
     }
 
     private static Expression bindingInitializer(final List<Statement> body) {
         return ((VariableDeclarationStatement) body.get(0)).getVariables().firstOrNullObject().getInitializer();
     }
 
-    private static void rewriteArm(final SwitchExpressionArm arm, final ParameterDeclaration pattern, final List<Statement> body) {
-        if (pattern == null) {
+    private static void rewriteArm(final SwitchExpressionArm arm, final SwitchCases cases, final int i) {
+        final ParameterDeclaration pattern = cases.patterns.get(i);
+        final List<Statement> body = cases.bodies.get(i);
+        if (cases.isDefault(i)) {
             // typeSwitch returns -1 for null; without an explicit case it takes the default target.
-            arm.getValues().add(new NullReferenceExpression());
-            arm.setDefaultCase(true);
+            if (!cases.hasNull) {
+                arm.getValues().add(new NullReferenceExpression());
+                arm.setDefaultCase(true);
+            }
             return;
         }
         arm.getValues().clear();
-        arm.setPattern(pattern);
-        body.get(0).remove();
-        if (body.size() == 2 && body.get(1) instanceof BreakStatement && !((BreakStatement) body.get(1)).getValue().isNull()) {
-            final Expression result = ((BreakStatement) body.get(1)).getValue();
+        if (pattern != null) {
+            arm.setPattern(pattern);
+            if (cases.declarations.get(i) != null) {
+                body.remove(0).remove();
+            }
+        }
+        else {
+            arm.getValues().add(cases.constants.get(i));
+        }
+        if (body.size() == 1 && body.get(0) instanceof BreakStatement && !((BreakStatement) body.get(0)).getValue().isNull()) {
+            final Expression result = ((BreakStatement) body.get(0)).getValue();
             result.remove();
             arm.getStatements().clear();
             arm.getStatements().add(new ExpressionStatement(result));
@@ -197,22 +265,22 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         if (!supported()) {
             return super.visitSwitchStatement(node, data);
         }
-        final InvocationExpression call = typeSwitch(node.getExpression());
-        if (call == null || !(node.getParent() instanceof BlockStatement)) {
+        final TypeSwitchLabels labels = typeSwitch(node.getExpression());
+        if (labels == null || !(node.getParent() instanceof BlockStatement)) {
             return super.visitSwitchStatement(node, data);
         }
         final VariableDeclarationStatement resultDeclaration = returnDeclaration(node);
         final VariableInitializer result = resultDeclaration != null ? resultDeclaration.getVariables().firstOrNullObject() : null;
-        final SwitchCases cases = statementCases(node, call, result);
+        final SwitchCases cases = statementCases(node, labels, result);
         if (cases == null) {
             return super.visitSwitchStatement(node, data);
         }
         if (resultDeclaration != null && cases.hasDefault) {
-            rewriteReturn(node, call, resultDeclaration, cases);
+            rewriteReturn(node, labels.call(), resultDeclaration, cases);
             return null;
         }
-        if (resultDeclaration == null && !cases.hasDefault) {
-            rewriteStatement(node, call, cases);
+        if (resultDeclaration == null) {
+            rewriteStatement(node, labels.call(), cases);
         }
         return super.visitSwitchStatement(node, data);
     }
@@ -234,45 +302,41 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
                result.getName().equals(((IdentifierExpression) returned).getIdentifier()) ? declaration : null;
     }
 
-    private static SwitchCases statementCases(final SwitchStatement node, final InvocationExpression call,
+    private static SwitchCases statementCases(final SwitchStatement node, final TypeSwitchLabels labels,
                                              final VariableInitializer result) {
         final SwitchCases cases = new SwitchCases();
         for (final SwitchSection section : node.getSwitchSections()) {
-            if (!addStatementCase(cases, section, call, result)) {
+            if (!addStatementCase(cases, section, labels, result)) {
                 return null;
             }
         }
-        return cases.complete(call) ? cases : null;
+        return cases.complete(labels) ? cases : null;
     }
 
     private static boolean addStatementCase(final SwitchCases cases, final SwitchSection section,
-                                            final InvocationExpression call, final VariableInitializer result) {
+                                            final TypeSwitchLabels labels, final VariableInitializer result) {
         if (section.getCaseLabels().size() != 1) {
             return false;
         }
         final Expression label = section.getCaseLabels().firstOrNullObject().getExpression();
         final List<Statement> body = statements(section.getStatements());
-        if (!endsWithPlainBreak(body)) {
+        // Without a result to collect, an arm may also leave by returning or throwing.
+        if (result == null ? !endsAbruptly(body) : !endsWithPlainBreak(body)) {
             return false;
         }
-        final ParameterDeclaration pattern;
-        if (label.isNull()) {
-            pattern = null;
-        } else {
-            final Integer labelIndex = index(label);
-            if (labelIndex == null || !cases.acceptsIndex(labelIndex)) {
-                return false;
-            }
-            pattern = binding(call, labelIndex, body);
-            if (pattern == null) {
-                return false;
-            }
-        }
-        if (!addCaseResult(cases, body, pattern, result)) {
+        if (label.isNull() ? !cases.addDefault(body) : !cases.addLabelled(labels, index(label), section, body)) {
             return false;
         }
-        cases.add(pattern, body);
-        return true;
+        final int last = cases.patterns.size() - 1;
+        return addCaseResult(cases, body, cases.declarations.get(last) != null ? cases.patterns.get(last) : null, result);
+    }
+
+    private static boolean endsAbruptly(final List<Statement> body) {
+        if (body.isEmpty()) {
+            return false;
+        }
+        final Statement last = body.get(body.size() - 1);
+        return last instanceof ReturnStatement || last instanceof ThrowStatement || endsWithPlainBreak(body);
     }
 
     private static boolean endsWithPlainBreak(final List<Statement> body) {
@@ -328,16 +392,25 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         // Preserve a preceding explicit null check. Otherwise represent the bootstrap's null-to-default behavior.
         final Statement check = resultDeclaration.getPreviousSibling(BlockStatement.STATEMENT_ROLE);
         final boolean rejectsNull = isNullCheck(check, selector);
+        SwitchExpressionArm fallback = null;
         for (int i = 0; i < cases.patterns.size(); ++i) {
             final SwitchExpressionArm arm = new SwitchExpressionArm();
+            arm.getStatements().add(new ExpressionStatement(cases.results.get(i)));
+            if (cases.isDefault(i)) {
+                arm.setDefaultCase(true);
+                if (!rejectsNull && !cases.hasNull) arm.getValues().add(new NullReferenceExpression());
+                fallback = arm;
+                continue;
+            }
             if (cases.patterns.get(i) != null) {
                 arm.setPattern(cases.patterns.get(i));
             } else {
-                arm.setDefaultCase(true);
-                if (!rejectsNull) arm.getValues().add(new NullReferenceExpression());
+                arm.getValues().add(cases.constants.get(i));
             }
-            arm.getStatements().add(new ExpressionStatement(cases.results.get(i)));
             expression.getArms().add(arm);
+        }
+        if (fallback != null) {
+            expression.getArms().add(fallback);
         }
         if (rejectsNull) check.remove();
         resultDeclaration.remove();
@@ -350,15 +423,37 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         selector.remove();
         node.setExpression(selector);
         int i = 0;
-        for (final SwitchSection section : node.getSwitchSections()) {
+        SwitchSection defaultSection = null;
+        for (final SwitchSection section : toList(node.getSwitchSections())) {
             final CaseLabel label = section.getCaseLabels().firstOrNullObject();
-            label.getExpression().remove();
-            label.setPattern(cases.patterns.get(i));
-            cases.bodies.get(i++).get(0).remove();
+            if (cases.isDefault(i)) {
+                defaultSection = section;
+            }
+            else {
+                label.getExpression().remove();
+                if (cases.patterns.get(i) != null) {
+                    label.setPattern(cases.patterns.get(i));
+                    if (cases.declarations.get(i) != null) {
+                        cases.declarations.get(i).remove();
+                    }
+                }
+                else {
+                    label.setExpression(cases.constants.get(i));
+                }
+            }
+            ++i;
+        }
+        if (defaultSection != null) {
+            // A default label would dominate any pattern label which follows it.
+            defaultSection.remove();
+            node.getSwitchSections().add(defaultSection);
+            return;
         }
         // A non-exhaustive integer switch falls through on unmatched input (including null).
         final SwitchSection fallback = new SwitchSection();
-        fallback.getCaseLabels().add(new CaseLabel(new NullReferenceExpression()));
+        if (!cases.hasNull) {
+            fallback.getCaseLabels().add(new CaseLabel(new NullReferenceExpression()));
+        }
         fallback.getCaseLabels().add(new CaseLabel());
         fallback.getStatements().add(new BreakStatement(Expression.MYSTERY_OFFSET));
         node.getSwitchSections().add(fallback);

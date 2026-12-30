@@ -1,0 +1,471 @@
+package com.strobel.decompiler.languages.java.ast.transforms;
+
+import com.strobel.assembler.metadata.*;
+import com.strobel.core.StringUtilities;
+import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.languages.java.ast.*;
+import com.strobel.decompiler.semantics.ResolveResult;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import static com.strobel.core.CollectionUtilities.toList;
+
+/**
+ * Turns the loop which javac generates around a guarded pattern switch back into a switch statement
+ * with {@code when} clauses. A failed guard sets the restart index and runs the bootstrap again:
+ * <pre>
+ * int restart = 0;
+ * while (true) {
+ *     switch (typeSwitch(value, restart)) {
+ *         case 0: {
+ *             final T t = (T) value;
+ *             if (!guard) { restart = 1; continue; }
+ *             ...
+ * </pre>
+ * Anything which does not have exactly this shape is left unchanged.
+ */
+final class GuardedTypeSwitchRewriter {
+    private static final class Section {
+        SwitchSection node;
+        Integer index;
+        VariableDeclarationStatement binding;
+        IfElseStatement guard;
+        final List<BreakStatement> loopBreaks = new ArrayList<>();
+    }
+
+    private final DecompilerContext _context;
+    private final WhileStatement _loop;
+    private final List<Section> _sections = new ArrayList<>();
+
+    private SwitchStatement _switch;
+    private TypeSwitchLabels _labels;
+    private Statement _outer;
+    private String _label;
+    private boolean _trailingBreak;
+
+    GuardedTypeSwitchRewriter(final DecompilerContext context, final WhileStatement loop) {
+        _context = context;
+        _loop = loop;
+    }
+
+    void rewrite() {
+        if (matchLoop()) {
+            final VariableDeclarationStatement restart = restartDeclaration();
+            if (restart != null && matchSections() && restartIsOnlyUsedByGuards(restart)) {
+                apply(restart);
+            }
+        }
+    }
+
+    private boolean matchLoop() {
+        final Expression condition = _loop.getCondition();
+        if (!condition.isNull() &&
+            (!(condition instanceof PrimitiveExpression) || !Boolean.TRUE.equals(((PrimitiveExpression) condition).getValue()))) {
+            return false;
+        }
+
+        _outer = _loop;
+
+        if (_loop.getParent() instanceof LabeledStatement) {
+            _outer = (LabeledStatement) _loop.getParent();
+            _label = ((LabeledStatement) _outer).getLabel();
+        }
+        else if (_loop.getPreviousSibling() instanceof LabelStatement) {
+            _label = ((LabelStatement) _loop.getPreviousSibling()).getLabel();
+        }
+
+        if (!(_outer.getParent() instanceof BlockStatement)) {
+            return false;
+        }
+
+        final List<Statement> body = unwrap(_loop.getEmbeddedStatement());
+
+        if (body.isEmpty() || body.size() > 2 || !(body.get(0) instanceof SwitchStatement)) {
+            return false;
+        }
+
+        if (body.size() == 2) {
+            if (!(body.get(1) instanceof BreakStatement) || !targetsLoop((BreakStatement) body.get(1), true)) {
+                return false;
+            }
+            _trailingBreak = true;
+        }
+
+        _switch = (SwitchStatement) body.get(0);
+        _labels = TypeSwitchLabels.of(_context, _switch.getExpression());
+
+        return _labels != null && _labels.restart() instanceof IdentifierExpression &&
+               _context.getUserData(Keys.AST_BUILDER) != null;
+    }
+
+    private String restartName() {
+        return ((IdentifierExpression) _labels.restart()).getIdentifier();
+    }
+
+    private VariableDeclarationStatement restartDeclaration() {
+        for (AstNode node = _outer.getPreviousSibling(); node != null; node = node.getPreviousSibling()) {
+            if (node instanceof VariableDeclarationStatement) {
+                final VariableDeclarationStatement declaration = (VariableDeclarationStatement) node;
+                final VariableInitializer variable = declaration.getVariables().firstOrNullObject();
+                if (declaration.getVariables().size() == 1 && restartName().equals(variable.getName())) {
+                    final Expression value = variable.getInitializer();
+                    return value instanceof PrimitiveExpression &&
+                           Integer.valueOf(0).equals(((PrimitiveExpression) value).getValue()) ? declaration : null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean matchSections() {
+        int expected = 0;
+        boolean hasNull = false;
+        boolean guarded = false;
+        Section fallback = null;
+
+        for (final SwitchSection node : _switch.getSwitchSections()) {
+            if (node.getCaseLabels().size() != 1) {
+                return false;
+            }
+
+            final Section section = new Section();
+            final Expression label = node.getCaseLabels().firstOrNullObject().getExpression();
+            final List<Statement> body = unwrap(node.getStatements());
+
+            section.node = node;
+
+            if (label.isNull()) {
+                if (fallback != null) {
+                    return false;
+                }
+                fallback = section;
+            }
+            else {
+                if (!(label instanceof PrimitiveExpression) || !(((PrimitiveExpression) label).getValue() instanceof Integer)) {
+                    return false;
+                }
+                section.index = (Integer) ((PrimitiveExpression) label).getValue();
+                if (section.index == -1 && !hasNull) {
+                    hasNull = true;
+                }
+                else if (section.index != expected++ || section.index >= _labels.size()) {
+                    return false;
+                }
+            }
+
+            if (!matchBody(section, body)) {
+                return false;
+            }
+
+            guarded |= section.guard != null;
+            _sections.add(section);
+        }
+
+        if (!guarded) {
+            return false;
+        }
+
+        // javac gives a final unconditional pattern no index of its own: it is the default target.
+        return expected == _labels.size() ||
+               expected == _labels.size() - 1 && fallback != null &&
+               _labels.isTotal(expected, unwrap(fallback.node.getStatements()));
+    }
+
+    private boolean matchBody(final Section section, final List<Statement> body) {
+        final boolean typePattern = section.index != null && section.index >= 0 && _labels.type(section.index) != null;
+        int start = 0;
+
+        if (section.index != null && section.index >= 0 && !typePattern && _labels.constant(section.index) == null) {
+            return false;
+        }
+
+        if (typePattern && !body.isEmpty() && isBinding(body.get(0), _labels.type(section.index))) {
+            section.binding = (VariableDeclarationStatement) body.get(start++);
+        }
+
+        if (typePattern && start < body.size() && isGuard(body.get(start), section.index + 1)) {
+            section.guard = (IfElseStatement) body.get(start++);
+        }
+
+        if (start >= body.size()) {
+            return false;
+        }
+
+        final Statement last = body.get(body.size() - 1);
+
+        if (!(last instanceof ReturnStatement) && !(last instanceof ThrowStatement) &&
+            (!(last instanceof BreakStatement) || !targetsLoop((BreakStatement) last, _trailingBreak))) {
+            return false;
+        }
+
+        for (final Statement statement : body.subList(start, body.size())) {
+            for (final AstNode node : statement.getDescendantsAndSelf()) {
+                if (node instanceof ContinueStatement) {
+                    final String target = ((ContinueStatement) node).getLabel();
+                    if (StringUtilities.isNullOrEmpty(target) ? !isNested(node, statement, false) : target.equals(_label)) {
+                        return false;
+                    }
+                }
+                else if (node instanceof BreakStatement) {
+                    final BreakStatement exit = (BreakStatement) node;
+                    final boolean nested = isNested(node, statement, true);
+                    if (StringUtilities.isNullOrEmpty(exit.getLabel())) {
+                        // An unlabelled break leaves only the switch, so the loop must end right after it.
+                        if (!nested && !_trailingBreak) {
+                            return false;
+                        }
+                    }
+                    else if (exit.getLabel().equals(_label) && !nested) {
+                        section.loopBreaks.add(exit);
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private boolean targetsLoop(final BreakStatement exit, final boolean unlabelledAllowed) {
+        if (!exit.getValue().isNull()) {
+            return false;
+        }
+        return StringUtilities.isNullOrEmpty(exit.getLabel()) ? unlabelledAllowed : exit.getLabel().equals(_label);
+    }
+
+    private static boolean isNested(final AstNode node, final Statement root, final boolean switchesCatchIt) {
+        for (AstNode parent = node; parent != root.getParent(); parent = parent.getParent()) {
+            if (parent != node && (AstNode.isLoop(parent) || switchesCatchIt && parent instanceof SwitchStatement)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isBinding(final Statement statement, final TypeReference expected) {
+        if (!(statement instanceof VariableDeclarationStatement)) {
+            return false;
+        }
+        final VariableDeclarationStatement declaration = (VariableDeclarationStatement) statement;
+        final TypeReference declared = declaration.getType().toTypeReference();
+        if (declaration.getVariables().size() != 1 || declared == null || !expected.isEquivalentTo(declared)) {
+            return false;
+        }
+        Expression value = declaration.getVariables().firstOrNullObject().getInitializer();
+        if (value instanceof CastExpression) {
+            value = ((CastExpression) value).getExpression();
+        }
+        return _labels.call().getArguments().firstOrNullObject().matches(value);
+    }
+
+    private boolean isGuard(final Statement statement, final int next) {
+        if (!(statement instanceof IfElseStatement) || !((IfElseStatement) statement).getFalseStatement().isNull()) {
+            return false;
+        }
+        final List<Statement> body = unwrap(((IfElseStatement) statement).getTrueStatement());
+        if (body.size() != 2 || !(body.get(0) instanceof ExpressionStatement) || !(body.get(1) instanceof ContinueStatement)) {
+            return false;
+        }
+        final String target = ((ContinueStatement) body.get(1)).getLabel();
+        final Expression assignment = ((ExpressionStatement) body.get(0)).getExpression();
+        if (!StringUtilities.isNullOrEmpty(target) && !target.equals(_label) || !(assignment instanceof AssignmentExpression)) {
+            return false;
+        }
+        final Expression left = ((AssignmentExpression) assignment).getLeft();
+        final Expression right = ((AssignmentExpression) assignment).getRight();
+        return ((AssignmentExpression) assignment).getOperator() == AssignmentOperatorType.ASSIGN &&
+               left instanceof IdentifierExpression && restartName().equals(((IdentifierExpression) left).getIdentifier()) &&
+               right instanceof PrimitiveExpression && Integer.valueOf(next).equals(((PrimitiveExpression) right).getValue());
+    }
+
+    private boolean restartIsOnlyUsedByGuards(final VariableDeclarationStatement restart) {
+        int uses = 0;
+        int guards = 0;
+        for (final AstNode node : restart.getParent().getDescendantsAndSelf()) {
+            if (node instanceof IdentifierExpression && restartName().equals(((IdentifierExpression) node).getIdentifier())) {
+                ++uses;
+            }
+        }
+        for (final Section section : _sections) {
+            if (section.guard != null) {
+                ++guards;
+            }
+        }
+        return uses == guards + 1;
+    }
+
+    private void apply(final VariableDeclarationStatement restart) {
+        final Expression selector = _labels.call().getArguments().firstOrNullObject();
+        Section fallback = null;
+
+        for (final Section section : _sections) {
+            if (section.index == null) {
+                fallback = section;
+            }
+            else {
+                rewriteLabel(section);
+            }
+            for (final BreakStatement exit : section.loopBreaks) {
+                exit.replaceWith(new BreakStatement(exit.getOffset()));
+            }
+        }
+
+        if (fallback != null) {
+            // A default label would dominate any pattern label which follows it.
+            fallback.node.remove();
+            _switch.getSwitchSections().add(fallback.node);
+        }
+        else {
+            final SwitchSection section = new SwitchSection();
+            section.getCaseLabels().add(new CaseLabel());
+            section.getStatements().add(new BreakStatement(Expression.MYSTERY_OFFSET));
+            _switch.getSwitchSections().add(section);
+        }
+
+        selector.remove();
+        _switch.setExpression(selector);
+        _switch.remove();
+        restart.remove();
+
+        if (isLabelUsed()) {
+            _loop.replaceWith(_switch);
+            return;
+        }
+
+        if (_outer == _loop && _loop.getPreviousSibling() instanceof LabelStatement) {
+            _loop.getPreviousSibling().remove();
+        }
+
+        _outer.replaceWith(_switch);
+    }
+
+    private void rewriteLabel(final Section section) {
+        final CaseLabel label = section.node.getCaseLabels().firstOrNullObject();
+
+        label.getExpression().remove();
+
+        if (section.index == -1) {
+            label.setExpression(new NullReferenceExpression());
+            return;
+        }
+
+        final TypeReference type = _labels.type(section.index);
+
+        if (type == null) {
+            label.setExpression(_labels.constant(section.index));
+            return;
+        }
+
+        if (section.binding != null) {
+            label.setPattern(new ParameterDeclaration(section.binding.getVariables().firstOrNullObject().getName(),
+                                                      section.binding.getType().clone()));
+            section.binding.remove();
+        }
+        else {
+            label.setPattern(_labels.unusedBinding(section.index, section.node));
+        }
+
+        if (section.guard != null) {
+            final Expression condition = section.guard.getCondition();
+            condition.remove();
+            label.setGuard(negate(condition));
+            section.guard.remove();
+        }
+    }
+
+    private boolean isLabelUsed() {
+        if (_label == null) {
+            return false;
+        }
+        for (final AstNode node : _switch.getDescendantsAndSelf()) {
+            if (node instanceof BreakStatement && _label.equals(((BreakStatement) node).getLabel())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The condition under which the guard holds, given the condition under which it fails. */
+    private Expression negate(final Expression condition) {
+        if (condition instanceof UnaryOperatorExpression &&
+            ((UnaryOperatorExpression) condition).getOperator() == UnaryOperatorType.NOT) {
+            final Expression operand = ((UnaryOperatorExpression) condition).getExpression();
+            operand.remove();
+            return operand;
+        }
+
+        if (condition instanceof BinaryOperatorExpression) {
+            final BinaryOperatorExpression binary = (BinaryOperatorExpression) condition;
+            final BinaryOperatorType operator = binary.getOperator();
+
+            switch (operator) {
+                case LOGICAL_AND:
+                case LOGICAL_OR: {
+                    final Expression left = binary.getLeft();
+                    final Expression right = binary.getRight();
+                    left.remove();
+                    right.remove();
+                    return new BinaryOperatorExpression(negate(left),
+                                                        operator == BinaryOperatorType.LOGICAL_AND ? BinaryOperatorType.LOGICAL_OR
+                                                                                                   : BinaryOperatorType.LOGICAL_AND,
+                                                        negate(right));
+                }
+                case EQUALITY:
+                    binary.setOperator(BinaryOperatorType.INEQUALITY);
+                    return binary;
+                case INEQUALITY:
+                    binary.setOperator(BinaryOperatorType.EQUALITY);
+                    return binary;
+                case GREATER_THAN:
+                    return negateOrder(binary, BinaryOperatorType.LESS_THAN_OR_EQUAL);
+                case GREATER_THAN_OR_EQUAL:
+                    return negateOrder(binary, BinaryOperatorType.LESS_THAN);
+                case LESS_THAN:
+                    return negateOrder(binary, BinaryOperatorType.GREATER_THAN_OR_EQUAL);
+                case LESS_THAN_OR_EQUAL:
+                    return negateOrder(binary, BinaryOperatorType.GREATER_THAN);
+                default:
+                    break;
+            }
+        }
+
+        return new UnaryOperatorExpression(UnaryOperatorType.NOT, condition);
+    }
+
+    private Expression negateOrder(final BinaryOperatorExpression binary, final BinaryOperatorType inverse) {
+        // NaN fails every ordering, so a floating-point comparison can only be negated as a whole.
+        if (isIntegral(binary.getLeft()) && isIntegral(binary.getRight())) {
+            binary.setOperator(inverse);
+            return binary;
+        }
+        return new UnaryOperatorExpression(UnaryOperatorType.NOT, binary);
+    }
+
+    private boolean isIntegral(final Expression expression) {
+        final ResolveResult result = new JavaResolver(_context).apply(expression);
+        if (result == null || result.getType() == null) {
+            return false;
+        }
+        switch (MetadataHelper.getUnderlyingPrimitiveTypeOrSelf(result.getType()).getSimpleType()) {
+            case Byte:
+            case Character:
+            case Short:
+            case Integer:
+            case Long:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static List<Statement> unwrap(final Statement statement) {
+        return statement instanceof BlockStatement ? toList(((BlockStatement) statement).getStatements())
+                                                   : Collections.singletonList(statement);
+    }
+
+    private static List<Statement> unwrap(final Iterable<Statement> statements) {
+        final List<Statement> list = toList(statements);
+        return list.size() == 1 ? unwrap(list.get(0)) : list;
+    }
+}

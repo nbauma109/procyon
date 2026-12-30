@@ -150,7 +150,7 @@ public class VineflowerComparisonTests extends DecompilerTest {
     }
 
     @Test
-    public void leavesUnsupportedPatternShapesUnchanged() throws Exception {
+    public void recoversGuardedAndNullCasesBesideOrdinaryLoops() throws Exception {
         requireJava21();
         final String source = "public class ComparisonFixture {\n" +
             "  record Pair(int number, Object value) {}\n" +
@@ -160,6 +160,8 @@ public class VineflowerComparisonTests extends DecompilerTest {
             "  public void ordinary(Object value) { while(true) { if (value instanceof String) { System.out.println(value); return; } if (value == null) break; } }\n" +
             "}";
         final String output = decompile(compile(source, "21"));
+        assertTrue(output, output.contains("case String s when s.length() > 2:"));
+        // The other switch's only arm runs off its end, which is not recovered yet.
         assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
         assertTrue(output, output.contains("while"));
     }
@@ -178,7 +180,7 @@ public class VineflowerComparisonTests extends DecompilerTest {
             "}";
         final File directory = compile(source, "21");
         final String output = decompile(directory);
-        assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
+        assertTrue(output, output.contains("case Kind.A"));
 
         final DecompilerSettings listing = defaultSettings();
         listing.setLanguage(Languages.bytecode());
@@ -186,19 +188,6 @@ public class VineflowerComparisonTests extends DecompilerTest {
         final PlainTextOutput bytecode = new PlainTextOutput();
         Decompiler.decompile(new File(directory, "ComparisonFixture.class").getAbsolutePath(), bytecode, listing);
         assertTrue(bytecode.toString(), bytecode.toString().contains("invoke:Ljava/lang/Enum$EnumDesc;"));
-    }
-
-    @Test
-    public void keepsSwitchesWithConstantsAmongGuardedPatterns() throws Exception {
-        requireJava21();
-        final String source =
-            "public class ComparisonFixture {\n" +
-            "  static int rank(String text) {\n" +
-            "    return switch (text) { case \"a\" -> 1; case String t when t.length() > 2 -> 2; case String t -> 3; };\n" +
-            "  }\n" +
-            "}";
-        final String output = decompile(compile(source, "21"));
-        assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
     }
 
     private static void requireJava21() {
