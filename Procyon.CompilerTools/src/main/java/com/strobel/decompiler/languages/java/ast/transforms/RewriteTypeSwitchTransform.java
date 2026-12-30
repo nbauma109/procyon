@@ -68,7 +68,7 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         }
         final VariableDeclarationStatement declaration = (VariableDeclarationStatement) body.get(0);
         final TypeReference declared = declaration.getType().toTypeReference();
-        if (declaration.getVariables().size() != 1 || declared == null || !expected.isEquivalentTo(declared) || expected.isPrimitive()) {
+        if (declaration.getVariables().size() != 1 || !TypeSwitchLabels.sameClass(expected, declared) || expected.isPrimitive()) {
             return null;
         }
         final VariableInitializer variable = declaration.getVariables().firstOrNullObject();
@@ -79,8 +79,8 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         if (initializer instanceof AssignmentExpression) {
             initializer = ((AssignmentExpression) initializer).getRight();
         }
-        if (!(initializer instanceof CastExpression) || ((CastExpression) initializer).getType().toTypeReference() == null ||
-            !expected.isEquivalentTo(((CastExpression) initializer).getType().toTypeReference()) ||
+        if (!(initializer instanceof CastExpression) ||
+            !TypeSwitchLabels.sameClass(expected, ((CastExpression) initializer).getType().toTypeReference()) ||
             !call.getArguments().firstOrNullObject().matches(((CastExpression) initializer).getExpression())) {
             return null;
         }

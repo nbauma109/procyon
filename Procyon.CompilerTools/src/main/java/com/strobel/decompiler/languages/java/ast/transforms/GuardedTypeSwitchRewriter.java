@@ -249,7 +249,7 @@ final class GuardedTypeSwitchRewriter {
         }
         final VariableDeclarationStatement declaration = (VariableDeclarationStatement) statement;
         final TypeReference declared = declaration.getType().toTypeReference();
-        if (declaration.getVariables().size() != 1 || declared == null || !expected.isEquivalentTo(declared)) {
+        if (declaration.getVariables().size() != 1 || !TypeSwitchLabels.sameClass(expected, declared)) {
             return false;
         }
         Expression value = declaration.getVariables().firstOrNullObject().getInitializer();

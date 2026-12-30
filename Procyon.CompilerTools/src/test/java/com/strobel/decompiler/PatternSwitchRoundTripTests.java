@@ -39,8 +39,12 @@ public class PatternSwitchRoundTripTests {
             "  static int mixed(Object o) {\n" +
             "    return switch (o) { case Kind.A -> 1; case String s -> s.length(); default -> 0; };\n" +
             "  }\n" +
+            "  enum E { X, Y }\n" +
+            "  static int own(E e) {\n" +
+            "    return switch (e) { case X -> 1; case E o -> 2; };\n" +
+            "  }\n" +
             "  public static String run() {\n" +
-            "    String out = \"\";\n" +
+            "    String out = \"\" + own(E.X) + own(E.Y);\n" +
             "    for (Shape s : new Shape[] { Kind.A, Kind.B, new Box(7) }) out += size(s) + name(s) + \";\";\n" +
             "    for (Object o : new Object[] { Kind.A, Kind.B, \"four\", 5 }) out += mixed(o) + \",\";\n" +
             "    try { size(null); } catch (NullPointerException e) { out += \"npe\"; }\n" +

@@ -10,17 +10,21 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** The labels of a {@code SwitchBootstraps.typeSwitch} call site, as they can be written in Java. */
+/** The labels of a {@code SwitchBootstraps.typeSwitch} or {@code enumSwitch} call site, as they can be written in Java. */
 final class TypeSwitchLabels {
     private final DecompilerContext _context;
     private final InvocationExpression _call;
     private final List<Object> _labels;
     private final TypeReference _selectorType;
+    /** The enum whose constants {@code enumSwitch} names by string, or {@code null} for {@code typeSwitch}. */
+    private final TypeReference _enumType;
 
-    private TypeSwitchLabels(final DecompilerContext context, final InvocationExpression call, final List<Object> labels) {
+    private TypeSwitchLabels(final DecompilerContext context, final InvocationExpression call, final List<Object> labels,
+                             final TypeReference enumType) {
         _context = context;
         _call = call;
         _labels = labels;
+        _enumType = enumType;
 
         final ResolveResult selector = new JavaResolver(context).apply(call.getArguments().firstOrNullObject());
 
@@ -33,12 +37,23 @@ final class TypeSwitchLabels {
         }
         final InvocationExpression call = (InvocationExpression) expression;
         final DynamicCallSite site = call.getUserData(Keys.DYNAMIC_CALL_SITE);
-        if (site == null || !"typeSwitch".equals(site.getBootstrapMethod().getName()) ||
+        if (site == null || !isSwitchBootstrap(site.getBootstrapMethod().getName()) ||
             !"java/lang/runtime/SwitchBootstraps".equals(site.getBootstrapMethod().getDeclaringType().getInternalName()) ||
             call.getArguments().size() != 2 || !(call.getArguments().firstOrNullObject() instanceof IdentifierExpression)) {
             return null;
         }
-        return new TypeSwitchLabels(context, call, site.getBootstrapArguments());
+        final TypeReference enumType = "enumSwitch".equals(site.getBootstrapMethod().getName()) ?
+                                       site.getMethodType().getParameters().get(0).getParameterType() : null;
+        return new TypeSwitchLabels(context, call, site.getBootstrapArguments(), enumType);
+    }
+
+    private static boolean isSwitchBootstrap(final String name) {
+        return "typeSwitch".equals(name) || "enumSwitch".equals(name);
+    }
+
+    /** Whether two types name the same class; a label is erased, but a binding may carry type arguments. */
+    static boolean sameClass(final TypeReference label, final TypeReference declared) {
+        return declared != null && label.getInternalName().equals(declared.getInternalName());
     }
 
     InvocationExpression call() {
@@ -105,6 +120,9 @@ final class TypeSwitchLabels {
     Expression constant(final int index) {
         final Object label = _labels.get(index);
         if (label instanceof String) {
+            if (_enumType != null) {
+                return enumField(_enumType, (String) label);
+            }
             return isSelector("java/lang/String") ? new PrimitiveExpression(label) : null;
         }
         if (label instanceof Integer) {
@@ -142,17 +160,21 @@ final class TypeSwitchLabels {
             return null;
         }
         final List<Object> owner = factoryArguments((DynamicConstant) description.get(0), "java/lang/constant/ClassDesc");
-        final AstBuilder builder = _context.getUserData(Keys.AST_BUILDER);
-        if (owner == null || !(owner.get(0) instanceof String) || builder == null || _context.getCurrentType() == null) {
+        if (owner == null || !(owner.get(0) instanceof String) || _context.getCurrentType() == null) {
             return null;
         }
-        final TypeReference reference = _context.getCurrentType().getResolver().lookupType(((String) owner.get(0)).replace('.', '/'));
+        return enumField(_context.getCurrentType().getResolver().lookupType(((String) owner.get(0)).replace('.', '/')),
+                         (String) description.get(1));
+    }
+
+    private Expression enumField(final TypeReference reference, final String name) {
+        final AstBuilder builder = _context.getUserData(Keys.AST_BUILDER);
         final TypeDefinition type = reference != null ? reference.resolve() : null;
-        if (type == null) {
+        if (builder == null || type == null) {
             return null;
         }
         for (final FieldDefinition field : type.getDeclaredFields()) {
-            if (field.isEnumConstant() && field.getName().equals(description.get(1))) {
+            if (field.isEnumConstant() && field.getName().equals(name)) {
                 return builder.convertType(type).member(field);
             }
         }
