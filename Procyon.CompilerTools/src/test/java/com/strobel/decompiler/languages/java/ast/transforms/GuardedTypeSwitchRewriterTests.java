@@ -57,7 +57,7 @@ public class GuardedTypeSwitchRewriterTests {
             context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK21);
             context.putUserData(Keys.AST_BUILDER, new AstBuilder(context));
             new RewriteTypeSwitchTransform(context).run(block);
-            return statement.getParent() != loop.getEmbeddedStatement();
+            return statement.getParent() == block || statement.getParent() == labeled;
         }
 
         Expression when() {
@@ -192,7 +192,37 @@ public class GuardedTypeSwitchRewriterTests {
             f -> f.first.getStatements().lastOrNullObject().replaceWith(new BreakStatement(0, null)),
             f -> f.add(new ContinueStatement(0)),
             f -> f.add(new ContinueStatement(0, "out")),
-            f -> f.add(new IfElseStatement(0, identifier("x"), new BlockStatement(new BreakStatement(0, null))))
+            f -> f.add(new IfElseStatement(0, identifier("x"), new BlockStatement(new BreakStatement(0, null)))),
+            f -> f.labeled.replaceWith(node -> new IfElseStatement(0, identifier("x"), (Statement) node)),
+            f -> f.loop.setEmbeddedStatement(new BlockStatement()),
+            f -> f.loop.setEmbeddedStatement(new BlockStatement(new ExpressionStatement(identifier("work")))),
+            f -> {
+                f.addToLoop(new BreakStatement(0, null));
+                f.addToLoop(new BreakStatement(0, null));
+            },
+            f -> f.statement.setExpression(identifier("value")),
+            f -> ((InvocationExpression) f.statement.getExpression()).getArguments().lastOrNullObject()
+                                                                     .replaceWith(new PrimitiveExpression(0)),
+            f -> f.restart.getVariables().firstOrNullObject().setInitializer(identifier("zero")),
+            f -> f.restart.getVariables().firstOrNullObject().setName("other"),
+            f -> f.restart.getVariables().add(new VariableInitializer("other")),
+            f -> {
+                f.statement.getSwitchSections().add(section(new PrimitiveExpression(-1), new BreakStatement(0, "out")));
+                f.statement.getSwitchSections().add(section(new PrimitiveExpression(-1), new BreakStatement(0, "out")));
+            },
+            f -> f.first.getStatements().firstOrNullObject().replaceWith(
+                new VariableDeclarationStatement(type(), "s", new CastExpression(type(), identifier("other")))),
+            f -> f.guard.replaceWith(new ExpressionStatement(identifier("work"))),
+            f -> f.guard.setTrueStatement(new BlockStatement(new ContinueStatement(0), new ContinueStatement(0))),
+            f -> f.guard.setTrueStatement(new BlockStatement(
+                new ExpressionStatement(identifier("work")), new ContinueStatement(0))),
+            f -> f.guard.setTrueStatement(new BlockStatement(new ExpressionStatement(new AssignmentExpression(
+                identifier("r"), AssignmentOperatorType.ADD, new PrimitiveExpression(1))), new ContinueStatement(0))),
+            f -> f.guard.setTrueStatement(new BlockStatement(new ExpressionStatement(new AssignmentExpression(
+                identifier("other"), new PrimitiveExpression(1))), new ContinueStatement(0))),
+            f -> f.guard.setTrueStatement(new BlockStatement(new ExpressionStatement(new AssignmentExpression(
+                identifier("r"), identifier("one"))), new ContinueStatement(0))),
+            f -> f.first.getStatements().clear()
         };
         for (int i = 0; i < changes.length; ++i) {
             final Fixture fixture = new Fixture();
