@@ -634,13 +634,13 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
     private void stateInterfaceWherePassedRaw(final Expression node) {
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
-        TypeReference required = astBuilder != null && isPassedRaw(node) ? requiredInterface(node) : null;
+        TypeReference required = isPassedRaw(node) ? requiredInterface(node) : null;
 
-        if (astBuilder != null && required == null && lacksFunctionalTarget(node)) {
+        if (required == null && lacksFunctionalTarget(node)) {
             required = interfaceOf(node);
         }
 
-        if (required != null) {
+        if (astBuilder != null && required != null) {
             final AstType castType = astBuilder.convertType(required);
 
             node.replaceWith(function -> new CastExpression(castType, node));
@@ -674,10 +674,6 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     private static boolean mayTakeFunction(final TypeReference type) {
         if (type.isGenericParameter() || type.isWildcardType()) {
             return true;
-        }
-
-        if (type.isArray()) {
-            return false;
         }
 
         final TypeDefinition definition = type.resolve();
