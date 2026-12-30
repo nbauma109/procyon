@@ -24,6 +24,9 @@ public class CaseLabel extends AstNode {
     public static final TokenRole CASE_KEYWORD_ROLE = new TokenRole("case", TokenRole.FLAG_KEYWORD);
     public static final TokenRole DEFAULT_KEYWORD_ROLE = new TokenRole("default", TokenRole.FLAG_KEYWORD);
 
+    public static final TokenRole WHEN_KEYWORD_ROLE = new TokenRole("when", TokenRole.FLAG_KEYWORD);
+    public static final Role<Expression> GUARD_ROLE = new Role<>("Guard", Expression.class, Expression.NULL);
+
     public CaseLabel() {
     }
 
@@ -54,6 +57,15 @@ public class CaseLabel extends AstNode {
         addChild(pattern, Roles.PARAMETER);
     }
 
+    /** Returns the {@code when} condition of a guarded pattern label, or a null node. */
+    public final Expression getGuard() {
+        return getChildByRole(GUARD_ROLE);
+    }
+
+    public final void setGuard(final Expression guard) {
+        setChildByRole(GUARD_ROLE, guard);
+    }
+
     public final Expression getExpression() {
         return getChildByRole(Roles.EXPRESSION);
     }
@@ -72,6 +84,7 @@ public class CaseLabel extends AstNode {
         return other instanceof CaseLabel &&
                !other.isNull() &&
                getChildrenByRole(Roles.PARAMETER).matches(((CaseLabel) other).getChildrenByRole(Roles.PARAMETER), match) &&
-               getExpression().matches(((CaseLabel) other).getExpression(), match);
+               getExpression().matches(((CaseLabel) other).getExpression(), match) &&
+               getGuard().matches(((CaseLabel) other).getGuard(), match);
     }
 }
