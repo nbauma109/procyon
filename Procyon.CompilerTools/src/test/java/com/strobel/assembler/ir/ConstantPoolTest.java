@@ -1,7 +1,9 @@
 package com.strobel.assembler.ir;
 
+import com.strobel.assembler.metadata.Buffer;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 
@@ -31,5 +33,18 @@ public class ConstantPoolTest {
 
         assertNull(pool.getNameAndTypeDescriptor("existing", "I"));
         assertNull(pool.getNameAndTypeDescriptor("missing", "existing"));
+    }
+
+    @Test
+    public void dynamicConstantsKeepTheirTagWhenWrittenBack() {
+        final ConstantPool pool = new ConstantPool();
+        final ConstantPool.NameAndTypeDescriptorEntry nameAndType =
+            pool.getNameAndTypeDescriptor("invoke", "Ljava/lang/Object;");
+        final int index = new ConstantPool.DynamicConstantEntry(pool, 0, nameAndType.index).index;
+        final Buffer buffer = new Buffer();
+        pool.write(buffer);
+        buffer.position(0);
+
+        assertEquals(ConstantPool.Tag.DynamicConstant, ConstantPool.read(buffer).get(index).getTag());
     }
 }

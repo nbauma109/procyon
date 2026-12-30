@@ -1596,6 +1596,26 @@ public final class ClassFileReader extends MetadataReader {
             );
         }
 
+        private DynamicConstant lookupDynamicConstant(final int token) {
+            final ConstantPool.DynamicConstantEntry entry = _constantPool.getEntry(token);
+            final ConstantPool.NameAndTypeDescriptorEntry nameAndType = entry.getNameAndTypeDescriptor();
+
+            final DynamicConstant constant = new DynamicConstant(
+                entry.bootstrapMethodAttributeIndex,
+                nameAndType.getName(),
+                _parser.parseTypeSignature(nameAndType.getType())
+            );
+
+            final SourceAttribute attribute = SourceAttribute.find(AttributeNames.BootstrapMethods, _typeDefinition.getSourceAttributes());
+
+            // While the table itself is being read it is still a blob; the attribute reader links then.
+            if (attribute instanceof BootstrapMethodsAttribute) {
+                constant.link(((BootstrapMethodsAttribute) attribute).getBootstrapMethods().get(entry.bootstrapMethodAttributeIndex));
+            }
+
+            return constant;
+        }
+
         @Override
         public FieldReference lookupField(final int typeToken, final int nameAndTypeToken) {
             final ConstantPool.NameAndTypeDescriptorEntry nameAndDescriptor = _constantPool.getEntry(nameAndTypeToken);
@@ -1667,6 +1687,9 @@ public final class ClassFileReader extends MetadataReader {
 
                 case InvokeDynamicInfo:
                     return lookupDynamicCallSite(token);
+
+                case DynamicConstant:
+                    return lookupDynamicConstant(token);
 
                 default:
                     return null;
