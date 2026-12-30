@@ -79,8 +79,6 @@ final class TypeAnnotationApplier {
         final int hiddenParameters = countHiddenParameters(method);
 
         for (final TypeAnnotation annotation : typeAnnotations(method.getSourceAttributes())) {
-            final int index = annotation.getIndex();
-
             switch (annotation.getTargetType()) {
                 case TypeAnnotation.METHOD_TYPE_PARAMETER:
                     annotateTypeParameter(typeParameters, annotation);
@@ -91,25 +89,19 @@ final class TypeAnnotationApplier {
                     break;
 
                 case TypeAnnotation.METHOD_RETURN:
-                    if (isConstructor) {
-                        // A constructor has no return type: the annotation is written as one of its declaration.
-                        addIfAbsent(declaration, _builder.createAnnotation(annotation.getAnnotation()));
-                    }
-                    else {
-                        apply(returnType, annotation, 0);
-                    }
+                    annotateReturn(declaration, returnType, annotation);
                     break;
 
                 case TypeAnnotation.METHOD_FORMAL_PARAMETER:
-                    if (hiddenParameters + index < parameters.size()) {
-                        apply(parameters.get(hiddenParameters + index).getType(), annotation, 0);
+                    final int parameterIndex = hiddenParameters + annotation.getIndex();
+
+                    if (parameterIndex < parameters.size()) {
+                        apply(parameters.get(parameterIndex).getType(), annotation, 0);
                     }
                     break;
 
                 case TypeAnnotation.THROWS:
-                    if (index < thrownTypes.size()) {
-                        apply(thrownTypes.get(index), annotation, 0);
-                    }
+                    applyAt(thrownTypes, annotation.getIndex(), annotation);
                     break;
 
                 case TypeAnnotation.METHOD_RECEIVER:
@@ -131,6 +123,22 @@ final class TypeAnnotationApplier {
 
         if (!receiverAnnotations.isEmpty()) {
             addReceiver(declaration, method, isConstructor, receiverAnnotations);
+        }
+    }
+
+    private void annotateReturn(final EntityDeclaration declaration, final AstType returnType, final TypeAnnotation annotation) {
+        if (declaration instanceof ConstructorDeclaration) {
+            // A constructor has no return type: the annotation is written as one of its declaration.
+            addIfAbsent(declaration, _builder.createAnnotation(annotation.getAnnotation()));
+        }
+        else {
+            apply(returnType, annotation, 0);
+        }
+    }
+
+    private void applyAt(final List<AstType> types, final int index, final TypeAnnotation annotation) {
+        if (index < types.size()) {
+            apply(types.get(index), annotation, 0);
         }
     }
 
@@ -290,51 +298,57 @@ final class TypeAnnotationApplier {
             return;
         }
 
-        final int length = annotation.getPathLength();
-
         if (node instanceof ComposedType) {
-            final ComposedType composedType = (ComposedType) node;
-            final List<ArraySpecifier> specifiers = toList(composedType.getArraySpecifiers());
-
-            int depth = 0;
-
-            while (depth < specifiers.size() &&
-                   step + depth < length &&
-                   annotation.getPathKind(step + depth) == TypeAnnotation.ARRAY_PATH) {
-                ++depth;
-            }
-
-            if (depth == specifiers.size()) {
-                apply(composedType.getBaseType(), annotation, step + depth);
-            }
-            else if (step + depth == length) {
-                specifiers.get(depth).addChild(_builder.createAnnotation(annotation.getAnnotation()), Roles.ANNOTATION);
-            }
+            applyToArrayType((ComposedType) node, annotation, step);
         }
         else if (node instanceof WildcardType) {
-            if (step == length) {
-                node.addChild(_builder.createAnnotation(annotation.getAnnotation()), Roles.ANNOTATION);
-            }
-            else if (annotation.getPathKind(step) == TypeAnnotation.WILDCARD_PATH) {
-                final WildcardType wildcard = (WildcardType) node;
-
-                if (!wildcard.getExtendsBounds().isEmpty()) {
-                    apply(wildcard.getExtendsBounds().firstOrNullObject(), annotation, step + 1);
-                }
-                else if (!wildcard.getSuperBounds().isEmpty()) {
-                    apply(wildcard.getSuperBounds().firstOrNullObject(), annotation, step + 1);
-                }
-                else {
-                    final AstType bound = _builder.convertType(BuiltinTypes.Object);
-
-                    wildcard.addChild(bound, Roles.EXTENDS_BOUND);
-                    apply(bound, annotation, step + 1);
-                }
-            }
+            applyToWildcard((WildcardType) node, annotation, step);
         }
         else if (node instanceof SimpleType) {
             applyToSimpleType((SimpleType) node, annotation, step);
         }
+    }
+
+    private void applyToArrayType(final ComposedType node, final TypeAnnotation annotation, final int step) {
+        final List<ArraySpecifier> specifiers = toList(node.getArraySpecifiers());
+        final int length = annotation.getPathLength();
+
+        int depth = 0;
+
+        while (depth < specifiers.size() &&
+               step + depth < length &&
+               annotation.getPathKind(step + depth) == TypeAnnotation.ARRAY_PATH) {
+            ++depth;
+        }
+
+        if (depth == specifiers.size()) {
+            apply(node.getBaseType(), annotation, step + depth);
+        }
+        else if (step + depth == length) {
+            specifiers.get(depth).addChild(_builder.createAnnotation(annotation.getAnnotation()), Roles.ANNOTATION);
+        }
+    }
+
+    private void applyToWildcard(final WildcardType node, final TypeAnnotation annotation, final int step) {
+        if (step == annotation.getPathLength()) {
+            node.addChild(_builder.createAnnotation(annotation.getAnnotation()), Roles.ANNOTATION);
+            return;
+        }
+
+        if (annotation.getPathKind(step) != TypeAnnotation.WILDCARD_PATH) {
+            return;
+        }
+
+        AstType bound = node.getExtendsBounds().isEmpty() ? node.getSuperBounds().firstOrNullObject()
+                                                          : node.getExtendsBounds().firstOrNullObject();
+
+        if (bound == null || bound.isNull()) {
+            // An annotated bound has to be written even when it is the implicit one.
+            bound = _builder.convertType(BuiltinTypes.Object);
+            node.addChild(bound, Roles.EXTENDS_BOUND);
+        }
+
+        apply(bound, annotation, step + 1);
     }
 
     private void applyToSimpleType(final SimpleType node, final TypeAnnotation annotation, final int step) {

@@ -2284,30 +2284,34 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
     }
 
+    /** Whether a type is that of the last parameter of a method which takes a variable number of arguments. */
+    private static boolean isVarArgsType(final ComposedType node) {
+        if (!(node.getParent() instanceof ParameterDeclaration)) {
+            return false;
+        }
+
+        final ParameterDefinition parameter = node.getParent().getUserData(Keys.PARAMETER_DEFINITION);
+
+        // The parameters of methods added by transforms have no definition.
+        if (parameter == null ||
+            parameter.getPosition() != parameter.getMethod().getParameters().size() - 1 ||
+            !parameter.getParameterType().isArray() ||
+            !(parameter.getMethod() instanceof MethodReference)) {
+
+            return false;
+        }
+
+        final MethodDefinition resolvedMethod = ((MethodReference) parameter.getMethod()).resolve();
+
+        return resolvedMethod != null && Flags.testAny(resolvedMethod.getFlags(), Flags.ACC_VARARGS | Flags.VARARGS);
+    }
+
     @Override
     public Void visitComposedType(final ComposedType node, final Void ignored) {
         startNode(node);
         node.getBaseType().acceptVisitor(this, ignored);
 
-        boolean isVarArgs = false;
-
-        if (node.getParent() instanceof ParameterDeclaration) {
-            final ParameterDefinition parameter = node.getParent().getUserData(Keys.PARAMETER_DEFINITION);
-
-            // The parameters of methods added by transforms have no definition.
-            if (parameter != null &&
-                parameter.getPosition() == parameter.getMethod().getParameters().size() - 1 &&
-                parameter.getParameterType().isArray() &&
-                parameter.getMethod() instanceof MethodReference) {
-
-                final MethodReference method = (MethodReference) parameter.getMethod();
-                final MethodDefinition resolvedMethod = method.resolve();
-
-                if (resolvedMethod != null && Flags.testAny(resolvedMethod.getFlags(), Flags.ACC_VARARGS | Flags.VARARGS)) {
-                    isVarArgs = true;
-                }
-            }
-        }
+        final boolean isVarArgs = isVarArgsType(node);
 
         final AstNodeCollection<ArraySpecifier> arraySpecifiers = node.getArraySpecifiers();
         final int arraySpecifierCount = arraySpecifiers.size();
