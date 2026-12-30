@@ -45,6 +45,16 @@ public class LocalClassConstructorTests extends DecompilerTest {
         "    class Delegating { final String s; Delegating(@P String x) { s = x + f; } Delegating() { this(\"d\"); } }\n" +
         "    return new Delegating().s + new Delegating(a).s;\n" +
         "  }\n" +
+        "  String capturedDelegating(final int count, final long big) {\n" +
+        "    class CapturedDelegating { final String s; CapturedDelegating(@P char x) { s = \"\" + x + count + big + f; }\n" +
+        "      CapturedDelegating() { this('a'); } CapturedDelegating(@P String y) { this((char) (count + y.length())); } }\n" +
+        "    return new CapturedDelegating().s + new CapturedDelegating(\"yy\").s + new CapturedDelegating('z').s;\n" +
+        "  }\n" +
+        "  static String staticDelegating(final char seed, final int count) {\n" +
+        "    class StaticDelegating { final String r; StaticDelegating(@P String x, boolean y) { r = x + y + seed + count; }\n" +
+        "      StaticDelegating(@P String x) { this(x, count > 0); } StaticDelegating() { this(\"\" + seed); r.length(); } }\n" +
+        "    return new StaticDelegating().r + new StaticDelegating(\"z\").r;\n" +
+        "  }\n" +
         "  String outerTyped(Sample other) {\n" +
         "    class OuterTyped { final int i; OuterTyped(@P Sample x) { i = x.f; } }\n" +
         "    return \"\" + new OuterTyped(other).i + new OuterTyped(this).i;\n" +
@@ -60,7 +70,8 @@ public class LocalClassConstructorTests extends DecompilerTest {
         "  public static String run() {\n" +
         "    Sample t = new Sample();\n" +
         "    return t.unused(\"a\") + t.used(\"b\") + t.captured(\"c\", 2) + t.delegating(\"e\") +\n" +
-        "           t.outerTyped(t) + t.initialized(3) + wide(5L);\n" +
+        "           t.outerTyped(t) + t.initialized(3) + wide(5L) +\n" +
+        "           t.capturedDelegating(4, 6L) + staticDelegating('q', 8);\n" +
         "  }\n" +
         "}\n";
 
