@@ -73,7 +73,7 @@ public class AstMethodBodyBuilder {
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
     private final Map<Variable, Set<TypeAnnotation>> _variableAnnotations = new IdentityHashMap<>();
-    private final Set<TypeAnnotation> _placedArrayAnnotations = new HashSet<>();
+    private final Set<TypeAnnotation> _placedAnnotations = new HashSet<>();
     /** The type annotations of the code of the method whose body is being transformed. */
     private List<TypeAnnotation> _codeAnnotations;
 
@@ -768,13 +768,55 @@ public class AstMethodBodyBuilder {
     }
 
     private AstNode transformExpression(final com.strobel.decompiler.ast.Expression e, final boolean isTopLevel) {
+        // Claimed before the operands are transformed, so that a cast among them does not take them.
+        final List<TypeAnnotation> operandAnnotations = claimOperandStartAnnotations(e);
         final AstNode node = transformByteCode(e, isTopLevel);
 
         if (!_codeAnnotations.isEmpty()) {
             annotateTypes(node, e);
         }
 
+        for (final TypeAnnotation annotation : operandAnnotations) {
+            final AstType type = node instanceof CastExpression ? ((CastExpression) node).getType()
+                                                                : node instanceof InstanceOfExpression
+                                                                  ? ((InstanceOfExpression) node).getType()
+                                                                  : null;
+
+            if (type != null) {
+                new TypeAnnotationApplier(_astBuilder).annotate(type, annotation);
+            }
+        }
+
         return node;
+    }
+
+    /**
+     * Older compilers, such as that of Java 8, place the annotations of a cast or of an {@code instanceof} test where the
+     * computation of its operand starts, rather than on the instruction.
+     */
+    private List<TypeAnnotation> claimOperandStartAnnotations(final com.strobel.decompiler.ast.Expression byteCode) {
+        final AstCode code = byteCode.getCode();
+
+        if (_codeAnnotations.isEmpty() || code != AstCode.CheckCast && code != AstCode.InstanceOf) {
+            return Collections.emptyList();
+        }
+
+        final int target = code == AstCode.CheckCast ? TypeAnnotation.CAST : TypeAnnotation.INSTANCEOF;
+        final int start = expressionStart(byteCode);
+        final List<TypeAnnotation> claimed = new ArrayList<>();
+
+        for (final TypeAnnotation annotation : _codeAnnotations) {
+            if (annotation.getTargetType() == target &&
+                annotation.getIndex() == 0 &&
+                annotation.getOffset() == start &&
+                start < byteCode.getOffset() &&
+                _placedAnnotations.add(annotation)) {
+
+                claimed.add(annotation);
+            }
+        }
+
+        return claimed;
     }
 
     /** Puts the type annotations of an instruction on the type which its expression names. */
@@ -793,7 +835,7 @@ public class AstMethodBodyBuilder {
             }
 
             // A creation nested in the lengths of another one is transformed first, and takes them.
-            if (isArray && !_placedArrayAnnotations.add(annotation)) {
+            if (isArray && !_placedAnnotations.add(annotation)) {
                 continue;
             }
 
@@ -838,16 +880,20 @@ public class AstMethodBodyBuilder {
     }
 
     private static int arrayCreationStart(final com.strobel.decompiler.ast.Expression creation) {
-        int start = creation.getOffset();
+        // The length of an initialized array is pushed by an instruction of at most three bytes, which is gone.
+        return creation.getCode() == AstCode.InitArray ? creation.getOffset() - 3 : expressionStart(creation);
+    }
 
-        if (creation.getCode() == AstCode.InitArray) {
-            // The length of an initialized array is pushed by an instruction of at most three bytes, which is gone.
-            return start - 3;
-        }
+    /** The offset of the first instruction which computes an expression. */
+    private static int expressionStart(final com.strobel.decompiler.ast.Expression expression) {
+        int start = expression.getOffset();
 
-        for (final com.strobel.decompiler.ast.Expression e : creation.getSelfAndChildrenRecursive(com.strobel.decompiler.ast.Expression.class)) {
-            if (e.getOffset() >= 0 && e.getOffset() < start) {
-                start = e.getOffset();
+        for (final com.strobel.decompiler.ast.Expression e : expression.getSelfAndChildrenRecursive(com.strobel.decompiler.ast.Expression.class)) {
+            final Integer newOffset = e.getUserData(AstKeys.NEW_OFFSET);
+            final int offset = newOffset != null ? newOffset : e.getOffset();
+
+            if (offset >= 0 && offset < start) {
+                start = offset;
             }
         }
 

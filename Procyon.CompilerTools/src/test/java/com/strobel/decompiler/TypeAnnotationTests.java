@@ -258,7 +258,6 @@ public class TypeAnnotationTests extends DecompilerTest {
             "  String casts(Object o) { String s = (@N String) o; return s; }\n" +
             "  int castArgument(Object o) { return Integer.parseInt((@N String) o); }\n" +
             "  boolean test(Object o) { return o instanceof @N String; }\n" +
-            "  int pattern(Object o) { if (o instanceof @N String s) { return s.length(); } return 0; }\n" +
             "  Object creation() { return new @N StringBuilder(); }\n" +
             "  Object anonymous() { return new @N Object() { public String toString() { return \"x\"; } }; }\n" +
             "  void arrays(int n) {\n" +
@@ -284,10 +283,10 @@ public class TypeAnnotationTests extends DecompilerTest {
             "}\n";
 
         // Without the local variable table, the types of the variables are not all known.
-        final File original = compile(source, "17", "-g");
+        final File original = compile(source, "8", "-g");
         final String code = decompile(original);
 
-        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "17", "-g")));
+        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "8", "-g")));
 
         for (final String expected : new String[]{
             "(@N String)o",
@@ -302,6 +301,22 @@ public class TypeAnnotationTests extends DecompilerTest {
         }) {
             assertTrue(expected + " is missing from:\n" + code, code.contains(expected));
         }
+    }
+
+    @Test
+    public void keepsTypeAnnotationsOfPatternVariables() throws Exception {
+        requireJava21();
+
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  int pattern(Object o) { if (o instanceof @N String s) { return s.length(); } return 0; }\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "17");
+
+        assertTrue(code, code.contains("o instanceof final @N String "));
     }
 
     private static void requireJava21() {
