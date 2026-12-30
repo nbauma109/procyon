@@ -116,6 +116,58 @@ public class LocalClassConstructorTests extends DecompilerTest {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
 
+    private static final String RESOURCE_SOURCE =
+        "import java.io.*;\n" +
+        "public class Sample {\n" +
+        "  static int resource(final StringReader x) throws IOException {\n" +
+        "    class Reading {\n" +
+        "      int get() throws IOException { { final int x = 1; Math.abs(x); } return x.read(); }\n" +
+        "    }\n" +
+        "    try (x) {\n" +
+        "      return new Reading().get();\n" +
+        "    }\n" +
+        "  }\n" +
+        "  public static String run() throws IOException {\n" +
+        "    return \"\" + resource(new StringReader(\"r\"));\n" +
+        "  }\n" +
+        "}\n";
+
+    private static final String INHERITING_SOURCE =
+        "public class Sample {\n" +
+        "  static String besideInherited(final String x) {\n" +
+        "    class Beside extends Base {\n" +
+        "      String get() { { final String x = \"l\"; x.length(); } return x; }\n" +
+        "    }\n" +
+        "    return new Beside().get();\n" +
+        "  }\n" +
+        "  public static String run() {\n" +
+        "    return besideInherited(\"e\");\n" +
+        "  }\n" +
+        "}\n";
+
+    /** The decompiled source of a class says nothing of the fields which it inherits from another one. */
+    @Test
+    public void namesACaptureApartFromTheFieldsInheritedFromAnotherClass() throws Exception {
+        final File library = compile("class Base { protected String x2 = \"BAD\"; }", "8");
+        final String[] options = { "-g", "-classpath", library.getPath() };
+        final File original = compile(INHERITING_SOURCE, "8", options);
+
+        Files.copy(new File(library, "Base.class").toPath(), new File(original, "Base.class").toPath());
+
+        final PlainTextOutput output = new PlainTextOutput();
+
+        Decompiler.decompile(new File(original, "Sample.class").getAbsolutePath(), output, defaultSettings());
+
+        final String code = output.toString();
+        final File recompiled = compile(code, "8", options);
+
+        Files.copy(new File(library, "Base.class").toPath(), new File(recompiled, "Base.class").toPath());
+
+        try (final URLClassLoader actual = loader(recompiled)) {
+            assertEquals(code, "e", run(actual));
+        }
+    }
+
     @Test
     public void keepsTheConstructorsOfLocalClassesForJava8() throws Exception {
         assertKeepsConstructors("8");
@@ -133,10 +185,16 @@ public class LocalClassConstructorTests extends DecompilerTest {
 
         assertKeepsConstructors("21");
         assertKeepsConstructors("21", "-g", "-parameters");
+        assertRoundTrips(RESOURCE_SOURCE, "21");
+        assertRoundTrips(RESOURCE_SOURCE, "21", "-g", "-parameters");
     }
 
     private void assertKeepsConstructors(final String release, final String... options) throws Exception {
-        final File original = compile(SOURCE, release, options);
+        assertRoundTrips(SOURCE, release, options);
+    }
+
+    private void assertRoundTrips(final String source, final String release, final String... options) throws Exception {
+        final File original = compile(source, release, options);
         final PlainTextOutput output = new PlainTextOutput();
 
         Decompiler.decompile(new File(original, "Sample.class").getAbsolutePath(), output, defaultSettings());
