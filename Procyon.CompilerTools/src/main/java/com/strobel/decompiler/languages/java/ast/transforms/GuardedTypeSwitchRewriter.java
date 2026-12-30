@@ -318,6 +318,7 @@ final class GuardedTypeSwitchRewriter {
 
     private void apply(final VariableDeclarationStatement restart) {
         final Expression selector = _labels.call().getArguments().firstOrNullObject();
+        final boolean rejectsNull = RewriteTypeSwitchTransform.rejectsNull((Statement) _outer, selector);
 
         for (final Section section : _sections) {
             if (section.index != null) {
@@ -332,6 +333,9 @@ final class GuardedTypeSwitchRewriter {
             // A default label would dominate any pattern label which follows it.
             _fallback.node.remove();
             _switch.getSwitchSections().add(_fallback.node);
+            if (!_hasNull && !rejectsNull) {
+                RewriteTypeSwitchTransform.acceptNull(_fallback.node);
+            }
         }
         else {
             final SwitchSection section = new SwitchSection();

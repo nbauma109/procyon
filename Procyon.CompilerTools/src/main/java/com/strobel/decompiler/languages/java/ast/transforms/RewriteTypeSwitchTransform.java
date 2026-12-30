@@ -422,6 +422,7 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         final Expression selector = call.getArguments().firstOrNullObject();
         selector.remove();
         node.setExpression(selector);
+        final boolean rejectsNull = rejectsNull(node, selector);
         int i = 0;
         SwitchSection defaultSection = null;
         for (final SwitchSection section : toList(node.getSwitchSections())) {
@@ -447,6 +448,9 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
             // A default label would dominate any pattern label which follows it.
             defaultSection.remove();
             node.getSwitchSections().add(defaultSection);
+            if (!cases.hasNull && !rejectsNull) {
+                acceptNull(defaultSection);
+            }
             return;
         }
         // A non-exhaustive integer switch falls through on unmatched input (including null).
@@ -457,6 +461,20 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         fallback.getCaseLabels().add(new CaseLabel());
         fallback.getStatements().add(new BreakStatement(Expression.MYSTERY_OFFSET));
         node.getSwitchSections().add(fallback);
+    }
+
+    /** Whether a null check of the selector runs before {@code statement}, with at most declarations in between. */
+    static boolean rejectsNull(final Statement statement, final Expression selector) {
+        AstNode previous = statement.getPreviousSibling();
+        while (previous instanceof VariableDeclarationStatement) {
+            previous = previous.getPreviousSibling();
+        }
+        return previous instanceof Statement && isNullCheck((Statement) previous, selector);
+    }
+
+    /** Labels a default section {@code case null} as well: typeSwitch sends null there when nothing else claims it. */
+    static void acceptNull(final SwitchSection fallback) {
+        fallback.getCaseLabels().insertBefore(fallback.getCaseLabels().firstOrNullObject(), new CaseLabel(new NullReferenceExpression()));
     }
 
     private static boolean assigns(final AssignmentExpression assignment, final VariableInitializer result) {

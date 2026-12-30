@@ -141,6 +141,27 @@ public class PatternSwitchRoundTripTests {
             "  }\n");
     }
 
+    @Test
+    public void statementSwitchesKeepNullOnTheDefaultArm() throws Exception {
+        assertRoundTrip(
+            "  static int plain(Object o) {\n" +
+            "    switch (o) { case String s: return s.length(); case null, default: return 7; }\n" +
+            "  }\n" +
+            "  static int guarded(Object o) {\n" +
+            "    switch (o) { case String s when s.length() > 1: return s.length(); case null, default: return 7; }\n" +
+            "  }\n" +
+            "  static String rejecting(Object o) {\n" +
+            "    try {\n" +
+            "      switch (o) { case String s when s.length() > 1: return s; default: return \"other\"; }\n" +
+            "    } catch (NullPointerException e) { return \"npe\"; }\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    String out = \"\";\n" +
+            "    for (Object o : new Object[] { null, \"a\", \"abc\", 1 }) out += \"\" + plain(o) + guarded(o) + rejecting(o) + \";\";\n" +
+            "    return out;\n" +
+            "  }\n");
+    }
+
     private void assertRoundTrip(final String members) throws Exception {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));
