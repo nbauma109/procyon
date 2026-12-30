@@ -167,6 +167,10 @@ final class TypeAnnotationApplier {
 
         if (resolved != null) {
             AstBuilder.addTypeArguments(resolved, type);
+
+            if (type instanceof SimpleType) {
+                writeGenericOwners((SimpleType) type, resolved);
+            }
         }
 
         for (final TypeAnnotation annotation : annotations) {
@@ -182,6 +186,39 @@ final class TypeAnnotationApplier {
         }
         else {
             declaration.insertChildBefore(first, receiver, Roles.PARAMETER);
+        }
+    }
+
+    /** A receiver has to name the generic types which it is an inner class of, with their parameters. */
+    private static void writeGenericOwners(final SimpleType type, final TypeDefinition receiverType) {
+        final List<TypeDefinition> owners = new ArrayList<>();
+        TypeDefinition current = receiverType;
+        int generic = 0;
+
+        for (int level = countEnclosingTypes(receiverType); level > 0 && current != null; level--) {
+            current = current.getDeclaringType().resolve();
+
+            if (current != null) {
+                owners.add(current);
+                generic = current.hasGenericParameters() ? owners.size() : generic;
+            }
+        }
+
+        if (generic == 0) {
+            return;
+        }
+
+        type.setIdentifier(receiverType.getSimpleName());
+
+        SimpleType node = type;
+
+        for (final TypeDefinition owner : owners.subList(0, generic)) {
+            final SimpleType ownerNode = new SimpleType(owner.getSimpleName());
+
+            ownerNode.putUserData(Keys.TYPE_REFERENCE, owner);
+            AstBuilder.addTypeArguments(owner, ownerNode);
+            node.setOwnerType(ownerNode);
+            node = ownerNode;
         }
     }
 

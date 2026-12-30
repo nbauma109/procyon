@@ -162,6 +162,27 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertKeepsAnnotations(source, "21");
     }
 
+    @Test
+    public void namesTheGenericOwnersOfAReceiver() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample<T> {\n" +
+            ANNOTATIONS +
+            "  class In {\n" +
+            "    void f(@N Sample<T>.In this) {}\n" +
+            "    void g(Sample<@N T>.In this) {}\n" +
+            "    class Deep {\n" +
+            "      Deep(@N Sample<T>.In Sample.In.this) {}\n" +
+            "      void h(Sample<T>.In.@N Deep this) {}\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "8");
+
+        assertTrue(code, code.contains("@N Sample<T>.In this"));
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);
