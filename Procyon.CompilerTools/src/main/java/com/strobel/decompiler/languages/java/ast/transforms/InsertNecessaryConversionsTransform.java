@@ -699,39 +699,49 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         }
 
         if (parent instanceof AssignmentExpression) {
-            final Expression left = ((AssignmentExpression) parent).getLeft();
-
-            if (left == value) {
-                return null;
-            }
-
-            final TypeReference declared = declaredTargetType(left);
-            final ResolveResult result = declared == null ? _resolver.apply(left) : null;
-
-            return result != null ? result.getType() : declared;
+            return assignedTypeOf((AssignmentExpression) parent, value);
         }
 
         if (parent instanceof VariableInitializer) {
-            final AstNode declaration = parent.getParent();
-
-            if (declaration instanceof VariableDeclarationStatement) {
-                return ((VariableDeclarationStatement) declaration).getType().toTypeReference();
-            }
-
-            return declaration instanceof FieldDeclaration
-                   ? ((FieldDeclaration) declaration).getReturnType().toTypeReference()
-                   : null;
+            return initializedTypeOf(parent.getParent());
         }
 
         if (parent instanceof ArrayInitializerExpression) {
-            final ArrayCreationExpression creation = firstOrDefault(ofType(parent.getAncestors(), ArrayCreationExpression.class));
-
-            return creation != null && creation.getAdditionalArraySpecifiers().hasSingleElement()
-                   ? creation.getType().toTypeReference()
-                   : null;
+            return elementTypeOf((ArrayInitializerExpression) parent);
         }
 
         return parent instanceof ReturnStatement || parent instanceof LambdaExpression ? returnTypeOf(value) : null;
+    }
+
+    private TypeReference assignedTypeOf(final AssignmentExpression assignment, final Expression value) {
+        final Expression left = assignment.getLeft();
+
+        if (left == value) {
+            return null;
+        }
+
+        final TypeReference declared = declaredTargetType(left);
+        final ResolveResult result = declared == null ? _resolver.apply(left) : null;
+
+        return result != null ? result.getType() : declared;
+    }
+
+    private static TypeReference initializedTypeOf(final AstNode declaration) {
+        if (declaration instanceof VariableDeclarationStatement) {
+            return ((VariableDeclarationStatement) declaration).getType().toTypeReference();
+        }
+
+        return declaration instanceof FieldDeclaration
+               ? ((FieldDeclaration) declaration).getReturnType().toTypeReference()
+               : null;
+    }
+
+    private static TypeReference elementTypeOf(final ArrayInitializerExpression initializer) {
+        final ArrayCreationExpression creation = firstOrDefault(ofType(initializer.getAncestors(), ArrayCreationExpression.class));
+
+        return creation != null && creation.getAdditionalArraySpecifiers().hasSingleElement()
+               ? creation.getType().toTypeReference()
+               : null;
     }
 
     private static TypeReference returnTypeOf(final Expression value) {
@@ -780,12 +790,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
             return null;
         }
 
-        final Expression target = isCreation ? null : ((InvocationExpression) call).getTarget();
-        final Expression receiver = isCreation ? call
-                                               : target instanceof MemberReferenceExpression
-                                                 ? ((MemberReferenceExpression) target).getTarget()
-                                                 : null;
-
+        final Expression receiver = receiverOf(call);
         final ResolveResult result = receiver != null ? _resolver.apply(receiver) : null;
         final TypeReference owner = result != null ? result.getType() : null;
         final TypeReference declared = method.getParameters().get(index).getParameterType();
@@ -797,6 +802,17 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final MethodReference seen = LambdaToAnonymousClassTransform.asMemberOf(method, owner);
 
         return seen != null ? seen.getParameters().get(index).getParameterType() : declared;
+    }
+
+    /** Returns the expression whose type states the type arguments a called method is seen with, or {@code null}. */
+    private static Expression receiverOf(final Expression call) {
+        if (call instanceof ObjectCreationExpression) {
+            return call;
+        }
+
+        final Expression target = ((InvocationExpression) call).getTarget();
+
+        return target instanceof MemberReferenceExpression ? ((MemberReferenceExpression) target).getTarget() : null;
     }
 
     /** Returns the interface which a lambda or a method reference implements, with its type arguments where known. */
