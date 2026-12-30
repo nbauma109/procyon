@@ -1152,6 +1152,49 @@ public final class ClassFileReader extends MetadataReader {
         return _parser.parseTypeSignature(fallback);
     }
 
+    /**
+     * The number of parameters which the descriptor lists before those of the generic signature: all of those the
+     * signature leaves out, unless the types show that some of them come after.
+     */
+    private static int countLeadingParameters(
+        final List<ParameterDefinition> signatureParameters,
+        final List<ParameterDefinition> descriptorParameters) {
+
+        final int missing = descriptorParameters.size() - signatureParameters.size();
+
+        for (int leading = missing; leading >= 0; leading--) {
+            boolean matches = true;
+
+            for (int i = 0; matches && i < signatureParameters.size(); i++) {
+                matches = isErasureOf(
+                    descriptorParameters.get(leading + i).getParameterType(),
+                    signatureParameters.get(i).getParameterType()
+                );
+            }
+
+            if (matches) {
+                return leading;
+            }
+        }
+
+        return missing;
+    }
+
+    private static boolean isErasureOf(final TypeReference erased, final TypeReference type) {
+        TypeReference element = type;
+
+        while (element.isArray()) {
+            element = element.getElementType();
+        }
+
+        // A type variable may erase to any of its bounds.
+        if (element.isGenericParameter()) {
+            return !erased.getSimpleType().isPrimitive();
+        }
+
+        return erased.getInternalName().equals(type.getInternalName());
+    }
+
     @SuppressWarnings("ConstantConditions")
     private void defineMethods() {
         try (final AutoCloseable ignored = _parser.suppressTypeResolution()) {
@@ -1193,10 +1236,14 @@ public final class ClassFileReader extends MetadataReader {
 
                     final int missingParameters = descriptorParameters.size() - signatureParameters.size();
 
+                    final int leadingParameters = countLeadingParameters(signatureParameters, descriptorParameters);
+
                     for (int i = 0; i < missingParameters; i++) {
-                        final ParameterDefinition parameter = descriptorParameters.get(i);
+                        // The others follow those of the signature, as the variables a local class captures do.
+                        final int index = i < leadingParameters ? i : signatureParameters.size() + i;
+                        final ParameterDefinition parameter = descriptorParameters.get(index);
                         parameter.setFlags(parameter.getFlags() | Flags.SYNTHETIC);
-                        parameters.add(i, parameter);
+                        parameters.add(index, parameter);
                     }
 
                     int slot = 0;

@@ -16,8 +16,12 @@
 
 package com.strobel.decompiler.languages.java.ast;
 
+import com.strobel.assembler.ir.attributes.AttributeNames;
+import com.strobel.assembler.ir.attributes.MethodParametersAttribute;
+import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.FieldReference;
+import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.MethodDefinition;
@@ -105,6 +109,9 @@ public final class LocalClassHelper {
         final Set<Expression> argumentsToRemove = new LinkedHashSet<>();
 
         for (final ObjectCreationExpression instantiation : instantiations) {
+            if (passesEnclosingInstanceToLocalClass(instantiation)) {
+                argumentsToRemove.add(instantiation.getArguments().firstOrNullObject());
+            }
             // javac can omit an unused enclosing-instance field while retaining the mandated constructor parameter.
             // It is not a source-level argument of an anonymous class with a top-level (or static) base type.
             if (instantiation instanceof AnonymousObjectCreationExpression &&
@@ -152,6 +159,83 @@ public final class LocalClassHelper {
                 n.remove();
             }
         }
+    }
+
+    /**
+     * The number of leading parameters of a constructor which the source does not declare: the enclosing instance,
+     * or the name and ordinal of an enum constant.
+     */
+    public static int countHiddenParameters(final MethodDefinition method) {
+        if (!method.isConstructor()) {
+            return 0;
+        }
+
+        final List<ParameterDefinition> parameters = method.getParameters();
+
+        if (SourceAttribute.<MethodParametersAttribute>find(AttributeNames.MethodParameters, method.getSourceAttributes()) != null) {
+            int count = 0;
+
+            while (count < parameters.size() &&
+                   Flags.testAny(parameters.get(count).getFlags(), Flags.SYNTHETIC | Flags.MANDATED)) {
+                ++count;
+            }
+
+            return count;
+        }
+
+        // Without the flags of its parameters, a constructor is known to take them from its class. The flags which the
+        // reader derives from the generic signature are not used: it takes the captured variables, which come last, for
+        // leading parameters.
+        final TypeDefinition type = method.getDeclaringType();
+
+        if (type.isEnum()) {
+            return 2;
+        }
+
+        final boolean inStaticContext = type.isStatic() ||
+                                        type.getDeclaringMethod() instanceof MethodDefinition &&
+                                        ((MethodDefinition) type.getDeclaringMethod()).isStatic();
+
+        if (!inStaticContext && !parameters.isEmpty() && type.getDeclaringType() != null &&
+            parameters.get(0).getParameterType().getInternalName().equals(type.getDeclaringType().getInternalName())) {
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /** javac 18 and later may keep no field for the enclosing instance, which would otherwise remove the argument. */
+    private static boolean passesEnclosingInstanceToLocalClass(final ObjectCreationExpression instantiation) {
+        if (!(instantiation.getArguments().firstOrNullObject() instanceof ThisReferenceExpression)) {
+            return false;
+        }
+
+        final MemberReference member = instantiation.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition constructor = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        return constructor != null && hasEnclosingInstanceParameter(constructor);
+    }
+
+    /** Tells whether the first parameter of a constructor of a local class is the enclosing instance. */
+    public static boolean hasEnclosingInstanceParameter(final MethodDefinition constructor) {
+        final TypeDefinition type = constructor.getDeclaringType();
+
+        if (!constructor.isConstructor() || !type.isLocalClass() || type.isAnonymous() || type.isStatic() ||
+            constructor.getParameters().isEmpty() || type.getDeclaringType() == null) {
+
+            return false;
+        }
+
+        final MethodReference declaringMethod = type.getDeclaringMethod();
+
+        if (declaringMethod instanceof MethodDefinition && ((MethodDefinition) declaringMethod).isStatic()) {
+            return false;
+        }
+
+        return countHiddenParameters(constructor) > 0 &&
+               constructor.getParameters().get(0).getParameterType().getInternalName()
+                          .equals(type.getDeclaringType().getInternalName());
     }
 
     public static void introduceInitializerBlocks(final DecompilerContext context, final AstNode node) {
@@ -329,6 +413,9 @@ public final class LocalClassHelper {
                         }
                         else if (_baseConstructorCalled &&
                                  resolvedField != null &&
+                                 // A declared constructor keeps what it does with its declared parameters.
+                                 (context.getCurrentMethod().getDeclaringType().isAnonymous() ||
+                                  _parametersToRemove.contains(variable.getOriginalParameter())) &&
                                  context.getCurrentMethod().isConstructor() &&
                                  (!context.getCurrentMethod().isSynthetic() ||
                                   context.getCurrentMethod().getDeclaringType().isAnonymous() ||
