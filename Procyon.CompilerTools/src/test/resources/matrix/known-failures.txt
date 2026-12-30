@@ -2,3 +2,25 @@
 #   case  compilers  debug  check  # reason
 # Compilers and debug options are comma separated, and * stands for anything.
 # The checks are decompile, compile, behaviour and pretty.
+# A range such as ecj-8..25 stands for every release between its ends.
+
+EnumSwitches ecj-8..25 -g,-g:none compile # ECJ enum constructors keep the name and ordinal parameters, so a constant with a body finds no constructor
+ExistingResources javac-release-9..25,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-9..25 -g,-g:none compile # try (existingVariable) is decompiled to code which reads an unassigned variable, or which ECJ cannot parse
+InnerClasses ecj-8..10 -g,-g:none compile # ECJ accessor methods are written as static methods of an inner class
+Lambdas javac-release-8..25,javac-jdk-8,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-8..25 -g:none compile # without debug information the parameters of lambdas are typed Object
+MethodReferences javac-release-8..25,javac-jdk-8,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-8..25 -g:none compile # without debug information a method reference is cast to Function<T, Integer> with an undeclared T
+PatternInstanceof ecj-16..25 -g behaviour # a method with instanceof patterns compiled by ECJ cannot be decompiled
+PatternSwitches ecj-21..25 -g,-g:none compile # pattern switches of ECJ are left as invokedynamic
+PrettyClasses javac-release-9..25,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-8..25 -g pretty # String.valueOf calls of the string concatenation are kept; ECJ also shows its accessor methods
+PrettyRecords ecj-21..25 -g,-g:none behaviour # a pattern switch of ECJ cannot be decompiled
+PrettyRecords javac-release-21..25 -g,-g:none compile # a switch with a guard and a record pattern is left as an invokedynamic helper
+PrettyRecords javac-jdk-21 -g pretty # a switch with a guard and a record pattern is not recovered as written
+PrettyResourcesAndLambdas ecj-8 -g pretty # String.valueOf calls of the string concatenation are kept
+PrettySwitches javac-release-8..25,javac-jdk-21,ecj-8..25 -g pretty # switches on enums show ordinal() since javac 21, and ECJ enums show their constructor arguments
+RecordPatterns ecj-21..25 -g,-g:none behaviour # a method with record patterns compiled by ECJ cannot be decompiled
+RecordPatterns javac-release-21..25,javac-jdk-21 -g,-g:none compile # record patterns are decompiled to labels and jumps
+Records javac-release-16..25,javac-jdk-17,javac-jdk-21,ecj-16..25 -g:none decompile # StackOverflowError on a record without debug information
+StringSwitches ecj-8..25 -g,-g:none behaviour # a string switch of ECJ with fall through runs other cases after decompilation
+SwitchExpressions ecj-14..25 -g,-g:none behaviour # a string switch expression of ECJ loses its default, which should throw
+TryWithResources javac-release-9..25,javac-jdk-11,javac-jdk-17,javac-jdk-21 -g,-g:none behaviour # nested try-with-resources close resources more than once
+TryWithResources javac-release-8,ecj-8..25 -g,-g:none compile # try-with-resources is not recovered: unreachable statements, or code which ECJ rejects

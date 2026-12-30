@@ -7,13 +7,17 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * The defects which are known, listed in {@code /matrix/known-failures.txt}. Each line holds a case,
- * the compilers, the debug options and the check which fails, then {@code #} and the reason.
+ * the compilers, the debug options and the check which fails, then {@code #} and the reason. A range
+ * such as {@code ecj-8..25} stands for every release between its ends.
  */
 final class KnownFailures {
+    private static final Pattern RANGE = Pattern.compile("(.*-)(\\d+)\\.\\.(\\d+)");
+
     static final class Entry {
         final String testCase;
         private final Pattern compilers;
@@ -41,13 +45,31 @@ final class KnownFailures {
             final StringBuilder pattern = new StringBuilder();
 
             for (final String glob : list.split(",")) {
-                if (pattern.length() > 0) {
-                    pattern.append('|');
+                for (final String name : expand(glob)) {
+                    if (pattern.length() > 0) {
+                        pattern.append('|');
+                    }
+                    pattern.append(Pattern.quote(name).replace("*", "\\E.*\\Q"));
                 }
-                pattern.append(Pattern.quote(glob).replace("*", "\\E.*\\Q"));
             }
 
             return Pattern.compile(pattern.toString());
+        }
+
+        private static List<String> expand(final String glob) {
+            final Matcher range = RANGE.matcher(glob);
+            final List<String> names = new ArrayList<>();
+
+            if (range.matches()) {
+                for (int release = Integer.parseInt(range.group(2)); release <= Integer.parseInt(range.group(3)); release++) {
+                    names.add(range.group(1) + release);
+                }
+            }
+            else {
+                names.add(glob);
+            }
+
+            return names;
         }
 
         boolean covers(final String name, final String compiler, final String debugOption) {
