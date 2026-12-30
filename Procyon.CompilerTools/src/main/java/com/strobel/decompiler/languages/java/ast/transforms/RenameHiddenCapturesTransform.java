@@ -37,14 +37,23 @@ public class RenameHiddenCapturesTransform extends ContextTrackingVisitor<Void> 
         final Variable variable = node.getUserData(Keys.VARIABLE);
 
         // What names a member is not a variable at all.
-        if (variable != null && node.getUserData(Keys.MEMBER_REFERENCE) == null && isHiddenCapture(node, variable)) {
-            rename(node, variable, RenameShadowedCatchVariablesTransform.unusedNameLike(node, node.getIdentifier()));
+        if (variable != null && node.getUserData(Keys.MEMBER_REFERENCE) == null) {
+            final AstNode scope = scopeOfHiddenCapture(node, variable);
+
+            if (scope != null) {
+                rename(scope, variable, RenameShadowedCatchVariablesTransform.unusedNameLike(node, node.getIdentifier()));
+            }
         }
 
         return null;
     }
 
-    private static boolean isHiddenCapture(final IdentifierExpression reference, final Variable variable) {
+    /**
+     * The node around a local class which declares a variable that the class hides from the reference, or
+     * {@code null}.  Only that node is renamed in: the synthetic method of a lambda, which is still in the tree,
+     * shares its parameter with the lambda expression.
+     */
+    private static AstNode scopeOfHiddenCapture(final IdentifierExpression reference, final Variable variable) {
         final String name = reference.getIdentifier();
 
         boolean hidden = false;
@@ -61,26 +70,24 @@ public class RenameHiddenCapturesTransform extends ContextTrackingVisitor<Void> 
                 hidden |= hasField((TypeDeclaration) node, type, name);
 
                 if (hidden && type != null && (type.isLocalClass() || type.isAnonymous())) {
-                    return !declares(node, variable) && isDeclaredAround(node, variable);
+                    // Not every declaration tells which variable it declares, so not finding one within the class
+                    // does not make a variable a captured one.
+                    return declares(node, variable) ? null : declaringAncestor(node, variable);
                 }
             }
         }
 
-        return false;
+        return null;
     }
 
-    /**
-     * Tells whether the declaration of the variable is found around the class.  Not every declaration tells which
-     * variable it declares, so not finding one within the class does not make a variable a captured one.
-     */
-    private static boolean isDeclaredAround(final AstNode declaration, final Variable variable) {
+    private static AstNode declaringAncestor(final AstNode declaration, final Variable variable) {
         for (AstNode node = declaration.getParent(); node != null; node = node.getParent()) {
             if (declares(node, variable)) {
-                return true;
+                return node;
             }
         }
 
-        return false;
+        return null;
     }
 
     private static boolean declaresName(final AstNode member, final String name, final Variable variable) {
@@ -147,14 +154,8 @@ public class RenameHiddenCapturesTransform extends ContextTrackingVisitor<Void> 
         return inheritsField(type, name);
     }
 
-    private static void rename(final AstNode reference, final Variable variable, final String renamed) {
-        AstNode root = reference;
-
-        while (root.getParent() != null) {
-            root = root.getParent();
-        }
-
-        for (final AstNode node : root.getDescendantsAndSelf()) {
+    private static void rename(final AstNode scope, final Variable variable, final String renamed) {
+        for (final AstNode node : scope.getDescendantsAndSelf()) {
             if (node instanceof IdentifierExpression) {
                 if (node.getUserData(Keys.MEMBER_REFERENCE) == null && isSame(node.getUserData(Keys.VARIABLE), variable)) {
                     ((IdentifierExpression) node).setIdentifier(renamed);
@@ -164,8 +165,6 @@ public class RenameHiddenCapturesTransform extends ContextTrackingVisitor<Void> 
                 setDeclaredName(node, renamed);
             }
         }
-
-        variable.setName(renamed);
     }
 
     private static boolean isSame(final Variable first, final Variable second) {
