@@ -16,6 +16,9 @@
 
 package com.strobel.decompiler.ast;
 
+import com.strobel.assembler.metadata.annotations.TypeAnnotation;
+import com.strobel.assembler.ir.attributes.TypeAnnotationsAttribute;
+import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.flowanalysis.ControlFlowEdge;
 import com.strobel.assembler.flowanalysis.ControlFlowGraph;
@@ -2642,6 +2645,40 @@ public final class AstBuilder {
         }
     }
 
+    /** Whether the type annotations of a local variable cover an instruction which accesses one of a slot. */
+    private static boolean isTypeAnnotated(final MethodDefinition method, final int slot, final VariableInfo variable) {
+        for (final SourceAttribute attribute : method.getSourceAttributes()) {
+            if (!(attribute instanceof TypeAnnotationsAttribute)) {
+                continue;
+            }
+
+            for (final TypeAnnotation annotation : ((TypeAnnotationsAttribute) attribute).getAnnotations()) {
+                if (accesses(annotation, slot, variable.definitions, method) ||
+                    accesses(annotation, slot, variable.references, method)) {
+
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean accesses(
+        final TypeAnnotation annotation,
+        final int slot,
+        final List<ByteCode> byteCodes,
+        final MethodDefinition method) {
+
+        for (final ByteCode byteCode : byteCodes) {
+            if (annotation.isLocalAccess(slot, byteCode.offset, method.getBody().getInstructions())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static final class VariableInfo {
         final int slot;
         final Variable variable;
@@ -3033,6 +3070,8 @@ public final class AstBuilder {
             // Set bytecode operands.
             //
             for (final VariableInfo newVariable : newVariables) {
+                newVariable.variable.setTypeAnnotated(isTypeAnnotated(method, slot, newVariable));
+
                 if (newVariable.variable.getType() == BuiltinTypes.Null) {
                     newVariable.variable.setType(BuiltinTypes.Null);
                 }

@@ -421,6 +421,11 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
             nameToken.remove();
             io.setModifiers(v.getModifiers());
 
+            // The annotations of the pattern variable are on the type which it was declared with.
+            if (v.getType().hasTypeAnnotations() && !io.getType().hasTypeAnnotations()) {
+                io.setType(v.getType().clone());
+            }
+
             final Variable variable = vi.getUserData(Keys.VARIABLE);
 
             if (variable != null) {

@@ -19,6 +19,7 @@ package com.strobel.decompiler.languages.java.ast;
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
+import com.strobel.assembler.metadata.annotations.TypeAnnotation;
 import com.strobel.core.ExceptionUtilities;
 import com.strobel.core.Predicates;
 import com.strobel.core.StringUtilities;
@@ -56,7 +57,8 @@ import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.v
 import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorOf;
 import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorsOf;
 
-public class AstMethodBodyBuilder {
+public class AstMethodBodyBuilder {
+
     /** Tells whether the arguments being adjusted are those of a creation, not of {@code this} or {@code super}. */
     private boolean _adjustingCreation;
     private final AstBuilder _astBuilder;
@@ -70,6 +72,7 @@ public class AstMethodBodyBuilder {
     private final Set<Variable> _widenedVariables = new HashSet<>();
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
+    private final CodeTypeAnnotations _typeAnnotations;
 
     private static final INode LAMBDA_BODY_PATTERN;
     private static final INode EMPTY_LAMBDA_BODY_PATTERN;
@@ -207,6 +210,7 @@ public class AstMethodBodyBuilder {
     private AstMethodBodyBuilder(final AstBuilder astBuilder, final MethodDefinition method, final DecompilerContext context) {
         _astBuilder = astBuilder;
         _method = method;
+        _typeAnnotations = new CodeTypeAnnotations(astBuilder, method);
         _context = context;
         _parser = new MetadataParser(method.getDeclaringType());
         _receiverSpecialization = new ReceiverSpecialization(
@@ -514,6 +518,8 @@ public class AstMethodBodyBuilder {
             final VariableDeclarationStatement declaration = new VariableDeclarationStatement(type, v.getName(), Expression.MYSTERY_OFFSET);
 
             declaration.putUserData(Keys.VARIABLE, v);
+            _typeAnnotations.annotateVariable(type, v);
+
             statements.insertBefore(insertionPoint, declaration);
         }
 
@@ -752,7 +758,11 @@ public class AstMethodBodyBuilder {
     }
 
     private AstNode transformExpression(final com.strobel.decompiler.ast.Expression e, final boolean isTopLevel) {
-        return transformByteCode(e, isTopLevel);
+        final List<TypeAnnotation> claimed = _typeAnnotations.claimOperandStart(e);
+        final AstNode node = transformByteCode(e, isTopLevel);
+
+        _typeAnnotations.annotate(node, e, claimed);
+        return node;
     }
 
     @SuppressWarnings("ConstantConditions")
@@ -1134,7 +1144,11 @@ public class AstMethodBodyBuilder {
 
                 referToCapturedVariables(lambda, byteCode.getArguments());
 
+                final MethodDefinition enclosingMethod = _typeAnnotations.enter(lambda.getBodyMethod());
+
                 final BlockStatement body = transformBlock(lambda.getBody());
+
+                _typeAnnotations.leave(enclosingMethod);
 
                 lambdaExpression.setBody(body);
                 lambdaExpression.putUserData(Keys.TYPE_REFERENCE, byteCode.getInferredType());
@@ -1222,6 +1236,7 @@ public class AstMethodBodyBuilder {
                 name.putUserData(Keys.VARIABLE, variableOperand);
 
                 markLocalLoad(name);
+                _typeAnnotations.collect(variableOperand, byteCode.getOffset());
 
                 return name;
             }
@@ -1234,6 +1249,7 @@ public class AstMethodBodyBuilder {
                         variableOperand.getName());
                 name.putUserData(Keys.VARIABLE, variableOperand);
                 widenVariable(variableOperand, arg1);
+                _typeAnnotations.collect(variableOperand, byteCode.getOffset());
                 return new AssignmentExpression(name, eraseConsumedResult(arg1));
             }
 

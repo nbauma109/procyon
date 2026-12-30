@@ -40,6 +40,54 @@ final class TypeAnnotationApplier {
         _builder = builder;
     }
 
+    void annotate(final AstType type, final TypeAnnotation annotation) {
+        apply(type, annotation, 0);
+    }
+
+    /**
+     * Follows the type path of an annotation of an array creation: the dimensions which have a length come first, the
+     * others are written after them.
+     */
+    void annotate(final ArrayCreationExpression creation, final TypeAnnotation annotation) {
+        final List<Expression> dimensions = toList(creation.getDimensions());
+        final List<ArraySpecifier> specifiers = toList(creation.getAdditionalArraySpecifiers());
+        final int rank = dimensions.size() + specifiers.size();
+
+        int depth = 0;
+
+        while (depth < rank &&
+               depth < annotation.getPathLength() &&
+               annotation.getPathKind(depth) == TypeAnnotation.ARRAY_PATH) {
+            ++depth;
+        }
+
+        if (depth == rank) {
+            apply(creation.getType(), annotation, depth);
+        }
+        else if (depth == annotation.getPathLength()) {
+            final Annotation node = _builder.createAnnotation(annotation.getAnnotation());
+
+            if (depth < dimensions.size()) {
+                creation.dimensionSpecifier(depth).addChild(node, Roles.ANNOTATION);
+            }
+            else {
+                specifiers.get(depth - dimensions.size()).addChild(node, Roles.ANNOTATION);
+            }
+        }
+    }
+
+    static List<TypeAnnotation> codeAnnotations(final MethodDefinition method) {
+        final List<TypeAnnotation> annotations = new ArrayList<>();
+
+        for (final TypeAnnotation annotation : typeAnnotations(method.getSourceAttributes())) {
+            if (annotation.getTargetType() >= TypeAnnotation.LOCAL_VARIABLE) {
+                annotations.add(annotation);
+            }
+        }
+
+        return annotations;
+    }
+
     void annotateField(final FieldDeclaration declaration, final List<SourceAttribute> attributes) {
         for (final TypeAnnotation annotation : typeAnnotations(attributes)) {
             if (annotation.getTargetType() == TypeAnnotation.FIELD) {

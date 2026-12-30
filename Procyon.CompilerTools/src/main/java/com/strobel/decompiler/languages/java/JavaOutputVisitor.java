@@ -38,6 +38,7 @@ import com.strobel.decompiler.languages.java.ast.WildcardType;
 import com.strobel.decompiler.languages.java.utilities.TypeUtilities;
 import com.strobel.decompiler.patterns.*;
 
+import java.util.Iterator;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -3125,6 +3126,8 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         // noinspection RedundantIfStatement
         if (node.getDimensions().isEmpty() &&
             node.getType() != null &&
+            !hasAnnotatedDimensions(node) &&
+            !node.getType().hasTypeAnnotations() &&
             !isInitializerOfGenericArray(node) &&
             (node.getParent() instanceof ArrayInitializerExpression ||
              node.getParent() instanceof VariableInitializer)) {
@@ -3136,7 +3139,17 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writeKeyword(ArrayCreationExpression.NEW_KEYWORD_ROLE);
             node.getType().acceptVisitor(this, ignored);
 
+            final Iterator<ArraySpecifier> dimensionSpecifiers = node.getDimensionSpecifiers().iterator();
+
             for (final Expression dimension : node.getDimensions()) {
+                if (dimensionSpecifiers.hasNext()) {
+                    final ArraySpecifier specifier = dimensionSpecifiers.next();
+
+                    startNode(specifier);
+                    writeArraySpecifierAnnotations(specifier);
+                    endNode(specifier);
+                }
+
                 writeBracketed(dimension);
             }
 
@@ -3152,6 +3165,16 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         node.getInitializer().acceptVisitor(this, ignored);
         endNode(node);
         return null;
+    }
+
+    private static boolean hasAnnotatedDimensions(final ArrayCreationExpression node) {
+        for (final ArraySpecifier specifier : node.getAdditionalArraySpecifiers()) {
+            if (!specifier.getChildrenByRole(Roles.ANNOTATION).isEmpty()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Tells whether the creation initializes a variable whose array type has type arguments, as the shorthand of the initializer would then create a generic array, which is not allowed. */

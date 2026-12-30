@@ -36,6 +36,17 @@ public abstract class AstType extends AstNode {
         return NodeType.TYPE_REFERENCE;
     }
 
+    /** Whether this type, or one which it is made of, has annotations. */
+    public final boolean hasTypeAnnotations() {
+        for (final AstNode node : getDescendantsAndSelf()) {
+            if (node instanceof Annotation) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public TypeReference toTypeReference() {
         return getUserData(Keys.TYPE_REFERENCE);
     }

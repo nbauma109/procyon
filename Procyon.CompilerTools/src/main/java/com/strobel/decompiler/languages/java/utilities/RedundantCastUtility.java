@@ -82,6 +82,7 @@ public final class RedundantCastUtility {
         }
 
         if (operand.isNull() ||
+            castExpression.getType().hasTypeAnnotations() ||
             castExpression.getUserData(Keys.RESULT_CAST) != null ||
             castExpression.getUserData(Keys.SELECTS_OVERLOAD) != null ||
             castExpression.getUserData(Keys.DISAMBIGUATES_CALL) != null ||

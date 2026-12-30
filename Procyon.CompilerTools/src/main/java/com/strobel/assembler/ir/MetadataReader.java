@@ -385,6 +385,8 @@ public abstract class MetadataReader {
 
         int index = 0;
         int boundIndex = 0;
+        int offset = -1;
+        int[] localRanges = new int[0];
 
         switch (targetType) {
             case TypeAnnotation.CLASS_TYPE_PARAMETER:
@@ -409,22 +411,30 @@ public abstract class MetadataReader {
             case TypeAnnotation.METHOD_RECEIVER:
                 break;
 
-            // The targets within code are skipped over: their positions are not kept.
-            case 0x40:
-            case 0x41:
-                skip(buffer, buffer.readUnsignedShort() * 6);
+            case TypeAnnotation.LOCAL_VARIABLE:
+            case TypeAnnotation.RESOURCE_VARIABLE:
+                localRanges = new int[buffer.readUnsignedShort() * 3];
+
+                for (int i = 0; i < localRanges.length; i++) {
+                    localRanges[i] = buffer.readUnsignedShort();
+                }
                 break;
 
-            case 0x42:
-            case 0x43:
-            case 0x44:
-            case 0x45:
-            case 0x46:
-                skip(buffer, 2);
+            case TypeAnnotation.EXCEPTION_PARAMETER:
+                index = buffer.readUnsignedShort();
                 break;
 
+            case TypeAnnotation.INSTANCEOF:
+            case TypeAnnotation.NEW:
+            case TypeAnnotation.CONSTRUCTOR_REFERENCE:
+            case TypeAnnotation.METHOD_REFERENCE:
+                offset = buffer.readUnsignedShort();
+                break;
+
+            // Casts and the explicit type arguments of invocations and method references.
             default:
-                skip(buffer, 3);
+                offset = buffer.readUnsignedShort();
+                index = buffer.readUnsignedByte();
                 break;
         }
 
@@ -432,11 +442,7 @@ public abstract class MetadataReader {
 
         buffer.read(path, 0, path.length);
 
-        return new TypeAnnotation(targetType, index, boundIndex, path, AnnotationReader.read(scope, buffer));
-    }
-
-    private static void skip(final Buffer buffer, final int length) {
-        buffer.position(buffer.position() + length);
+        return new TypeAnnotation(targetType, index, boundIndex, path, AnnotationReader.read(scope, buffer), offset, localRanges);
     }
 
     protected void inflateAttributes(final SourceAttribute[] attributes) {

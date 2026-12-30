@@ -26,6 +26,7 @@ public final class Variable {
     private String _name;
     private boolean _isGenerated;
     private boolean _isLambdaParameter;
+    private boolean _isTypeAnnotated;
     private TypeReference _type;
     private VariableDefinition _originalVariable;
     private ParameterDefinition _originalParameter;
@@ -95,6 +96,15 @@ public final class Variable {
 
     public final void setOriginalParameter(final ParameterDefinition originalParameter) {
         _originalParameter = originalParameter;
+    }
+
+    /** Whether the declaration of the variable has type annotations, so that it must not be inlined away. */
+    public final boolean isTypeAnnotated() {
+        return _isTypeAnnotated;
+    }
+
+    public final void setTypeAnnotated(final boolean typeAnnotated) {
+        _isTypeAnnotated = typeAnnotated;
     }
 
     public final boolean isLambdaParameter() {
