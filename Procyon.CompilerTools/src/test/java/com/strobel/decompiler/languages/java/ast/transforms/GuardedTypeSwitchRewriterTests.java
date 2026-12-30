@@ -51,6 +51,23 @@ public class GuardedTypeSwitchRewriterTests {
             ((BlockStatement) loop.getEmbeddedStatement()).getStatements().add(statement);
         }
 
+        /** Declares the variables ahead of the loop, as they are when its jumps reach enclosing loops. */
+        void hoist() {
+            restart.remove();
+            block.getStatements().insertBefore(labeled, new VariableDeclarationStatement(type(), "s", Expression.NULL));
+            block.getStatements().insertBefore(labeled, new VariableDeclarationStatement(type(), "r", Expression.NULL));
+            block.getStatements().insertBefore(labeled, new ExpressionStatement(
+                new AssignmentExpression(identifier("r"), new PrimitiveExpression(0))));
+            first.getStatements().firstOrNullObject().replaceWith(new ExpressionStatement(
+                new AssignmentExpression(identifier("s"), new CastExpression(type(), identifier("value")))));
+        }
+
+        void hoistSelector() {
+            block.getStatements().insertBefore(restart, new VariableDeclarationStatement(type(), "value", Expression.NULL));
+            block.getStatements().insertBefore(labeled, new ExpressionStatement(
+                new AssignmentExpression(identifier("value"), identifier("source"))));
+        }
+
         boolean rewrite() {
             final DecompilerContext context = new DecompilerContext();
             context.setCurrentType(STRING.resolve());
@@ -110,6 +127,8 @@ public class GuardedTypeSwitchRewriterTests {
             f -> f.add(new ExpressionStatement(identifier("work"))),
             f -> f.addToLoop(new BreakStatement(0, null)),
             f -> f.first.getStatements().lastOrNullObject().replaceWith(new ReturnStatement(identifier("s"))),
+            f -> f.first.getStatements().lastOrNullObject().replaceWith(new BreakStatement(0, "elsewhere")),
+            f -> f.first.getStatements().lastOrNullObject().replaceWith(new ContinueStatement(0, "elsewhere")),
             f -> f.first.getStatements().firstOrNullObject().remove()
         };
         for (int i = 0; i < changes.length; ++i) {
@@ -133,6 +152,74 @@ public class GuardedTypeSwitchRewriterTests {
         fixture.fallback.remove();
         assertTrue(fixture.rewrite());
         assertEquals(2, fixture.statement.getSwitchSections().size());
+    }
+
+    @Test
+    public void movesBindingsDeclaredFurtherOutIntoTheirLabels() {
+        final Fixture fixture = new Fixture();
+        fixture.hoist();
+        assertTrue(fixture.rewrite());
+        assertEquals(1, fixture.block.getStatements().size());
+        assertEquals("s", fixture.first.getCaseLabels().firstOrNullObject().getPattern().getName());
+    }
+
+    @Test
+    public void declaresAHoistedSelectorWhereItIsAssigned() {
+        final Fixture fixture = new Fixture();
+        fixture.hoistSelector();
+        assertTrue(fixture.rewrite());
+        assertEquals(2, fixture.block.getStatements().size());
+        final VariableDeclarationStatement selector = (VariableDeclarationStatement) fixture.block.getStatements().firstOrNullObject();
+        assertEquals("value", selector.getVariables().firstOrNullObject().getName());
+        assertFalse(selector.getVariables().firstOrNullObject().getInitializer().isNull());
+    }
+
+    @Test
+    public void leavesAloneAGuardOverASelectorWhichCannotBeDeclaredThere() {
+        final Fixture reused = new Fixture();
+        reused.hoistSelector();
+        reused.block.getStatements().add(new ExpressionStatement(identifier("value")));
+        reused.guard.setCondition(identifier("value"));
+        assertFalse(reused.rewrite());
+
+        // Without a guard which names it, the selector may stay where it is.
+        final Fixture unnamed = new Fixture();
+        unnamed.hoistSelector();
+        unnamed.block.getStatements().add(new ExpressionStatement(identifier("value")));
+        assertTrue(unnamed.rewrite());
+    }
+
+    @Test
+    public void leavesHoistedVariablesWhichCannotMoveAlone() {
+        final Change[] changes = {
+            f -> f.block.getStatements().add(new ExpressionStatement(identifier("s"))),
+            f -> f.block.getStatements().add(new ExpressionStatement(identifier("r"))),
+            f -> declaration(f, "s").remove(),
+            f -> declaration(f, "r").remove(),
+            f -> declaration(f, "s").getVariables().firstOrNullObject().setInitializer(identifier("x")),
+            f -> ((ExpressionStatement) f.labeled.getPreviousSibling()).setExpression(
+                new AssignmentExpression(identifier("r"), new PrimitiveExpression(1))),
+            f -> f.first.getStatements().firstOrNullObject().replaceWith(
+                new ExpressionStatement(new AssignmentExpression(identifier("s"), identifier("value")))),
+            f -> f.first.getStatements().firstOrNullObject().replaceWith(new ExpressionStatement(
+                new AssignmentExpression(identifier("s"), AssignmentOperatorType.ADD, new CastExpression(type(), identifier("value")))))
+        };
+        for (int i = 0; i < changes.length; ++i) {
+            final Fixture fixture = new Fixture();
+            fixture.hoist();
+            changes[i].apply(fixture);
+            assertFalse("change " + i, fixture.rewrite());
+        }
+    }
+
+    private static VariableDeclarationStatement declaration(final Fixture fixture, final String name) {
+        for (final Statement statement : fixture.block.getStatements()) {
+            if (statement instanceof VariableDeclarationStatement &&
+                name.equals(((VariableDeclarationStatement) statement).getVariables().firstOrNullObject().getName())) {
+                return (VariableDeclarationStatement) statement;
+            }
+        }
+        throw new AssertionError(name);
     }
 
     @Test
@@ -188,7 +275,6 @@ public class GuardedTypeSwitchRewriterTests {
                 new ExpressionStatement(new AssignmentExpression(identifier("r"), new PrimitiveExpression(1))),
                 new ContinueStatement(0, "elsewhere"))),
             f -> f.first.getStatements().lastOrNullObject().remove(),
-            f -> f.first.getStatements().lastOrNullObject().replaceWith(new BreakStatement(0, "elsewhere")),
             f -> f.first.getStatements().lastOrNullObject().replaceWith(new BreakStatement(0, null)),
             f -> f.add(new ContinueStatement(0)),
             f -> f.add(new ContinueStatement(0, "out")),

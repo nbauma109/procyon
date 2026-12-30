@@ -24,13 +24,16 @@ import static com.strobel.core.CollectionUtilities.toList;
  *             if (!guard) { restart = 1; continue; }
  *             ...
  * </pre>
+ * Jumps to enclosing loops make the variables be declared further out; they are then only assigned here.
  * Anything which does not have exactly this shape is left unchanged.
  */
 final class GuardedTypeSwitchRewriter {
     private static final class Section {
         SwitchSection node;
         Integer index;
-        VariableDeclarationStatement binding;
+        /** The statement which gives the binding its value, and the one which declares it. */
+        Statement binding;
+        VariableDeclarationStatement declaration;
         IfElseStatement guard;
         final List<BreakStatement> loopBreaks = new ArrayList<>();
     }
@@ -47,6 +50,11 @@ final class GuardedTypeSwitchRewriter {
     private Section _fallback;
     private boolean _hasNull;
     private int _expected;
+    /** Set when the restart index is declared apart from the statement which sets it to zero. */
+    private Statement _restartAssignment;
+    /** Set when the selector can be declared where it is assigned, rather than further out. */
+    private VariableDeclarationStatement _selectorDeclaration;
+    private Statement _selectorAssignment;
 
     GuardedTypeSwitchRewriter(final DecompilerContext context, final WhileStatement loop) {
         _context = context;
@@ -56,7 +64,8 @@ final class GuardedTypeSwitchRewriter {
     void rewrite() {
         if (matchLoop()) {
             final VariableDeclarationStatement restart = restartDeclaration();
-            if (restart != null && matchSections() && restartIsOnlyUsedByGuards(restart)) {
+            if (restart != null && matchSections() && restartIsOnlyUsedByGuards(restart) && hoistedBindingsAreLocal() &&
+                matchSelector()) {
                 apply(restart);
             }
         }
@@ -106,17 +115,116 @@ final class GuardedTypeSwitchRewriter {
 
     private VariableDeclarationStatement restartDeclaration() {
         for (AstNode node = _outer.getPreviousSibling(); node != null; node = node.getPreviousSibling()) {
-            if (node instanceof VariableDeclarationStatement) {
+            if (node instanceof VariableDeclarationStatement && declares((VariableDeclarationStatement) node, restartName())) {
                 final VariableDeclarationStatement declaration = (VariableDeclarationStatement) node;
-                final VariableInitializer variable = declaration.getVariables().firstOrNullObject();
-                if (declaration.getVariables().size() == 1 && restartName().equals(variable.getName())) {
-                    final Expression value = variable.getInitializer();
-                    return value instanceof PrimitiveExpression &&
-                           Integer.valueOf(0).equals(((PrimitiveExpression) value).getValue()) ? declaration : null;
+                return isZero(declaration.getVariables().firstOrNullObject().getInitializer()) ? declaration : null;
+            }
+            final AssignmentExpression assignment = assignmentTo(node, restartName());
+            if (assignment != null) {
+                _restartAssignment = (Statement) node;
+                return isZero(assignment.getRight()) ? hoistedDeclaration(node, restartName()) : null;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isZero(final Expression value) {
+        return value instanceof PrimitiveExpression && Integer.valueOf(0).equals(((PrimitiveExpression) value).getValue());
+    }
+
+    private static boolean declares(final VariableDeclarationStatement declaration, final String name) {
+        return declaration.getVariables().size() == 1 && name.equals(declaration.getVariables().firstOrNullObject().getName());
+    }
+
+    /** Returns the plain assignment which the statement consists of, if it is one. */
+    private static AssignmentExpression assignmentIn(final AstNode statement) {
+        if (!(statement instanceof ExpressionStatement) ||
+            !(((ExpressionStatement) statement).getExpression() instanceof AssignmentExpression)) {
+            return null;
+        }
+        final AssignmentExpression assignment = (AssignmentExpression) ((ExpressionStatement) statement).getExpression();
+        return assignment.getOperator() == AssignmentOperatorType.ASSIGN ? assignment : null;
+    }
+
+    private static AssignmentExpression assignmentTo(final AstNode statement, final String name) {
+        final AssignmentExpression assignment = assignmentIn(statement);
+        return assignment != null && isNamed(assignment.getLeft(), name) ? assignment : null;
+    }
+
+    private static boolean isNamed(final AstNode node, final String name) {
+        return node instanceof IdentifierExpression && name.equals(((IdentifierExpression) node).getIdentifier());
+    }
+
+    /** Finds the declaration without a value, ahead of the statement or of a statement which contains it. */
+    private static VariableDeclarationStatement hoistedDeclaration(final AstNode use, final String name) {
+        for (AstNode node = use; node != null; node = node.getParent()) {
+            for (AstNode previous = node.getPreviousSibling(); previous != null; previous = previous.getPreviousSibling()) {
+                if (previous instanceof VariableDeclarationStatement && declares((VariableDeclarationStatement) previous, name)) {
+                    final VariableDeclarationStatement declaration = (VariableDeclarationStatement) previous;
+                    return declaration.getVariables().firstOrNullObject().getInitializer().isNull() ? declaration : null;
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * A guard may only name effectively final variables, which a selector declared outside a loop is not.  Its
+     * declaration moves to the assignment ahead of the switch, unless it has other uses.
+     */
+    private boolean matchSelector() {
+        final Expression selector = _labels.call().getArguments().firstOrNullObject();
+
+        if (!(selector instanceof IdentifierExpression)) {
+            return true;
+        }
+
+        final String name = ((IdentifierExpression) selector).getIdentifier();
+        final VariableDeclarationStatement declaration = hoistedDeclaration(_outer, name);
+
+        if (declaration == null) {
+            return true;
+        }
+
+        AstNode previous = _outer.getPreviousSibling();
+
+        if (previous != null && previous == _restartAssignment) {
+            previous = previous.getPreviousSibling();
+        }
+
+        final AssignmentExpression assignment = assignmentTo(previous, name);
+
+        if (assignment != null && isOnlyUsedBySwitch(declaration, name, assignment)) {
+            _selectorDeclaration = declaration;
+            _selectorAssignment = (Statement) previous;
+            return true;
+        }
+
+        return !isNamedByGuard(name);
+    }
+
+    private boolean isOnlyUsedBySwitch(final VariableDeclarationStatement declaration, final String name,
+                                       final AssignmentExpression assignment) {
+        for (final AstNode node : declaration.getParent().getDescendantsAndSelf()) {
+            if (isNamed(node, name) && node != assignment.getLeft() && !_switch.isAncestorOf(node)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isNamedByGuard(final String name) {
+        for (final Section section : _sections) {
+            if (section.guard == null) {
+                continue;
+            }
+            for (final AstNode node : section.guard.getCondition().getDescendantsAndSelf()) {
+                if (isNamed(node, name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean matchSections() {
@@ -199,8 +307,8 @@ final class GuardedTypeSwitchRewriter {
     private int matchBindingAndGuard(final Section section, final TypeReference type, final List<Statement> body) {
         int start = 0;
 
-        if (!body.isEmpty() && isBinding(body.get(0), type)) {
-            section.binding = (VariableDeclarationStatement) body.get(start++);
+        if (!body.isEmpty() && matchBinding(section, type, body.get(0))) {
+            ++start;
         }
 
         if (start < body.size() && isGuard(body.get(start), section.index + 1)) {
@@ -212,7 +320,25 @@ final class GuardedTypeSwitchRewriter {
 
     private boolean leavesSwitch(final Statement last) {
         return last instanceof ReturnStatement || last instanceof ThrowStatement ||
-               last instanceof BreakStatement && targetsLoop((BreakStatement) last, _trailingBreak);
+               last instanceof BreakStatement && targetsLoop((BreakStatement) last, _trailingBreak) ||
+               leavesEnclosingStatement(last);
+    }
+
+    // A jump to a label further out means the same without the loop.
+    private boolean leavesEnclosingStatement(final Statement last) {
+        final String target;
+
+        if (last instanceof BreakStatement) {
+            target = ((BreakStatement) last).getLabel();
+        }
+        else if (last instanceof ContinueStatement) {
+            target = ((ContinueStatement) last).getLabel();
+        }
+        else {
+            return false;
+        }
+
+        return !StringUtilities.isNullOrEmpty(target) && !target.equals(_label);
     }
 
     /** Rejects jumps which would mean something else without the loop, and collects the breaks out of it. */
@@ -264,20 +390,69 @@ final class GuardedTypeSwitchRewriter {
         return false;
     }
 
-    private boolean isBinding(final Statement statement, final TypeReference expected) {
-        if (!(statement instanceof VariableDeclarationStatement)) {
+    /** Accepts {@code T t = (T) value;}, or {@code t = (T) value;} where {@code t} was declared further out. */
+    private boolean matchBinding(final Section section, final TypeReference expected, final Statement statement) {
+        final VariableDeclarationStatement declaration = boundDeclaration(statement);
+
+        if (declaration == null || !TypeSwitchLabels.sameClass(expected, declaration.getType().toTypeReference())) {
             return false;
         }
-        final VariableDeclarationStatement declaration = (VariableDeclarationStatement) statement;
-        final TypeReference declared = declaration.getType().toTypeReference();
-        if (declaration.getVariables().size() != 1 || !TypeSwitchLabels.sameClass(expected, declared)) {
-            return false;
-        }
-        Expression value = declaration.getVariables().firstOrNullObject().getInitializer();
+
+        Expression value = statement == declaration ? declaration.getVariables().firstOrNullObject().getInitializer()
+                                                    : assignmentIn(statement).getRight();
+
         if (value instanceof CastExpression) {
             value = ((CastExpression) value).getExpression();
         }
-        return _labels.call().getArguments().firstOrNullObject().matches(value);
+        if (!_labels.call().getArguments().firstOrNullObject().matches(value)) {
+            return false;
+        }
+
+        section.binding = statement;
+        section.declaration = declaration;
+        return true;
+    }
+
+    /** Returns the declaration of the variable which the statement declares, or assigns a cast to. */
+    private static VariableDeclarationStatement boundDeclaration(final Statement statement) {
+        if (statement instanceof VariableDeclarationStatement) {
+            final VariableDeclarationStatement declaration = (VariableDeclarationStatement) statement;
+            return declaration.getVariables().size() == 1 ? declaration : null;
+        }
+
+        final AssignmentExpression assignment = assignmentIn(statement);
+
+        if (assignment == null || !(assignment.getLeft() instanceof IdentifierExpression) ||
+            !(assignment.getRight() instanceof CastExpression)) {
+            return null;
+        }
+
+        return hoistedDeclaration(statement, ((IdentifierExpression) assignment.getLeft()).getIdentifier());
+    }
+
+    /** A binding declared further out can move into its labels only if nothing else uses the variable. */
+    private boolean hoistedBindingsAreLocal() {
+        for (final Section section : _sections) {
+            if (section.binding == null || section.binding == section.declaration) {
+                continue;
+            }
+            final String name = section.declaration.getVariables().firstOrNullObject().getName();
+            for (final AstNode node : section.declaration.getParent().getDescendantsAndSelf()) {
+                if (isNamed(node, name) && !isInSectionBinding(node, section.declaration)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean isInSectionBinding(final AstNode node, final VariableDeclarationStatement declaration) {
+        for (final Section section : _sections) {
+            if (section.declaration == declaration && section.node.isAncestorOf(node)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isGuard(final Statement statement, final int next) {
@@ -313,7 +488,7 @@ final class GuardedTypeSwitchRewriter {
                 ++guards;
             }
         }
-        return uses == guards + 1;
+        return uses == guards + (_restartAssignment != null ? 2 : 1);
     }
 
     private void apply(final VariableDeclarationStatement restart) {
@@ -344,12 +519,39 @@ final class GuardedTypeSwitchRewriter {
             _switch.getSwitchSections().add(section);
         }
 
+        removeHoistedDeclarations(restart);
+        declareSelector();
         selector.remove();
         _switch.setExpression(selector);
         _switch.remove();
         restart.remove();
 
         (isLabelUsed() ? _loop : _outer).replaceWith(_switch);
+    }
+
+    private void removeHoistedDeclarations(final VariableDeclarationStatement restart) {
+        if (_restartAssignment != null) {
+            _restartAssignment.remove();
+        }
+        for (final Section section : _sections) {
+            // Sections may share a variable, and a removed declaration has no parent.
+            if (section.declaration != null && section.declaration != restart && section.declaration.getParent() != null) {
+                section.declaration.remove();
+            }
+        }
+    }
+
+    private void declareSelector() {
+        if (_selectorDeclaration == null) {
+            return;
+        }
+        final VariableDeclarationStatement declaration = (VariableDeclarationStatement) _selectorDeclaration.clone();
+        final Expression value = ((AssignmentExpression) ((ExpressionStatement) _selectorAssignment).getExpression()).getRight();
+        value.remove();
+        declaration.getVariables().firstOrNullObject().setInitializer(value);
+        declaration.addModifier(Flags.Flag.FINAL);
+        _selectorAssignment.replaceWith(declaration);
+        _selectorDeclaration.remove();
     }
 
     private void rewriteLabel(final Section section) {
@@ -370,8 +572,8 @@ final class GuardedTypeSwitchRewriter {
         }
 
         if (section.binding != null) {
-            label.setPattern(new ParameterDeclaration(section.binding.getVariables().firstOrNullObject().getName(),
-                                                      section.binding.getType().clone()));
+            label.setPattern(new ParameterDeclaration(section.declaration.getVariables().firstOrNullObject().getName(),
+                                                      section.declaration.getType().clone()));
             section.binding.remove();
         }
         else {

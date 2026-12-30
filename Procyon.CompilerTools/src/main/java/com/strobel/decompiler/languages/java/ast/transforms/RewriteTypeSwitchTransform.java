@@ -320,8 +320,8 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         }
         final Expression label = section.getCaseLabels().firstOrNullObject().getExpression();
         final List<Statement> body = statements(section.getStatements());
-        // Without a result to collect, an arm may also leave by returning or throwing.
-        if (result == null ? !endsAbruptly(body) : !endsWithPlainBreak(body)) {
+        // Without a result to collect, an arm may also leave by returning or throwing, and the last one by running off.
+        if (result == null ? !endsAbruptly(body) && !runsOffEnd(section, body) : !endsWithPlainBreak(body)) {
             return false;
         }
         if (label.isNull() ? !cases.addDefault(body) : !cases.addLabelled(labels, index(label), section, body)) {
@@ -337,6 +337,19 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         }
         final Statement last = body.get(body.size() - 1);
         return last instanceof ReturnStatement || last instanceof ThrowStatement || endsWithPlainBreak(body);
+    }
+
+    /** Whether this is the last section, and it certainly completes, so that a {@code break} can be added to it. */
+    private static boolean runsOffEnd(final SwitchSection section, final List<Statement> body) {
+        if (section.getNextSibling() != null) {
+            return false;
+        }
+        if (body.isEmpty()) {
+            return true;
+        }
+        final Statement last = body.get(body.size() - 1);
+        return last instanceof ExpressionStatement || last instanceof VariableDeclarationStatement ||
+               last instanceof IfElseStatement && ((IfElseStatement) last).getFalseStatement().isNull();
     }
 
     private static boolean endsWithPlainBreak(final List<Statement> body) {
@@ -419,6 +432,15 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
     }
 
     private static void rewriteStatement(final SwitchStatement node, final InvocationExpression call, final SwitchCases cases) {
+        // Sections are about to follow the last one, which must not fall into them.
+        final SwitchSection last = node.getSwitchSections().lastOrNullObject();
+        if (!last.isNull() && !endsAbruptly(statements(last.getStatements()))) {
+            final Statement first = last.getStatements().firstOrNullObject();
+            (last.getStatements().hasSingleElement() && first instanceof BlockStatement ? ((BlockStatement) first).getStatements()
+                                                                                        : last.getStatements())
+                .add(new BreakStatement(Expression.MYSTERY_OFFSET));
+        }
+
         final Expression selector = call.getArguments().firstOrNullObject();
         selector.remove();
         node.setExpression(selector);
