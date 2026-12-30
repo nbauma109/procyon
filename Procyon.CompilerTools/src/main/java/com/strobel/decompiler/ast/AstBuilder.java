@@ -2653,12 +2653,10 @@ public final class AstBuilder {
             }
 
             for (final TypeAnnotation annotation : ((TypeAnnotationsAttribute) attribute).getAnnotations()) {
-                for (int i = 0; i < annotation.getLocalRangeCount(); i++) {
-                    if (annotation.getLocalSlot(i) == slot &&
-                        (covers(annotation, i, variable.definitions) || covers(annotation, i, variable.references))) {
+                if (accesses(annotation, slot, variable.definitions, method) ||
+                    accesses(annotation, slot, variable.references, method)) {
 
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
@@ -2666,13 +2664,14 @@ public final class AstBuilder {
         return false;
     }
 
-    private static boolean covers(final TypeAnnotation annotation, final int range, final List<ByteCode> accesses) {
-        final int start = annotation.getLocalStart(range);
-        final int end = start + annotation.getLocalLength(range);
+    private static boolean accesses(
+        final TypeAnnotation annotation,
+        final int slot,
+        final List<ByteCode> byteCodes,
+        final MethodDefinition method) {
 
-        for (final ByteCode access : accesses) {
-            // A variable is live from the instruction after the store, which is at most four bytes long.
-            if (access.offset >= start - 4 && access.offset < end) {
+        for (final ByteCode byteCode : byteCodes) {
+            if (annotation.isLocalAccess(slot, byteCode.offset, method.getBody().getInstructions())) {
                 return true;
             }
         }

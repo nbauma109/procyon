@@ -32,29 +32,32 @@ final class CodeTypeAnnotations {
     private final Map<Variable, Set<TypeAnnotation>> _variableAnnotations = new IdentityHashMap<>();
     private final Set<TypeAnnotation> _placed = new HashSet<>();
 
-    /** The annotations of the method whose body is being transformed. */
+    /** The method whose body is being transformed, and its annotations. */
+    private MethodDefinition _method;
     private List<TypeAnnotation> _annotations;
 
     CodeTypeAnnotations(final AstBuilder builder, final MethodDefinition method) {
         _applier = new TypeAnnotationApplier(builder);
+        _method = method;
         _annotations = TypeAnnotationApplier.codeAnnotations(method);
     }
 
     /**
      * Moves on to the body of another method, such as that of a lambda.
      *
-     * @return the annotations to {@link #leave(List) return to} afterwards.
+     * @return the method to {@link #leave(MethodDefinition) return to} afterwards.
      */
-    List<TypeAnnotation> enter(final MethodDefinition method) {
-        final List<TypeAnnotation> enclosing = _annotations;
+    MethodDefinition enter(final MethodDefinition method) {
+        final MethodDefinition enclosing = _method;
 
-        _annotations = method != null ? TypeAnnotationApplier.codeAnnotations(method)
-                                      : Collections.<TypeAnnotation>emptyList();
+        leave(method);
         return enclosing;
     }
 
-    void leave(final List<TypeAnnotation> enclosing) {
-        _annotations = enclosing;
+    void leave(final MethodDefinition method) {
+        _method = method;
+        _annotations = method != null ? TypeAnnotationApplier.codeAnnotations(method)
+                                      : Collections.<TypeAnnotation>emptyList();
     }
 
     /**
@@ -197,12 +200,12 @@ final class CodeTypeAnnotations {
     void collect(final Variable variable, final int offset) {
         final VariableDefinition original = variable.getOriginalVariable();
 
-        if (original == null || variable.isParameter()) {
+        if (original == null || variable.isParameter() || _annotations.isEmpty()) {
             return;
         }
 
         for (final TypeAnnotation annotation : _annotations) {
-            if (isLive(annotation, original.getSlot(), offset)) {
+            if (annotation.isLocalAccess(original.getSlot(), offset, _method.getBody().getInstructions())) {
                 Set<TypeAnnotation> annotations = _variableAnnotations.get(variable);
 
                 if (annotations == null) {
@@ -213,23 +216,6 @@ final class CodeTypeAnnotations {
                 annotations.add(annotation);
             }
         }
-    }
-
-    /** A variable is live from the instruction after the one which first stores it. */
-    private static boolean isLive(final TypeAnnotation annotation, final int slot, final int offset) {
-        for (int i = 0; i < annotation.getLocalRangeCount(); i++) {
-            final int start = annotation.getLocalStart(i);
-
-            // A store is at most four bytes long.
-            if (annotation.getLocalSlot(i) == slot &&
-                offset >= start - 4 &&
-                offset < start + annotation.getLocalLength(i)) {
-
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /** Puts the annotations collected for a variable on the type which it is declared with. */

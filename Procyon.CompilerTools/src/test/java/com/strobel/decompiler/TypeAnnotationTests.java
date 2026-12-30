@@ -277,6 +277,7 @@ public class TypeAnnotationTests extends DecompilerTest {
             "    for (@N int k = 0; k < 3; k++) { use(k); }\n" +
             "    Runnable r = () -> { @N String inner = (@N String) o; use(inner); use(inner); }; r.run();\n" +
             "  }\n" +
+            "  void reused(int x) { { int a = x; x = a; } { @N int b = x; use(b); } }\n" +
             "  void resource() throws Exception { try (@N Closeable c = new StringReader(\"\")) { use(c); } }\n" +
             "  void generic() { List<@N String> names = new ArrayList<@N String>(); use(names); use(names); }\n" +
             "  void use(Object o) { System.out.println(o); }\n" +

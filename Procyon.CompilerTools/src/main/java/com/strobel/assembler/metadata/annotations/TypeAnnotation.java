@@ -7,6 +7,8 @@
 
 package com.strobel.assembler.metadata.annotations;
 
+import com.strobel.assembler.ir.Instruction;
+import com.strobel.assembler.ir.InstructionCollection;
 import com.strobel.core.VerifyArgument;
 
 /**
@@ -116,6 +118,32 @@ public final class TypeAnnotation {
 
     public int getLocalSlot(final int range) {
         return _localRanges[range * 3 + 2];
+    }
+
+    /**
+     * Whether an instruction which accesses a slot accesses the annotated local variable: one within its live ranges, or
+     * the store which ends where a range starts, and so initializes the variable.
+     */
+    public boolean isLocalAccess(final int slot, final int offset, final InstructionCollection instructions) {
+        for (int i = 0; i < getLocalRangeCount(); i++) {
+            final int start = getLocalStart(i);
+
+            if (getLocalSlot(i) != slot) {
+                continue;
+            }
+
+            if (offset >= start && offset < start + getLocalLength(i)) {
+                return true;
+            }
+
+            final Instruction instruction = instructions.tryGetAtOffset(offset);
+
+            if (instruction != null && instruction.getEndOffset() == start && instruction.getOpCode().isStore()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public int getPathLength() {

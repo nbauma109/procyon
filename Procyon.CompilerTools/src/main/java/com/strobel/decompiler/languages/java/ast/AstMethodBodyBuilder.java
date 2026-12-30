@@ -1144,11 +1144,11 @@ public class AstMethodBodyBuilder {
 
                 referToCapturedVariables(lambda, byteCode.getArguments());
 
-                final List<TypeAnnotation> enclosingAnnotations = _typeAnnotations.enter(lambda.getBodyMethod());
+                final MethodDefinition enclosingMethod = _typeAnnotations.enter(lambda.getBodyMethod());
 
                 final BlockStatement body = transformBlock(lambda.getBody());
 
-                _typeAnnotations.leave(enclosingAnnotations);
+                _typeAnnotations.leave(enclosingMethod);
 
                 lambdaExpression.setBody(body);
                 lambdaExpression.putUserData(Keys.TYPE_REFERENCE, byteCode.getInferredType());
