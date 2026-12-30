@@ -37,6 +37,10 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/roundtrip.yml
 
+  compiler-matrix:
+    if: github.base_ref == 'master'
+    uses: ./.github/workflows/compiler-matrix.yml
+
   static-analysis:
     uses: ./.github/workflows/static-analysis.yml
 
@@ -104,6 +108,7 @@ jobs:
       - sonar-gate
       - sonarcloud-issues
       - round-trip
+      - compiler-matrix
       - static-analysis
       - jitpack
       - validation
@@ -123,6 +128,7 @@ jobs:
       - sonar-gate
       - sonarcloud-issues
       - round-trip
+      - compiler-matrix
       - static-analysis
       - jitpack
       - validation

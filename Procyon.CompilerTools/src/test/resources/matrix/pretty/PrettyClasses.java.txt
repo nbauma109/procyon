@@ -1,0 +1,33 @@
+public class PrettyClasses {
+    private int count;
+    
+    class Member {
+        int next() {
+            return ++PrettyClasses.this.count;
+        }
+    }
+    
+    static String local(String prefix) {
+        class Local {
+            String get() {
+                return prefix + "!";
+            }
+        }
+        return new Local().get();
+    }
+    
+    static Object anonymous() {
+        return new Object() {
+            @Override
+            public String toString() {
+                return "anonymous";
+            }
+        };
+    }
+    
+    public static String run() {
+        PrettyClasses outer = new PrettyClasses();
+        Member member = outer.new Member();
+        return member.next() + local("p") + anonymous();
+    }
+}

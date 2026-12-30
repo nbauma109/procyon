@@ -1,0 +1,23 @@
+// release: 21
+public class PrettyRecords {
+    sealed interface Shape permits Circle, Square {
+    }
+    
+    record Circle(int radius) implements Shape {
+    }
+    
+    record Square(int side) implements Shape {
+    }
+    
+    static String describe(Shape shape) {
+        return switch (shape) {
+            case Circle circle when circle.radius() > 1 -> "big circle";
+            case Circle circle -> "circle";
+            case Square(int side) -> "square " + side;
+        };
+    }
+    
+    public static String run() {
+        return describe(new Circle(2)) + describe(new Circle(1)) + describe(new Square(3));
+    }
+}

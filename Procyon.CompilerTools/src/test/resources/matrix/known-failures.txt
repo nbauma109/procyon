@@ -1,0 +1,4 @@
+# Defects of the compiler matrix which are known. Each line is:
+#   case  compilers  debug  check  # reason
+# Compilers and debug options are comma separated, and * stands for anything.
+# The checks are decompile, compile, behaviour and pretty.

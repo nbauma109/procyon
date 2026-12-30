@@ -1,0 +1,68 @@
+// release: 16
+import java.lang.reflect.RecordComponent;
+import java.util.List;
+
+public class Records {
+    record Point(int x, int y) {
+        static final Point ORIGIN = new Point(0, 0);
+
+        Point {
+            if (x < 0) {
+                throw new IllegalArgumentException("negative");
+            }
+        }
+
+        Point(int both) {
+            this(both, both);
+        }
+
+        double length() {
+            return Math.sqrt(x * x + y * y);
+        }
+    }
+
+    record Named<T extends Comparable<T>>(String name, T value) implements Comparable<Named<T>> {
+        @Override
+        public int compareTo(Named<T> other) {
+            return value.compareTo(other.value);
+        }
+
+        @Override
+        public String name() {
+            return name.toUpperCase();
+        }
+    }
+
+    record Many(long a, double b, float c, boolean d, char e, byte f, short g, int[] h, List<String> i) {}
+
+    record Empty() {}
+
+    record Varargs(String... values) {
+        @Override
+        public String toString() {
+            return String.join("/", values);
+        }
+    }
+
+    public static String run() {
+        record Local(int n) {}
+        String out = "" + Point.ORIGIN + new Point(3, 4).length() + new Point(2) + new Point(1).equals(new Point(1, 1));
+        try {
+            new Point(-1, 0);
+        }
+        catch (IllegalArgumentException e) {
+            out += e.getMessage();
+        }
+        Named<Integer> named = new Named<>("a", 1);
+        int[] array = { 1 };
+        Many many = new Many(1L, 2, 3, true, 'e', (byte) 6, (short) 7, array, List.of("i"));
+        out += named + named.name() + named.compareTo(new Named<>("b", 2));
+        out += many.equals(new Many(1L, 2, 3, true, 'e', (byte) 6, (short) 7, array, List.of("i")));
+        out += many.toString().replaceAll("@[0-9a-f]+", "@") + many.i() + new Empty() + new Varargs("p", "q");
+        out += new Local(5).n() + " " + new Local(5) + new Local(5).hashCode();
+        for (RecordComponent component : Named.class.getRecordComponents()) {
+            out += "," + component.getName() + ":" + component.getGenericType();
+        }
+        return out;
+    }
+}

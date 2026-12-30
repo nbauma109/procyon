@@ -1,0 +1,92 @@
+// release: 21
+public class PatternSwitches {
+    sealed interface Shape permits Kind, Box, Ball {}
+
+    enum Kind implements Shape { A, B }
+
+    record Box(int size) implements Shape {}
+
+    record Ball(int size) implements Shape {}
+
+    static int constants(Shape shape) {
+        return switch (shape) {
+            case Kind.A -> 1;
+            case Kind.B -> 2;
+            case Box box when box.size() > 5 -> 3;
+            case Box box -> box.size();
+            case Ball ball -> -ball.size();
+        };
+    }
+
+    static String text(String s) {
+        return switch (s) {
+            case null -> "null";
+            case "a" -> "A";
+            case String t when t.length() > 2 -> "long";
+            case String t -> t;
+        };
+    }
+
+    static int number(Integer n) {
+        return switch (n) {
+            case -1 -> 9;
+            case 1 -> 1;
+            case Integer i when i > 5 -> 3;
+            case Integer i -> 4;
+        };
+    }
+
+    static String mixed(Object o) {
+        String out = "";
+        switch (o) {
+            case null -> out = "null";
+            case Kind.A -> out = "a";
+            case String s when s.length() > 2 && s.startsWith("x") -> out = s;
+            case Integer i when i > 3 || i < -3 -> out = "big";
+            case int[] array -> out = "array " + array.length;
+            default -> {}
+        }
+        return out + ".";
+    }
+
+    static int leavingLoops(Object[] row) {
+        int total = 0;
+        outer:
+        for (Object o : row) {
+            switch (o) {
+                case Integer i when i > 9 -> {
+                    break outer;
+                }
+                case String s when s.isEmpty() -> {
+                    continue outer;
+                }
+                default -> total++;
+            }
+            total += 10;
+        }
+        return total;
+    }
+
+    public static String run() {
+        String out = "";
+        for (Shape s : new Shape[] { Kind.A, Kind.B, new Box(2), new Box(8), new Ball(3) }) {
+            out += constants(s) + ",";
+        }
+        for (String s : new String[] { null, "a", "abc", "b" }) {
+            out += text(s);
+        }
+        for (int n : new int[] { -1, 1, 3, 8 }) {
+            out += number(n);
+        }
+        for (Object o : new Object[] { null, Kind.A, Kind.B, "xyz", "xy", 9, -9, 0, new int[2] }) {
+            out += mixed(o);
+        }
+        try {
+            constants(null);
+        }
+        catch (NullPointerException e) {
+            out += "npe";
+        }
+        return out + leavingLoops(new Object[] { 1, "", "b", 11, 2 });
+    }
+}

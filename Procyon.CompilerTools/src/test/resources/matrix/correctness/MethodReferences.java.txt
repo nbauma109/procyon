@@ -1,0 +1,70 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+
+public class MethodReferences {
+    static class Base {
+        String describe() {
+            return "base";
+        }
+    }
+
+    static class Derived extends Base {
+        @Override
+        String describe() {
+            return "derived";
+        }
+
+        Supplier<String> parent() {
+            return super::describe;
+        }
+
+        Supplier<String> own() {
+            return this::describe;
+        }
+    }
+
+    static int twice(int n) {
+        return n * 2;
+    }
+
+    static String join(Object... parts) {
+        return Arrays.toString(parts);
+    }
+
+    public static String run() {
+        Function<Integer, Integer> statics = MethodReferences::twice;
+        Function<String, Integer> unbound = String::length;
+        String text = "hello";
+        Supplier<Integer> bound = text::length;
+        text = "no";
+        Function<String, StringBuilder> constructor = StringBuilder::new;
+        IntFunction<String[]> arrayConstructor = String[]::new;
+        Supplier<List<String>> generic = ArrayList::new;
+        BiFunction<String, String, String> varargs = MethodReferences::join;
+        ToIntFunction<int[]> length = a -> a.length;
+        Derived derived = new Derived();
+        List<String> list = generic.get();
+        list.add("b");
+        list.add("a");
+        list.sort(String::compareTo);
+        String out = statics.apply(21) + "," + unbound.apply("abc") + "," + bound.get() + "," + text + "," +
+                     constructor.apply("sb").reverse() + "," + arrayConstructor.apply(2).length + "," + list +
+                     varargs.apply("x", "y") + length.applyAsInt(new int[5]) + derived.parent().get() +
+                     derived.own().get();
+        String missing = null;
+        try {
+            Supplier<Integer> failing = missing::length;
+            out += failing.get();
+        }
+        catch (NullPointerException e) {
+            out += ",npe";
+        }
+        return out;
+    }
+}

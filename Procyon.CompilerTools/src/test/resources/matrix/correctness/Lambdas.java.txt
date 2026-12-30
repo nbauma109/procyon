@@ -1,0 +1,88 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BinaryOperator;
+import java.util.function.Function;
+import java.util.function.IntBinaryOperator;
+import java.util.function.IntFunction;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+public class Lambdas {
+    private int base = 40;
+
+    interface Greeter {
+        String greet(String name);
+
+        default Greeter twice() {
+            return name -> greet(greet(name));
+        }
+    }
+
+    int capturingThis(int extra) {
+        IntSupplier supplier = () -> base + extra;
+        base++;
+        return supplier.getAsInt();
+    }
+
+    static List<IntSupplier> capturingLoopVariables() {
+        List<IntSupplier> suppliers = new ArrayList<>();
+        for (int i = 0; i < 3; ++i) {
+            final int copy = i * i;
+            suppliers.add(() -> copy);
+        }
+        for (String s : new String[] { "a", "bcd" }) {
+            suppliers.add(() -> s.length());
+        }
+        return suppliers;
+    }
+
+    static int nested(int a) {
+        Function<Integer, Function<Integer, Integer>> add = x -> y -> x + y + a;
+        return add.apply(1).apply(2);
+    }
+
+    static String bodies(List<String> words) {
+        StringBuilder out = new StringBuilder();
+        words.forEach(w -> {
+            if (w.isEmpty()) {
+                return;
+            }
+            out.append(w).append(' ');
+        });
+        BinaryOperator<String> longest = (a, b) -> a.length() >= b.length() ? a : b;
+        return out + words.stream().reduce("", longest);
+    }
+
+    static Supplier<String> generic(final Object value) {
+        return () -> String.valueOf(value);
+    }
+
+    static Object intersection() {
+        Runnable r = (Runnable & java.io.Serializable) () -> {};
+        return r instanceof java.io.Serializable;
+    }
+
+    public static String run() {
+        Lambdas self = new Lambdas();
+        String out = "" + self.capturingThis(1) + self.capturingThis(2);
+        for (IntSupplier s : capturingLoopVariables()) {
+            out += "," + s.getAsInt();
+        }
+        Greeter greeter = name -> "hi " + name;
+        IntBinaryOperator power = (x, n) -> {
+            int result = 1;
+            while (n-- > 0) {
+                result *= x;
+            }
+            return result;
+        };
+        IntFunction<int[]> array = n -> new int[n];
+        List<String> words = new ArrayList<>();
+        words.add("alpha");
+        words.add("");
+        words.add("pi");
+        return out + "," + nested(10) + "," + greeter.twice().greet("x") + "," + power.applyAsInt(3, 4) +
+               "," + array.apply(3).length + "," + bodies(words) + "," + generic(7).get() + generic(null).get() +
+               "," + intersection();
+    }
+}

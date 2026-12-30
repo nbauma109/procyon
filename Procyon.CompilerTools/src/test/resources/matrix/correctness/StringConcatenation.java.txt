@@ -1,0 +1,48 @@
+public class StringConcatenation {
+    static final String CONSTANT = "constant";
+    static final char MARK = '\u0001';
+
+    String field = "";
+    static int count;
+
+    static String primitives(boolean z, byte b, char c, short s, int i, long j, float f, double d) {
+        return "" + z + b + c + s + i + j + f + d;
+    }
+
+    static String leading(char a, char b, int i) {
+        return a + b + "|" + a + i + "|" + (a + i) + String.valueOf(a) + b;
+    }
+
+    static String specials(String s) {
+        return "\u0001" + s + "\u0002" + CONSTANT + MARK + s + '\\' + "\"\n\t" + 'x';
+    }
+
+    static String nulls(Object o, String s, char[] chars) {
+        return "" + o + s + null + (chars == null);
+    }
+
+    static String compound() {
+        StringConcatenation[] targets = { new StringConcatenation() };
+        String[] parts = { "a", "b" };
+        int index = 0;
+        parts[index++] += "x" + index;
+        parts[index] += 'y';
+        targets[count++].field += 1 + 2;
+        targets[0].field += "-" + count + 3L;
+        String local = null;
+        local += 4;
+        local += local;
+        return parts[0] + parts[1] + targets[0].field + local + index;
+    }
+
+    static String explicit(String s) {
+        return new StringBuilder().append(s).append(1).append('c').toString() +
+               new StringBuffer("b").append(s);
+    }
+
+    public static String run() {
+        return primitives(true, (byte) -2, 'c', (short) 3, 4, 5L, 1.5f, -0.0) + ";" + leading('a', 'b', 1) + ";" +
+               specials("s") + ";" + nulls(null, null, null) + ";" + compound() + ";" + explicit("e") + ";" +
+               CONSTANT + 1 + 2 + ";" + (1 + 2) + CONSTANT + ";" + Integer.MIN_VALUE + Long.MAX_VALUE;
+    }
+}

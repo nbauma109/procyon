@@ -1,0 +1,81 @@
+public class IntSwitches {
+    static String dense(int n) {
+        String s = "";
+        switch (n) {
+            case 0:
+                s += "zero,";
+            case 1:
+                s += "one,";
+                break;
+            case 2:
+            case 3:
+                s += "two-three,";
+                break;
+            default:
+                s += "other,";
+            case 5:
+                s += "five,";
+                break;
+        }
+        return s;
+    }
+
+    static int sparse(int n) {
+        switch (n) {
+            case -1000000:
+                return 1;
+            case 0:
+                return 2;
+            case 1000000:
+                return 3;
+        }
+        return 4;
+    }
+
+    static int character(char c) {
+        switch (c) {
+            case 'a':
+                return 1;
+            case 'b':
+                return 2;
+            case '\n':
+                return 3;
+            default:
+                return 0;
+        }
+    }
+
+    static int inLoop(int[] values) {
+        int total = 0;
+        outer:
+        for (int value : values) {
+            switch (value) {
+                case 0:
+                    continue;
+                case 1:
+                    break;
+                case 2:
+                    break outer;
+                default:
+                    total += value;
+                    break;
+            }
+            total += 100;
+        }
+        return total;
+    }
+
+    public static String run() {
+        String out = "";
+        for (int n = -1; n < 7; ++n) {
+            out += dense(n) + ";";
+        }
+        for (int n : new int[] { -1000000, 0, 1000000, 7 }) {
+            out += sparse(n);
+        }
+        for (char c : "ab\nz".toCharArray()) {
+            out += character(c);
+        }
+        return out + "," + inLoop(new int[] { 0, 1, 5, 0, 1, 2, 9 }) + "," + inLoop(new int[] { 7, 8 });
+    }
+}

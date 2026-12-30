@@ -1,0 +1,82 @@
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.lang.reflect.AnnotatedParameterizedType;
+import java.lang.reflect.AnnotatedType;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class TypeAnnotations {
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target({ ElementType.TYPE_USE, ElementType.TYPE_PARAMETER })
+    @interface Mark {
+        String value() default "";
+    }
+
+    static class Box<@Mark("t") T extends @Mark("bound") Number> {
+        List<@Mark("field") T> items;
+        @Mark("array") String @Mark("second") [] names;
+        Map<String, ? extends @Mark("wildcard") Object> map;
+
+        @Mark("return") T first(@Mark("parameter") List<? super @Mark("super") T> into) throws @Mark("thrown") Exception {
+            return null;
+        }
+    }
+
+    static class Marked extends @Mark("extends") ArrayList<@Mark("argument") String>
+        implements @Mark("implements") Runnable {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public void run() {
+        }
+    }
+
+    static String describe(AnnotatedType type) {
+        String out = "";
+        for (java.lang.annotation.Annotation a : type.getAnnotations()) {
+            out += "@" + ((Mark) a).value();
+        }
+        if (type instanceof AnnotatedParameterizedType) {
+            out += "<";
+            for (AnnotatedType argument : ((AnnotatedParameterizedType) type).getAnnotatedActualTypeArguments()) {
+                out += describe(argument) + ",";
+            }
+            out += ">";
+        }
+        return out;
+    }
+
+    static Object local(Object o) {
+        @Mark("local") List<@Mark("element") String> list = new @Mark("new") ArrayList<@Mark("created") String>();
+        list.add((@Mark("cast") String) o);
+        if (o instanceof @Mark("instanceof") String) {
+            list.add("yes");
+        }
+        return list;
+    }
+
+    public static String run() {
+        try {
+            String out = "";
+            for (String name : new String[] { "items", "names", "map" }) {
+                out += name + describe(Box.class.getDeclaredField(name).getAnnotatedType()) + ";";
+            }
+            Method first = Box.class.getDeclaredMethod("first", List.class);
+            out += describe(first.getAnnotatedReturnType()) + describe(first.getAnnotatedParameterTypes()[0]) +
+                   describe(first.getAnnotatedExceptionTypes()[0]) + ";";
+            out += describe(Box.class.getTypeParameters()[0].getAnnotatedBounds()[0]) +
+                   Box.class.getTypeParameters()[0].getAnnotations().length + ";";
+            out += describe(Marked.class.getAnnotatedSuperclass()) +
+                   describe(Marked.class.getAnnotatedInterfaces()[0]);
+            return out + local("v");
+        }
+        catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+}

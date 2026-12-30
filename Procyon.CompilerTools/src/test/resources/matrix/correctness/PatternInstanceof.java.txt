@@ -1,0 +1,43 @@
+// release: 16
+public class PatternInstanceof {
+    record Pair(Object first, Object second) {}
+
+    static String simple(Object o) {
+        if (o instanceof String s) {
+            return "string " + s.length();
+        }
+        if (o instanceof Integer i && i > 3) {
+            return "big " + i;
+        }
+        if (!(o instanceof Number n)) {
+            return "other";
+        }
+        return "number " + n.intValue();
+    }
+
+    static boolean either(Object a, Object b) {
+        return a instanceof String s && b instanceof String t && s.equals(t);
+    }
+
+    static int loop(Object o) {
+        int depth = 0;
+        while (o instanceof Pair p) {
+            o = p.first();
+            ++depth;
+        }
+        return depth;
+    }
+
+    static String conditional(Object o) {
+        return o instanceof CharSequence c ? c.subSequence(0, 1).toString() : String.valueOf(o);
+    }
+
+    public static String run() {
+        String out = "";
+        for (Object o : new Object[] { "abc", 5, 2, 2.5, null, 'c' }) {
+            out += simple(o) + ";";
+        }
+        return out + either("a", "a") + either("a", 1) + loop(new Pair(new Pair(1, 2), 3)) + conditional("xy") +
+               conditional(null);
+    }
+}

@@ -1,0 +1,64 @@
+public class StringSwitches {
+    static int colliding(String s) {
+        switch (s) {
+            case "Aa":
+                return 1;
+            case "BB":
+                return 2;
+            case "":
+                return 3;
+            default:
+                return 4;
+        }
+    }
+
+    static String fallingThrough(String s) {
+        String out = "";
+        switch (s) {
+            case "one":
+                out += "1";
+            case "two":
+                out += "2";
+                break;
+            case "three":
+            case "four":
+                out += "34";
+                break;
+        }
+        return out + ".";
+    }
+
+    static String sideEffect(String[] words) {
+        StringBuilder out = new StringBuilder();
+        int next = 0;
+        while (next < words.length) {
+            switch (words[next++]) {
+                case "skip":
+                    continue;
+                case "stop":
+                    return out.toString() + "!";
+                default:
+                    out.append(next);
+            }
+            out.append(' ');
+        }
+        return out.toString();
+    }
+
+    public static String run() {
+        String out = "";
+        for (String s : new String[] { "Aa", "BB", "", "Ab" }) {
+            out += colliding(s);
+        }
+        for (String s : new String[] { "one", "two", "three", "four", "five" }) {
+            out += fallingThrough(s);
+        }
+        try {
+            colliding(null);
+        }
+        catch (NullPointerException e) {
+            out += "npe";
+        }
+        return out + sideEffect(new String[] { "a", "skip", "b", "stop", "c" }) + sideEffect(new String[] { "x" });
+    }
+}

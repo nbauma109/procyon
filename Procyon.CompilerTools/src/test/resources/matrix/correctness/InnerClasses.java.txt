@@ -1,0 +1,101 @@
+import java.util.Comparator;
+import java.util.Iterator;
+
+public class InnerClasses {
+    private int secret = 5;
+    private static int shared = 100;
+
+    private int bump(int by) {
+        return secret += by;
+    }
+
+    class Member {
+        private int own = 1;
+
+        class Deeper {
+            int reach() {
+                secret++;
+                shared += 2;
+                return secret + shared + own++ + bump(3);
+            }
+        }
+    }
+
+    static class Nested {
+        private final int value;
+
+        private Nested(int value) {
+            this.value = value;
+        }
+    }
+
+    static Iterable<Integer> countdown(final int from) {
+        return new Iterable<Integer>() {
+            @Override
+            public Iterator<Integer> iterator() {
+                return new Iterator<Integer>() {
+                    int next = from;
+
+                    @Override
+                    public boolean hasNext() {
+                        return next > 0;
+                    }
+
+                    @Override
+                    public Integer next() {
+                        return next--;
+                    }
+
+                    @Override
+                    public void remove() {
+                        throw new UnsupportedOperationException();
+                    }
+                };
+            }
+        };
+    }
+
+    String locals(int offset, String prefix) {
+        class Counter {
+            private int count = offset;
+
+            Counter() {
+            }
+
+            Counter(int start) {
+                this();
+                count += start;
+            }
+
+            String next() {
+                return prefix + (count++ + secret);
+            }
+        }
+        Counter counter = new Counter(10);
+        java.util.function.IntUnaryOperator step = new java.util.function.IntUnaryOperator() {
+            @Override
+            public int applyAsInt(int n) {
+                return n + offset;
+            }
+        };
+        return counter.next() + counter.next() + new Counter().next() + step.applyAsInt(1);
+    }
+
+    public static String run() {
+        InnerClasses outer = new InnerClasses();
+        InnerClasses.Member member = outer.new Member();
+        InnerClasses.Member.Deeper deeper = member.new Deeper();
+        String out = "" + deeper.reach() + "," + deeper.reach() + "," + new Nested(9).value;
+        for (int n : countdown(3)) {
+            out += n;
+        }
+        Comparator<String> reversed = new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return b.compareTo(a);
+            }
+        };
+        return out + "," + reversed.compare("a", "b") + "," + outer.locals(2, "#") +
+               new Object() { int hidden = outer.secret; }.hidden;
+    }
+}

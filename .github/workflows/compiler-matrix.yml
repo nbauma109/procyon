@@ -1,0 +1,96 @@
+name: Compiler matrix
+
+# Compiles the sources of Procyon.CompilerTools/src/test/resources/matrix with javac targeting
+# Java 8 to 25, with the compilers of older JDKs and with ECJ, decompiles the classes and checks
+# that the results compile and behave the same.
+on:
+  push:
+    branches: [ "master" ]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compiler-matrix-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  prepare:
+    uses: ./.github/workflows/prepare-gradle.yml
+
+  compiler-matrix:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: javac 8 to 16
+            filter: " javac-release-(8|9|1[0-6]) "
+          - name: javac 17 to 25 and older JDKs
+            filter: " javac-(release-(1[7-9]|2[0-5])|jdk-[0-9]+) "
+          - name: ECJ 8 to 16
+            filter: " ecj-(8|9|1[0-6]) "
+          - name: ECJ 17 to 25
+            filter: " ecj-(1[7-9]|2[0-5]) "
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The last version is the default, which runs Gradle. The others are found by their
+      # JAVA_HOME_<version>_X64 variables.
+      - name: Set up the JDKs
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: |
+            25
+            21
+            17
+            11
+            8
+
+      - name: Restore prepared Gradle dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ needs.prepare.outputs.cache-key }}
+          fail-on-cache-miss: true
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x ./gradlew
+
+      - name: Run the compiler matrix
+        env:
+          FILTER: ${{ matrix.filter }}
+        run: >-
+          ./gradlew --no-daemon --offline :Procyon.CompilerTools:compilerMatrixTest
+          -PcompilerMatrixJava="$JAVA_HOME_25_X64/bin/java"
+          -PcompilerMatrixFilter="$FILTER"
+
+      - name: List the new failures
+        if: failure()
+        run: |
+          {
+            echo '### New failures, as lines of known-failures.txt'
+            echo '```'
+            grep -rhoE 'known-failures.txt line: [^&<]+' build/Procyon.CompilerTools/test-results/compilerMatrixTest |
+              sed 's/^known-failures.txt line: //' | sort -u
+            grep -rhoE 'Passes now, so remove it[^&<]+' build/Procyon.CompilerTools/test-results/compilerMatrixTest | sort -u
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-matrix ${{ matrix.name }}
+          path: build/Procyon.CompilerTools/test-results/compilerMatrixTest/
+          overwrite: true

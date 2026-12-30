@@ -1,0 +1,222 @@
+package com.strobel.decompiler.matrix;
+
+import com.strobel.decompiler.Decompiler;
+import com.strobel.decompiler.DecompilerSettings;
+import com.strobel.decompiler.PlainTextOutput;
+import org.junit.Assume;
+import org.junit.BeforeClass;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+/**
+ * Compiles each {@linkplain MatrixCase case} with each {@linkplain MatrixCompiler compiler}, with and
+ * without debug information, decompiles the class, compiles the result with the same compiler and
+ * checks that it behaves as the original does.
+ *
+ * <p>Run it with the {@code compilerMatrixTest} task. A new failure fails the build, and so does a
+ * {@linkplain KnownFailures known failure} which passes.</p>
+ */
+@RunWith(Parameterized.class)
+public class CompilerMatrixTest {
+    private static final String[] DEBUG_OPTIONS = { "-g", "-g:none" };
+    private static final KnownFailures KNOWN_FAILURES = KnownFailures.load();
+
+    /** A check which failed, named as in the list of known failures. */
+    private static final class CheckFailure extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        final String check;
+
+        CheckFailure(final String check, final String message) {
+            super(message);
+            this.check = check;
+        }
+    }
+
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
+
+    private final MatrixCase testCase;
+    private final MatrixCompiler compiler;
+    private final String debug;
+
+    public CompilerMatrixTest(final String name,
+                              final MatrixCase testCase,
+                              final MatrixCompiler compiler,
+                              final String debug) {
+        this.testCase = testCase;
+        this.compiler = compiler;
+        this.debug = debug;
+    }
+
+    @Parameterized.Parameters(name = "{0}")
+    public static List<Object[]> combinations() {
+        final List<Object[]> combinations = new ArrayList<>();
+        // A regular expression which the names of the combinations to run contain, for local runs.
+        final Pattern filter = Pattern.compile(System.getProperty("compilerMatrix.filter", ""));
+
+        for (final MatrixCase testCase : MatrixCase.all()) {
+            for (final MatrixCompiler compiler : MatrixCompiler.all()) {
+                if (compiler.release >= testCase.release) {
+                    for (final String debug : DEBUG_OPTIONS) {
+                        final String name = testCase.name + " " + compiler.id() + " " + debug;
+
+                        if (filter.matcher(name).find()) {
+                            combinations.add(new Object[] { name, testCase, compiler, debug });
+                        }
+                    }
+                }
+            }
+        }
+
+        return combinations;
+    }
+
+    /** Catches the entries of the list which cover nothing, and so would never be noticed. */
+    @BeforeClass
+    public static void knownFailuresCoverCombinations() {
+        for (final KnownFailures.Entry entry : KNOWN_FAILURES.entries) {
+            assertTrue("known-failures.txt covers no combination: " + entry.testCase + " " + entry.check,
+                       coversCombination(entry));
+        }
+    }
+
+    private static boolean coversCombination(final KnownFailures.Entry entry) {
+        for (final MatrixCase testCase : MatrixCase.all()) {
+            for (final MatrixCompiler compiler : MatrixCompiler.all()) {
+                for (final String debug : DEBUG_OPTIONS) {
+                    if (compiler.release >= testCase.release && entry.covers(testCase.name, compiler.id(), debug)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    @Test
+    public void roundTrips() throws Exception {
+        final String unavailable = compiler.unavailability();
+
+        Assume.assumeTrue(compiler.id() + " skipped: " + unavailable, unavailable == null);
+
+        final KnownFailures.Entry known = KNOWN_FAILURES.find(testCase.name, compiler.id(), debug);
+
+        try {
+            check();
+        }
+        catch (final CheckFailure failure) {
+            if (known == null || !known.check.equals(failure.check)) {
+                fail("New failure; known-failures.txt line: " + testCase.name + " " + compiler.id() + " " + debug +
+                     " " + failure.check + "\n" + failure.getMessage());
+            }
+
+            Assume.assumeTrue("Known failure (" + known.check + "): " + known.reason, false);
+        }
+
+        if (known != null) {
+            fail("Passes now, so remove it from known-failures.txt: " + known.testCase + " " + known.check +
+                 " # " + known.reason);
+        }
+    }
+
+    private void check() throws Exception {
+        final File original = compile("original", testCase.source, null);
+        final Object expected = run(original);
+        final String decompiled = decompile(original);
+        final File recompiled = compile("recompiled", decompiled, "compile");
+        final Object actual;
+
+        try {
+            actual = run(recompiled);
+        }
+        catch (final InvocationTargetException | LinkageError e) {
+            final Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
+
+            throw new CheckFailure("behaviour", "The recompiled class threw " + cause + "\n" + decompiled);
+        }
+
+        if (!expected.equals(actual)) {
+            throw new CheckFailure("behaviour", "Expected <" + expected + "> but was <" + actual + ">\n" + decompiled);
+        }
+
+        // Without debug information the names of the original source are lost.
+        if (testCase.pretty && "-g".equals(debug)) {
+            checkPretty(decompiled);
+        }
+    }
+
+    private void checkPretty(final String decompiled) throws CheckFailure {
+        final String expected = MatrixCase.normalize(testCase.source);
+        final String actual = MatrixCase.normalize(decompiled);
+
+        if (!expected.equals(actual)) {
+            try {
+                assertEquals("The decompiled source differs from the original", expected, actual);
+            }
+            catch (final AssertionError e) {
+                throw new CheckFailure("pretty", e.getMessage());
+            }
+        }
+    }
+
+    private File compile(final String name, final String source, final String check) throws Exception {
+        final File sources = folder.newFolder(name + "-java");
+        final File classes = folder.newFolder(name);
+        final File file = new File(sources, testCase.name + ".java");
+
+        Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
+
+        final String errors = compiler.compile(file, classes, debug);
+
+        if (errors != null) {
+            // Without a check, the source which fails is one of the matrix, and no known failure.
+            if (check == null) {
+                fail("The source of the case does not compile: " + errors);
+            }
+            throw new CheckFailure(check, errors + source);
+        }
+
+        return classes;
+    }
+
+    private String decompile(final File classes) throws CheckFailure {
+        final PlainTextOutput output = new PlainTextOutput();
+
+        try {
+            Decompiler.decompile(new File(classes, testCase.name + ".class").getAbsolutePath(),
+                                 output,
+                                 DecompilerSettings.javaDefaults());
+        }
+        catch (final RuntimeException | StackOverflowError e) {
+            throw new CheckFailure("decompile", e.toString());
+        }
+
+        return output.toString();
+    }
+
+    private Object run(final File classes) throws IOException, ReflectiveOperationException {
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { classes.toURI().toURL() }, null)) {
+            return loader.loadClass(testCase.name).getMethod("run").invoke(null);
+        }
+    }
+}

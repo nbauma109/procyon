@@ -1,0 +1,106 @@
+public class TryWithResources {
+    static final StringBuilder LOG = new StringBuilder();
+
+    static class Resource implements AutoCloseable {
+        private final String name;
+        private final boolean failOnClose;
+
+        Resource(String name, boolean failOnClose) {
+            this.name = name;
+            this.failOnClose = failOnClose;
+            LOG.append('+').append(name);
+        }
+
+        @Override
+        public void close() {
+            LOG.append('-').append(name);
+            if (failOnClose) {
+                throw new IllegalStateException("close " + name);
+            }
+        }
+    }
+
+    static void single(boolean failOnBody, boolean failOnClose) {
+        try (Resource r = new Resource("a", failOnClose)) {
+            if (failOnBody) {
+                throw new UnsupportedOperationException("body " + r.name);
+            }
+            LOG.append('.');
+        }
+    }
+
+    static String multiple(int failing) {
+        try (Resource a = new Resource("a", failing == 1);
+             Resource b = new Resource("b", failing == 2);
+             Resource c = new Resource("c", failing == 3)) {
+            if (failing == 4) {
+                throw new UnsupportedOperationException("body");
+            }
+            return a.name + b.name + c.name;
+        }
+        catch (IllegalStateException e) {
+            return "caught " + e.getMessage();
+        }
+        finally {
+            LOG.append('|');
+        }
+    }
+
+    static int nullResource() {
+        try (Resource r = null) {
+            return r == null ? 1 : 2;
+        }
+    }
+
+    static int nested(int limit) {
+        int total = 0;
+        for (int i = 0; i < limit; ++i) {
+            try (Resource outer = new Resource("o", false)) {
+                try (Resource inner = new Resource("i", i == 2)) {
+                    if (i == 1) {
+                        continue;
+                    }
+                    total += 10;
+                }
+                catch (IllegalStateException e) {
+                    total += 1000;
+                    break;
+                }
+                total += outer.name.length();
+            }
+        }
+        return total;
+    }
+
+    static String describe(Throwable t) {
+        String out = t.getClass().getSimpleName() + ":" + t.getMessage();
+        for (Throwable suppressed : t.getSuppressed()) {
+            out += "+" + suppressed.getMessage();
+        }
+        return out;
+    }
+
+    public static String run() {
+        String out = "";
+        for (boolean failOnBody : new boolean[] { false, true }) {
+            for (boolean failOnClose : new boolean[] { false, true }) {
+                try {
+                    single(failOnBody, failOnClose);
+                    out += "ok;";
+                }
+                catch (RuntimeException e) {
+                    out += describe(e) + ";";
+                }
+            }
+        }
+        for (int failing = 0; failing <= 4; ++failing) {
+            try {
+                out += multiple(failing) + ";";
+            }
+            catch (RuntimeException e) {
+                out += describe(e) + ";";
+            }
+        }
+        return out + nullResource() + "," + nested(5) + " " + LOG;
+    }
+}

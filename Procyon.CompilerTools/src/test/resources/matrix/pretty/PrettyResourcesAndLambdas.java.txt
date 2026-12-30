@@ -1,0 +1,27 @@
+import java.io.IOException;
+import java.io.StringReader;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+public class PrettyResourcesAndLambdas {
+    static int first(String text) throws IOException {
+        try (StringReader reader = new StringReader(text)) {
+            return reader.read();
+        }
+    }
+    
+    static String apply(String text) {
+        Function<String, String> upper = String::toUpperCase;
+        Supplier<String> supplier = () -> text + "!";
+        return upper.apply(supplier.get());
+    }
+    
+    public static String run() {
+        try {
+            return first("a") + apply("b");
+        }
+        catch (IOException e) {
+            return e.getMessage();
+        }
+    }
+}
