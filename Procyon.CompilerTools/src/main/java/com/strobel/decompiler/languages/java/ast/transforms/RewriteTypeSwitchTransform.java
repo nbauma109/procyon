@@ -423,27 +423,7 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         selector.remove();
         node.setExpression(selector);
         final boolean rejectsNull = rejectsNull(node, selector);
-        int i = 0;
-        SwitchSection defaultSection = null;
-        for (final SwitchSection section : toList(node.getSwitchSections())) {
-            final CaseLabel label = section.getCaseLabels().firstOrNullObject();
-            if (cases.isDefault(i)) {
-                defaultSection = section;
-            }
-            else {
-                label.getExpression().remove();
-                if (cases.patterns.get(i) != null) {
-                    label.setPattern(cases.patterns.get(i));
-                    if (cases.declarations.get(i) != null) {
-                        cases.declarations.get(i).remove();
-                    }
-                }
-                else {
-                    label.setExpression(cases.constants.get(i));
-                }
-            }
-            ++i;
-        }
+        final SwitchSection defaultSection = relabel(node, cases);
         if (defaultSection != null) {
             // A default label would dominate any pattern label which follows it.
             defaultSection.remove();
@@ -461,6 +441,34 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         fallback.getCaseLabels().add(new CaseLabel());
         fallback.getStatements().add(new BreakStatement(Expression.MYSTERY_OFFSET));
         node.getSwitchSections().add(fallback);
+    }
+
+    /** Writes the pattern and constant labels in place of their indexes, and returns the default section, if any. */
+    private static SwitchSection relabel(final SwitchStatement node, final SwitchCases cases) {
+        SwitchSection defaultSection = null;
+        int i = 0;
+        for (final SwitchSection section : node.getSwitchSections()) {
+            if (cases.isDefault(i)) {
+                defaultSection = section;
+            }
+            else {
+                relabel(section.getCaseLabels().firstOrNullObject(), cases, i);
+            }
+            ++i;
+        }
+        return defaultSection;
+    }
+
+    private static void relabel(final CaseLabel label, final SwitchCases cases, final int i) {
+        label.getExpression().remove();
+        if (cases.patterns.get(i) == null) {
+            label.setExpression(cases.constants.get(i));
+            return;
+        }
+        label.setPattern(cases.patterns.get(i));
+        if (cases.declarations.get(i) != null) {
+            cases.declarations.get(i).remove();
+        }
     }
 
     /** Whether a null check of the selector runs before {@code statement}, with at most declarations in between. */

@@ -318,7 +318,7 @@ final class GuardedTypeSwitchRewriter {
 
     private void apply(final VariableDeclarationStatement restart) {
         final Expression selector = _labels.call().getArguments().firstOrNullObject();
-        final boolean rejectsNull = RewriteTypeSwitchTransform.rejectsNull((Statement) _outer, selector);
+        final boolean rejectsNull = RewriteTypeSwitchTransform.rejectsNull(_outer, selector);
 
         for (final Section section : _sections) {
             if (section.index != null) {
