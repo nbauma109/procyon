@@ -20,6 +20,7 @@ import com.strobel.assembler.ir.attributes.*;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.annotations.AnnotationElement;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
+import com.strobel.assembler.metadata.annotations.TypeAnnotation;
 import com.strobel.core.ArrayUtilities;
 import com.strobel.core.VerifyArgument;
 
@@ -242,6 +243,25 @@ public abstract class MetadataReader {
                 return new ParameterAnnotationsAttribute(name, length, annotations);
             }
 
+            case AttributeNames.RuntimeVisibleTypeAnnotations:
+            case AttributeNames.RuntimeInvisibleTypeAnnotations: {
+                final byte[] data = new byte[length];
+
+                buffer.read(data, 0, length);
+
+                final Buffer content = new Buffer(length);
+
+                System.arraycopy(data, 0, content.array(), 0, length);
+
+                final TypeAnnotation[] annotations = new TypeAnnotation[content.readUnsignedShort()];
+
+                for (int i = 0; i < annotations.length; i++) {
+                    annotations[i] = readTypeAnnotation(scope, content);
+                }
+
+                return new TypeAnnotationsAttribute(name, data, annotations);
+            }
+
             case AttributeNames.AnnotationDefault: {
                 final AnnotationElement defaultValue = AnnotationReader.readElement(scope, buffer);
                 return new AnnotationDefaultAttribute(length, defaultValue);
@@ -358,6 +378,65 @@ public abstract class MetadataReader {
                 return new BlobAttribute(name, blob, offset);
             }
         }
+    }
+
+    private static TypeAnnotation readTypeAnnotation(final IMetadataScope scope, final Buffer buffer) {
+        final int targetType = buffer.readUnsignedByte();
+
+        int index = 0;
+        int boundIndex = 0;
+
+        switch (targetType) {
+            case TypeAnnotation.CLASS_TYPE_PARAMETER:
+            case TypeAnnotation.METHOD_TYPE_PARAMETER:
+            case TypeAnnotation.METHOD_FORMAL_PARAMETER:
+                index = buffer.readUnsignedByte();
+                break;
+
+            case TypeAnnotation.CLASS_TYPE_PARAMETER_BOUND:
+            case TypeAnnotation.METHOD_TYPE_PARAMETER_BOUND:
+                index = buffer.readUnsignedByte();
+                boundIndex = buffer.readUnsignedByte();
+                break;
+
+            case TypeAnnotation.SUPERTYPE:
+            case TypeAnnotation.THROWS:
+                index = buffer.readUnsignedShort();
+                break;
+
+            case TypeAnnotation.FIELD:
+            case TypeAnnotation.METHOD_RETURN:
+            case TypeAnnotation.METHOD_RECEIVER:
+                break;
+
+            // The targets within code are skipped over: their positions are not kept.
+            case 0x40:
+            case 0x41:
+                skip(buffer, buffer.readUnsignedShort() * 6);
+                break;
+
+            case 0x42:
+            case 0x43:
+            case 0x44:
+            case 0x45:
+            case 0x46:
+                skip(buffer, 2);
+                break;
+
+            default:
+                skip(buffer, 3);
+                break;
+        }
+
+        final byte[] path = new byte[buffer.readUnsignedByte() * 2];
+
+        buffer.read(path, 0, path.length);
+
+        return new TypeAnnotation(targetType, index, boundIndex, path, AnnotationReader.read(scope, buffer));
+    }
+
+    private static void skip(final Buffer buffer, final int length) {
+        buffer.position(buffer.position() + length);
     }
 
     protected void inflateAttributes(final SourceAttribute[] attributes) {

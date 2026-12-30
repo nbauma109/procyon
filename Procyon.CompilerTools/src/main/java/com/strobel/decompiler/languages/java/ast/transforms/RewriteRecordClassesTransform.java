@@ -5,7 +5,9 @@ import com.strobel.assembler.ir.attributes.AttributeNames;
 import com.strobel.assembler.ir.attributes.RecordAttribute;
 import com.strobel.assembler.ir.attributes.RecordComponentInfo;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
+import com.strobel.assembler.ir.attributes.TypeAnnotationsAttribute;
 import com.strobel.assembler.metadata.*;
+import com.strobel.assembler.metadata.annotations.TypeAnnotation;
 import com.strobel.core.StringUtilities;
 import com.strobel.core.StrongBox;
 import com.strobel.core.VerifyArgument;
@@ -318,6 +320,16 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
         }
 
         private void rewrite0() {
+            // An accessor which is annotated otherwise than the component would not be generated as it is.
+            removableAccessors.entrySet().removeIf(
+                entry -> {
+                    final FieldDeclaration field = removableFields.get(entry.getKey());
+
+                    return field != null &&
+                           !typeAnnotationsOf(entry.getValue().getReturnType()).equals(typeAnnotationsOf(field.getReturnType()));
+                }
+            );
+
             recordDeclaration.getBaseType().remove();
             recordDeclaration.setClassType(ClassType.RECORD);
             // Only the implicit modifiers go: the access modifier is part of the declaration.
@@ -335,7 +347,11 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
                 superCall.remove();
             }
 
-            if (constructor.removableParameters.size() == recordComponents.size() &&
+            // A canonical constructor may annotate its parameters otherwise than the components: it then stays whole.
+            final boolean annotatesOtherwise = annotatesOtherwise(constructor);
+
+            if (!annotatesOtherwise &&
+                constructor.removableParameters.size() == recordComponents.size() &&
                 constructor.removableAssignments.size() == recordComponents.size()) {
 
                 for (final ExpressionStatement assignment : constructor.removableAssignments.values()) {
@@ -348,7 +364,8 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
                 }
             }
 
-            final boolean generatedConstructor = constructor.removableParameters.size() == recordComponents.size();
+            final boolean generatedConstructor = !annotatesOtherwise &&
+                                                 constructor.removableParameters.size() == recordComponents.size();
 
             for (final RecordComponentInfo component : recordComponents.values()) {
                 ParameterDeclaration p = generatedConstructor ? constructor.removableParameters.get(component) : null;
@@ -356,6 +373,20 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
                 if (p == null) {
                     final FieldDeclaration f = removableFields.get(component);
                     p = new ParameterDeclaration(f.getName(), f.getReturnType().clone());
+
+                    if (annotatesOtherwise) {
+                        for (final Annotation annotation : f.getChildrenByRole(Roles.ANNOTATION)) {
+                            p.addChild(annotation.clone(), Roles.ANNOTATION);
+                        }
+                    }
+                }
+                else {
+                    final FieldDeclaration f = removableFields.get(component);
+
+                    // The compiler may leave the type annotations of a compact constructor's parameters on the fields only.
+                    if (!typeAnnotationsOf(p.getType()).equals(typeAnnotationsOf(f.getReturnType()))) {
+                        p.setType(f.getReturnType().clone());
+                    }
                 }
 
                 recordDeclaration.addChild(p, EntityDeclaration.RECORD_COMPONENT);
@@ -376,7 +407,7 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
 
                 final ParameterDeclaration parameter = constructor.removableParameters.get(entry.getKey());
 
-                if (parameter != null) {
+                if (parameter != null && !annotatesOtherwise) {
                     for (final Annotation annotation : field.getChildrenByRole(Roles.ANNOTATION)) {
                         if (!parameter.getChildrenByRole(Roles.ANNOTATION).anyMatch(annotation)) {
                             annotation.remove();
@@ -391,6 +422,65 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
             if (constructorDeclaration.getBody().getStatements().isEmpty()) {
                 constructorDeclaration.remove();
             }
+        }
+
+        private boolean annotatesOtherwise(final Constructor constructor) {
+            for (final Map.Entry<RecordComponentInfo, ParameterDeclaration> entry : constructor.removableParameters.entrySet()) {
+                final FieldDeclaration field = removableFields.get(entry.getKey());
+                final String onParameter = typeAnnotationsOf(entry.getValue().getType());
+
+                if (field != null &&
+                    !onParameter.equals(typeAnnotationsOf(field.getReturnType())) &&
+                    (onParameter.indexOf('@') >= 0 || !isCompact(constructor.constructor))) {
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /** The compiler gives the type annotations of a compact constructor the target of those of a field. */
+        private static boolean isCompact(final ConstructorDeclaration constructor) {
+            final MethodDefinition method = constructor.getUserData(Keys.METHOD_DEFINITION);
+
+            if (method == null) {
+                return false;
+            }
+
+            for (final SourceAttribute attribute : method.getSourceAttributes()) {
+                if (attribute instanceof TypeAnnotationsAttribute &&
+                    ((TypeAnnotationsAttribute) attribute).getAnnotations()
+                                                          .stream()
+                                                          .anyMatch(a -> a.getTargetType() == TypeAnnotation.FIELD)) {
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /** Describes where a type is annotated, and with what. */
+        private static String typeAnnotationsOf(final AstNode node) {
+            final StringBuilder description = new StringBuilder();
+
+            for (final AstNode child : node.getChildren()) {
+                if (child instanceof Annotation) {
+                    final Annotation annotation = (Annotation) child;
+
+                    description.append('@').append(annotation.getType());
+
+                    for (final Expression argument : annotation.getArguments()) {
+                        description.append(' ').append(argument);
+                    }
+                }
+                else {
+                    description.append('(').append(typeAnnotationsOf(child)).append(')');
+                }
+            }
+
+            return description.toString();
         }
 
         public static final class Constructor {

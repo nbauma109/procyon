@@ -542,7 +542,11 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
                 return null;
             }
 
-            final ParameterDeclaration declaration = firstOrDefault(node.getParameters());
+            // An explicit receiver parameter, which has no definition, may come before the enclosing instance.
+            final ParameterDeclaration declaration = firstOrDefault(
+                node.getParameters(),
+                d -> d.getUserData(Keys.PARAMETER_DEFINITION) != null
+            );
             final ParameterDefinition parameter = declaration != null ? declaration.getUserData(Keys.PARAMETER_DEFINITION) : null;
 
             if (parameter == null || _parametersToRemove.contains(parameter)) {
@@ -630,9 +634,10 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
                         );
 
                         if (constructorDeclaration != null && !constructorDeclaration.isNull()) {
-                            final ParameterDeclaration parameterToRemove = getOrDefault(
+                            // Not by position: an explicit receiver parameter may come first.
+                            final ParameterDeclaration parameterToRemove = firstOrDefault(
                                 constructorDeclaration.getParameters(),
-                                parameter.getPosition()
+                                d -> d.getUserData(Keys.PARAMETER_DEFINITION) == parameter
                             );
 
                             if (parameterToRemove != null) {
