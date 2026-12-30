@@ -43,9 +43,18 @@ final class TypeArgumentRecovery {
      * Returns all the type arguments of a call, or an empty list if one of them cannot be told.  In order of preference,
      * a type argument is the one which type analysis inferred, the type which the instruction passes where the method
      * declares the variable, or, for a variable which the signature does not mention, its bound.  It is widened until it
-     * takes everything which is passed for the variable, and has to be within all the bounds of the variable.
+     * takes everything which is passed for the variable, and has to be within all the bounds of the variable.  A variable
+     * which the expected type of the result names is exactly that one.  All of them have to be accessible to the caller.
+     *
+     * @param node
+     *     The call as it is written, whose arguments may have casts which the instructions do not.
      */
-    List<AstType> recover(final MethodReference method, final Expression call) {
+    List<AstType> recover(
+        final MethodReference method,
+        final Expression call,
+        final AstNode node,
+        final TypeDefinition caller) {
+
         final MethodDefinition definition = method != null ? method.resolve() : null;
 
         if (definition == null) {
@@ -57,20 +66,24 @@ final class TypeArgumentRecovery {
                                              ? ((IGenericInstance) method).getTypeArguments()
                                              : Collections.<TypeReference>emptyList();
         final List<TypeReference> passed = passedTypes(definition, call);
+
+        applyCasts(passed, node);
+
+        final Map<TypeReference, TypeReference> required = requiredByResult(definition, call);
         final Map<TypeReference, TypeReference> types = new LinkedHashMap<>();
 
         for (int i = 0; i < variables.size(); i++) {
             final GenericParameter variable = variables.get(i);
             final List<TypeReference> values = passedFor(definition, variable, passed);
 
-            final TypeReference type = candidateType(
-                definition,
-                variable,
-                inferred.size() == variables.size() ? inferred.get(i) : null,
-                values
-            );
+            final TypeReference type = required.containsKey(variable)
+                                       ? required.get(variable)
+                                       : candidateType(definition,
+                                                       variable,
+                                                       inferred.size() == variables.size() ? inferred.get(i) : null,
+                                                       values);
 
-            if (!isWritable(type, definition)) {
+            if (!isWritable(type, definition) || !isAccessible(type, caller)) {
                 return Collections.emptyList();
             }
 
@@ -108,6 +121,118 @@ final class TypeArgumentRecovery {
         }
 
         return widen(type, values);
+    }
+
+    /**
+     * An upcast which is written around an argument gives its type, as far as the compiler is concerned.  Other casts may
+     * be provisional ones, which are removed later.
+     */
+    private static void applyCasts(final List<TypeReference> passed, final AstNode node) {
+        final List<com.strobel.decompiler.languages.java.ast.Expression> written = new ArrayList<>();
+
+        for (final com.strobel.decompiler.languages.java.ast.Expression argument :
+            node.getChildrenByRole(Roles.ARGUMENT)) {
+
+            written.add(argument);
+        }
+
+        // Arguments which are not written, such as an outer instance, come first.
+        for (int i = written.size() - 1, j = passed.size() - 1; i >= 0 && j >= 0; i--, j--) {
+            if (written.get(i) instanceof CastExpression && passed.get(j) != null) {
+                final TypeReference cast = ((CastExpression) written.get(i)).getType().toTypeReference();
+
+                if (cast != null && MetadataHelper.isAssignableFrom(cast, passed.get(j))) {
+                    passed.set(j, cast);
+                }
+            }
+        }
+    }
+
+    /** Returns the type arguments which the type that the result is used as leaves no choice about. */
+    private static Map<TypeReference, TypeReference> requiredByResult(final MethodDefinition method, final Expression call) {
+        final Map<TypeReference, TypeReference> required = new LinkedHashMap<>();
+        final TypeReference expected = expectedResult(call);
+        final TypeDefinition expectedClass = expected instanceof IGenericInstance ? expected.resolve() : null;
+
+        if (expectedClass == null) {
+            return required;
+        }
+
+        final TypeReference result = MetadataHelper.asSuper(expectedClass, method.getReturnType());
+
+        if (!(result instanceof IGenericInstance)) {
+            return required;
+        }
+
+        final List<TypeReference> declared = ((IGenericInstance) result).getTypeArguments();
+        final List<TypeReference> used = ((IGenericInstance) expected).getTypeArguments();
+
+        for (int i = 0; i < declared.size() && i < used.size(); i++) {
+            for (final GenericParameter variable : method.getGenericParameters()) {
+                if (isVariable(declared.get(i), variable) && isWritable(used.get(i), method)) {
+                    required.put(variable, used.get(i));
+                }
+            }
+        }
+
+        return required;
+    }
+
+    /** Returns the type which the value of a call, or of the function of a method reference, is expected to have. */
+    private static TypeReference expectedResult(final Expression call) {
+        final TypeReference expected = call.getExpectedType();
+
+        if (!(call.getOperand() instanceof DynamicCallSite)) {
+            return expected;
+        }
+
+        final TypeReference function = expected != null ? expected : call.getInferredType();
+        final TypeDefinition definition = function != null ? function.resolve() : null;
+        final MethodDefinition descriptor = definition != null ? FunctionalInterfaceDescriptors.descriptorOf(definition) : null;
+
+        return descriptor != null ? MetadataHelper.asMemberOf(descriptor, function).getReturnType() : null;
+    }
+
+    private static boolean isAccessible(final TypeReference type, final TypeDefinition caller) {
+        if (type.isArray()) {
+            return isAccessible(type.getElementType(), caller);
+        }
+
+        if (type.isGenericParameter() || type.isWildcardType()) {
+            return true;
+        }
+
+        if (type instanceof IGenericInstance) {
+            for (final TypeReference argument : ((IGenericInstance) type).getTypeArguments()) {
+                if (!isAccessible(argument, caller)) {
+                    return false;
+                }
+            }
+        }
+
+        for (TypeDefinition current = type.resolve();
+             current != null;
+             current = current.getDeclaringType() != null ? current.getDeclaringType().resolve() : null) {
+
+            if (current.isPrivate() && !outermost(current).equals(outermost(caller)) ||
+                !current.isPublic() && !current.isPrivate() &&
+                !current.getPackageName().equals(caller.getPackageName())) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static String outermost(final TypeReference type) {
+        TypeReference current = type;
+
+        while (current.getDeclaringType() != null) {
+            current = current.getDeclaringType();
+        }
+
+        return current.getInternalName();
     }
 
     private static TypeReference widen(final TypeReference type, final List<TypeReference> values) {

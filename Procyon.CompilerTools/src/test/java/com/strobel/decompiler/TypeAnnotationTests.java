@@ -425,6 +425,49 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertFalse(code, code.contains("@N Number"));
     }
 
+    @Test
+    public void recoversTypeArgumentsWhichTheSourceCanStillUse() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static <T> void sink(T a) {}\n" +
+            "  static void sink(String a) {}\n" +
+            "  void overloaded() { Sample.<@N Object>sink((Object) \"x\"); }\n" +
+            "  Function<String, List<Object>> reference() { return Collections::<@N Object>singletonList; }\n" +
+            "  List<Object> call() { return Collections.<@N Object>singletonList(\"x\"); }\n" +
+            "}\n";
+
+        final File original = compile(source, "8", "-g");
+        final String code = decompile(original);
+
+        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "8", "-g")));
+    }
+
+    @Test
+    public void leavesInaccessibleTypeArgumentsImplicit() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static <T> void sink(T a) {}\n" +
+            "  void hidden() { Sample.<@N Object>sink(Provider.hidden()); }\n" +
+            "}\n" +
+            "class Provider { private static class Hidden {} public static Hidden hidden() { return new Hidden(); } }\n";
+
+        final String code = decompile(compile(source, "8", "-g"));
+        final File directory = compile(source, "8", "-g");
+
+        Files.write(new File(directory, "Sample.java").toPath(),
+                    (code + "class Provider { private static class Hidden {} public static Hidden hidden() { return null; } }\n")
+                        .getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(code, 0, ToolProvider.getSystemJavaCompiler().run(
+            null, null, null, "-d", directory.getPath(), new File(directory, "Sample.java").getPath()));
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);

@@ -380,7 +380,7 @@ final class CodeTypeAnnotations {
         final AstNodeCollection<AstType> typeArguments = holder.getChildrenByRole(Roles.TYPE_ARGUMENT);
 
         if (typeArguments.isEmpty()) {
-            typeArguments.addAll(_typeArguments.recover(calledMethod(byteCode), byteCode));
+            typeArguments.addAll(_typeArguments.recover(calledMethod(byteCode), byteCode, call, _method.getDeclaringType()));
         }
 
         if (annotation.getIndex() < typeArguments.size()) {
