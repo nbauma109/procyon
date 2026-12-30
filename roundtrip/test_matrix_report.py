@@ -19,7 +19,7 @@ class MatrixReportTest(unittest.TestCase):
     def test_fails_on_a_combination_which_passed_on_the_base_branch_even_if_listed(self):
         status, markdown = self.run_report(["A javac-jdk-8 -g\tknown\tcompile"], ["A javac-jdk-8 -g\tpass\t"])
         self.assertEqual(1, status)
-        self.assertIn("| A | compile | javac-jdk-8 -g |", markdown)
+        self.assertIn("| A | compile | javac-jdk-8 (-g) |", markdown)
 
     def test_reports_fixed_and_new_combinations_without_failing(self):
         status, markdown = self.run_report(
@@ -31,6 +31,10 @@ class MatrixReportTest(unittest.TestCase):
         status, markdown = self.run_report(["A ecj-8 -g\tfail\tcompile"])
         self.assertEqual(0, status)
         self.assertIn("no results to compare with", markdown)
+
+    def test_joins_consecutive_releases(self):
+        names = ["ecj-8 -g", "ecj-9 -g", "ecj-10 -g", "ecj-12 -g", "javac-jdk-8 -g:none"]
+        self.assertEqual("ecj-8..10, ecj-12 (-g); javac-jdk-8 (-g:none)", matrix_report.combinations_of(names))
 
     def test_fails_when_nothing_is_reported(self):
         status, markdown = self.run_report(None)

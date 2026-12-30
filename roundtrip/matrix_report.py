@@ -25,6 +25,37 @@ def read_outcomes(directory):
     return outcomes
 
 
+def ranges(compilers):
+    """Writes consecutive releases of a compiler as a range, such as ecj-8..25."""
+    releases = collections.defaultdict(list)
+    for compiler in compilers:
+        family, release = compiler.rsplit("-", 1)
+        releases[family].append(int(release))
+    result = []
+    for family, numbers in sorted(releases.items()):
+        numbers.sort()
+        first = previous = numbers[0]
+        for number in numbers[1:] + [None]:
+            if number is None or number != previous + 1:
+                result.append("%s-%d" % (family, first) if first == previous
+                              else "%s-%d..%d" % (family, first, previous))
+                first = number
+            previous = number
+    return result
+
+
+def combinations_of(options):
+    """Summarizes "compiler debug" combinations, joining the compilers which fail with the same options."""
+    debug = collections.defaultdict(set)
+    for option in options:
+        compiler, level = option.split(" ")
+        debug[compiler].add(level)
+    compilers = collections.defaultdict(list)
+    for compiler, levels in debug.items():
+        compilers[" ".join(sorted(levels))].append(compiler)
+    return "; ".join("%s (%s)" % (", ".join(ranges(names)), levels) for levels, names in sorted(compilers.items()))
+
+
 def table(title, names, outcomes):
     """Lists the combinations of each case and check on one row."""
     rows = collections.defaultdict(list)
@@ -33,7 +64,7 @@ def table(title, names, outcomes):
         rows[case, outcomes[name][1]].append(combination)
     lines = ["", "### %s: %d" % (title, len(names)), "", "| Case | Check | Combinations |", "| --- | --- | --- |"]
     for (case, check), combinations in sorted(rows.items()):
-        lines.append("| %s | %s | %s |" % (case, check or "-", ", ".join(sorted(combinations))))
+        lines.append("| %s | %s | %s |" % (case, check or "-", combinations_of(combinations)))
     return lines
 
 
