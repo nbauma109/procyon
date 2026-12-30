@@ -20,6 +20,7 @@ import com.strobel.assembler.ir.attributes.AnnotationDefaultAttribute;
 import com.strobel.assembler.ir.attributes.AttributeNames;
 import com.strobel.assembler.ir.attributes.LineNumberTableAttribute;
 import com.strobel.assembler.ir.attributes.ModuleAttribute;
+import com.strobel.assembler.ir.attributes.ParameterAnnotationsAttribute;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.UnionType;
@@ -259,6 +260,40 @@ public final class AstBuilder {
         }
 
         return Collections.unmodifiableList(declarations);
+    }
+
+    /**
+     * The annotations of parameters may be listed for the declared parameters of a constructor only, though they were
+     * read as those of its first ones: they move past the hidden parameters which the list does not cover.
+     */
+    private static void skipHiddenParameterAnnotations(final MethodDefinition method, final List<ParameterDeclaration> parameters) {
+        int listed = -1;
+
+        for (final SourceAttribute attribute : method.getSourceAttributes()) {
+            if (attribute instanceof ParameterAnnotationsAttribute) {
+                listed = Math.max(listed, ((ParameterAnnotationsAttribute) attribute).getAnnotations().length);
+            }
+        }
+
+        if (listed < 0 || listed >= parameters.size()) {
+            return;
+        }
+
+        final int offset = Math.min(LocalClassHelper.countHiddenParameters(method), parameters.size() - listed);
+
+        if (offset == 0) {
+            return;
+        }
+
+        for (int i = parameters.size() - 1; i >= 0; i--) {
+            parameters.get(i).getAnnotations().clear();
+
+            if (i >= offset) {
+                for (final Annotation annotation : parameters.get(i - offset).getAnnotations()) {
+                    parameters.get(i).getAnnotations().add((Annotation) annotation.clone());
+                }
+            }
+        }
     }
 
     final AstType convertType(final TypeReference type, final MutableInteger typeIndex, final ConvertTypeOptions options) {
@@ -862,7 +897,10 @@ public final class AstBuilder {
         );
 
         astMethod.setName(method.getDeclaringType().getName());
-        astMethod.getParameters().addAll(createParameters(method.getParameters()));
+        final List<ParameterDeclaration> parameters = createParameters(method.getParameters());
+
+        skipHiddenParameterAnnotations(method, parameters);
+        astMethod.getParameters().addAll(parameters);
         astMethod.getTypeParameters().addAll(createTypeParameters(method.getGenericParameters()));
         astMethod.setBody(createMethodBody(method, astMethod.getParameters()));
         astMethod.putUserData(Keys.METHOD_DEFINITION, method);

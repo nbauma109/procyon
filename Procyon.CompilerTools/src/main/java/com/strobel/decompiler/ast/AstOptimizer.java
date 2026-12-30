@@ -2560,6 +2560,7 @@ public final class AstOptimizer {
 
                     final Expression initExpression = new Expression(AstCode.InitObject, constructor.get(), ((Expression) next).getOffset());
 
+                    initExpression.putUserData(AstKeys.NEW_OFFSET, newObject.get().getOffset());
                     arguments.remove(0);
                     initExpression.getArguments().addAll(arguments);
                     initExpression.getRanges().addAll(((Expression) next).getRanges());
@@ -2577,6 +2578,8 @@ public final class AstOptimizer {
                 matchGetOperand(newObject.get(), AstCode.__New, objectType)) {
 
                 final Expression initExpression = new Expression(AstCode.InitObject, constructor.get(), newObject.get().getOffset());
+
+                initExpression.putUserData(AstKeys.NEW_OFFSET, newObject.get().getOffset());
 
                 arguments.remove(0);
 
@@ -2669,6 +2672,8 @@ public final class AstOptimizer {
 
                         final List<Expression> arguments = e.getArguments();
                         final Expression initExpression = new Expression(AstCode.InitObject, ctor.get(), storeNew.getOffset());
+
+                        initExpression.putUserData(AstKeys.NEW_OFFSET, storeNew.getArguments().get(0).getOffset());
 
                         arguments.remove(0);
 

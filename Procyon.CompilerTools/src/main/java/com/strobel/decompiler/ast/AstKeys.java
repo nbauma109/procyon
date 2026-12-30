@@ -31,6 +31,9 @@ public final class AstKeys {
     /** Marks a relational comparison of floating-point values, which must not be negated: NaN fails both forms. */
     public static final Key<Boolean> FLOATING_COMPARISON = Key.create("FloatingComparison");
 
+    /** The offset of the {@code new} instruction of an object initialization, which its type annotations refer to. */
+    public static final Key<Integer> NEW_OFFSET = Key.create("NewOffset");
+
     private AstKeys() {
         throw ContractUtils.unreachable();
     }

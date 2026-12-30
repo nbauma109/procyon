@@ -69,7 +69,8 @@ public class RewriteInnerClassConstructorCalls extends ContextTrackingVisitor<Vo
                                 firstArgument.remove();
                             }
                         }
-                        else {
+                        else if (!resolvedCreatedType.isLocalClass()) {
+                            // A local class cannot be created with a qualified "new".
                             firstArgument.remove();
                             node.setTarget(firstArgument);
 

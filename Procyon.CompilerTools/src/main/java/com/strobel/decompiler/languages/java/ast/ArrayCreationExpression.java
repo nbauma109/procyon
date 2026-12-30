@@ -28,6 +28,12 @@ public class ArrayCreationExpression extends Expression {
         ArraySpecifier.class
     );
 
+    /** The brackets of the dimensions which have a length, only present if one of them is annotated. */
+    public static final Role<ArraySpecifier> DIMENSION_SPECIFIER_ROLE = new Role<>(
+        "DimensionSpecifier",
+        ArraySpecifier.class
+    );
+
     public static final Role<ArrayInitializerExpression> INITIALIZER_ROLE = new Role<>(
         "Initializer",
         ArrayInitializerExpression.class,
@@ -40,6 +46,29 @@ public class ArrayCreationExpression extends Expression {
 
     public final AstNodeCollection<Expression> getDimensions() {
         return getChildrenByRole(Roles.ARGUMENT);
+    }
+
+    public final AstNodeCollection<ArraySpecifier> getDimensionSpecifiers() {
+        return getChildrenByRole(DIMENSION_SPECIFIER_ROLE);
+    }
+
+    final ArraySpecifier dimensionSpecifier(final int dimension) {
+        final AstNodeCollection<ArraySpecifier> specifiers = getDimensionSpecifiers();
+
+        while (specifiers.size() <= dimension) {
+            addChild(new ArraySpecifier(), DIMENSION_SPECIFIER_ROLE);
+        }
+
+        ArraySpecifier result = null;
+        int index = 0;
+
+        for (final ArraySpecifier specifier : specifiers) {
+            if (index++ == dimension) {
+                result = specifier;
+            }
+        }
+
+        return result;
     }
 
     public final ArrayInitializerExpression getInitializer() {

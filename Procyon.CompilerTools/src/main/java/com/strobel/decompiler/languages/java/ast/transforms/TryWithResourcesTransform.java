@@ -364,7 +364,8 @@ public class TryWithResourcesTransform extends ContextTrackingVisitor<Void> {
             resourceInitializer.remove();
 
             final VariableDeclarationStatement newResourceDeclaration = new VariableDeclarationStatement(
-                _astBuilder.convertType(resourceResult.getType()),
+                resourceDeclaration.getType().hasTypeAnnotations() ? resourceDeclaration.getType().clone()
+                                                                   : _astBuilder.convertType(resourceResult.getType()),
                 resource.getIdentifier(),
                 resourceInitializer
             );

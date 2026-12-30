@@ -123,7 +123,7 @@ public class DeclareVariablesTransform implements IAstTransform {
                 declaration.getVariables().add(initializer);
 
                 if (parent instanceof ExpressionStatement) {
-                    if (analysisResult.isSingleAssignment) {
+                    if (analysisResult.isSingleAssignment && !isAnnotatedConstant(declaration, right)) {
                         declaration.addModifier(Flags.Flag.FINAL);
                     }
 
@@ -132,7 +132,7 @@ public class DeclareVariablesTransform implements IAstTransform {
                     parent.replaceWith(declaration);
                 }
                 else {
-                    if (analysisResult.isSingleAssignment) {
+                    if (analysisResult.isSingleAssignment && !isAnnotatedConstant(declaration, right)) {
                         declaration.addModifier(Flags.Flag.FINAL);
                     }
 
@@ -142,6 +142,14 @@ public class DeclareVariablesTransform implements IAstTransform {
         }
 
         variablesToDeclare.clear();
+    }
+
+    /**
+     * The compiler records no type annotation for a constant variable, so one which has annotations is not declared
+     * {@code final}.
+     */
+    private static boolean isAnnotatedConstant(final VariableDeclarationStatement declaration, final Expression value) {
+        return value instanceof PrimitiveExpression && declaration.getType().hasTypeAnnotations();
     }
 
     private AnalysisResult analyze(final VariableToDeclare v, final AstNode scope) {

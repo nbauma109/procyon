@@ -7,16 +7,12 @@
 
 package com.strobel.decompiler.languages.java.ast;
 
-import com.strobel.assembler.ir.attributes.AttributeNames;
-import com.strobel.assembler.ir.attributes.MethodParametersAttribute;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.ir.attributes.TypeAnnotationsAttribute;
 import com.strobel.assembler.metadata.BuiltinTypes;
-import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.GenericParameter;
 import com.strobel.assembler.metadata.IGenericInstance;
 import com.strobel.assembler.metadata.MethodDefinition;
-import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.assembler.metadata.annotations.AnnotationElement;
@@ -42,6 +38,54 @@ final class TypeAnnotationApplier {
 
     TypeAnnotationApplier(final AstBuilder builder) {
         _builder = builder;
+    }
+
+    void annotate(final AstType type, final TypeAnnotation annotation) {
+        apply(type, annotation, 0);
+    }
+
+    /**
+     * Follows the type path of an annotation of an array creation: the dimensions which have a length come first, the
+     * others are written after them.
+     */
+    void annotate(final ArrayCreationExpression creation, final TypeAnnotation annotation) {
+        final List<Expression> dimensions = toList(creation.getDimensions());
+        final List<ArraySpecifier> specifiers = toList(creation.getAdditionalArraySpecifiers());
+        final int rank = dimensions.size() + specifiers.size();
+
+        int depth = 0;
+
+        while (depth < rank &&
+               depth < annotation.getPathLength() &&
+               annotation.getPathKind(depth) == TypeAnnotation.ARRAY_PATH) {
+            ++depth;
+        }
+
+        if (depth == rank) {
+            apply(creation.getType(), annotation, depth);
+        }
+        else if (depth == annotation.getPathLength()) {
+            final Annotation node = _builder.createAnnotation(annotation.getAnnotation());
+
+            if (depth < dimensions.size()) {
+                creation.dimensionSpecifier(depth).addChild(node, Roles.ANNOTATION);
+            }
+            else {
+                specifiers.get(depth - dimensions.size()).addChild(node, Roles.ANNOTATION);
+            }
+        }
+    }
+
+    static List<TypeAnnotation> codeAnnotations(final MethodDefinition method) {
+        final List<TypeAnnotation> annotations = new ArrayList<>();
+
+        for (final TypeAnnotation annotation : typeAnnotations(method.getSourceAttributes())) {
+            if (annotation.getTargetType() >= TypeAnnotation.LOCAL_VARIABLE) {
+                annotations.add(annotation);
+            }
+        }
+
+        return annotations;
     }
 
     void annotateField(final FieldDeclaration declaration, final List<SourceAttribute> attributes) {
@@ -84,7 +128,7 @@ final class TypeAnnotationApplier {
         final List<AstType> thrownTypes = toList(declaration.getChildrenByRole(Roles.THROWN_TYPE));
         final List<TypeParameterDeclaration> typeParameters = toList(declaration.getChildrenByRole(Roles.TYPE_PARAMETER));
         final List<TypeAnnotation> receiverAnnotations = new ArrayList<>();
-        final int hiddenParameters = countHiddenParameters(method);
+        final int hiddenParameters = LocalClassHelper.countHiddenParameters(method);
 
         for (final TypeAnnotation annotation : typeAnnotations(method.getSourceAttributes())) {
             switch (annotation.getTargetType()) {
@@ -250,46 +294,6 @@ final class TypeAnnotationApplier {
      * Counts the leading parameters of a constructor which are not declared in the source, such as the outer instance of
      * an inner class: the indexes of the type annotations of the formal parameters do not count them.
      */
-    private static int countHiddenParameters(final MethodDefinition method) {
-        if (!method.isConstructor()) {
-            return 0;
-        }
-
-        final List<ParameterDefinition> parameters = method.getParameters();
-
-        if (SourceAttribute.<MethodParametersAttribute>find(AttributeNames.MethodParameters, method.getSourceAttributes()) != null) {
-            int count = 0;
-
-            while (count < parameters.size() &&
-                   Flags.testAny(parameters.get(count).getFlags(), Flags.SYNTHETIC | Flags.MANDATED)) {
-                ++count;
-            }
-
-            return count;
-        }
-
-        // Without the flags of its parameters, a constructor is known to take them from its class. The flags which the
-        // reader derives from the generic signature are not used: it takes the captured variables, which come last, for
-        // leading parameters.
-        final TypeDefinition type = method.getDeclaringType();
-
-        if (type.isEnum()) {
-            return 2;
-        }
-
-        final boolean inStaticContext = type.isStatic() ||
-                                        type.getDeclaringMethod() instanceof MethodDefinition &&
-                                        ((MethodDefinition) type.getDeclaringMethod()).isStatic();
-
-        if (!inStaticContext && !parameters.isEmpty() && type.getDeclaringType() != null &&
-            parameters.get(0).getParameterType().getInternalName().equals(type.getDeclaringType().getInternalName())) {
-
-            return 1;
-        }
-
-        return 0;
-    }
-
     private void annotateTypeParameter(final List<TypeParameterDeclaration> typeParameters, final TypeAnnotation annotation) {
         if (annotation.getIndex() < typeParameters.size()) {
             typeParameters.get(annotation.getIndex()).getAnnotations().add(_builder.createAnnotation(annotation.getAnnotation()));
