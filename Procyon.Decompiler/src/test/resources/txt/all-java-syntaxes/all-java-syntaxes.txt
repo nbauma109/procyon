@@ -494,8 +494,8 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
         }
     }
     void typeUse() {
-        final String value = "x";
-        final List<String> list = List.of(value);
+        @TypeUse String value = "x";
+        final List<@TypeUse String> list = List.of(value);
         this.log(list.get(0));
     }
     void arrays() {
