@@ -113,6 +113,55 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertTrue(code, code.contains("record Compact(@N int a, List<@N String> b)"));
     }
 
+    @Test
+    public void keepsAnnotationsWhichAreOnlyOnTheTypeOfADeclaration() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  java.lang.@B String field;\n" +
+            "  java.lang.@B String[] array;\n" +
+            "  java.lang.@B String method(java.lang.@B String value) { return value; }\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "8");
+
+        assertTrue(code, code.contains("java.lang.@B String field;"));
+    }
+
+    @Test
+    public void leavesTheOwnerOfARawInnerTypeRaw() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample<T extends Number> {\n" +
+            ANNOTATIONS +
+            "  class In {}\n" +
+            "  <T> void raw(@N Sample.In value) {}\n" +
+            "  void generic(@N Sample<T>.In value) {}\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "8");
+
+        assertTrue(code, code.contains("@N Sample.In "));
+        assertTrue(code, code.contains("@N Sample<T>.In "));
+    }
+
+    @Test
+    public void keepsTheAnnotationsOfACanonicalConstructorApartFromThoseOfTheComponents() throws Exception {
+        requireJava21();
+
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  record Other(@N String x) { public Other(@I String x) { this.x = x; } }\n" +
+            "  record Bare(@N String x, int y) { public Bare(String x, int y) { this.x = x; this.y = y; } }\n" +
+            "  record Same(@N String x) { public Same(@N String x) { this.x = x; } }\n" +
+            "}\n";
+
+        assertKeepsAnnotations(source, "21");
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);

@@ -14,12 +14,19 @@ import com.strobel.assembler.ir.attributes.TypeAnnotationsAttribute;
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.Flags;
 import com.strobel.assembler.metadata.GenericParameter;
+import com.strobel.assembler.metadata.IGenericInstance;
 import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
+import com.strobel.assembler.metadata.annotations.AnnotationElement;
+import com.strobel.assembler.metadata.annotations.AnnotationParameter;
+import com.strobel.assembler.metadata.annotations.ArrayAnnotationElement;
+import com.strobel.assembler.metadata.annotations.CustomAnnotation;
+import com.strobel.assembler.metadata.annotations.EnumAnnotationElement;
 import com.strobel.assembler.metadata.annotations.TypeAnnotation;
 import com.strobel.core.CollectionUtilities;
+import com.strobel.core.StringUtilities;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -421,15 +428,14 @@ final class TypeAnnotationApplier {
 
         owner.putUserData(Keys.TYPE_REFERENCE, ownerType);
 
-        if (delimiter < 0) {
-            final TypeDefinition resolved = ownerType.resolve();
-
-            if (resolved != null) {
-                AstBuilder.addTypeArguments(resolved, owner);
-            }
-        }
-        else {
+        if (delimiter >= 0) {
             node.setIdentifier(name.substring(delimiter + 1));
+        }
+        else if (ownerType instanceof IGenericInstance) {
+            // Only the arguments which the owner is used with: the owner of a raw type stays raw.
+            for (final TypeReference typeArgument : ((IGenericInstance) ownerType).getTypeArguments()) {
+                owner.getTypeArguments().add(_builder.convertType(typeArgument));
+            }
         }
 
         node.setOwnerType(owner);
@@ -442,13 +448,21 @@ final class TypeAnnotationApplier {
     private static void removeRepeatedAnnotations(final EntityDeclaration declaration, final AstType type) {
         final Set<String> onType = new HashSet<>();
 
+        SimpleType first = null;
+
         for (AstType current = type instanceof ComposedType ? ((ComposedType) type).getBaseType() : type;
              current instanceof SimpleType;
              current = ((SimpleType) current).getOwnerType()) {
 
+            first = (SimpleType) current;
+
             for (final Annotation annotation : current.getChildrenByRole(Roles.ANNOTATION)) {
                 onType.add(nameOf(annotation));
             }
+        }
+
+        if (first != null) {
+            keepOffDeclaration(declaration, first);
         }
 
         if (onType.isEmpty()) {
@@ -462,14 +476,105 @@ final class TypeAnnotationApplier {
         }
     }
 
-    private static void addIfAbsent(final EntityDeclaration declaration, final Annotation annotation) {
-        for (final Annotation existing : declaration.getAnnotations()) {
-            if (nameOf(existing).equals(nameOf(annotation))) {
+    /**
+     * An annotation before the first name of the type of a declaration is also one of the declaration, if it may be: one
+     * which is only on the type has to stay after a qualifier.
+     */
+    private static void keepOffDeclaration(final EntityDeclaration declaration, final SimpleType first) {
+        for (final Annotation annotation : first.getChildrenByRole(Roles.ANNOTATION)) {
+            if (!hasAnnotation(declaration, nameOf(annotation)) && mayAnnotate(annotation, declaration)) {
+                qualify(first);
                 return;
             }
         }
+    }
 
-        declaration.getAnnotations().add(annotation);
+    private static boolean mayAnnotate(final Annotation annotation, final EntityDeclaration declaration) {
+        final String kind;
+
+        if (declaration instanceof FieldDeclaration) {
+            kind = "FIELD";
+        }
+        else if (declaration instanceof ParameterDeclaration) {
+            kind = "PARAMETER";
+        }
+        else {
+            kind = "METHOD";
+        }
+
+        final TypeReference reference = annotation.getType().getUserData(Keys.TYPE_REFERENCE);
+        final TypeDefinition type = reference != null ? reference.resolve() : null;
+
+        if (type == null) {
+            return false;
+        }
+
+        for (final CustomAnnotation meta : type.getAnnotations()) {
+            if ("java/lang/annotation/Target".equals(meta.getAnnotationType().getInternalName())) {
+                for (final AnnotationParameter parameter : meta.getParameters()) {
+                    if (names(parameter.getValue(), kind)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean names(final AnnotationElement element, final String constant) {
+        if (element instanceof ArrayAnnotationElement) {
+            for (final AnnotationElement item : ((ArrayAnnotationElement) element).getElements()) {
+                if (names(item, constant)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return element instanceof EnumAnnotationElement &&
+               constant.equals(((EnumAnnotationElement) element).getEnumConstantName());
+    }
+
+    /** Writes the full name of a type, so that its annotations no longer come first. */
+    private static void qualify(final SimpleType node) {
+        final TypeReference type = node.getUserData(Keys.TYPE_REFERENCE);
+
+        if (type == null || type.isPrimitive() || type.isGenericParameter() || node.getIdentifier().indexOf('.') >= 0) {
+            return;
+        }
+
+        final StringBuilder name = new StringBuilder(node.getIdentifier());
+
+        TypeReference outermost = type;
+
+        while (outermost.getDeclaringType() != null) {
+            outermost = outermost.getDeclaringType();
+            name.insert(0, '.').insert(0, outermost.getSimpleName());
+        }
+
+        if (!StringUtilities.isNullOrEmpty(outermost.getPackageName())) {
+            name.insert(0, '.').insert(0, outermost.getPackageName());
+        }
+
+        node.setIdentifier(name.toString());
+    }
+
+    private static boolean hasAnnotation(final EntityDeclaration declaration, final String name) {
+        for (final Annotation existing : declaration.getAnnotations()) {
+            if (nameOf(existing).equals(name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void addIfAbsent(final EntityDeclaration declaration, final Annotation annotation) {
+        if (!hasAnnotation(declaration, nameOf(annotation))) {
+            declaration.getAnnotations().add(annotation);
+        }
     }
 
     private static String nameOf(final Annotation annotation) {
