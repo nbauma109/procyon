@@ -44,6 +44,9 @@ final class GuardedTypeSwitchRewriter {
     private Statement _outer;
     private String _label;
     private boolean _trailingBreak;
+    private Section _fallback;
+    private boolean _hasNull;
+    private int _expected;
 
     GuardedTypeSwitchRewriter(final DecompilerContext context, final WhileStatement loop) {
         _context = context;
@@ -71,9 +74,6 @@ final class GuardedTypeSwitchRewriter {
         if (_loop.getParent() instanceof LabeledStatement) {
             _outer = (LabeledStatement) _loop.getParent();
             _label = ((LabeledStatement) _outer).getLabel();
-        }
-        else if (_loop.getPreviousSibling() instanceof LabelStatement) {
-            _label = ((LabelStatement) _loop.getPreviousSibling()).getLabel();
         }
 
         if (!(_outer.getParent() instanceof BlockStatement)) {
@@ -120,10 +120,7 @@ final class GuardedTypeSwitchRewriter {
     }
 
     private boolean matchSections() {
-        int expected = 0;
-        boolean hasNull = false;
         boolean guarded = false;
-        Section fallback = null;
 
         for (final SwitchSection node : _switch.getSwitchSections()) {
             if (node.getCaseLabels().size() != 1) {
@@ -131,31 +128,9 @@ final class GuardedTypeSwitchRewriter {
             }
 
             final Section section = new Section();
-            final Expression label = node.getCaseLabels().firstOrNullObject().getExpression();
-            final List<Statement> body = unwrap(node.getStatements());
-
             section.node = node;
 
-            if (label.isNull()) {
-                if (fallback != null) {
-                    return false;
-                }
-                fallback = section;
-            }
-            else {
-                if (!(label instanceof PrimitiveExpression) || !(((PrimitiveExpression) label).getValue() instanceof Integer)) {
-                    return false;
-                }
-                section.index = (Integer) ((PrimitiveExpression) label).getValue();
-                if (section.index == -1 && !hasNull) {
-                    hasNull = true;
-                }
-                else if (section.index != expected++ || section.index >= _labels.size()) {
-                    return false;
-                }
-            }
-
-            if (!matchBody(section, body)) {
+            if (!matchIndex(section) || !matchBody(section, unwrap(node.getStatements()))) {
                 return false;
             }
 
@@ -163,65 +138,111 @@ final class GuardedTypeSwitchRewriter {
             _sections.add(section);
         }
 
-        if (!guarded) {
+        return guarded && coversEveryLabel();
+    }
+
+    /** Accepts the default section, {@code case -1} for null, and otherwise the next bootstrap index. */
+    private boolean matchIndex(final Section section) {
+        final Expression label = section.node.getCaseLabels().firstOrNullObject().getExpression();
+
+        if (label.isNull()) {
+            final boolean first = _fallback == null;
+            _fallback = section;
+            return first;
+        }
+
+        if (!(label instanceof PrimitiveExpression) || !(((PrimitiveExpression) label).getValue() instanceof Integer)) {
             return false;
         }
 
-        // javac gives a final unconditional pattern no index of its own: it is the default target.
-        return expected == _labels.size() ||
-               expected == _labels.size() - 1 && fallback != null &&
-               _labels.isTotal(expected, unwrap(fallback.node.getStatements()));
+        section.index = (Integer) ((PrimitiveExpression) label).getValue();
+
+        if (section.index == -1 && !_hasNull) {
+            _hasNull = true;
+            return true;
+        }
+
+        return section.index == _expected++ && section.index < _labels.size();
+    }
+
+    // javac gives a final unconditional pattern no index of its own: it is the default target.
+    private boolean coversEveryLabel() {
+        return _expected == _labels.size() ||
+               _expected == _labels.size() - 1 && _fallback != null &&
+               _labels.isTotal(_expected, unwrap(_fallback.node.getStatements()));
     }
 
     private boolean matchBody(final Section section, final List<Statement> body) {
-        final boolean typePattern = section.index != null && section.index >= 0 && _labels.type(section.index) != null;
-        int start = 0;
+        final boolean labelled = section.index != null && section.index >= 0;
+        final TypeReference type = labelled ? _labels.type(section.index) : null;
 
-        if (section.index != null && section.index >= 0 && !typePattern && _labels.constant(section.index) == null) {
+        if (labelled && type == null && _labels.constant(section.index) == null) {
             return false;
         }
 
-        if (typePattern && !body.isEmpty() && isBinding(body.get(0), _labels.type(section.index))) {
-            section.binding = (VariableDeclarationStatement) body.get(start++);
-        }
+        final int start = type == null ? 0 : matchBindingAndGuard(section, type, body);
 
-        if (typePattern && start < body.size() && isGuard(body.get(start), section.index + 1)) {
-            section.guard = (IfElseStatement) body.get(start++);
-        }
-
-        if (start >= body.size()) {
-            return false;
-        }
-
-        final Statement last = body.get(body.size() - 1);
-
-        if (!(last instanceof ReturnStatement) && !(last instanceof ThrowStatement) &&
-            (!(last instanceof BreakStatement) || !targetsLoop((BreakStatement) last, _trailingBreak))) {
+        if (start >= body.size() || !leavesSwitch(body.get(body.size() - 1))) {
             return false;
         }
 
         for (final Statement statement : body.subList(start, body.size())) {
-            for (final AstNode node : statement.getDescendantsAndSelf()) {
-                if (node instanceof ContinueStatement) {
-                    final String target = ((ContinueStatement) node).getLabel();
-                    if (StringUtilities.isNullOrEmpty(target) ? !isNested(node, statement, false) : target.equals(_label)) {
-                        return false;
-                    }
-                }
-                else if (node instanceof BreakStatement) {
-                    final BreakStatement exit = (BreakStatement) node;
-                    final boolean nested = isNested(node, statement, true);
-                    if (StringUtilities.isNullOrEmpty(exit.getLabel())) {
-                        // An unlabelled break leaves only the switch, so the loop must end right after it.
-                        if (!nested && !_trailingBreak) {
-                            return false;
-                        }
-                    }
-                    else if (exit.getLabel().equals(_label) && !nested) {
-                        section.loopBreaks.add(exit);
-                    }
-                }
+            if (!matchJumps(section, statement)) {
+                return false;
             }
+        }
+
+        return true;
+    }
+
+    /** Returns the number of leading statements which declare the binding and test the guard. */
+    private int matchBindingAndGuard(final Section section, final TypeReference type, final List<Statement> body) {
+        int start = 0;
+
+        if (!body.isEmpty() && isBinding(body.get(0), type)) {
+            section.binding = (VariableDeclarationStatement) body.get(start++);
+        }
+
+        if (start < body.size() && isGuard(body.get(start), section.index + 1)) {
+            section.guard = (IfElseStatement) body.get(start++);
+        }
+
+        return start;
+    }
+
+    private boolean leavesSwitch(final Statement last) {
+        return last instanceof ReturnStatement || last instanceof ThrowStatement ||
+               last instanceof BreakStatement && targetsLoop((BreakStatement) last, _trailingBreak);
+    }
+
+    /** Rejects jumps which would mean something else without the loop, and collects the breaks out of it. */
+    private boolean matchJumps(final Section section, final Statement root) {
+        for (final AstNode node : root.getDescendantsAndSelf()) {
+            if (node instanceof ContinueStatement && continuesLoop((ContinueStatement) node, root)) {
+                return false;
+            }
+            if (node instanceof BreakStatement && !matchBreak(section, (BreakStatement) node, root)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean continuesLoop(final ContinueStatement jump, final Statement root) {
+        final String target = jump.getLabel();
+        return StringUtilities.isNullOrEmpty(target) ? !isNested(jump, root, false) : target.equals(_label);
+    }
+
+    private boolean matchBreak(final Section section, final BreakStatement exit, final Statement root) {
+        final boolean nested = isNested(exit, root, true);
+
+        if (StringUtilities.isNullOrEmpty(exit.getLabel())) {
+            // An unlabelled break leaves only the switch, so the loop must end right after it.
+            return nested || _trailingBreak;
+        }
+
+        if (!nested && exit.getLabel().equals(_label)) {
+            section.loopBreaks.add(exit);
         }
 
         return true;
@@ -297,13 +318,9 @@ final class GuardedTypeSwitchRewriter {
 
     private void apply(final VariableDeclarationStatement restart) {
         final Expression selector = _labels.call().getArguments().firstOrNullObject();
-        Section fallback = null;
 
         for (final Section section : _sections) {
-            if (section.index == null) {
-                fallback = section;
-            }
-            else {
+            if (section.index != null) {
                 rewriteLabel(section);
             }
             for (final BreakStatement exit : section.loopBreaks) {
@@ -311,10 +328,10 @@ final class GuardedTypeSwitchRewriter {
             }
         }
 
-        if (fallback != null) {
+        if (_fallback != null) {
             // A default label would dominate any pattern label which follows it.
-            fallback.node.remove();
-            _switch.getSwitchSections().add(fallback.node);
+            _fallback.node.remove();
+            _switch.getSwitchSections().add(_fallback.node);
         }
         else {
             final SwitchSection section = new SwitchSection();
@@ -328,16 +345,7 @@ final class GuardedTypeSwitchRewriter {
         _switch.remove();
         restart.remove();
 
-        if (isLabelUsed()) {
-            _loop.replaceWith(_switch);
-            return;
-        }
-
-        if (_outer == _loop && _loop.getPreviousSibling() instanceof LabelStatement) {
-            _loop.getPreviousSibling().remove();
-        }
-
-        _outer.replaceWith(_switch);
+        (isLabelUsed() ? _loop : _outer).replaceWith(_switch);
     }
 
     private void rewriteLabel(final Section section) {

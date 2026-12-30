@@ -61,32 +61,6 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
         return list.size() == 1 && list.get(0) instanceof BlockStatement ? toList(((BlockStatement) list.get(0)).getStatements()) : list;
     }
 
-    private static ParameterDeclaration binding(final InvocationExpression call, final TypeReference expected,
-                                                final List<Statement> body) {
-        if (expected == null || body.isEmpty() || !(body.get(0) instanceof VariableDeclarationStatement)) {
-            return null;
-        }
-        final VariableDeclarationStatement declaration = (VariableDeclarationStatement) body.get(0);
-        final TypeReference declared = declaration.getType().toTypeReference();
-        if (declaration.getVariables().size() != 1 || !TypeSwitchLabels.sameClass(expected, declared) || expected.isPrimitive()) {
-            return null;
-        }
-        final VariableInitializer variable = declaration.getVariables().firstOrNullObject();
-        if (variable == null) {
-            return null;
-        }
-        Expression initializer = variable.getInitializer();
-        if (initializer instanceof AssignmentExpression) {
-            initializer = ((AssignmentExpression) initializer).getRight();
-        }
-        if (!(initializer instanceof CastExpression) ||
-            !TypeSwitchLabels.sameClass(expected, ((CastExpression) initializer).getType().toTypeReference()) ||
-            !call.getArguments().firstOrNullObject().matches(((CastExpression) initializer).getExpression())) {
-            return null;
-        }
-        return new ParameterDeclaration(variable.getName(), declaration.getType().clone());
-    }
-
     @Override
     public Void visitWhileStatement(final WhileStatement node, final Void data) {
         super.visitWhileStatement(node, data);
@@ -195,6 +169,32 @@ public final class RewriteTypeSwitchTransform extends ContextTrackingVisitor<Voi
             }
             add(null, null, null, body);
             return true;
+        }
+
+        private static ParameterDeclaration binding(final InvocationExpression call, final TypeReference expected,
+                                                    final List<Statement> body) {
+            if (expected == null || body.isEmpty() || !(body.get(0) instanceof VariableDeclarationStatement)) {
+                return null;
+            }
+            final VariableDeclarationStatement declaration = (VariableDeclarationStatement) body.get(0);
+            final TypeReference declared = declaration.getType().toTypeReference();
+            if (declaration.getVariables().size() != 1 || !TypeSwitchLabels.sameClass(expected, declared) || expected.isPrimitive()) {
+                return null;
+            }
+            final VariableInitializer variable = declaration.getVariables().firstOrNullObject();
+            if (variable == null) {
+                return null;
+            }
+            Expression initializer = variable.getInitializer();
+            if (initializer instanceof AssignmentExpression) {
+                initializer = ((AssignmentExpression) initializer).getRight();
+            }
+            if (!(initializer instanceof CastExpression) ||
+                !TypeSwitchLabels.sameClass(expected, ((CastExpression) initializer).getType().toTypeReference()) ||
+                !call.getArguments().firstOrNullObject().matches(((CastExpression) initializer).getExpression())) {
+                return null;
+            }
+            return new ParameterDeclaration(variable.getName(), declaration.getType().clone());
         }
 
         private void add(final ParameterDeclaration pattern, final Expression constant, final Statement declaration,

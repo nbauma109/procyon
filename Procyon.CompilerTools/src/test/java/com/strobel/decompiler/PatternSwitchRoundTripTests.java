@@ -111,6 +111,36 @@ public class PatternSwitchRoundTripTests {
             "  }\n");
     }
 
+    @Test
+    public void guardsOverNumbersAndNulls() throws Exception {
+        assertRoundTrip(
+            "  enum E { X, Y }\n" +
+            "  static int range(Object o) {\n" +
+            "    return switch (o) {\n" +
+            "      case null -> 0;\n" +
+            "      case Integer i when i >= 10 -> 1;\n" +
+            "      case Integer i when i < 0 -> 2;\n" +
+            "      case Integer i when i <= 3 -> 3;\n" +
+            "      case Integer i when i == 5 -> 4;\n" +
+            "      case Long l when l != 7L -> 5;\n" +
+            "      case Double d when d < 1.0 -> 6;\n" +
+            "      default -> 7;\n" +
+            "    };\n" +
+            "  }\n" +
+            "  static int orNull(String s) {\n" +
+            "    return switch (s) { case null -> 0; case \"a\" -> 1; case String t -> 2; };\n" +
+            "  }\n" +
+            "  static E flip(E e) {\n" +
+            "    switch (e) { case X -> { return E.Y; } case E other -> { return E.X; } }\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    String out = \"\";\n" +
+            "    for (Object o : new Object[] { null, 11, 10, -1, 0, 3, 4, 5, 6L, 7L, 0.5, 2.0, Double.NaN, \"\" }) out += range(o);\n" +
+            "    out += \"\" + orNull(null) + orNull(\"a\") + orNull(\"b\") + flip(E.X) + flip(E.Y);\n" +
+            "    return out;\n" +
+            "  }\n");
+    }
+
     private void assertRoundTrip(final String members) throws Exception {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));

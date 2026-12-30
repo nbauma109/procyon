@@ -6,6 +6,7 @@ import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.semantics.ResolveResult;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -156,11 +157,11 @@ final class TypeSwitchLabels {
     // javac describes an enum constant as a condy: Enum.EnumDesc.of(ClassDesc.of("pkg.Type"), "NAME").
     private Expression enumConstant(final DynamicConstant constant) {
         final List<Object> description = factoryArguments(constant, "java/lang/Enum$EnumDesc");
-        if (description == null || !(description.get(0) instanceof DynamicConstant) || !(description.get(1) instanceof String)) {
+        if (description.isEmpty() || !(description.get(0) instanceof DynamicConstant) || !(description.get(1) instanceof String)) {
             return null;
         }
         final List<Object> owner = factoryArguments((DynamicConstant) description.get(0), "java/lang/constant/ClassDesc");
-        if (owner == null || !(owner.get(0) instanceof String) || _context.getCurrentType() == null) {
+        if (owner.isEmpty() || !(owner.get(0) instanceof String) || _context.getCurrentType() == null) {
             return null;
         }
         return enumField(_context.getCurrentType().getResolver().lookupType(((String) owner.get(0)).replace('.', '/')),
@@ -186,16 +187,16 @@ final class TypeSwitchLabels {
         final BootstrapMethodsTableEntry bootstrap = constant.getBootstrapMethod();
         if (bootstrap == null || !"invoke".equals(bootstrap.getMethod().getName()) ||
             !"java/lang/invoke/ConstantBootstraps".equals(bootstrap.getMethod().getDeclaringType().getInternalName())) {
-            return null;
+            return Collections.emptyList();
         }
         final List<Object> arguments = bootstrap.getArguments();
         if (arguments.isEmpty() || !(arguments.get(0) instanceof MethodHandle)) {
-            return null;
+            return Collections.emptyList();
         }
         final MethodReference factory = ((MethodHandle) arguments.get(0)).getMethod();
         if (!"of".equals(factory.getName()) || !owner.equals(factory.getDeclaringType().getInternalName()) ||
             arguments.size() != factory.getParameters().size() + 1) {
-            return null;
+            return Collections.emptyList();
         }
         return arguments.subList(1, arguments.size());
     }
