@@ -16,6 +16,9 @@
 
 package com.strobel.decompiler.ast;
 
+import com.strobel.assembler.metadata.annotations.TypeAnnotation;
+import com.strobel.assembler.ir.attributes.TypeAnnotationsAttribute;
+import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.flowanalysis.ControlFlowEdge;
 import com.strobel.assembler.flowanalysis.ControlFlowGraph;
@@ -2642,6 +2645,41 @@ public final class AstBuilder {
         }
     }
 
+    /** Whether the type annotations of a local variable cover an instruction which accesses one of a slot. */
+    private static boolean isTypeAnnotated(final MethodDefinition method, final int slot, final VariableInfo variable) {
+        for (final SourceAttribute attribute : method.getSourceAttributes()) {
+            if (!(attribute instanceof TypeAnnotationsAttribute)) {
+                continue;
+            }
+
+            for (final TypeAnnotation annotation : ((TypeAnnotationsAttribute) attribute).getAnnotations()) {
+                for (int i = 0; i < annotation.getLocalRangeCount(); i++) {
+                    if (annotation.getLocalSlot(i) == slot &&
+                        (covers(annotation, i, variable.definitions) || covers(annotation, i, variable.references))) {
+
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean covers(final TypeAnnotation annotation, final int range, final List<ByteCode> accesses) {
+        final int start = annotation.getLocalStart(range);
+        final int end = start + annotation.getLocalLength(range);
+
+        for (final ByteCode access : accesses) {
+            // A variable is live from the instruction after the store, which is at most four bytes long.
+            if (access.offset >= start - 4 && access.offset < end) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static final class VariableInfo {
         final int slot;
         final Variable variable;
@@ -3033,6 +3071,8 @@ public final class AstBuilder {
             // Set bytecode operands.
             //
             for (final VariableInfo newVariable : newVariables) {
+                newVariable.variable.setTypeAnnotated(isTypeAnnotated(method, slot, newVariable));
+
                 if (newVariable.variable.getType() == BuiltinTypes.Null) {
                     newVariable.variable.setType(BuiltinTypes.Null);
                 }

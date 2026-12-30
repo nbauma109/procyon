@@ -361,7 +361,12 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                     final Expression initializer = assignment.getRight();
 
                     initializer.remove();
-                    vd = new VariableDeclarationStatement(_builder.convertType(resourceType), identifier.getIdentifier(), initializer);
+
+                    final VariableDeclarationStatement outer = findVariableDeclaration(node, identifier.getIdentifier());
+                    final AstType type = outer != null && outer.getType().hasTypeAnnotations() ? outer.getType().clone()
+                                                                                               : _builder.convertType(resourceType);
+
+                    vd = new VariableDeclarationStatement(type, identifier.getIdentifier(), initializer);
                 }
 
                 vd.addModifier(Flags.Flag.FINAL);

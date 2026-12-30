@@ -19,6 +19,7 @@ package com.strobel.decompiler.languages.java.ast;
 import com.strobel.annotations.NotNull;
 import com.strobel.assembler.metadata.*;
 import com.strobel.assembler.metadata.annotations.CustomAnnotation;
+import com.strobel.assembler.metadata.annotations.TypeAnnotation;
 import com.strobel.core.ExceptionUtilities;
 import com.strobel.core.Predicates;
 import com.strobel.core.StringUtilities;
@@ -56,7 +57,8 @@ import static com.strobel.decompiler.languages.java.ast.GenericTypeConstraints.v
 import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorOf;
 import static com.strobel.decompiler.languages.java.ast.FunctionalInterfaceDescriptors.descriptorsOf;
 
-public class AstMethodBodyBuilder {
+public class AstMethodBodyBuilder {
+
     /** Tells whether the arguments being adjusted are those of a creation, not of {@code this} or {@code super}. */
     private boolean _adjustingCreation;
     private final AstBuilder _astBuilder;
@@ -70,6 +72,10 @@ public class AstMethodBodyBuilder {
     private final Set<Variable> _widenedVariables = new HashSet<>();
     private final Map<Variable, List<TypeReference>> _widenedLocals = new HashMap<>();
     private final Map<Variable, Expression> _widenedValues = new HashMap<>();
+    private final Map<Variable, Set<TypeAnnotation>> _variableAnnotations = new IdentityHashMap<>();
+    private final Set<TypeAnnotation> _placedArrayAnnotations = new HashSet<>();
+    /** The type annotations of the code of the method whose body is being transformed. */
+    private List<TypeAnnotation> _codeAnnotations;
 
     private static final INode LAMBDA_BODY_PATTERN;
     private static final INode EMPTY_LAMBDA_BODY_PATTERN;
@@ -207,6 +213,7 @@ public class AstMethodBodyBuilder {
     private AstMethodBodyBuilder(final AstBuilder astBuilder, final MethodDefinition method, final DecompilerContext context) {
         _astBuilder = astBuilder;
         _method = method;
+        _codeAnnotations = TypeAnnotationApplier.codeAnnotations(method);
         _context = context;
         _parser = new MetadataParser(method.getDeclaringType());
         _receiverSpecialization = new ReceiverSpecialization(
@@ -514,6 +521,15 @@ public class AstMethodBodyBuilder {
             final VariableDeclarationStatement declaration = new VariableDeclarationStatement(type, v.getName(), Expression.MYSTERY_OFFSET);
 
             declaration.putUserData(Keys.VARIABLE, v);
+
+            final Set<TypeAnnotation> annotations = _variableAnnotations.get(v);
+
+            if (annotations != null) {
+                for (final TypeAnnotation annotation : annotations) {
+                    new TypeAnnotationApplier(_astBuilder).annotate(type, annotation);
+                }
+            }
+
             statements.insertBefore(insertionPoint, declaration);
         }
 
@@ -752,7 +768,120 @@ public class AstMethodBodyBuilder {
     }
 
     private AstNode transformExpression(final com.strobel.decompiler.ast.Expression e, final boolean isTopLevel) {
-        return transformByteCode(e, isTopLevel);
+        final AstNode node = transformByteCode(e, isTopLevel);
+
+        if (!_codeAnnotations.isEmpty()) {
+            annotateTypes(node, e);
+        }
+
+        return node;
+    }
+
+    /** Puts the type annotations of an instruction on the type which its expression names. */
+    private void annotateTypes(final AstNode node, final com.strobel.decompiler.ast.Expression byteCode) {
+        final TypeAnnotationApplier applier = new TypeAnnotationApplier(_astBuilder);
+        final Integer newOffset = byteCode.getUserData(AstKeys.NEW_OFFSET);
+        final int offset = newOffset != null ? newOffset : byteCode.getOffset();
+
+        // The compiler places the annotations of an array creation where the computation of its lengths starts.
+        final boolean isArray = node instanceof ArrayCreationExpression;
+        final int start = isArray ? arrayCreationStart(byteCode) : offset;
+
+        for (final TypeAnnotation annotation : _codeAnnotations) {
+            if (annotation.getOffset() < start || annotation.getOffset() > offset) {
+                continue;
+            }
+
+            // A creation nested in the lengths of another one is transformed first, and takes them.
+            if (isArray && !_placedArrayAnnotations.add(annotation)) {
+                continue;
+            }
+
+            switch (annotation.getTargetType()) {
+                case TypeAnnotation.CAST:
+                    if (node instanceof CastExpression && annotation.getIndex() == 0) {
+                        applier.annotate(((CastExpression) node).getType(), annotation);
+                    }
+                    break;
+
+                case TypeAnnotation.INSTANCEOF:
+                    if (node instanceof InstanceOfExpression) {
+                        applier.annotate(((InstanceOfExpression) node).getType(), annotation);
+                    }
+                    break;
+
+                case TypeAnnotation.NEW:
+                    if (node instanceof ArrayCreationExpression) {
+                        applier.annotate((ArrayCreationExpression) node, annotation);
+                    }
+                    else if (node instanceof ObjectCreationExpression) {
+                        applier.annotate(((ObjectCreationExpression) node).getType(), annotation);
+                    }
+                    else if (node instanceof AnonymousObjectCreationExpression) {
+                        applier.annotate(((AnonymousObjectCreationExpression) node).getType(), annotation);
+                    }
+                    break;
+
+                case TypeAnnotation.CONSTRUCTOR_REFERENCE:
+                case TypeAnnotation.METHOD_REFERENCE:
+                    if (node instanceof MethodGroupExpression &&
+                        ((MethodGroupExpression) node).getTarget() instanceof TypeReferenceExpression) {
+
+                        applier.annotate(((TypeReferenceExpression) ((MethodGroupExpression) node).getTarget()).getType(), annotation);
+                    }
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    }
+
+    private static int arrayCreationStart(final com.strobel.decompiler.ast.Expression creation) {
+        int start = creation.getOffset();
+
+        if (creation.getCode() == AstCode.InitArray) {
+            // The length of an initialized array is pushed by an instruction of at most three bytes, which is gone.
+            return start - 3;
+        }
+
+        for (final com.strobel.decompiler.ast.Expression e : creation.getSelfAndChildrenRecursive(com.strobel.decompiler.ast.Expression.class)) {
+            if (e.getOffset() >= 0 && e.getOffset() < start) {
+                start = e.getOffset();
+            }
+        }
+
+        return start;
+    }
+
+    /**
+     * Notes the type annotations of a local variable which an instruction accesses: a variable is live from the
+     * instruction after the one which first stores it.
+     */
+    private void collectVariableAnnotations(final Variable variable, final int offset) {
+        final VariableDefinition original = variable.getOriginalVariable();
+
+        if (original == null || variable.isParameter()) {
+            return;
+        }
+
+        for (final TypeAnnotation annotation : _codeAnnotations) {
+            for (int i = 0; i < annotation.getLocalRangeCount(); i++) {
+                final int start = annotation.getLocalStart(i);
+                final int end = start + annotation.getLocalLength(i);
+
+                // A store is at most four bytes long.
+                if (annotation.getLocalSlot(i) == original.getSlot() && offset >= start - 4 && offset < end) {
+                    Set<TypeAnnotation> annotations = _variableAnnotations.get(variable);
+
+                    if (annotations == null) {
+                        _variableAnnotations.put(variable, annotations = new LinkedHashSet<>());
+                    }
+
+                    annotations.add(annotation);
+                }
+            }
+        }
     }
 
     @SuppressWarnings("ConstantConditions")
@@ -1134,7 +1263,12 @@ public class AstMethodBodyBuilder {
 
                 referToCapturedVariables(lambda, byteCode.getArguments());
 
+                final List<TypeAnnotation> enclosingAnnotations = _codeAnnotations;
+                _codeAnnotations = TypeAnnotationApplier.codeAnnotations(lambda.getBodyMethod());
+
                 final BlockStatement body = transformBlock(lambda.getBody());
+
+                _codeAnnotations = enclosingAnnotations;
 
                 lambdaExpression.setBody(body);
                 lambdaExpression.putUserData(Keys.TYPE_REFERENCE, byteCode.getInferredType());
@@ -1222,6 +1356,7 @@ public class AstMethodBodyBuilder {
                 name.putUserData(Keys.VARIABLE, variableOperand);
 
                 markLocalLoad(name);
+                collectVariableAnnotations(variableOperand, byteCode.getOffset());
 
                 return name;
             }
@@ -1234,6 +1369,7 @@ public class AstMethodBodyBuilder {
                         variableOperand.getName());
                 name.putUserData(Keys.VARIABLE, variableOperand);
                 widenVariable(variableOperand, arg1);
+                collectVariableAnnotations(variableOperand, byteCode.getOffset());
                 return new AssignmentExpression(name, eraseConsumedResult(arg1));
             }
 

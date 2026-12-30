@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -244,6 +245,65 @@ public class TypeAnnotationTests extends DecompilerTest {
         return code;
     }
 
+    @Test
+    public void keepsTypeAnnotationsWithinMethodBodies() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "import java.io.*;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static class Box<T> {}\n" +
+            "  String casts(Object o) { String s = (@N String) o; return s; }\n" +
+            "  int castArgument(Object o) { return Integer.parseInt((@N String) o); }\n" +
+            "  boolean test(Object o) { return o instanceof @N String; }\n" +
+            "  int pattern(Object o) { if (o instanceof @N String s) { return s.length(); } return 0; }\n" +
+            "  Object creation() { return new @N StringBuilder(); }\n" +
+            "  Object anonymous() { return new @N Object() { public String toString() { return \"x\"; } }; }\n" +
+            "  void arrays(int n) {\n" +
+            "    use(new @N int[n]); use(new int @N [n]); use(new @N String[n][2]); use(new String @N [n][]);\n" +
+            "    use(new String[n] @I []); use(new @N String @I [] {\"a\"});\n" +
+            "  }\n" +
+            "  Object initializers() { String[][] a = new String @N [] @I [] {{\"a\"}}; return a; }\n" +
+            "  void references(List<String> l) {\n" +
+            "    Function<Object, String> f = @N String::valueOf; Supplier<List<String>> s = @N ArrayList::new; use(f); use(s);\n" +
+            "  }\n" +
+            "  void locals(List<String> l, Object o) {\n" +
+            "    @N String a = \"x\"; use(a); use(a);\n" +
+            "    @N String unused = l.get(0);\n" +
+            "    @N int i = l.size(); i++; use(i);\n" +
+            "    String @N [] array = new String[1]; use(array); use(array);\n" +
+            "    for (@N String x : l) { use(x); }\n" +
+            "    for (@N int k = 0; k < 3; k++) { use(k); }\n" +
+            "    Runnable r = () -> { @N String inner = (@N String) o; use(inner); use(inner); }; r.run();\n" +
+            "  }\n" +
+            "  void resource() throws Exception { try (@N Closeable c = new StringReader(\"\")) { use(c); } }\n" +
+            "  void generic() { List<@N String> names = new ArrayList<@N String>(); use(names); use(names); }\n" +
+            "  void use(Object o) { System.out.println(o); }\n" +
+            "}\n";
+
+        // Without the local variable table, the types of the variables are not all known.
+        final File original = compile(source, "17", "-g");
+        final String code = decompile(original);
+
+        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "17", "-g")));
+
+        for (final String expected : new String[]{
+            "(@N String)o",
+            "o instanceof @N String",
+            "new @N StringBuilder()",
+            "new int @N [n]",
+            "new String[n] @I []",
+            "new String @N [] @I [] {",
+            "@N String::valueOf",
+            "for (final @N String x : ",
+            "new ArrayList<@N String>()"
+        }) {
+            assertTrue(expected + " is missing from:\n" + code, code.contains(expected));
+        }
+    }
+
     private static void requireJava21() {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
 
@@ -253,7 +313,7 @@ public class TypeAnnotationTests extends DecompilerTest {
         );
     }
 
-    private File compile(final String source, final String release) throws IOException {
+    private File compile(final String source, final String release, final String... options) throws IOException {
         final File directory = folder.newFolder();
         final File file = new File(directory, "Sample.java");
 
@@ -262,8 +322,10 @@ public class TypeAnnotationTests extends DecompilerTest {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
 
         assertNotNull("A Java development kit is required.", compiler);
-        assertEquals(source, 0, compiler.run(null, null, null, "-source", release, "-target", release,
-                                             "-d", directory.getPath(), file.getPath()));
+        final List<String> arguments = new ArrayList<>(Arrays.asList(options));
+
+        Collections.addAll(arguments, "-source", release, "-target", release, "-d", directory.getPath(), file.getPath());
+        assertEquals(source, 0, compiler.run(null, null, null, arguments.toArray(new String[0])));
         return directory;
     }
 
@@ -275,7 +337,7 @@ public class TypeAnnotationTests extends DecompilerTest {
         return output.toString();
     }
 
-    /** The annotations of the declarations of all the classes in a directory, as their class files store them. */
+    /** The annotations of all the classes in a directory, as their class files store them. */
     private static Map<String, List<String>> annotationsOf(final File directory) throws IOException {
         final Map<String, List<String>> result = new TreeMap<>();
         final File[] files = directory.listFiles((parent, name) -> name.endsWith(".class"));
@@ -331,17 +393,13 @@ public class TypeAnnotationTests extends DecompilerTest {
             }
 
             for (final TypeAnnotation annotation : ((TypeAnnotationsAttribute) attribute).getAnnotations()) {
-                // The annotations within code are not decompiled yet.
-                if (annotation.getTargetType() >= 0x40) {
-                    continue;
-                }
-
                 final StringBuilder path = new StringBuilder();
 
                 for (int i = 0; i < annotation.getPathLength(); i++) {
                     path.append(' ').append(annotation.getPathKind(i)).append(':').append(annotation.getPathArgument(i));
                 }
 
+                // Instruction offsets and the numbering of local variables may differ.
                 found.add(attribute.getName() + " " + annotation.getTargetType() + " " + annotation.getIndex() + " " +
                           annotation.getBoundIndex() + path + " " +
                           annotation.getAnnotation().getAnnotationType().getInternalName());

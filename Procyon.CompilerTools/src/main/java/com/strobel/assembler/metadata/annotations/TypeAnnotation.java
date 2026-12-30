@@ -25,6 +25,16 @@ public final class TypeAnnotation {
     public static final int METHOD_FORMAL_PARAMETER = 0x16;
     public static final int THROWS = 0x17;
 
+    /** The targets within the code of a method. */
+    public static final int LOCAL_VARIABLE = 0x40;
+    public static final int RESOURCE_VARIABLE = 0x41;
+    public static final int EXCEPTION_PARAMETER = 0x42;
+    public static final int INSTANCEOF = 0x43;
+    public static final int NEW = 0x44;
+    public static final int CONSTRUCTOR_REFERENCE = 0x45;
+    public static final int METHOD_REFERENCE = 0x46;
+    public static final int CAST = 0x47;
+
     /** The {@link #getIndex() index} of the superclass among the supertypes. */
     public static final int SUPERCLASS_INDEX = 0xFFFF;
 
@@ -39,8 +49,32 @@ public final class TypeAnnotation {
     private final int _boundIndex;
     private final byte[] _path;
     private final CustomAnnotation _annotation;
+    private final int _offset;
+    private final int[] _localRanges;
+
+    private static final int[] NO_RANGES = new int[0];
 
     public TypeAnnotation(final int targetType, final int index, final int boundIndex, final byte[] path, final CustomAnnotation annotation) {
+        this(targetType, index, boundIndex, path, annotation, -1, NO_RANGES);
+    }
+
+    /**
+     * @param offset
+     *     The offset of the instruction which the annotation is on, or -1.
+     * @param localRanges
+     *     The {@code start_pc}, {@code length} and {@code index} of each entry of the table of a local variable.
+     */
+    public TypeAnnotation(
+        final int targetType,
+        final int index,
+        final int boundIndex,
+        final byte[] path,
+        final CustomAnnotation annotation,
+        final int offset,
+        final int[] localRanges) {
+
+        _offset = offset;
+        _localRanges = VerifyArgument.notNull(localRanges, "localRanges").clone();
         _targetType = targetType;
         _index = index;
         _boundIndex = boundIndex;
@@ -60,6 +94,28 @@ public final class TypeAnnotation {
     /** The index of the bound of a type parameter. */
     public int getBoundIndex() {
         return _boundIndex;
+    }
+
+    /** The offset of the instruction which the annotation is on, or -1. */
+    public int getOffset() {
+        return _offset;
+    }
+
+    /** The number of live ranges of an annotated local variable. */
+    public int getLocalRangeCount() {
+        return _localRanges.length / 3;
+    }
+
+    public int getLocalStart(final int range) {
+        return _localRanges[range * 3];
+    }
+
+    public int getLocalLength(final int range) {
+        return _localRanges[range * 3 + 1];
+    }
+
+    public int getLocalSlot(final int range) {
+        return _localRanges[range * 3 + 2];
     }
 
     public int getPathLength() {

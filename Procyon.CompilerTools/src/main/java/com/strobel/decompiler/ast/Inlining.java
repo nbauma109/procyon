@@ -706,7 +706,7 @@ final class Inlining {
     }
 
     private boolean canInline(final boolean aggressive, final Variable variable) {
-        return aggressive ? notFromMetadata(variable) : variable.isGenerated();
+        return !variable.isTypeAnnotated() && (aggressive ? notFromMetadata(variable) : variable.isGenerated());
     }
 
     // </editor-fold>
