@@ -83,11 +83,9 @@ final class TypeAnnotationApplier {
     static List<TypeAnnotation> codeAnnotations(final MethodDefinition method) {
         final List<TypeAnnotation> annotations = new ArrayList<>();
 
-        if (method != null) {
-            for (final TypeAnnotation annotation : typeAnnotations(method.getSourceAttributes())) {
-                if (annotation.getTargetType() >= TypeAnnotation.LOCAL_VARIABLE) {
-                    annotations.add(annotation);
-                }
+        for (final TypeAnnotation annotation : typeAnnotations(method.getSourceAttributes())) {
+            if (annotation.getTargetType() >= TypeAnnotation.LOCAL_VARIABLE) {
+                annotations.add(annotation);
             }
         }
 
