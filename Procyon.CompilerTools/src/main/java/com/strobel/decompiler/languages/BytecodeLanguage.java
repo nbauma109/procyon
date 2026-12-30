@@ -383,8 +383,8 @@ public class BytecodeLanguage extends Language {
     private static final char[] HEX_CHARS = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
     private void writeTypeAttribute(final ITextOutput output, final TypeDefinition type, final SourceAttribute attribute) {
-        if (attribute instanceof BlobAttribute) {
-            writeBlobAttribute(output, (BlobAttribute) attribute);
+        if (isHexDumped(attribute)) {
+            writeBlobAttribute(output, attribute);
         }
 
         switch (attribute.getName()) {
@@ -576,10 +576,18 @@ public class BytecodeLanguage extends Language {
         }
     }
 
-    private void writeBlobAttribute(final ITextOutput output, final BlobAttribute attribute) {
+    /** Whether the listing shows only the bytes of an attribute. */
+    private static boolean isHexDumped(final SourceAttribute attribute) {
+        return attribute instanceof BlobAttribute || attribute instanceof TypeAnnotationsAttribute;
+    }
+
+    private void writeBlobAttribute(final ITextOutput output, final SourceAttribute attribute) {
+        final byte[] data = attribute instanceof BlobAttribute ? ((BlobAttribute) attribute).getData()
+                                                               : ((TypeAnnotationsAttribute) attribute).getData();
+
         output.writeAttribute(attribute.getName());
         output.write(":");
-        for (final byte r : attribute.getData()) {
+        for (final byte r : data) {
             final int b = r & 0xFF;
 
             output.write(' ');
@@ -795,8 +803,8 @@ public class BytecodeLanguage extends Language {
     }
 
     private void writeFieldAttribute(final ITextOutput output, final FieldDefinition field, final SourceAttribute attribute) {
-        if (attribute instanceof BlobAttribute) {
-            writeBlobAttribute(output, (BlobAttribute) attribute);
+        if (isHexDumped(attribute)) {
+            writeBlobAttribute(output, attribute);
             return;
         }
 
@@ -989,10 +997,10 @@ public class BytecodeLanguage extends Language {
 
     @SuppressWarnings("ConstantConditions")
     private void writeMethodAttribute(final ITextOutput output, final MethodDefinition method, final SourceAttribute attribute) {
-        if (attribute instanceof BlobAttribute) {
+        if (isHexDumped(attribute)) {
             output.indent();
             try {
-                writeBlobAttribute(output, (BlobAttribute) attribute);
+                writeBlobAttribute(output, attribute);
             }
             finally {
                 output.unindent();

@@ -245,13 +245,21 @@ public abstract class MetadataReader {
 
             case AttributeNames.RuntimeVisibleTypeAnnotations:
             case AttributeNames.RuntimeInvisibleTypeAnnotations: {
-                final TypeAnnotation[] annotations = new TypeAnnotation[buffer.readUnsignedShort()];
+                final byte[] data = new byte[length];
+
+                buffer.read(data, 0, length);
+
+                final Buffer content = new Buffer(length);
+
+                System.arraycopy(data, 0, content.array(), 0, length);
+
+                final TypeAnnotation[] annotations = new TypeAnnotation[content.readUnsignedShort()];
 
                 for (int i = 0; i < annotations.length; i++) {
-                    annotations[i] = readTypeAnnotation(scope, buffer);
+                    annotations[i] = readTypeAnnotation(scope, content);
                 }
 
-                return new TypeAnnotationsAttribute(name, length, annotations);
+                return new TypeAnnotationsAttribute(name, data, annotations);
             }
 
             case AttributeNames.AnnotationDefault: {

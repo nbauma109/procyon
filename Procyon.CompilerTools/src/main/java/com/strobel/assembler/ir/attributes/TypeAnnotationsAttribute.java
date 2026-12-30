@@ -14,11 +14,18 @@ import java.util.List;
 import static com.strobel.core.ArrayUtilities.asUnmodifiableList;
 
 public final class TypeAnnotationsAttribute extends SourceAttribute {
+    private final byte[] _data;
     private final List<TypeAnnotation> _annotations;
 
-    public TypeAnnotationsAttribute(final String name, final int length, final TypeAnnotation[] annotations) {
-        super(name, length);
+    public TypeAnnotationsAttribute(final String name, final byte[] data, final TypeAnnotation[] annotations) {
+        super(name, data.length);
+        _data = data;
         _annotations = asUnmodifiableList(annotations);
+    }
+
+    /** The content of the attribute as the class file stores it. */
+    public byte[] getData() {
+        return _data;
     }
 
     public List<TypeAnnotation> getAnnotations() {
