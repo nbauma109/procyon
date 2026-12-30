@@ -252,6 +252,7 @@ public class TypeAnnotationTests extends DecompilerTest {
             "  }\n" +
             "  void qualified(Runnable r) { try { r.run(); } catch (java.lang.@N Error e) { use(e); } }\n" +
             "  Runnable lambda(Runnable r) { return () -> { try { r.run(); } catch (@N Exception e) { use(e); } }; }\n" +
+            "  void plain(Runnable r) { try { r.run(); } catch (Exception e) { use(e); } }\n" +
             "  void use(Object o) { System.out.println(o); }\n" +
             "}\n";
 
@@ -310,6 +311,78 @@ public class TypeAnnotationTests extends DecompilerTest {
         }) {
             assertTrue(expected + " is missing from:\n" + code, code.contains(expected));
         }
+    }
+
+    @Test
+    public void recoversTheTypeArgumentsOfOtherKindsOfCalls() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static class Oops extends RuntimeException { private static final long serialVersionUID = 1; }\n" +
+            "  static class Base { <T> T pick(T value) { return value; } static <T> void sink() {} }\n" +
+            "  static class Sub extends Base {\n" +
+            "    String parent(String s) { String r = super.<@N String>pick(s); return r; }\n" +
+            "  }\n" +
+            "  static <T> T id(T value) { return value; }\n" +
+            "  <T> T pick(T value) { return value; }\n" +
+            "  <V> V variable(V value) { V r = Sample.<@N V>id(value); return r; }\n" +
+            "  int[] array(int[] values) { int[] r = Sample.<int @N []>id(values); return r; }\n" +
+            "  String[] arrays(String[] values) { String[] r = Sample.<@N String []>id(values); return r; }\n" +
+            "  void inherited() { Sub.<@N Object>sink(); }\n" +
+            "  void references() {\n" +
+            "    BiFunction<Sample, String, String> unbound = Sample::<@N String>pick; use(unbound);\n" +
+            "    Function<String, String> bound = this::<@I String>pick; use(bound);\n" +
+            "    Runnable sink = Base::<@N Object>sink; use(sink);\n" +
+            "  }\n" +
+            "  void caught(Runnable r) { try { r.run(); } catch (Sample.@N Oops e) { use(e); } }\n" +
+            "  void use(Object o) { System.out.println(o); }\n" +
+            "}\n";
+
+        final File original = compile(source, "8", "-g");
+        final String code = decompile(original);
+
+        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "8", "-g")));
+    }
+
+    @Test
+    public void dropsTheAnnotationsOfTypeArgumentsWhichCannotBeRecovered() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "import java.util.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static <T> T id(T value) { return value; }\n" +
+            "  void discarded() { Collections.<@N String>emptyList(); }\n" +
+            "  void anonymous() { Sample.<@N Object>id(new Object() {}); }\n" +
+            "}\n";
+
+        final String code = decompile(compile(source, "8", "-g"));
+
+        compile(code, "8", "-g");
+        assertTrue(code, code.contains("Collections.emptyList();"));
+    }
+
+    @Test
+    public void dropsTheAnnotationsOfTheTypeArgumentsOfAnUnknownMethod() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  String call(String s) { String r = Other.<@N String>id(s); return r; }\n" +
+            "}\n" +
+            "class Other { static <T> T id(T value) { return value; } }\n";
+
+        final File original = compile(source, "8", "-g");
+
+        assertTrue(new File(original, "Other.class").delete());
+
+        final String code = decompile(original);
+
+        assertTrue(code, code.contains("Other.id("));
+        assertFalse(code, code.contains("@N String>"));
     }
 
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {

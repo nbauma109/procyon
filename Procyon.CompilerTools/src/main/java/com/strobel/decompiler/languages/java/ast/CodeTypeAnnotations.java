@@ -13,12 +13,14 @@ import com.strobel.assembler.ir.attributes.CodeAttribute;
 import com.strobel.assembler.ir.attributes.ExceptionTableEntry;
 import com.strobel.assembler.ir.attributes.SourceAttribute;
 import com.strobel.assembler.metadata.DynamicCallSite;
+import com.strobel.assembler.metadata.MethodBody;
 import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodHandle;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.assembler.metadata.VariableDefinition;
 import com.strobel.assembler.metadata.annotations.TypeAnnotation;
+import com.strobel.core.CollectionUtilities;
 import com.strobel.decompiler.ast.AstCode;
 import com.strobel.decompiler.ast.AstKeys;
 import com.strobel.decompiler.ast.CatchBlock;
@@ -169,23 +171,23 @@ final class CodeTypeAnnotations {
 
         final MethodReference method = calledMethod(call);
 
-        if (method == null) {
-            return false;
-        }
-
-        final boolean reference = call.getOperand() instanceof DynamicCallSite;
-        final int target = method.isConstructor() ? reference ? TypeAnnotation.CONSTRUCTOR_REFERENCE_TYPE_ARGUMENT
-                                                              : TypeAnnotation.CONSTRUCTOR_INVOCATION_TYPE_ARGUMENT
-                                                  : reference ? TypeAnnotation.METHOD_REFERENCE_TYPE_ARGUMENT
-                                                              : TypeAnnotation.METHOD_INVOCATION_TYPE_ARGUMENT;
-
-        if (annotation.getTargetType() != target) {
+        if (annotation.getTargetType() != typeArgumentTarget(method, call.getOperand() instanceof DynamicCallSite)) {
             return false;
         }
 
         final MethodDefinition definition = method.resolve();
 
         return definition != null && annotation.getIndex() < definition.getGenericParameters().size();
+    }
+
+    private static int typeArgumentTarget(final MethodReference method, final boolean isReference) {
+        if (method.isConstructor()) {
+            return isReference ? TypeAnnotation.CONSTRUCTOR_REFERENCE_TYPE_ARGUMENT
+                               : TypeAnnotation.CONSTRUCTOR_INVOCATION_TYPE_ARGUMENT;
+        }
+
+        return isReference ? TypeAnnotation.METHOD_REFERENCE_TYPE_ARGUMENT
+                           : TypeAnnotation.METHOD_INVOCATION_TYPE_ARGUMENT;
     }
 
     /** Returns the method which an instruction invokes or refers to, or {@code null}. */
@@ -198,14 +200,12 @@ final class CodeTypeAnnotations {
             case InvokeStatic:
             case InvokeInterface:
             case InitObject:
-                return operand instanceof MethodReference ? (MethodReference) operand : null;
+                return (MethodReference) operand;
 
             case InvokeDynamic: {
-                final List<Object> arguments = operand instanceof DynamicCallSite
-                                               ? ((DynamicCallSite) operand).getBootstrapArguments()
-                                               : Collections.emptyList();
+                final List<Object> arguments = ((DynamicCallSite) operand).getBootstrapArguments();
 
-                return arguments.size() >= 3 && arguments.get(1) instanceof MethodHandle
+                return arguments.size() > 1 && arguments.get(1) instanceof MethodHandle
                        ? ((MethodHandle) arguments.get(1)).getMethod()
                        : null;
             }
@@ -226,7 +226,8 @@ final class CodeTypeAnnotations {
             return true;
         }
 
-        final Instruction instruction = _method.getBody().getInstructions().tryGetAtOffset(instructionOffset);
+        final MethodBody body = _method.getBody();
+        final Instruction instruction = body != null ? body.getInstructions().tryGetAtOffset(instructionOffset) : null;
         final Instruction next = instruction != null ? instruction.getNext() : null;
 
         return next != null && next.getOpCode() == OpCode.CHECKCAST && next.getOffset() == offset;
@@ -243,13 +244,9 @@ final class CodeTypeAnnotations {
         final Set<String> applied = new HashSet<>();
 
         for (final TypeAnnotation annotation : _annotations) {
-            if (annotation.getTargetType() != TypeAnnotation.EXCEPTION_PARAMETER || annotation.getIndex() >= entries.size()) {
-                continue;
-            }
+            final TypeReference catchType = catchType(annotation, entries, block.getHandlerOffset());
 
-            final ExceptionTableEntry entry = entries.get(annotation.getIndex());
-
-            if (entry.getHandlerOffset() != block.getHandlerOffset() || entry.getCatchType() == null) {
+            if (catchType == null) {
                 continue;
             }
 
@@ -258,7 +255,7 @@ final class CodeTypeAnnotations {
 
                 // A clause whose try block is split in ranges has several entries.
                 if (caughtType != null &&
-                    caughtType.getInternalName().equals(entry.getCatchType().getInternalName()) &&
+                    caughtType.getInternalName().equals(catchType.getInternalName()) &&
                     applied.add(caughtType.getInternalName() + " " + place(annotation) + " " +
                                 annotation.getAnnotation().getAnnotationType().getInternalName())) {
 
@@ -266,6 +263,24 @@ final class CodeTypeAnnotations {
                 }
             }
         }
+    }
+
+    /**
+     * Returns the type caught by the exception table entry which an annotation is on, if that entry leads to the given
+     * handler, or {@code null}.
+     */
+    private static TypeReference catchType(
+        final TypeAnnotation annotation,
+        final List<ExceptionTableEntry> entries,
+        final int handlerOffset) {
+
+        if (annotation.getTargetType() != TypeAnnotation.EXCEPTION_PARAMETER || annotation.getIndex() >= entries.size()) {
+            return null;
+        }
+
+        final ExceptionTableEntry entry = entries.get(annotation.getIndex());
+
+        return entry.getHandlerOffset() == handlerOffset ? entry.getCatchType() : null;
     }
 
     /** The types which a catch clause names, those of a multi-catch apart. */
@@ -311,16 +326,7 @@ final class CodeTypeAnnotations {
             return;
         }
 
-        if (calledMethod(byteCode) != null) {
-            for (final TypeAnnotation annotation : _annotations) {
-                if (isTypeArgumentOf(annotation, byteCode) &&
-                    isCallOffset(byteCode, annotation.getOffset()) &&
-                    _placed.add(annotation)) {
-
-                    annotateTypeArgument(node, byteCode, annotation);
-                }
-            }
-        }
+        annotateTypeArguments(node, byteCode);
 
         final Integer newOffset = byteCode.getUserData(AstKeys.NEW_OFFSET);
         final int offset = newOffset != null ? newOffset : byteCode.getOffset();
@@ -341,6 +347,22 @@ final class CodeTypeAnnotations {
         }
     }
 
+    /** Puts the annotations of a call which are placed at the instruction itself on its type arguments. */
+    private void annotateTypeArguments(final AstNode node, final Expression byteCode) {
+        if (calledMethod(byteCode) == null) {
+            return;
+        }
+
+        for (final TypeAnnotation annotation : _annotations) {
+            if (isTypeArgumentOf(annotation, byteCode) &&
+                isCallOffset(byteCode, annotation.getOffset()) &&
+                _placed.add(annotation)) {
+
+                annotateTypeArgument(node, byteCode, annotation);
+            }
+        }
+    }
+
     /** Puts an annotation on a type argument of a call, writing out the type arguments if they were left implicit. */
     private void annotateTypeArgument(final AstNode node, final Expression byteCode, final TypeAnnotation annotation) {
         AstNode call = node;
@@ -349,39 +371,28 @@ final class CodeTypeAnnotations {
             call = ((CastExpression) call).getExpression();
         }
 
-        final AstNodeCollection<AstType> typeArguments = typeArgumentsOf(call);
+        final AstNode holder = typeArgumentHolder(call);
 
-        if (typeArguments == null) {
+        if (holder == null) {
             return;
         }
+
+        final AstNodeCollection<AstType> typeArguments = holder.getChildrenByRole(Roles.TYPE_ARGUMENT);
 
         if (typeArguments.isEmpty()) {
             typeArguments.addAll(_typeArguments.recover(calledMethod(byteCode), byteCode));
         }
 
-        if (annotation.getIndex() >= typeArguments.size()) {
-            return;
-        }
-
-        qualify(call);
-
-        int i = 0;
-
-        for (final AstType typeArgument : typeArguments) {
-            if (i++ == annotation.getIndex()) {
-                _applier.annotate(typeArgument, annotation);
-                return;
-            }
+        if (annotation.getIndex() < typeArguments.size()) {
+            qualify(call);
+            _applier.annotate(CollectionUtilities.get(typeArguments, annotation.getIndex()), annotation);
         }
     }
 
-    private static AstNodeCollection<AstType> typeArgumentsOf(final AstNode call) {
-        if (call instanceof ObjectCreationExpression) {
-            return ((ObjectCreationExpression) call).getTypeArguments();
-        }
-
-        if (call instanceof MethodGroupExpression) {
-            return ((MethodGroupExpression) call).getTypeArguments();
+    /** Returns the node which the type arguments of a call are children of, or {@code null}. */
+    private static AstNode typeArgumentHolder(final AstNode call) {
+        if (call instanceof ObjectCreationExpression || call instanceof MethodGroupExpression) {
+            return call;
         }
 
         if (!(call instanceof InvocationExpression)) {
@@ -390,15 +401,9 @@ final class CodeTypeAnnotations {
 
         final com.strobel.decompiler.languages.java.ast.Expression target = ((InvocationExpression) call).getTarget();
 
-        if (target instanceof MemberReferenceExpression) {
-            return ((MemberReferenceExpression) target).getTypeArguments();
-        }
-
-        if (target instanceof ThisReferenceExpression) {
-            return ((ThisReferenceExpression) target).getTypeArguments();
-        }
-
-        return target instanceof SuperReferenceExpression ? ((SuperReferenceExpression) target).getTypeArguments() : null;
+        return target instanceof MemberReferenceExpression ||
+               target instanceof ThisReferenceExpression ||
+               target instanceof SuperReferenceExpression ? target : null;
     }
 
     /** A method which type arguments are given to cannot be named on its own. */
