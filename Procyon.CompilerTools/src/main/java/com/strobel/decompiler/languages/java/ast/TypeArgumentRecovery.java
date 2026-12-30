@@ -7,8 +7,10 @@
 
 package com.strobel.decompiler.languages.java.ast;
 
+import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.DynamicCallSite;
 import com.strobel.assembler.metadata.GenericParameter;
+import com.strobel.assembler.metadata.ICompoundType;
 import com.strobel.assembler.metadata.IGenericInstance;
 import com.strobel.assembler.metadata.IMethodSignature;
 import com.strobel.assembler.metadata.MetadataHelper;
@@ -17,11 +19,14 @@ import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.ParameterDefinition;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
+import com.strobel.assembler.metadata.TypeSubstitutionVisitor;
 import com.strobel.decompiler.ast.Expression;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Finds the type arguments of a generic method or constructor call, which the class file does not record, so that the
@@ -37,8 +42,8 @@ final class TypeArgumentRecovery {
     /**
      * Returns all the type arguments of a call, or an empty list if one of them cannot be told.  In order of preference,
      * a type argument is the one which type analysis inferred, the type which the instruction passes where the method
-     * declares the variable, or, for a variable which the signature does not mention, its bound: any type within the
-     * bound compiles to the same code.
+     * declares the variable, or, for a variable which the signature does not mention, its bound.  It is widened until it
+     * takes everything which is passed for the variable, and has to be within all the bounds of the variable.
      */
     List<AstType> recover(final MethodReference method, final Expression call) {
         final MethodDefinition definition = method != null ? method.resolve() : null;
@@ -51,29 +56,105 @@ final class TypeArgumentRecovery {
         final List<TypeReference> inferred = method instanceof IGenericInstance
                                              ? ((IGenericInstance) method).getTypeArguments()
                                              : Collections.<TypeReference>emptyList();
-        final List<AstType> result = new ArrayList<>();
+        final List<TypeReference> passed = passedTypes(definition, call);
+        final Map<TypeReference, TypeReference> types = new LinkedHashMap<>();
 
         for (int i = 0; i < variables.size(); i++) {
             final GenericParameter variable = variables.get(i);
+            final List<TypeReference> values = passedFor(definition, variable, passed);
 
             TypeReference type = inferred.size() == variables.size() ? inferred.get(i) : null;
 
-            if (!isWritable(type, definition)) {
-                type = passedType(definition, variable, call);
+            if (!isWritable(type, definition) && !values.isEmpty()) {
+                type = values.get(0);
             }
 
             if (!isWritable(type, definition) && !definition.getSignature().contains("T" + variable.getName() + ";")) {
                 type = MetadataHelper.erase(variable);
             }
 
+            type = widen(type, values);
+
             if (!isWritable(type, definition)) {
                 return Collections.emptyList();
             }
 
+            types.put(variable, type);
+        }
+
+        if (!areWithinBounds(types) || !accept(definition, types, passed)) {
+            return Collections.emptyList();
+        }
+
+        final List<AstType> result = new ArrayList<>();
+
+        for (final TypeReference type : types.values()) {
             result.add(_builder.convertType(type));
         }
 
         return result;
+    }
+
+    private static TypeReference widen(final TypeReference type, final List<TypeReference> values) {
+        TypeReference result = type;
+
+        for (final TypeReference value : values) {
+            if (result != null && !MetadataHelper.isAssignableFrom(result, value)) {
+                result = MetadataHelper.findCommonSuperType(result, value);
+            }
+        }
+
+        return result;
+    }
+
+    private static boolean areWithinBounds(final Map<TypeReference, TypeReference> types) {
+        for (final Map.Entry<TypeReference, TypeReference> entry : types.entrySet()) {
+            final TypeReference bound = MetadataHelper.getUpperBound(entry.getKey());
+            final List<TypeReference> bounds = new ArrayList<>();
+
+            if (bound instanceof ICompoundType) {
+                final ICompoundType compound = (ICompoundType) bound;
+
+                if (compound.getBaseType() != null) {
+                    bounds.add(compound.getBaseType());
+                }
+
+                bounds.addAll(compound.getInterfaces());
+            }
+            else {
+                bounds.add(bound);
+            }
+
+            for (final TypeReference each : bounds) {
+                if (!MetadataHelper.isSubType(entry.getValue(), TypeSubstitutionVisitor.instance().visit(each, types))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /** Whether the parameters of a method, with its type arguments, take what is passed to them. */
+    private static boolean accept(
+        final MethodDefinition method,
+        final Map<TypeReference, TypeReference> types,
+        final List<TypeReference> passed) {
+
+        final List<ParameterDefinition> parameters = method.getParameters();
+
+        for (int i = 0; i < passed.size(); i++) {
+            final TypeReference declared = parameters.get(i).getParameterType();
+            final TypeReference value = passed.get(i);
+
+            if (value != null && declared.containsGenericParameters() &&
+                !GenericTypeConstraints.accepts(TypeSubstitutionVisitor.instance().visit(declared, types), value)) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Returns the name of a type whose method is called, without type arguments. */
@@ -86,43 +167,59 @@ final class TypeArgumentRecovery {
         return _builder.convertType(type, options);
     }
 
-    private static TypeReference passedType(
-        final MethodDefinition method,
-        final GenericParameter variable,
-        final Expression call) {
-
-        final List<ParameterDefinition> parameters = method.getParameters();
+    /**
+     * Returns the types which are passed to the parameters of a method, boxed, with {@code null} where one is not known;
+     * or an empty list if they cannot be matched with the parameters.
+     */
+    private static List<TypeReference> passedTypes(final MethodDefinition method, final Expression call) {
+        final List<TypeReference> types = new ArrayList<>();
 
         if (call.getOperand() instanceof DynamicCallSite) {
             // The signature which a method reference is instantiated with ends with that of the method.
             final Object instantiated = ((DynamicCallSite) call.getOperand()).getBootstrapArguments().get(2);
 
-            if (!(instantiated instanceof IMethodSignature)) {
-                return null;
-            }
-
-            final List<ParameterDefinition> passed = ((IMethodSignature) instantiated).getParameters();
-            final int receivers = passed.size() - parameters.size();
-
-            for (int i = 0; i < parameters.size() && receivers >= 0; i++) {
-                if (isVariable(parameters.get(i).getParameterType(), variable)) {
-                    return passed.get(i + receivers).getParameterType();
+            if (instantiated instanceof IMethodSignature) {
+                for (final ParameterDefinition parameter : ((IMethodSignature) instantiated).getParameters()) {
+                    types.add(parameter.getParameterType());
                 }
             }
-
-            return isVariable(method.getReturnType(), variable) ? ((IMethodSignature) instantiated).getReturnType() : null;
         }
-
-        final List<Expression> arguments = call.getArguments();
-        final int receivers = arguments.size() - parameters.size();
-
-        for (int i = 0; i < parameters.size() && receivers >= 0; i++) {
-            if (isVariable(parameters.get(i).getParameterType(), variable)) {
-                return arguments.get(i + receivers).getInferredType();
+        else {
+            for (final Expression argument : call.getArguments()) {
+                types.add(argument.getInferredType());
             }
         }
 
-        return null;
+        final int receivers = types.size() - method.getParameters().size();
+
+        if (receivers < 0) {
+            return Collections.emptyList();
+        }
+
+        final List<TypeReference> result = new ArrayList<>();
+
+        for (final TypeReference type : types.subList(receivers, types.size())) {
+            result.add(type == null || type == BuiltinTypes.Null ? null : MetadataHelper.getBoxedTypeOrSelf(type));
+        }
+
+        return result;
+    }
+
+    /** Returns the types which are passed to the parameters declared as a variable. */
+    private static List<TypeReference> passedFor(
+        final MethodDefinition method,
+        final GenericParameter variable,
+        final List<TypeReference> passed) {
+
+        final List<TypeReference> types = new ArrayList<>();
+
+        for (int i = 0; i < passed.size(); i++) {
+            if (passed.get(i) != null && isVariable(method.getParameters().get(i).getParameterType(), variable)) {
+                types.add(passed.get(i));
+            }
+        }
+
+        return types;
     }
 
     private static boolean isVariable(final TypeReference type, final GenericParameter variable) {

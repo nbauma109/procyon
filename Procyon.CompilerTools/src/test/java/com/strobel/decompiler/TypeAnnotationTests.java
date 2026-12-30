@@ -385,6 +385,46 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertFalse(code, code.contains("@N String>"));
     }
 
+    @Test
+    public void recoversTypeArgumentsWhichAcceptEveryArgument() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static <T> void sink(T a, T b) {}\n" +
+            "  static <T extends Number> void bounded() {}\n" +
+            "  void widened(Object o) { Sample.<@N Object>sink(\"x\", new Object()); Sample.<@N Object>sink(\"x\", o); }\n" +
+            "  void numbers() { Sample.<@N Number>sink(1, 2L); }\n" +
+            "  void reference() { BiConsumer<String, Object> f = Sample::<@N Object>sink; use(f); }\n" +
+            "  void unused() { Sample.<@N Integer>bounded(); }\n" +
+            "  void use(Object o) { System.out.println(o); }\n" +
+            "}\n";
+
+        final File original = compile(source, "8", "-g");
+        final String code = decompile(original);
+
+        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "8", "-g")));
+    }
+
+    @Test
+    public void leavesTypeArgumentsImplicitWhereNoTypeSatisfiesTheBounds() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static <T extends Number & Comparable<T>> void intersection() {}\n" +
+            "  static <E extends Enum<E>> void recursive() {}\n" +
+            "  enum Color { RED }\n" +
+            "  void unused() { Sample.<@N Integer>intersection(); Sample.<@N Color>recursive(); }\n" +
+            "}\n";
+
+        final String code = decompile(compile(source, "8", "-g"));
+
+        compile(code, "8", "-g");
+        assertFalse(code, code.contains("@N Number"));
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);
