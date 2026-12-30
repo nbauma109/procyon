@@ -178,6 +178,60 @@ public class RewriteTypeSwitchTransformTests {
     }
 
     @Test
+    public void recoversAnExplicitNullCaseOnlyOnce() {
+        final SwitchStatement statement = new SwitchStatement(call(STRING));
+        statement.getSwitchSections().add(section(new PrimitiveExpression(-1), plainBreak()));
+        statement.getSwitchSections().add(section(new PrimitiveExpression(0),
+            binding(STRING, new IdentifierExpression("value")), plainBreak()));
+        transform().run(new BlockStatement(statement));
+        assertTrue(statement.getExpression() instanceof IdentifierExpression);
+        // The added fallback must not repeat the null label.
+        assertEquals(1, statement.getSwitchSections().lastOrNullObject().getCaseLabels().size());
+
+        final InvocationExpression selector = call(STRING);
+        final SwitchStatement repeated = new SwitchStatement(selector);
+        repeated.getSwitchSections().add(section(new PrimitiveExpression(-1), plainBreak()));
+        repeated.getSwitchSections().add(section(new PrimitiveExpression(-1), plainBreak()));
+        transform().run(new BlockStatement(repeated));
+        assertSame(selector, repeated.getExpression());
+    }
+
+    @Test
+    public void declinesRepeatedDefaultsAndExpressionArmsWithoutOne() {
+        final InvocationExpression selector = call(STRING);
+        final SwitchStatement statement = new SwitchStatement(selector);
+        statement.getSwitchSections().add(section(Expression.NULL, plainBreak()));
+        statement.getSwitchSections().add(section(Expression.NULL, plainBreak()));
+        transform().run(new BlockStatement(statement));
+        assertSame(selector, statement.getExpression());
+
+        for (final int defaults : new int[] { 0, 2 }) {
+            final SwitchExpression expression = new SwitchExpression();
+            final InvocationExpression governing = call(STRING);
+            expression.setGoverningExpression(governing);
+            final SwitchExpressionArm arm = new SwitchExpressionArm();
+            arm.getValues().add(new PrimitiveExpression(0));
+            arm.getStatements().add(binding(STRING, new IdentifierExpression("value")));
+            expression.getArms().add(arm);
+            for (int i = 0; i < defaults; ++i) {
+                expression.getArms().add(new SwitchExpressionArm());
+            }
+            transform().run(expression);
+            assertSame(governing, expression.getGoverningExpression());
+        }
+    }
+
+    @Test
+    public void comparesGuardsWhenMatchingLabels() {
+        final CaseLabel label = new CaseLabel(new PrimitiveExpression(1));
+        final CaseLabel guarded = (CaseLabel) label.clone();
+        guarded.setGuard(new IdentifierExpression("ready"));
+        assertTrue(label.matches(label.clone()));
+        assertFalse(label.matches(guarded));
+        assertFalse(label.matches(new CaseLabel(new PrimitiveExpression(2))));
+    }
+
+    @Test
     public void declinesNonSequentialExpressionArms() {
         for (final Expression label : new Expression[] { new PrimitiveExpression("constant"), new PrimitiveExpression(1) }) {
             final SwitchExpression expression = new SwitchExpression();
