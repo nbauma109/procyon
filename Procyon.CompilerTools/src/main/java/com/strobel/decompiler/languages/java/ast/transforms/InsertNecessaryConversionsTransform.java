@@ -26,6 +26,7 @@ import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.ConversionType;
+import com.strobel.assembler.metadata.DynamicCallSite;
 import com.strobel.assembler.metadata.IMethodSignature;
 import com.strobel.assembler.metadata.JvmType;
 import com.strobel.assembler.metadata.MemberReference;
@@ -633,13 +634,183 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
     private void stateInterfaceWherePassedRaw(final Expression node) {
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
-        final TypeReference required = astBuilder != null && isPassedRaw(node) ? requiredInterface(node) : null;
+        if (astBuilder == null) {
+            return;
+        }
+
+        TypeReference required = isPassedRaw(node) ? requiredInterface(node) : null;
+
+        if (required == null && lacksFunctionalTarget(node)) {
+            required = interfaceOf(node);
+        }
 
         if (required != null) {
             final AstType castType = astBuilder.convertType(required);
 
             node.replaceWith(function -> new CastExpression(castType, node));
         }
+    }
+
+    /**
+     * Tells whether a function is used where no functional interface is expected of it, as happens once the local which
+     * held it is inlined there.
+     */
+    private boolean lacksFunctionalTarget(final Expression function) {
+        Expression value = function;
+
+        while (value.getParent() instanceof ParenthesizedExpression || value.getParent() instanceof ConditionalExpression) {
+            value = (Expression) value.getParent();
+        }
+
+        final AstNode parent = value.getParent();
+
+        if (parent instanceof BinaryOperatorExpression || parent instanceof InstanceOfExpression ||
+            parent instanceof SynchronizedStatement) {
+
+            return true;
+        }
+
+        final TypeReference target = targetTypeOf(value);
+
+        // What a type variable or a wildcard stands for is not known here.
+        if (target == null || target.isGenericParameter() || target.isWildcardType()) {
+            return false;
+        }
+
+        if (target.isArray()) {
+            return true;
+        }
+
+        final TypeDefinition definition = target.resolve();
+
+        return definition != null && !FunctionalInterfaceDescriptors.isFunctional(definition);
+    }
+
+    /** Returns the type which the place of a value expects of it, or {@code null} if it is unknown. */
+    private TypeReference targetTypeOf(final Expression value) {
+        final AstNode parent = value.getParent();
+
+        if (parent instanceof CastExpression) {
+            return ((CastExpression) parent).getType().toTypeReference();
+        }
+
+        if (parent instanceof InvocationExpression || parent instanceof ObjectCreationExpression) {
+            return parameterTypeOf((Expression) parent, value);
+        }
+
+        if (parent instanceof AssignmentExpression) {
+            final Expression left = ((AssignmentExpression) parent).getLeft();
+
+            if (left == value) {
+                return null;
+            }
+
+            final TypeReference declared = declaredTargetType(left);
+            final ResolveResult result = declared == null ? _resolver.apply(left) : null;
+
+            return result != null ? result.getType() : declared;
+        }
+
+        if (parent instanceof VariableInitializer) {
+            final AstNode declaration = parent.getParent();
+
+            if (declaration instanceof VariableDeclarationStatement) {
+                return ((VariableDeclarationStatement) declaration).getType().toTypeReference();
+            }
+
+            return declaration instanceof FieldDeclaration
+                   ? ((FieldDeclaration) declaration).getReturnType().toTypeReference()
+                   : null;
+        }
+
+        if (parent instanceof ArrayInitializerExpression) {
+            final ArrayCreationExpression creation = firstOrDefault(ofType(parent.getAncestors(), ArrayCreationExpression.class));
+
+            return creation != null && creation.getAdditionalArraySpecifiers().hasSingleElement()
+                   ? creation.getType().toTypeReference()
+                   : null;
+        }
+
+        return parent instanceof ReturnStatement || parent instanceof LambdaExpression ? returnTypeOf(value) : null;
+    }
+
+    private static TypeReference returnTypeOf(final Expression value) {
+        final AstNode function = firstOrDefault(
+            value.getAncestors(),
+            Predicates.or(
+                Predicates.<AstNode>instanceOf(MethodDeclaration.class),
+                Predicates.<AstNode>instanceOf(LambdaExpression.class)
+            )
+        );
+
+        if (function instanceof MethodDeclaration) {
+            return ((MethodDeclaration) function).getReturnType().toTypeReference();
+        }
+
+        final DynamicCallSite callSite = function != null ? function.getUserData(Keys.DYNAMIC_CALL_SITE) : null;
+
+        return callSite != null
+               ? ((IMethodSignature) callSite.getBootstrapArguments().get(2)).getReturnType()
+               : null;
+    }
+
+    /** Returns the type of the parameter an argument is passed to, as the receiver of the call states it. */
+    private TypeReference parameterTypeOf(final Expression call, final Expression argument) {
+        final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
+        final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
+
+        if (method == null) {
+            return null;
+        }
+
+        final boolean isCreation = call instanceof ObjectCreationExpression;
+        final Iterable<Expression> arguments = isCreation ? ((ObjectCreationExpression) call).getArguments()
+                                                          : ((InvocationExpression) call).getArguments();
+
+        int index = 0;
+
+        for (final Expression other : arguments) {
+            if (other == argument) {
+                break;
+            }
+            ++index;
+        }
+
+        if (index >= method.getParameters().size()) {
+            return null;
+        }
+
+        final Expression target = isCreation ? null : ((InvocationExpression) call).getTarget();
+        final Expression receiver = isCreation ? call
+                                               : target instanceof MemberReferenceExpression
+                                                 ? ((MemberReferenceExpression) target).getTarget()
+                                                 : null;
+
+        final ResolveResult result = receiver != null ? _resolver.apply(receiver) : null;
+        final TypeReference owner = result != null ? result.getType() : null;
+        final TypeReference declared = method.getParameters().get(index).getParameterType();
+
+        if (owner != null && MetadataHelper.isRawType(owner)) {
+            return MetadataHelper.erase(declared);
+        }
+
+        final MethodReference seen = LambdaToAnonymousClassTransform.asMemberOf(method, owner);
+
+        return seen != null ? seen.getParameters().get(index).getParameterType() : declared;
+    }
+
+    /** Returns the interface which a lambda or a method reference implements, with its type arguments where known. */
+    private static TypeReference interfaceOf(final Expression function) {
+        final DynamicCallSite callSite = function.getUserData(Keys.DYNAMIC_CALL_SITE);
+
+        if (callSite == null) {
+            return function.getUserData(Keys.TYPE_REFERENCE);
+        }
+
+        final TypeReference parameterized = parameterizedInterface(callSite);
+
+        return parameterized != null ? parameterized
+                                     : MetadataHelper.erase(callSite.getMethodType().getReturnType());
     }
 
     /** Tells whether a function is stated to be of a raw interface, by its variable or by the receiver it is passed to. */
@@ -709,9 +880,17 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         // A lambda comes from a metafactory, whose first and third arguments are the signatures of its interface.
         final IMethodSignature erased = (IMethodSignature) callSite.getBootstrapArguments().get(0);
         final IMethodSignature instantiated = (IMethodSignature) callSite.getBootstrapArguments().get(2);
+
+        return narrows(erased, instantiated) ? parameterizedInterface(callSite) : null;
+    }
+
+    private static TypeReference parameterizedInterface(final DynamicCallSite callSite) {
+        // A lambda comes from a metafactory, whose first and third arguments are the signatures of its interface.
+        final IMethodSignature erased = (IMethodSignature) callSite.getBootstrapArguments().get(0);
+        final IMethodSignature instantiated = (IMethodSignature) callSite.getBootstrapArguments().get(2);
         final TypeDefinition definition = callSite.getMethodType().getReturnType().resolve();
 
-        if (definition == null || !definition.isGenericDefinition() || !narrows(erased, instantiated)) {
+        if (definition == null || !definition.isGenericDefinition()) {
             return null;
         }
 
