@@ -59,6 +59,14 @@ public class FunctionAsObjectTests extends DecompilerTest {
                 "    void cast() { use((Object) (Function<String, String>) Sample::id); }",
                 "    void added(List<Object> list) { Function<String, String> f = Sample::id; list.add(f); }",
                 "    void typed(List<Function<String, String>> list) { list.add(Sample::id); }",
+                "    class Inner {",
+                "        Inner() { this(Sample::id); }",
+                "        Inner(Function<String, String> f) {}",
+                "    }",
+                "    class Taking {",
+                "        Taking(Object o) {}",
+                "    }",
+                "    void inner() { Function<String, String> f = Sample::id; new Taking(f); new Inner(Sample::id); }",
                 "}"
             ),
             StandardCharsets.UTF_8
@@ -77,6 +85,8 @@ public class FunctionAsObjectTests extends DecompilerTest {
         final String text = output.toString();
 
         assertTrue(text, text.contains("this.use((Function<String, String>)Sample::id);"));
+        assertTrue(text, text.contains("this(Sample::id);"));
+        assertTrue(text, text.contains("new Taking((Function<String, String>)Sample::id)"));
         assertRecompiles(text);
     }
 

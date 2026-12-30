@@ -672,18 +672,25 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         final TypeReference target = targetTypeOf(value);
 
-        // What a type variable or a wildcard stands for is not known here.
-        if (target == null || target.isGenericParameter() || target.isWildcardType()) {
+        if (target == null) {
             return false;
         }
 
-        if (target.isArray()) {
+        return !mayTakeFunction(target);
+    }
+
+    private static boolean mayTakeFunction(final TypeReference type) {
+        if (type.isGenericParameter() || type.isWildcardType()) {
             return true;
         }
 
-        final TypeDefinition definition = target.resolve();
+        if (type.isArray()) {
+            return false;
+        }
 
-        return definition != null && !FunctionalInterfaceDescriptors.isFunctional(definition);
+        final TypeDefinition definition = type.resolve();
+
+        return definition == null || FunctionalInterfaceDescriptors.isFunctional(definition);
     }
 
     /** Returns the type which the place of a value expects of it, or {@code null} if it is unknown. */
@@ -764,7 +771,11 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
                : null;
     }
 
-    /** Returns the type of the parameter an argument is passed to, as the receiver of the call states it. */
+    /**
+     * Returns the type of the parameter an argument is passed to, as the receiver of the call states it.  A constructor
+     * may take more parameters than are written, such as the outer instance, so the argument may belong to any of as
+     * many parameters from its position on: one which takes a function is then preferred.
+     */
     private TypeReference parameterTypeOf(final Expression call, final Expression argument) {
         final Object member = call.getUserData(Keys.MEMBER_REFERENCE);
         final MethodDefinition method = member instanceof MethodReference ? ((MethodReference) member).resolve() : null;
@@ -777,22 +788,37 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         final Iterable<Expression> arguments = isCreation ? ((ObjectCreationExpression) call).getArguments()
                                                           : ((InvocationExpression) call).getArguments();
 
-        int index = 0;
+        int index = -1;
+        int count = 0;
 
         for (final Expression other : arguments) {
             if (other == argument) {
-                break;
+                index = count;
             }
-            ++index;
+            ++count;
         }
 
-        if (index >= method.getParameters().size()) {
+        final List<ParameterDefinition> parameters = method.getParameters();
+
+        if (index < 0 || index >= parameters.size()) {
             return null;
         }
 
         final Expression receiver = receiverOf(call);
         final ResolveResult result = receiver != null ? _resolver.apply(receiver) : null;
         final TypeReference owner = result != null ? result.getType() : null;
+        final int last = Math.min(parameters.size() - 1, index + Math.max(0, parameters.size() - count));
+
+        TypeReference type = seenThrough(method, owner, index);
+
+        for (int i = index + 1; i <= last && !mayTakeFunction(type); i++) {
+            type = seenThrough(method, owner, i);
+        }
+
+        return type;
+    }
+
+    private static TypeReference seenThrough(final MethodDefinition method, final TypeReference owner, final int index) {
         final TypeReference declared = method.getParameters().get(index).getParameterType();
 
         if (owner != null && MetadataHelper.isRawType(owner)) {
