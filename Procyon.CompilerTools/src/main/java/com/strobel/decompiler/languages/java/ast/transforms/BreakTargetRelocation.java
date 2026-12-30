@@ -635,22 +635,34 @@ public final class BreakTargetRelocation extends ContextTrackingVisitor<Void> {
             }
         }
 
-        if (rewriteAsLoop && !loopData.preexistingContinueStatements.isEmpty()) {
-            final AstNode existingLoop = firstOrDefault(
-                insertedStatement.getAncestors(),
-                AstNode::isLoop
-            );
+        if (rewriteAsLoop) {
+            relabelCapturedContinues(insertedStatement, label.getLabel(), loopData.preexistingContinueStatements);
+        }
+    }
 
-            if (existingLoop != null) {
-                final String loopLabel = label.getLabel() + "_Outer";
+    /**
+     * Unlabelled {@code continue} statements which the new loop now encloses meant the loop around it.  Those of
+     * loops inside the new one keep their meaning, and must be left alone.
+     */
+    private static void relabelCapturedContinues(final Statement inserted, final String label,
+                                                 final Set<ContinueStatement> continues) {
 
-                existingLoop.replaceWith(
-                    input -> new LabeledStatement(loopLabel, (Statement) existingLoop)
-                );
+        final AstNode existingLoop = firstOrDefault(inserted.getAncestors(), AstNode::isLoop);
 
-                for (final ContinueStatement statement : loopData.preexistingContinueStatements) {
-                    statement.setLabel(loopLabel);
+        if (existingLoop == null) {
+            return;
+        }
+
+        final AstNode newLoop = inserted instanceof LabeledStatement ? ((LabeledStatement) inserted).getStatement() : inserted;
+        String loopLabel = null;
+
+        for (final ContinueStatement statement : continues) {
+            if (firstOrDefault(statement.getAncestors(), AstNode::isLoop) == newLoop) {
+                if (loopLabel == null) {
+                    // A loop which has a label keeps it, as only the label next to a loop can be continued.
+                    loopLabel = ensureLoopLabel(existingLoop, label + "_Outer");
                 }
+                statement.setLabel(loopLabel);
             }
         }
     }

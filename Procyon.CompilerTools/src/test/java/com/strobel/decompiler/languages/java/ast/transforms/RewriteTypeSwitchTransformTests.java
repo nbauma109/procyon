@@ -95,7 +95,8 @@ public class RewriteTypeSwitchTransformTests {
         final SwitchSection[] sections = {
             multiple,
             section(new PrimitiveExpression(0)),
-            section(new PrimitiveExpression(0), binding(STRING, new IdentifierExpression("value"))),
+            section(new PrimitiveExpression(0), binding(STRING, new IdentifierExpression("value")),
+                    new WhileStatement(new PrimitiveExpression(true))),
             section(new PrimitiveExpression(0), binding(STRING, new IdentifierExpression("value")), new BreakStatement(0, "outer")),
             section(new PrimitiveExpression(1), binding(STRING, new IdentifierExpression("value")), plainBreak()),
             section(new PrimitiveExpression("constant"), binding(STRING, new IdentifierExpression("value")), plainBreak()),
@@ -111,6 +112,36 @@ public class RewriteTypeSwitchTransformTests {
             transform().run(new BlockStatement(statement));
             assertSame(selector, statement.getExpression());
         }
+    }
+
+    @Test
+    public void addsABreakToALastSectionWhichRunsOffItsEnd() {
+        final Statement[] last = {
+            null,
+            new ExpressionStatement(new IdentifierExpression("work")),
+            new IfElseStatement(0, new IdentifierExpression("x"), new BlockStatement())
+        };
+        for (final Statement statement : last) {
+            final SwitchSection arm = section(new PrimitiveExpression(0), binding(STRING, new IdentifierExpression("value")));
+            if (statement != null) {
+                arm.getStatements().add(statement);
+            }
+            final SwitchStatement switchStatement = new SwitchStatement(call(STRING));
+            switchStatement.getSwitchSections().add(arm);
+            transform().run(new BlockStatement(switchStatement));
+            assertTrue(switchStatement.getExpression() instanceof IdentifierExpression);
+            assertTrue(arm.getStatements().lastOrNullObject() instanceof BreakStatement);
+        }
+    }
+
+    @Test
+    public void declinesAnEarlierSectionWhichRunsOffItsEnd() {
+        final InvocationExpression selector = call(STRING, INTEGER);
+        final SwitchStatement statement = new SwitchStatement(selector);
+        statement.getSwitchSections().add(section(new PrimitiveExpression(0), binding(STRING, new IdentifierExpression("value"))));
+        statement.getSwitchSections().add(section(new PrimitiveExpression(1), binding(INTEGER, new IdentifierExpression("value")), plainBreak()));
+        transform().run(new BlockStatement(statement));
+        assertSame(selector, statement.getExpression());
     }
 
     @Test

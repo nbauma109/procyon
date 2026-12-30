@@ -161,8 +161,8 @@ public class VineflowerComparisonTests extends DecompilerTest {
             "}";
         final String output = decompile(compile(source, "21"));
         assertTrue(output, output.contains("case String s when s.length() > 2:"));
-        // The other switch's only arm runs off its end, which is not recovered yet.
-        assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
+        assertTrue(output, output.contains("case String s:"));
+        assertFalse(output, output.contains("SwitchBootstraps.typeSwitch"));
         assertTrue(output, output.contains("while"));
     }
 

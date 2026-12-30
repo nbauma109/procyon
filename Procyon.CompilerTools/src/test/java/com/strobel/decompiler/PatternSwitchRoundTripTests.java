@@ -162,6 +162,61 @@ public class PatternSwitchRoundTripTests {
             "  }\n");
     }
 
+    @Test
+    public void guardedSwitchesLeavingEnclosingLoops() throws Exception {
+        assertRoundTrip(
+            "  static int single(Object[] row) {\n" +
+            "    int total = 0;\n" +
+            "    outer: for (Object o : row) {\n" +
+            "      switch (o) {\n" +
+            "        case Integer i when i > 9 -> { break outer; }\n" +
+            "        case String s when s.isEmpty() -> { continue outer; }\n" +
+            "        default -> total++;\n" +
+            "      }\n" +
+            "      total += 10;\n" +
+            "    }\n" +
+            "    return total;\n" +
+            "  }\n" +
+            "  static int nested(Object[][] rows) {\n" +
+            "    int total = 0;\n" +
+            "    outer: for (Object[] row : rows) for (Object o : row) {\n" +
+            "      switch (o) {\n" +
+            "        case Integer i when i > 9 -> { break outer; }\n" +
+            "        case String s when s.isEmpty() -> { continue outer; }\n" +
+            "        default -> total++;\n" +
+            "      }\n" +
+            "      total += 10;\n" +
+            "    }\n" +
+            "    return total;\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    String out = \"\";\n" +
+            "    for (Object[] row : new Object[][] { {}, { 1, \"a\" }, { \"\", 2 }, { 3, 11, 4 } }) out += single(row) + \",\";\n" +
+            "    out += nested(new Object[][] { { 1, \"\", 2 }, {}, { \"b\", 3L }, { 4, 12, 5 }, { 6 } });\n" +
+            "    return out + \",\" + nested(new Object[][] { { 1 }, { 2, 3 } });\n" +
+            "  }\n");
+    }
+
+    @Test
+    public void statementSwitchesRunningOffTheLastArm() throws Exception {
+        assertRoundTrip(
+            "  static final StringBuilder LOG = new StringBuilder();\n" +
+            "  static void print(Object value) {\n" +
+            "    switch (value) { case String s: LOG.append(s); break; case null: break; default: break; }\n" +
+            "  }\n" +
+            "  static void conditional(Object value) {\n" +
+            "    switch (value) { case String s: if (s.length() > 1) LOG.append(s.length()); break; default: break; }\n" +
+            "    LOG.append(';');\n" +
+            "  }\n" +
+            "  public static String run() {\n" +
+            "    for (Object o : new Object[] { \"a\", null, 1, \"bc\" }) {\n" +
+            "      print(o);\n" +
+            "      try { conditional(o); } catch (NullPointerException e) { LOG.append(\"npe\"); }\n" +
+            "    }\n" +
+            "    return LOG.toString();\n" +
+            "  }\n");
+    }
+
     private void assertRoundTrip(final String members) throws Exception {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));
