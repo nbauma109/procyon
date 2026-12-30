@@ -500,9 +500,6 @@ final class TypeAnnotationApplier {
     }
 
     /**
-     * An annotation which may be both on a declaration and on a type is stored as both, but is written only once.
-     */
-    /**
      * The compiler also puts an annotation of a declaration on its type, so only one of the two is written: the one on the
      * type, unless another annotation needs a qualifier before it, which keeps those of the declaration where they are.
      */
