@@ -63,17 +63,12 @@ final class TypeArgumentRecovery {
             final GenericParameter variable = variables.get(i);
             final List<TypeReference> values = passedFor(definition, variable, passed);
 
-            TypeReference type = inferred.size() == variables.size() ? inferred.get(i) : null;
-
-            if (!isWritable(type, definition) && !values.isEmpty()) {
-                type = values.get(0);
-            }
-
-            if (!isWritable(type, definition) && !definition.getSignature().contains("T" + variable.getName() + ";")) {
-                type = MetadataHelper.erase(variable);
-            }
-
-            type = widen(type, values);
+            final TypeReference type = candidateType(
+                definition,
+                variable,
+                inferred.size() == variables.size() ? inferred.get(i) : null,
+                values
+            );
 
             if (!isWritable(type, definition)) {
                 return Collections.emptyList();
@@ -93,6 +88,26 @@ final class TypeArgumentRecovery {
         }
 
         return result;
+    }
+
+    /** Returns the type argument of a variable, which may not be one that can be written. */
+    private static TypeReference candidateType(
+        final MethodDefinition method,
+        final GenericParameter variable,
+        final TypeReference inferred,
+        final List<TypeReference> values) {
+
+        TypeReference type = inferred;
+
+        if (!isWritable(type, method) && !values.isEmpty()) {
+            type = values.get(0);
+        }
+
+        if (!isWritable(type, method) && !method.getSignature().contains("T" + variable.getName() + ";")) {
+            type = MetadataHelper.erase(variable);
+        }
+
+        return widen(type, values);
     }
 
     private static TypeReference widen(final TypeReference type, final List<TypeReference> values) {
