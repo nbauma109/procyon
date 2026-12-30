@@ -536,16 +536,27 @@ public class IntroduceOuterClassReferencesTransform extends ContextTrackingVisit
             final TypeDefinition currentType = context.getCurrentType();
 
             if (context.getSettings().getShowSyntheticMembers() ||
-                !currentType.isInnerClass() || currentType.isStatic() ||
-                currentType.isLocalClass() || currentType.isAnonymous()) {
+                currentType.isStatic() || currentType.isAnonymous()) {
 
                 return null;
             }
 
-            // An explicit receiver parameter, which has no definition, may come before the enclosing instance.
+            final MethodDefinition constructor = node.getUserData(Keys.METHOD_DEFINITION);
+            final boolean isLocal = currentType.isLocalClass();
+
+            if (constructor == null ||
+                isLocal && !LocalClassHelper.hasEnclosingInstanceParameter(constructor) ||
+                !isLocal && !currentType.isInnerClass()) {
+
+                return null;
+            }
+
+            // An explicit receiver parameter, which has no definition, may come before the enclosing instance.  The
+            // one of a local class may be gone already, along with the field which held it.
             final ParameterDeclaration declaration = firstOrDefault(
                 node.getParameters(),
-                d -> d.getUserData(Keys.PARAMETER_DEFINITION) != null
+                d -> d.getUserData(Keys.PARAMETER_DEFINITION) != null &&
+                     (!isLocal || d.getUserData(Keys.PARAMETER_DEFINITION) == constructor.getParameters().get(0))
             );
             final ParameterDefinition parameter = declaration != null ? declaration.getUserData(Keys.PARAMETER_DEFINITION) : null;
 
