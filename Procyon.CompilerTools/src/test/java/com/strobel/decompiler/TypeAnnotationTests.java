@@ -207,6 +207,10 @@ public class TypeAnnotationTests extends DecompilerTest {
             "  @Target({ElementType.TYPE_USE, ElementType.FIELD}) @Retention(RetentionPolicy.RUNTIME)\n" +
             "  public @interface V { int value(); }\n" +
             "  @V(1) java.lang.@V(2) String value;\n" +
+            "  @Target({ElementType.TYPE_USE, ElementType.FIELD}) @Retention(RetentionPolicy.RUNTIME)\n" +
+            "  public @interface A {}\n" +
+            "  @A @V(1) java.lang.@V(2) String mixed;\n" +
+            "  @A java.lang.@A String twice;\n" +
             "}\n";
 
         final String code = assertKeepsAnnotations(source, "8");

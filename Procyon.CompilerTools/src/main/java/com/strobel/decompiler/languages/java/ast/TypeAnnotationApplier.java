@@ -29,9 +29,10 @@ import com.strobel.core.CollectionUtilities;
 import com.strobel.core.StringUtilities;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * Puts the type annotations of a declaration on the types which its AST is made of.
@@ -501,8 +502,12 @@ final class TypeAnnotationApplier {
     /**
      * An annotation which may be both on a declaration and on a type is stored as both, but is written only once.
      */
+    /**
+     * The compiler also puts an annotation of a declaration on its type, so only one of the two is written: the one on the
+     * type, unless another annotation needs a qualifier before it, which keeps those of the declaration where they are.
+     */
     private static void removeRepeatedAnnotations(final EntityDeclaration declaration, final AstType type) {
-        final Set<String> onType = new HashSet<>();
+        final List<Annotation> onType = new ArrayList<>();
 
         SimpleType first = null;
 
@@ -511,71 +516,56 @@ final class TypeAnnotationApplier {
              current = ((SimpleType) current).getOwnerType()) {
 
             first = (SimpleType) current;
-
-            removeCopiesOfDeclarationAnnotations(declaration, first);
-
-            for (final Annotation annotation : current.getChildrenByRole(Roles.ANNOTATION)) {
-                onType.add(describe(annotation));
-            }
+            onType.addAll(toList(first.getChildrenByRole(Roles.ANNOTATION)));
         }
 
-        if (first != null) {
-            keepOffDeclaration(declaration, first);
-        }
-
-        if (onType.isEmpty()) {
+        if (first == null) {
             return;
         }
 
+        final Map<Annotation, Annotation> copies = new LinkedHashMap<>();
+
         for (final Annotation annotation : toList(declaration.getAnnotations())) {
-            if (onType.contains(describe(annotation))) {
-                annotation.remove();
+            final Annotation copy = findCopy(onType, annotation);
+
+            if (copy != null) {
+                onType.remove(copy);
+                copies.put(annotation, copy);
             }
         }
+
+        if (needsQualifier(declaration, first, copies.values())) {
+            copies.values().forEach(Annotation::remove);
+            qualify(first);
+        }
+        else {
+            copies.keySet().forEach(Annotation::remove);
+        }
+    }
+
+    private static Annotation findCopy(final List<Annotation> onType, final Annotation annotation) {
+        final String description = describe(annotation);
+
+        for (final Annotation candidate : onType) {
+            if (describe(candidate).equals(description)) {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     /**
      * An annotation before the first name of the type of a declaration is also one of the declaration, if it may be: one
      * which is only on the type has to stay after a qualifier.
      */
-    private static void keepOffDeclaration(final EntityDeclaration declaration, final SimpleType first) {
+    private static boolean needsQualifier(
+        final EntityDeclaration declaration,
+        final SimpleType first,
+        final Collection<Annotation> copies) {
+
         for (final Annotation annotation : first.getChildrenByRole(Roles.ANNOTATION)) {
-            if (!repeats(declaration, annotation) && mayAnnotate(annotation, declaration)) {
-                qualify(first);
-                return;
-            }
-        }
-    }
-
-    /**
-     * The compiler also puts an annotation of a declaration on its type. Where the type has one of the same kind with
-     * other values, only the declaration can be written for the former.
-     */
-    private static void removeCopiesOfDeclarationAnnotations(final EntityDeclaration declaration, final SimpleType node) {
-        final List<Annotation> annotations = toList(node.getChildrenByRole(Roles.ANNOTATION));
-
-        for (final Annotation annotation : annotations) {
-            if (repeats(declaration, annotation) && hasOtherOfSameKind(annotations, annotation)) {
-                annotation.remove();
-            }
-        }
-    }
-
-    private static boolean hasOtherOfSameKind(final List<Annotation> annotations, final Annotation annotation) {
-        for (final Annotation other : annotations) {
-            if (nameOf(other).equals(nameOf(annotation)) && !describe(other).equals(describe(annotation))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static boolean repeats(final EntityDeclaration declaration, final Annotation annotation) {
-        final String description = describe(annotation);
-
-        for (final Annotation existing : declaration.getAnnotations()) {
-            if (describe(existing).equals(description)) {
+            if (!copies.contains(annotation) && mayAnnotate(annotation, declaration)) {
                 return true;
             }
         }
