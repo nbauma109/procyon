@@ -504,6 +504,14 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
     // <editor-fold defaultstate="collapsed" desc="Write Constructs">
 
+    private void writeConstructorTypeArguments(final ObjectCreationExpression node) {
+        if (any(node.getTypeArguments())) {
+            space();
+            writeTypeArguments(node.getTypeArguments());
+            space();
+        }
+    }
+
     private void writeTypeArguments(final Iterable<AstType> typeArguments) {
         if (any(typeArguments)) {
             writeToken(Roles.LEFT_CHEVRON);
@@ -1078,6 +1086,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writeToken(Roles.DOT);
         }
 
+        writeTypeArguments(node.getTypeArguments());
         writeKeyword("this", node.getRole());
         endNode(node);
         return null;
@@ -1096,6 +1105,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             writeToken(Roles.DOT);
         }
 
+        writeTypeArguments(node.getTypeArguments());
         writeKeyword("super", node.getRole());
         endNode(node);
         return null;
@@ -2928,6 +2938,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         writeKeyword(ObjectCreationExpression.NEW_KEYWORD_ROLE);
+        writeConstructorTypeArguments(node);
         node.getType().acceptVisitor(this, ignored);
         space(policy.SpaceBeforeNewParentheses);
         writeCommaSeparatedListInParenthesis(node.getArguments(), newSpacing());
@@ -2948,6 +2959,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         writeKeyword(ObjectCreationExpression.NEW_KEYWORD_ROLE);
+        writeConstructorTypeArguments(node);
         node.getType().acceptVisitor(this, ignored);
         space(policy.SpaceBeforeNewParentheses);
         writeCommaSeparatedListInParenthesis(node.getArguments(), newSpacing());
@@ -2989,6 +3001,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         node.getTarget().acceptVisitor(this, ignored);
         writeToken(MethodGroupExpression.DOUBLE_COLON_ROLE);
         space(policy.SpaceInNamedArgumentAfterDoubleColon);
+        writeTypeArguments(node.getTypeArguments());
 
         if (isKeyword(node.getMethodName())) {
             writeKeyword(node.getMethodName(), node.getMethodNameToken().getRole());

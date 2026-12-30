@@ -27,6 +27,7 @@ public final class CatchBlock extends Block {
 
     private TypeReference _exceptionType;
     private Variable _exceptionVariable;
+    private int _handlerOffset = -1;
 
     public final List<TypeReference> getCaughtTypes() {
         return _caughtTypes;
@@ -46,6 +47,15 @@ public final class CatchBlock extends Block {
 
     public final void setExceptionVariable(final Variable exceptionVariable) {
         _exceptionVariable = exceptionVariable;
+    }
+
+    /** The offset of the handler in the exception table of the method, or -1. */
+    public final int getHandlerOffset() {
+        return _handlerOffset;
+    }
+
+    public final void setHandlerOffset(final int handlerOffset) {
+        _handlerOffset = handlerOffset;
     }
 
     @Override

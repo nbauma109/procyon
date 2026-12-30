@@ -3797,6 +3797,7 @@ public final class AstBuilder {
                     final CatchBlock catchBlock = new CatchBlock();
 
                     catchBlock.setExceptionType(catchType);
+                    catchBlock.setHandlerOffset(eh.getHandlerBlock().getFirstInstruction().getOffset());
                     catchBlock.getCaughtTypes().add(catchType);
                     catchBlock.getBody().addAll(handlerAst);
 

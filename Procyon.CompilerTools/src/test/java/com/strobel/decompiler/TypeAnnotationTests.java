@@ -236,6 +236,82 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertKeepsAnnotations(source, "21");
     }
 
+    @Test
+    public void keepsTypeAnnotationsOfCatchParameters() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  void single(Runnable r) { try { r.run(); } catch (@N IllegalStateException e) { use(e); } }\n" +
+            "  void multiple(Runnable r) {\n" +
+            "    try { r.run(); } catch (@N IllegalArgumentException | @I NullPointerException e) { use(e); }\n" +
+            "    finally { r.run(); }\n" +
+            "  }\n" +
+            "  void several(Runnable r) {\n" +
+            "    try { r.run(); } catch (IllegalStateException e) { use(e); } catch (@N RuntimeException e) { use(e); }\n" +
+            "  }\n" +
+            "  void qualified(Runnable r) { try { r.run(); } catch (java.lang.@N Error e) { use(e); } }\n" +
+            "  Runnable lambda(Runnable r) { return () -> { try { r.run(); } catch (@N Exception e) { use(e); } }; }\n" +
+            "  void use(Object o) { System.out.println(o); }\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "8");
+
+        assertTrue(code, code.contains("catch (final @N IllegalStateException "));
+        assertTrue(code, code.contains("catch (final @N IllegalArgumentException | @I NullPointerException "));
+    }
+
+    @Test
+    public void keepsTypeAnnotationsOfExplicitTypeArguments() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  static <T> T id(T value) { return value; }\n" +
+            "  <T> void none() {}\n" +
+            "  <T> Sample(int i, String s) {}\n" +
+            "  <T> Sample(int i) { <@N T>this(i, \"x\"); }\n" +
+            "  Sample() {}\n" +
+            "  static class Sub extends Sample { Sub() { <@I String>super(1); } }\n" +
+            "  static class Box<V> { <T> Box(T value) {} }\n" +
+            "  void implicit() { Sample.<@N String>id(\"x\"); this.<@I String>none(); }\n" +
+            "  void other(Sample other) { other.<@N String>none(); }\n" +
+            "  String result(String s) { String r = Sample.<@N String>id(s); return r; }\n" +
+            "  void nested() { Sample.<@N String>id(Sample.<@I String>id(\"y\")); }\n" +
+            "  void inner(String s) { use(Sample.<@I String>id(s)); }\n" +
+            "  void creation() { use(new <@N String>Sample(2)); use(new <@I String>Box<Integer>(\"b\")); }\n" +
+            "  void references() {\n" +
+            "    Function<String, String> f = Sample::<@N String>id; use(f);\n" +
+            "    Function<Integer, Sample> s = Sample::<@I Object>new; use(s);\n" +
+            "  }\n" +
+            "  <T> Sample me() { return this; }\n" +
+            "  void chained() { this.<@N Object>me().<@B Object>me(); }\n" +
+            "  List<String> nestedArgument(List<String> l) { return Sample.<List<@N String>>id(l); }\n" +
+            "  void use(Object o) { System.out.println(o); }\n" +
+            "}\n";
+
+        final File original = compile(source, "8", "-g");
+        final String code = decompile(original);
+
+        assertEquals(code, annotationsOf(original), annotationsOf(compile(code, "8", "-g")));
+
+        for (final String expected : new String[]{
+            ").<@B Object>me(",
+            "<List<@N String>>id(",
+            "<@N Object>this(",
+            "<@I Object>super(",
+            "Sample.<@N String>id(",
+            "this.<@I ",
+            "new <@N Object> Sample(",
+            "Sample::<@N String>id",
+            "Sample::<@I "
+        }) {
+            assertTrue(expected + " is missing from:\n" + code, code.contains(expected));
+        }
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);

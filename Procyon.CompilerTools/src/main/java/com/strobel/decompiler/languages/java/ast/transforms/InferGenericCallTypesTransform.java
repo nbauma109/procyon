@@ -308,7 +308,10 @@ public class InferGenericCallTypesTransform extends ContextTrackingVisitor<Void>
             }
         }
 
-        if (context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) && leavesArgumentsToInference(node)) {
+        // Explicit type arguments of a constructor cannot be written along with a diamond.
+        if (context.isSupported(LanguageFeature.LAMBDA_EXPRESSIONS) &&
+            node.getTypeArguments().isEmpty() &&
+            leavesArgumentsToInference(node)) {
             node.getType().putUserData(Keys.DIAMOND, Boolean.TRUE);
 
             for (final Expression argument : node.getArguments()) {

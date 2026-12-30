@@ -47,6 +47,11 @@ public final class SuperReferenceExpression extends Expression {
         return _endLocation;
     }
 
+    /** The type arguments of the constructor which it invokes. */
+    public final AstNodeCollection<AstType> getTypeArguments() {
+        return getChildrenByRole(Roles.TYPE_ARGUMENT);
+    }
+
     public final Expression getTarget() {
         return getChildByRole(Roles.TARGET_EXPRESSION);
     }
