@@ -320,6 +320,16 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
         }
 
         private void rewrite0() {
+            // An accessor which is annotated otherwise than the component would not be generated as it is.
+            removableAccessors.entrySet().removeIf(
+                entry -> {
+                    final FieldDeclaration field = removableFields.get(entry.getKey());
+
+                    return field != null &&
+                           !typeAnnotationsOf(entry.getValue().getReturnType()).equals(typeAnnotationsOf(field.getReturnType()));
+                }
+            );
+
             recordDeclaration.getBaseType().remove();
             recordDeclaration.setClassType(ClassType.RECORD);
             // Only the implicit modifiers go: the access modifier is part of the declaration.

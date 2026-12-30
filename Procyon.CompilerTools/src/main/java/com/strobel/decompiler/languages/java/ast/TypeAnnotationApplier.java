@@ -512,8 +512,10 @@ final class TypeAnnotationApplier {
 
             first = (SimpleType) current;
 
+            removeCopiesOfDeclarationAnnotations(declaration, first);
+
             for (final Annotation annotation : current.getChildrenByRole(Roles.ANNOTATION)) {
-                onType.add(nameOf(annotation));
+                onType.add(describe(annotation));
             }
         }
 
@@ -526,7 +528,7 @@ final class TypeAnnotationApplier {
         }
 
         for (final Annotation annotation : toList(declaration.getAnnotations())) {
-            if (onType.contains(nameOf(annotation))) {
+            if (onType.contains(describe(annotation))) {
                 annotation.remove();
             }
         }
@@ -538,11 +540,58 @@ final class TypeAnnotationApplier {
      */
     private static void keepOffDeclaration(final EntityDeclaration declaration, final SimpleType first) {
         for (final Annotation annotation : first.getChildrenByRole(Roles.ANNOTATION)) {
-            if (!hasAnnotation(declaration, nameOf(annotation)) && mayAnnotate(annotation, declaration)) {
+            if (!repeats(declaration, annotation) && mayAnnotate(annotation, declaration)) {
                 qualify(first);
                 return;
             }
         }
+    }
+
+    /**
+     * The compiler also puts an annotation of a declaration on its type. Where the type has one of the same kind with
+     * other values, only the declaration can be written for the former.
+     */
+    private static void removeCopiesOfDeclarationAnnotations(final EntityDeclaration declaration, final SimpleType node) {
+        final List<Annotation> annotations = toList(node.getChildrenByRole(Roles.ANNOTATION));
+
+        for (final Annotation annotation : annotations) {
+            if (repeats(declaration, annotation) && hasOtherOfSameKind(annotations, annotation)) {
+                annotation.remove();
+            }
+        }
+    }
+
+    private static boolean hasOtherOfSameKind(final List<Annotation> annotations, final Annotation annotation) {
+        for (final Annotation other : annotations) {
+            if (nameOf(other).equals(nameOf(annotation)) && !describe(other).equals(describe(annotation))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean repeats(final EntityDeclaration declaration, final Annotation annotation) {
+        final String description = describe(annotation);
+
+        for (final Annotation existing : declaration.getAnnotations()) {
+            if (describe(existing).equals(description)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The type and the arguments of an annotation: two which differ in either are written apart. */
+    private static String describe(final Annotation annotation) {
+        final StringBuilder description = new StringBuilder(nameOf(annotation));
+
+        for (final Expression argument : annotation.getArguments()) {
+            description.append(' ').append(argument);
+        }
+
+        return description.toString();
     }
 
     private static boolean mayAnnotate(final Annotation annotation, final EntityDeclaration declaration) {

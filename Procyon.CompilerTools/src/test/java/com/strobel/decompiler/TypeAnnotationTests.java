@@ -199,6 +199,38 @@ public class TypeAnnotationTests extends DecompilerTest {
         assertTrue(code, code.contains("@N In this"));
     }
 
+    @Test
+    public void keepsDifferingAnnotationsOfADeclarationAndItsTypeApart() throws Exception {
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            "  @Target({ElementType.TYPE_USE, ElementType.FIELD}) @Retention(RetentionPolicy.RUNTIME)\n" +
+            "  public @interface V { int value(); }\n" +
+            "  @V(1) java.lang.@V(2) String value;\n" +
+            "}\n";
+
+        final String code = assertKeepsAnnotations(source, "8");
+
+        assertTrue(code, code.contains("@V(1)"));
+        assertTrue(code, code.contains("V(2) String value;"));
+    }
+
+    @Test
+    public void keepsRecordAccessorsWhichAreAnnotatedOtherwiseThanTheirComponents() throws Exception {
+        requireJava21();
+
+        final String source =
+            "import java.lang.annotation.*;\n" +
+            "public class Sample {\n" +
+            ANNOTATIONS +
+            "  record Bare(@N String value) { public String value() { return this.value; } }\n" +
+            "  record Other(@N String value) { public @I String value() { return this.value; } }\n" +
+            "  record Plain(String value, @N String other) { public @N String value() { return this.value; } }\n" +
+            "}\n";
+
+        assertKeepsAnnotations(source, "21");
+    }
+
     private String assertKeepsAnnotations(final String source, final String release) throws Exception {
         final File original = compile(source, release);
         final String code = decompile(original);
