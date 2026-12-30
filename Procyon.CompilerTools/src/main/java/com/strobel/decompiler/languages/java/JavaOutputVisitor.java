@@ -762,6 +762,17 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
     }
 
+    private void writeTypeAnnotations(final Iterable<Annotation> annotations) {
+        for (final Annotation annotation : annotations) {
+            if (lastWritten == LastWritten.KeywordOrIdentifier) {
+                space();
+            }
+
+            annotation.acceptVisitor(this, null);
+            space();
+        }
+    }
+
     void writePrivateImplementationType(final AstType privateImplementationType) {
         if (!privateImplementationType.isNull()) {
             privateImplementationType.acceptVisitor(this, null);
@@ -1728,12 +1739,27 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         }
 
         final TypeReference typeReference = node.getUserData(Keys.TYPE_REFERENCE);
+        final AstNodeCollection<Annotation> annotations = node.getChildrenByRole(Roles.ANNOTATION);
 
         if (typeReference != null && typeReference.isPrimitive()) {
+            writeTypeAnnotations(annotations);
             writeKeyword(typeReference.getSimpleName());
         }
-        else {
+        else if (annotations.isEmpty()) {
             writeIdentifier(node.getIdentifierToken(), node.getIdentifier());
+        }
+        else {
+            // Type annotations come after the qualifier of the name.
+            final String name = node.getIdentifier();
+            final int delimiter = name.lastIndexOf('.');
+
+            if (delimiter >= 0) {
+                writeIdentifier(name.substring(0, delimiter));
+                writeToken(Roles.DOT);
+            }
+
+            writeTypeAnnotations(annotations);
+            writeIdentifier(node.getIdentifierToken(), name.substring(delimiter + 1));
         }
 
         if (node.getUserData(Keys.DIAMOND) != null) {
@@ -2232,6 +2258,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     @Override
     public Void visitArraySpecifier(final ArraySpecifier node, final Void ignored) {
         startNode(node);
+        writeArraySpecifierAnnotations(node);
         writeToken(Roles.LEFT_BRACKET);
 
         for (final JavaTokenNode comma : node.getChildrenByRole(Roles.COMMA)) {
@@ -2243,6 +2270,18 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
         writeToken(Roles.RIGHT_BRACKET);
         endNode(node);
         return null;
+    }
+
+    private void writeArraySpecifierAnnotations(final ArraySpecifier specifier) {
+        final AstNodeCollection<Annotation> annotations = specifier.getChildrenByRole(Roles.ANNOTATION);
+
+        if (!annotations.isEmpty()) {
+            if (lastWritten != LastWritten.Whitespace) {
+                space();
+            }
+
+            writeTypeAnnotations(annotations);
+        }
     }
 
     @Override
@@ -2279,6 +2318,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
 
         for (final ArraySpecifier specifier : arraySpecifiers) {
             if (isVarArgs && ++i == arraySpecifierCount) {
+                if (!specifier.getChildrenByRole(Roles.ANNOTATION).isEmpty()) {
+                    startNode(specifier);
+                    writeArraySpecifierAnnotations(specifier);
+                    endNode(specifier);
+                }
+
                 writeToken(Roles.VARARGS);
             }
             else {
@@ -2903,6 +2948,7 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
     @Override
     public Void visitWildcardType(final WildcardType node, final Void ignored) {
         startNode(node);
+        writeTypeAnnotations(node.getChildrenByRole(Roles.ANNOTATION));
         writeToken(WildcardType.WILDCARD_TOKEN_ROLE);
 
         final AstNodeCollection<AstType> extendsBounds = node.getExtendsBounds();

@@ -357,6 +357,14 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
                     final FieldDeclaration f = removableFields.get(component);
                     p = new ParameterDeclaration(f.getName(), f.getReturnType().clone());
                 }
+                else if (!hasTypeAnnotations(p.getType())) {
+                    // The compiler may leave the type annotations of a compact constructor's parameters on the fields only.
+                    final FieldDeclaration f = removableFields.get(component);
+
+                    if (hasTypeAnnotations(f.getReturnType())) {
+                        p.setType(f.getReturnType().clone());
+                    }
+                }
 
                 recordDeclaration.addChild(p, EntityDeclaration.RECORD_COMPONENT);
             }
@@ -391,6 +399,20 @@ public class RewriteRecordClassesTransform extends ContextTrackingVisitor<Void> 
             if (constructorDeclaration.getBody().getStatements().isEmpty()) {
                 constructorDeclaration.remove();
             }
+        }
+
+        private static boolean hasTypeAnnotations(final AstNode node) {
+            if (node instanceof Annotation) {
+                return true;
+            }
+
+            for (final AstNode child : node.getChildren()) {
+                if (hasTypeAnnotations(child)) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public static final class Constructor {

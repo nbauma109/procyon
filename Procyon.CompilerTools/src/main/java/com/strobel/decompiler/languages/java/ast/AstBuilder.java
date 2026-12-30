@@ -668,6 +668,8 @@ public final class AstBuilder {
             astType.getAnnotations().add(createAnnotation(annotation));
         }
 
+        new TypeAnnotationApplier(this).annotateType(astType, type);
+
         addTypeMembers(astType, type);
 
         return astType;
@@ -785,6 +787,8 @@ public final class AstBuilder {
             astField.getAnnotations().add(createAnnotation(annotation));
         }
 
+        new TypeAnnotationApplier(this).annotateField(astField, field.getSourceAttributes());
+
         return astField;
     }
 
@@ -844,6 +848,8 @@ public final class AstBuilder {
             }
         }
 
+        new TypeAnnotationApplier(this).annotateMethod(astMethod, method);
+
         return astMethod;
     }
 
@@ -869,6 +875,8 @@ public final class AstBuilder {
         for (final TypeReference thrownType : method.getThrownTypes()) {
             astMethod.addChild(convertType(thrownType), Roles.THROWN_TYPE);
         }
+
+        new TypeAnnotationApplier(this).annotateMethod(astMethod, method);
 
         return astMethod;
     }

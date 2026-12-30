@@ -28,6 +28,7 @@ if (project.hasProperty('modernJavaExecutable')) {
         classpath = sourceSets.test.runtimeClasspath
         executable = project.property('modernJavaExecutable')
         filter {
+            includeTestsMatching 'com.strobel.decompiler.TypeAnnotationTests'
             includeTestsMatching 'com.strobel.decompiler.VineflowerComparisonTests'
             includeTestsMatching 'com.strobel.decompiler.languages.java.ast.transforms.IntroducePatternMatchingTransformTests'
         }

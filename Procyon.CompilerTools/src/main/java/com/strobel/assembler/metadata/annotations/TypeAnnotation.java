@@ -1,0 +1,80 @@
+/*
+ * This source code is subject to terms and conditions of the Apache License, Version 2.0.
+ * A copy of the license can be found in the License.html file at the root of this distribution.
+ * By using this source code in any fashion, you are agreeing to be bound by the terms of the
+ * Apache License, Version 2.0.
+ */
+
+package com.strobel.assembler.metadata.annotations;
+
+import com.strobel.core.VerifyArgument;
+
+/**
+ * An annotation on a use of a type, as stored by the {@code RuntimeVisibleTypeAnnotations} and
+ * {@code RuntimeInvisibleTypeAnnotations} attributes (JVMS 4.7.20).
+ */
+public final class TypeAnnotation {
+    public static final int CLASS_TYPE_PARAMETER = 0x00;
+    public static final int METHOD_TYPE_PARAMETER = 0x01;
+    public static final int SUPERTYPE = 0x10;
+    public static final int CLASS_TYPE_PARAMETER_BOUND = 0x11;
+    public static final int METHOD_TYPE_PARAMETER_BOUND = 0x12;
+    public static final int FIELD = 0x13;
+    public static final int METHOD_RETURN = 0x14;
+    public static final int METHOD_RECEIVER = 0x15;
+    public static final int METHOD_FORMAL_PARAMETER = 0x16;
+    public static final int THROWS = 0x17;
+
+    /** The {@link #getIndex() index} of the superclass among the supertypes. */
+    public static final int SUPERCLASS_INDEX = 0xFFFF;
+
+    /** The kinds of the steps of a {@link #getPath() type path}. */
+    public static final int ARRAY_PATH = 0;
+    public static final int INNER_TYPE_PATH = 1;
+    public static final int WILDCARD_PATH = 2;
+    public static final int TYPE_ARGUMENT_PATH = 3;
+
+    private final int _targetType;
+    private final int _index;
+    private final int _boundIndex;
+    private final byte[] _path;
+    private final CustomAnnotation _annotation;
+
+    public TypeAnnotation(final int targetType, final int index, final int boundIndex, final byte[] path, final CustomAnnotation annotation) {
+        _targetType = targetType;
+        _index = index;
+        _boundIndex = boundIndex;
+        _path = VerifyArgument.notNull(path, "path").clone();
+        _annotation = VerifyArgument.notNull(annotation, "annotation");
+    }
+
+    public int getTargetType() {
+        return _targetType;
+    }
+
+    /** The index of the type parameter, supertype, formal parameter or thrown type; zero for the other targets. */
+    public int getIndex() {
+        return _index;
+    }
+
+    /** The index of the bound of a type parameter. */
+    public int getBoundIndex() {
+        return _boundIndex;
+    }
+
+    public int getPathLength() {
+        return _path.length / 2;
+    }
+
+    public int getPathKind(final int step) {
+        return _path[step * 2] & 0xFF;
+    }
+
+    public int getPathArgument(final int step) {
+        return _path[step * 2 + 1] & 0xFF;
+    }
+
+    public CustomAnnotation getAnnotation() {
+        return _annotation;
+    }
+}
