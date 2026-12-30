@@ -17,6 +17,7 @@
 package com.strobel.decompiler.languages.java.ast.transforms;
 
 import com.strobel.annotations.NotNull;
+import com.strobel.assembler.metadata.IMetadataResolver;
 import com.strobel.assembler.metadata.PackageReference;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
@@ -58,8 +59,8 @@ public class CollapseImportsTransform implements IAstTransform {
             return;
         }
 
-        final Set<String> newImports = new LinkedHashSet<>();
-        final List<ImportDeclaration> removedImports = new ArrayList<>();
+        final List<ImportDeclaration> typeImports = new ArrayList<>();
+        final Set<String> onDemandPackages = new LinkedHashSet<>();
 
         for (final ImportDeclaration oldImport : imports) {
             final Identifier importedType = oldImport.getImportIdentifier();
@@ -74,23 +75,42 @@ public class CollapseImportsTransform implements IAstTransform {
                         !StringUtilities.equals(packageName, "java.lang") &&
                         !StringUtilities.equals(packageName, filePackage)) {
 
-                        newImports.add(packageName);
+                        onDemandPackages.add(packageName);
                     }
 
-                    removedImports.add(oldImport);
+                    typeImports.add(oldImport);
                 }
             }
         }
 
-        if (removedImports.isEmpty()) {
+        if (typeImports.isEmpty()) {
             return;
         }
 
-        final ImportDeclaration lastRemoved = removedImports.get(removedImports.size() - 1);
+        final IMetadataResolver resolver = resolverOf(compilationUnit);
+        final Set<String> newImports = new LinkedHashSet<>();
+        final List<ImportDeclaration> removedImports = new ArrayList<>();
+
+        for (final ImportDeclaration typeImport : typeImports) {
+            final TypeReference type = typeImport.getUserData(Keys.TYPE_REFERENCE);
+            final String packageName = type.getPackageName();
+
+            if (needsSingleTypeImport(resolver, type, filePackage, onDemandPackages)) {
+                continue;
+            }
+
+            if (onDemandPackages.contains(packageName)) {
+                newImports.add(packageName);
+            }
+
+            removedImports.add(typeImport);
+        }
+
+        final ImportDeclaration lastImport = typeImports.get(typeImports.size() - 1);
 
         for (final String packageName : newImports) {
             compilationUnit.insertChildAfter(
-                lastRemoved,
+                lastImport,
                 new ImportDeclaration(PackageReference.parse(packageName)),
                 CompilationUnit.IMPORT_ROLE
             );
@@ -99,6 +119,62 @@ public class CollapseImportsTransform implements IAstTransform {
         for (final ImportDeclaration removedImport : removedImports) {
             removedImport.remove();
         }
+    }
+
+    /**
+     * Tells whether a type keeps an import of its own, as its simple name would otherwise be ambiguous, or
+     * would name another type: {@code java.lang} and the other packages which are imported on demand compete
+     * on equal terms, and the package of the file wins over them.
+     */
+    private static boolean needsSingleTypeImport(
+        final IMetadataResolver resolver,
+        final TypeReference type,
+        final String filePackage,
+        final Set<String> onDemandPackages) {
+
+        final String packageName = type.getPackageName();
+        final String simpleName = type.getSimpleName();
+
+        if (resolver == null ||
+            StringUtilities.isNullOrEmpty(packageName) ||
+            StringUtilities.equals(packageName, filePackage)) {
+
+            return false;
+        }
+
+        if (!StringUtilities.equals(packageName, "java.lang")) {
+            if (declares(resolver, "java.lang", simpleName) || declares(resolver, filePackage, simpleName)) {
+                return true;
+            }
+        }
+
+        for (final String otherPackage : onDemandPackages) {
+            if (!StringUtilities.equals(otherPackage, packageName) && declares(resolver, otherPackage, simpleName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean declares(final IMetadataResolver resolver, final String packageName, final String simpleName) {
+        final String internalName = StringUtilities.isNullOrEmpty(packageName)
+                                    ? simpleName
+                                    : packageName.replace('.', '/') + '/' + simpleName;
+
+        return resolver.lookupType(internalName) != null;
+    }
+
+    private static IMetadataResolver resolverOf(final CompilationUnit compilationUnit) {
+        for (final TypeDeclaration typeDeclaration : compilationUnit.getTypes()) {
+            final TypeDefinition type = typeDeclaration.getUserData(Keys.TYPE_DEFINITION);
+
+            if (type != null) {
+                return type.getResolver();
+            }
+        }
+
+        return null;
     }
 
     private static boolean isPublic(@NotNull final TypeReference type) {
