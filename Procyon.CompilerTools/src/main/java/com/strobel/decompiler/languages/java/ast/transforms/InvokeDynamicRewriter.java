@@ -148,6 +148,11 @@ public class InvokeDynamicRewriter extends AbstractHelperClassTransform {
         boolean build() {
             this.bootstrapCall = makeBootstrapCall(callSite, lookupVariable);
 
+            // Some bootstrap arguments have no Java spelling yet; leave the instruction as it is.
+            if (bootstrapCall == null) {
+                return false;
+            }
+
             final TypeDeclaration declaration = new TypeDeclaration();
 
             this.declaration = declaration;

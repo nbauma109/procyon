@@ -312,6 +312,15 @@ public abstract class MetadataReader {
                     methods[i] = new BootstrapMethodsTableEntry(bootstrapMethodHandle, arguments);
                 }
 
+                for (final BootstrapMethodsTableEntry method : methods) {
+                    for (final Object argument : method.getArguments()) {
+                        if (argument instanceof DynamicConstant) {
+                            final DynamicConstant constant = (DynamicConstant) argument;
+                            constant.link(methods[constant.getBootstrapMethodIndex()]);
+                        }
+                    }
+                }
+
                 return new BootstrapMethodsAttribute(methods);
             }
 

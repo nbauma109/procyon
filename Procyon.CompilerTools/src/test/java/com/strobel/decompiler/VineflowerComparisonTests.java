@@ -1,5 +1,7 @@
 package com.strobel.decompiler;
 
+import com.strobel.decompiler.languages.BytecodeOutputOptions;
+import com.strobel.decompiler.languages.Languages;
 import org.junit.Assume;
 import org.junit.Rule;
 import org.junit.Test;
@@ -160,6 +162,43 @@ public class VineflowerComparisonTests extends DecompilerTest {
         final String output = decompile(compile(source, "21"));
         assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
         assertTrue(output, output.contains("while"));
+    }
+
+    @Test
+    public void readsDynamicConstantsAmongBootstrapArguments() throws Exception {
+        requireJava21();
+        final String source =
+            "public class ComparisonFixture {\n" +
+            "  sealed interface Shape permits Kind, Box {}\n" +
+            "  enum Kind implements Shape { A, B }\n" +
+            "  record Box(int size) implements Shape {}\n" +
+            "  static int size(Shape shape) {\n" +
+            "    return switch (shape) { case Kind.A -> 1; case Kind.B -> 2; case Box box -> box.size(); };\n" +
+            "  }\n" +
+            "}";
+        final File directory = compile(source, "21");
+        final String output = decompile(directory);
+        assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
+
+        final DecompilerSettings listing = defaultSettings();
+        listing.setLanguage(Languages.bytecode());
+        listing.setBytecodeOutputOptions(BytecodeOutputOptions.createVerbose());
+        final PlainTextOutput bytecode = new PlainTextOutput();
+        Decompiler.decompile(new File(directory, "ComparisonFixture.class").getAbsolutePath(), bytecode, listing);
+        assertTrue(bytecode.toString(), bytecode.toString().contains("invoke:Ljava/lang/Enum$EnumDesc;"));
+    }
+
+    @Test
+    public void keepsSwitchesWithConstantsAmongGuardedPatterns() throws Exception {
+        requireJava21();
+        final String source =
+            "public class ComparisonFixture {\n" +
+            "  static int rank(String text) {\n" +
+            "    return switch (text) { case \"a\" -> 1; case String t when t.length() > 2 -> 2; case String t -> 3; };\n" +
+            "  }\n" +
+            "}";
+        final String output = decompile(compile(source, "21"));
+        assertTrue(output, output.contains("SwitchBootstraps.typeSwitch"));
     }
 
     private static void requireJava21() {

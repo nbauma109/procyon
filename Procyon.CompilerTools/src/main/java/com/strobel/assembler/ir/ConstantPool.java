@@ -425,6 +425,8 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
                     new MethodTypeEntry(pool, b.readUnsignedShort());
                     break;
                 case DynamicConstant:
+                    new DynamicConstantEntry(pool, b.readUnsignedShort(), b.readUnsignedShort());
+                    break;
                 case InvokeDynamicInfo:
                     new InvokeDynamicInfoEntry(pool, b.readUnsignedShort(), b.readUnsignedShort());
                     break;
@@ -1060,6 +1062,22 @@ public final class ConstantPool extends Freezable implements Iterable<ConstantPo
         @Override
         public String toString() {
             return "NameAndTypeDescriptorEntry[index: " + index + ", descriptorIndex: " + nameIndex + ", typeDescriptorIndex: " + typeDescriptorIndex + "]";
+        }
+    }
+
+    /** Same layout as {@link InvokeDynamicInfoEntry}, so visitors treat the two alike; only the tag differs. */
+    public static final class DynamicConstantEntry extends InvokeDynamicInfoEntry {
+        public DynamicConstantEntry(
+            final ConstantPool owner,
+            final int bootstrapMethodAttributeIndex,
+            final int nameAndTypeDescriptorIndex) {
+
+            super(owner, bootstrapMethodAttributeIndex, nameAndTypeDescriptorIndex);
+        }
+
+        @Override
+        public Tag getTag() {
+            return Tag.DynamicConstant;
         }
     }
 

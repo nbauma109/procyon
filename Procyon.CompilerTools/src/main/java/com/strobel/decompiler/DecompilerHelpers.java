@@ -236,6 +236,11 @@ public final class DecompilerHelpers {
             return;
         }
 
+        if (operand instanceof DynamicConstant) {
+            writeDynamicConstant(writer, (DynamicConstant) operand);
+            return;
+        }
+
         writePrimitiveValue(writer, operand);
     }
 
@@ -246,6 +251,13 @@ public final class DecompilerHelpers {
         output.writeDelimiter(":");
         writeMethodSignature(output, operand.getMethodType());
         writeOperandList(output, operand.getBootstrapArguments());
+    }
+
+    /** Writes the name and type only: arguments of the bootstrap method could refer back to the constant. */
+    private static void writeDynamicConstant(final ITextOutput output, final DynamicConstant constant) {
+        output.write(constant.getName());
+        output.writeDelimiter(":");
+        writeType(output, constant.getType());
     }
 
     public static String offsetToString(final int offset) {
