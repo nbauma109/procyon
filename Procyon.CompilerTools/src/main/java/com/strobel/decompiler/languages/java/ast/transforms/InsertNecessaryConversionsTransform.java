@@ -634,13 +634,9 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
     private void stateInterfaceWherePassedRaw(final Expression node) {
         final AstBuilder astBuilder = context.getUserData(Keys.AST_BUILDER);
-        if (astBuilder == null) {
-            return;
-        }
+        TypeReference required = astBuilder != null && isPassedRaw(node) ? requiredInterface(node) : null;
 
-        TypeReference required = isPassedRaw(node) ? requiredInterface(node) : null;
-
-        if (required == null && lacksFunctionalTarget(node)) {
+        if (astBuilder != null && required == null && lacksFunctionalTarget(node)) {
             required = interfaceOf(node);
         }
 
@@ -658,7 +654,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
     private boolean lacksFunctionalTarget(final Expression function) {
         Expression value = function;
 
-        while (value.getParent() instanceof ParenthesizedExpression || value.getParent() instanceof ConditionalExpression) {
+        while (value.getParent() instanceof ConditionalExpression) {
             value = (Expression) value.getParent();
         }
 
@@ -672,11 +668,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
 
         final TypeReference target = targetTypeOf(value);
 
-        if (target == null) {
-            return false;
-        }
-
-        return !mayTakeFunction(target);
+        return target != null && !mayTakeFunction(target);
     }
 
     private static boolean mayTakeFunction(final TypeReference type) {
@@ -706,7 +698,7 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         }
 
         if (parent instanceof AssignmentExpression) {
-            return assignedTypeOf((AssignmentExpression) parent, value);
+            return assignedTypeOf((AssignmentExpression) parent);
         }
 
         if (parent instanceof VariableInitializer) {
@@ -720,12 +712,8 @@ public class InsertNecessaryConversionsTransform extends ContextTrackingVisitor<
         return parent instanceof ReturnStatement || parent instanceof LambdaExpression ? returnTypeOf(value) : null;
     }
 
-    private TypeReference assignedTypeOf(final AssignmentExpression assignment, final Expression value) {
+    private TypeReference assignedTypeOf(final AssignmentExpression assignment) {
         final Expression left = assignment.getLeft();
-
-        if (left == value) {
-            return null;
-        }
 
         final TypeReference declared = declaredTargetType(left);
         final ResolveResult result = declared == null ? _resolver.apply(left) : null;

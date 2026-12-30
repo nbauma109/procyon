@@ -82,6 +82,8 @@ public class FunctionAsObjectTests extends DecompilerTest {
                 "    void locked() { Function<String, String> f = Sample::id; synchronized (f) { use(null); } }",
                 "    void element() { Object[][] a = new Object[1][]; a[0] = new Object[] { (Runnable) () -> {} }; use(a); }",
                 "    void text() { Function<String, String> f = Sample::id; use(\"\" + f); }",
+                "    void either(boolean b) { use(b ? (Function<String, String>) Sample::id : null); }",
+                "    interface Constants { Object SHARED = (Function<String, String>) Sample::id; }",
                 "}"
             ),
             StandardCharsets.UTF_8
