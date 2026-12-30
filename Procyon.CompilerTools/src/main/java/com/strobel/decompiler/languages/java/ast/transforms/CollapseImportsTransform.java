@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Set;
 
 public class CollapseImportsTransform implements IAstTransform {
+    private static final String JAVA_LANG = "java.lang";
+
     private final DecompilerSettings _settings;
 
     public CollapseImportsTransform(final DecompilerContext context) {
@@ -72,7 +74,7 @@ public class CollapseImportsTransform implements IAstTransform {
                     final String packageName = type.getPackageName();
 
                     if (!StringUtilities.isNullOrEmpty(packageName) &&
-                        !StringUtilities.equals(packageName, "java.lang") &&
+                        !StringUtilities.equals(packageName, JAVA_LANG) &&
                         !StringUtilities.equals(packageName, filePackage)) {
 
                         onDemandPackages.add(packageName);
@@ -142,10 +144,10 @@ public class CollapseImportsTransform implements IAstTransform {
             return false;
         }
 
-        if (!StringUtilities.equals(packageName, "java.lang")) {
-            if (declares(resolver, "java.lang", simpleName) || declares(resolver, filePackage, simpleName)) {
-                return true;
-            }
+        if (!StringUtilities.equals(packageName, JAVA_LANG) &&
+            (declares(resolver, JAVA_LANG, simpleName) || declares(resolver, filePackage, simpleName))) {
+
+            return true;
         }
 
         for (final String otherPackage : onDemandPackages) {
@@ -208,7 +210,7 @@ public class CollapseImportsTransform implements IAstTransform {
                     final String packageName = type.getPackageName();
 
                     if (StringUtilities.isNullOrEmpty(packageName) ||
-                        StringUtilities.equals(packageName, "java.lang") ||
+                        StringUtilities.equals(packageName, JAVA_LANG) ||
                         StringUtilities.equals(packageName, filePackage) ||
                         !isPublic(type)) {
 
