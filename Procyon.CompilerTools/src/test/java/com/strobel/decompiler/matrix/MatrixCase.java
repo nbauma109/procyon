@@ -38,6 +38,11 @@ final class MatrixCase {
         this.release = matcher.find() ? Integer.parseInt(matcher.group(1)) : MatrixCompiler.OLDEST_RELEASE;
     }
 
+    @Override
+    public String toString() {
+        return name;
+    }
+
     static List<MatrixCase> all() {
         final List<MatrixCase> cases = new ArrayList<>();
 

@@ -65,8 +65,7 @@ public class CompilerMatrixTest {
     private final MatrixCompiler compiler;
     private final String debug;
 
-    public CompilerMatrixTest(final String name,
-                              final MatrixCase testCase,
+    public CompilerMatrixTest(final MatrixCase testCase,
                               final MatrixCompiler compiler,
                               final String debug) {
         this.testCase = testCase;
@@ -74,7 +73,7 @@ public class CompilerMatrixTest {
         this.debug = debug;
     }
 
-    @Parameterized.Parameters(name = "{0}")
+    @Parameterized.Parameters(name = "{0} {1} {2}")
     public static List<Object[]> combinations() {
         final List<Object[]> combinations = new ArrayList<>();
         // A regular expression which the names of the combinations to run contain, for local runs.
@@ -87,7 +86,7 @@ public class CompilerMatrixTest {
                         final String name = testCase.name + " " + compiler.id() + " " + debug;
 
                         if (filter.matcher(name).find()) {
-                            combinations.add(new Object[] { name, testCase, compiler, debug });
+                            combinations.add(new Object[] { testCase, compiler, debug });
                         }
                     }
                 }
@@ -125,7 +124,7 @@ public class CompilerMatrixTest {
         final String unavailable = compiler.unavailability();
 
         if (unavailable != null) {
-            record("skipped", "");
+            keepOutcome("skipped", "");
             Assume.assumeTrue(compiler.id() + " skipped: " + unavailable, false);
         }
 
@@ -136,16 +135,16 @@ public class CompilerMatrixTest {
         }
         catch (final CheckFailure failure) {
             if (known == null || !known.check.equals(failure.check)) {
-                record("fail", failure.check);
+                keepOutcome("fail", failure.check);
                 fail("New failure; known-failures.txt line: " + name() + " " + failure.check + "\n" +
                      failure.getMessage());
             }
 
-            record("known", failure.check);
+            keepOutcome("known", failure.check);
             Assume.assumeTrue("Known failure (" + known.check + "): " + known.reason, false);
         }
 
-        record("pass", "");
+        keepOutcome("pass", "");
 
         if (known != null) {
             fail("Passes now, so remove it from known-failures.txt: " + known.testCase + " " + known.check +
@@ -158,7 +157,7 @@ public class CompilerMatrixTest {
     }
 
     /** Keeps what happened, for the report which compares a pull request with its base branch. */
-    private void record(final String outcome, final String check) throws IOException {
+    private void keepOutcome(final String outcome, final String check) throws IOException {
         final String results = System.getProperty("compilerMatrix.results");
 
         if (results != null) {

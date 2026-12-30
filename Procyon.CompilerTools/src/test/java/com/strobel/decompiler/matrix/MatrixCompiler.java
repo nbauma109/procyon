@@ -57,6 +57,11 @@ final class MatrixCompiler {
         return compilers;
     }
 
+    @Override
+    public String toString() {
+        return id();
+    }
+
     String id() {
         switch (family) {
             case JAVAC:
