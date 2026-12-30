@@ -61,8 +61,22 @@ public class RenameHiddenCapturesTransform extends ContextTrackingVisitor<Void> 
                 hidden |= hasField((TypeDeclaration) node, type, name);
 
                 if (hidden && type != null && (type.isLocalClass() || type.isAnonymous())) {
-                    return !declares(node, variable);
+                    return !declares(node, variable) && isDeclaredAround(node, variable);
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Tells whether the declaration of the variable is found around the class.  Not every declaration tells which
+     * variable it declares, so not finding one within the class does not make a variable a captured one.
+     */
+    private static boolean isDeclaredAround(final AstNode declaration, final Variable variable) {
+        for (AstNode node = declaration.getParent(); node != null; node = node.getParent()) {
+            if (declares(node, variable)) {
+                return true;
             }
         }
 
