@@ -83,6 +83,7 @@ public final class TransformationPipeline {
             new LambdaToAnonymousClassTransform(context),
             new RenameShadowingLambdaParametersTransform(context),
             new RenameShadowedCatchVariablesTransform(context),
+            new RenameHiddenCapturesTransform(context),
             new AddReferenceQualifiersTransform(context),
             new RemoveHiddenMembersTransform(context),
             new RewriteForLegacyTargetTransform(context), // (before imports are collapsed)

@@ -57,10 +57,49 @@ public class LocalClassConstructorTests extends DecompilerTest {
         "    class Wide { final String r; Wide(@P String x) { r = x + big; } }\n" +
         "    return new Wide(\"w\").r;\n" +
         "  }\n" +
+        "  static Object numbered(final long big, final String tag) {\n" +
+        "    class Numbered { final Object r; Numbered(@P int x) { r = \"\" + x + tag + big; } }\n" +
+        "    return new Numbered(3).r;\n" +
+        "  }\n" +
+        "  static String inMethod(final String tag) {\n" +
+        "    class InMethod { String get(String x) { return x + tag; } }\n" +
+        "    return new InMethod().get(\"m\");\n" +
+        "  }\n" +
+        "  static String inLocal(final String tag) {\n" +
+        "    class InLocal { String get() { String a = String.valueOf(1); return a + a + tag; } }\n" +
+        "    return new InLocal().get();\n" +
+        "  }\n" +
+        "  static String inField(final String tag) {\n" +
+        "    class InField { final String s = String.valueOf(2); String get() { return s + tag; } }\n" +
+        "    return new InField().get();\n" +
+        "  }\n" +
+        "  public static class Base { protected String s = \"base\"; }\n" +
+        "  static String inherited(final String tag) {\n" +
+        "    class Inherited extends Base { String get() { return s + tag; } }\n" +
+        "    return new Inherited().get();\n" +
+        "  }\n" +
+        "  static String inAnonymous(String t) {\n" +
+        "    final String tag = t.trim();\n" +
+        "    return new Object() {\n" +
+        "      final String s = String.valueOf(3);\n" +
+        "      public String toString() { return s + tag; }\n" +
+        "    }.toString();\n" +
+        "  }\n" +
+        "  static String inNested(final long big) {\n" +
+        "    class Middle {\n" +
+        "      String get() {\n" +
+        "        class Inner { String get(long x) { return \"\" + x + big; } }\n" +
+        "        return new Inner().get(1);\n" +
+        "      }\n" +
+        "    }\n" +
+        "    return new Middle().get();\n" +
+        "  }\n" +
         "  public static String run() {\n" +
         "    Sample t = new Sample();\n" +
         "    return t.unused(\"a\") + t.used(\"b\") + t.captured(\"c\", 2) + t.delegating(\"e\") +\n" +
-        "           t.outerTyped(t) + t.initialized(3) + wide(5L);\n" +
+        "           t.outerTyped(t) + t.initialized(3) + wide(5L) +\n" +
+        "           numbered(5L, \"t\") + inMethod(\"u\") + inLocal(\"v\") + inField(\"w\") + inherited(\"y\") +\n" +
+        "           inAnonymous(\"z\") + inNested(9L);\n" +
         "  }\n" +
         "}\n";
 

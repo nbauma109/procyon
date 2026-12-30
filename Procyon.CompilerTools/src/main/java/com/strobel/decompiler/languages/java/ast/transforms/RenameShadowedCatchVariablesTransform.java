@@ -235,7 +235,7 @@ public class RenameShadowedCatchVariablesTransform extends ContextTrackingVisito
     }
 
     /** The name which a node declares as a parameter or a variable, or {@code null}. */
-    private static String declaredName(final AstNode node) {
+    static String declaredName(final AstNode node) {
         if (node instanceof ParameterDeclaration) {
             return ((ParameterDeclaration) node).getName();
         }
