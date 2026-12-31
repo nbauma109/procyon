@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.strobel.core.CollectionUtilities.all;
+
 /**
  * Finds the type arguments of a generic method or constructor call, which the class file does not record, so that the
  * annotations on them can be written.
@@ -214,27 +216,31 @@ final class TypeArgumentRecovery {
             return true;
         }
 
-        if (type instanceof IGenericInstance) {
-            for (final TypeReference argument : ((IGenericInstance) type).getTypeArguments()) {
-                if (!isAccessible(argument, caller)) {
-                    return false;
-                }
-            }
+        if (type instanceof IGenericInstance &&
+            !all(((IGenericInstance) type).getTypeArguments(), argument -> isAccessible(argument, caller))) {
+
+            return false;
         }
 
         for (TypeDefinition current = type.resolve();
              current != null;
              current = current.getDeclaringType() != null ? current.getDeclaringType().resolve() : null) {
 
-            if (current.isPrivate() && !outermost(current).equals(outermost(caller)) ||
-                !current.isPublic() && !current.isPrivate() &&
-                !current.getPackageName().equals(caller.getPackageName())) {
-
+            if (!isVisible(current, caller)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /** Whether the modifiers of a class let the caller name it. */
+    private static boolean isVisible(final TypeDefinition type, final TypeDefinition caller) {
+        if (type.isPrivate()) {
+            return outermost(type).equals(outermost(caller));
+        }
+
+        return type.isPublic() || type.getPackageName().equals(caller.getPackageName());
     }
 
     private static String outermost(final TypeReference type) {
