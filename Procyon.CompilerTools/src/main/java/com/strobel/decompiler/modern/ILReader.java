@@ -685,7 +685,7 @@ final class ILReader {
 
     private String receiver(final String declaringType) {
         final ILFunction.Expression value = convert(pop(), Type.getObjectType(declaringType));
-        return "(" + value.render() + ")";
+        return "this".equals(value.render()) ? "this" : "(" + value.render() + ")";
     }
 
     private ILFunction.Expression convert(final ILFunction.Expression expression, final Type type) {

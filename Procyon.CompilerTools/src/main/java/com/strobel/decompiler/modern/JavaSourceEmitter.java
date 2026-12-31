@@ -76,6 +76,21 @@ final class JavaSourceEmitter {
                                    ACC_SYNCHRONIZED | ACC_STRICT)) != 0)
                 throw unsupported("method declaration", method.name);
             final ILFunction function = new ILReader(type.name, method).read();
+            if ("<clinit>".equals(method.name)) {
+                // A source static initializer cannot contain a return statement.
+                // Only accept the common single terminal return, not early exits
+                // buried in branches. Preserve bytecode ordering within the block.
+                if (function.body.isEmpty() ||
+                    !(function.body.get(function.body.size() - 1) instanceof ILFunction.Return) ||
+                    function.blocks.stream().filter(b -> b.statements.stream()
+                        .anyMatch(st -> st instanceof ILFunction.Return)).count() != 1)
+                    throw unsupported("static initializer exits", method.name);
+                out.append("    static {\n");
+                ILFunction.emitAll(function.locals, out, "        ");
+                ILFunction.emitAll(function.body.subList(0, function.body.size() - 1), out, "        ");
+                out.append("    }\n");
+                continue;
+            }
             out.append("    ");
             modifiers(out, method.access);
             if (function.constructor) {

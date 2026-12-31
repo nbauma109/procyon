@@ -70,14 +70,26 @@ jobs:
         run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:test -PtestEngine=MODERN
           --tests '*GeneratedClassRoundTripTests.keepsConsecutiveLoopsOfTheEclipseCompilerApart'
+          --tests '*GeneratedClassRoundTripTests.decompilesInitializersWithoutLineNumberTables'
+          --tests '*GeneratedClassRoundTripTests.keepsDefaultJumpOfEclipseStringSwitch'
           --tests '*ModernBytecodeTests.concatenationsWithoutRecipesBehaveAsBefore'
           --tests '*ModernBytecodeTests.concatenatedCharactersKeepTheirTypeOfTheCallSite'
           --tests '*ModernBytecodeTests.concatenatedConstantsAndNarrowTypesKeepTheirTypeOfTheCallSite'
           --tests '*ModernBytecodeTests.charactersKeepTheirTypeOfTheCallSiteInRecipes'
-      - name: Run promoted historical CLI regressions with modern
+      - name: Run promoted historical CLI regressions with modern (JDK 21)
+        # These round trips also exercise modern javac's bytecode emission.
         run: >-
-          ./gradlew --no-daemon :Procyon.Decompiler:test -PtestEngine=MODERN
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :Procyon.Decompiler:test -PtestEngine=MODERN
           --tests '*WikiCommandLineTest.decompilesAWholeJarToADirectory'
+          --tests '*GenericRecompilationTest.doesNotMakeTheEndOfAnIfTheUpdateOfAForLoop'
+          --tests '*GenericRecompilationTest.declaresBeforeTheLoopWhatItsHeaderCannotDeclare'
+          --tests '*GenericRecompilationTest.keepsTheWideningOfAnIntBoxedIntoALong'
+          --tests '*GenericRecompilationTest.castsTheArgumentsOfARawCreationToRawTypes'
+          --tests '*GenericRecompilationTest.declaresBeforeTheLoopAVariableWhichItsHeaderAssigns'
+          --tests '*GenericRecompilationTest.keepsTheJumpsOutOfALabelledBlockInASwitchSection'
+          --tests '*GenericRecompilationTest.keepsUnboxingCastsInConditions'
+          --tests '*GenericRecompilationTest.keepsTheTypeOfACompoundAssignmentOperand'
+          --tests '*GenericRecompilationTest.keepsLongZeroAndOneAsNumbers'
       - name: Run enabled modern compiler matrix cases
         run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest

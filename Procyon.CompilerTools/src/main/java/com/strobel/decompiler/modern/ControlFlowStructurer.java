@@ -32,9 +32,23 @@ final class ControlFlowStructurer {
     }
 
     List<ILFunction.Statement> structure() {
-        final List<ILFunction.Statement> result = region(0, exit, -1, 0);
-        if (emitted.cardinality() != exit) throw unsupported("unstructured or unreachable blocks");
-        return result;
+        try {
+            final List<ILFunction.Statement> result = region(0, exit, -1, 0);
+            if (emitted.cardinality() != exit) throw unsupported("unstructured or unreachable blocks");
+            return result;
+        }
+        catch (final UnsupportedOperationException failure) {
+            // The same forward-region algorithm used inside complex loops can
+            // structure an entirely acyclic function (e.g. ECJ hash switches).
+            // No dispatch variable or duplicated effects are needed.
+            if (!loops.isEmpty()) throw failure;
+            emitted.clear();
+            final BitSet members = new BitSet(exit);
+            members.set(0, exit);
+            final List<ILFunction.Statement> result = forwardRegion(exit, 0, exit, members);
+            if (emitted.cardinality() != exit) throw failure;
+            return result;
+        }
     }
 
     private void discoverLoops() {
@@ -215,18 +229,19 @@ final class ControlFlowStructurer {
             }
         }
         result.add(new ILFunction.Loop(condition, header.statements,
-            forwardLoopBody(header.index, body, after, members), loopLabel(header.index)));
+            forwardRegion(header.index, body, after, members), loopLabel(header.index)));
         return after;
     }
 
     /**
-     * A natural loop contains only nodes which can reach its backedge. Include
-     * dominated, single-successor exit corridors which end at the same normal
-     * continuation (or return). Removing the backedge leaves a DAG for this
-     * subset. Topologically order it and represent forward jumps with nested
+     * For a natural loop, include dominated, single-successor exit corridors
+     * ending at the normal continuation (or return). Removing the backedge
+     * leaves a DAG for this subset. For an acyclic function, the synthetic exit
+     * acts as the header and the initial members already contain every block.
+     * Topologically order the region and represent forward jumps with nested
      * labeled Java blocks, without duplicating effects or inventing a state machine.
      */
-    private List<ILFunction.Statement> forwardLoopBody(final int header, final int body, final int after,
+    private List<ILFunction.Statement> forwardRegion(final int header, final int body, final int after,
                                                        final BitSet naturalMembers) {
         final BitSet members = (BitSet) naturalMembers.clone();
         final Deque<Integer> work = new ArrayDeque<>();

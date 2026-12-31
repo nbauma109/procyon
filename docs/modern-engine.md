@@ -45,7 +45,10 @@ calls, string literals, typed operand-stack transfers across blocks,
 if/else joins, short-circuit conditions, and natural loops with a conditional
 normal exit (including nesting for simple loops). Complex acyclic loop bodies
 can use labeled block exits and labeled loop breaks/continues; empty jump
-trampolines are collapsed before lowering. It supports canonical
+trampolines are collapsed before lowering. The same forward-region lowering
+now supports acyclic methods with conditional switch cases, including ECJ
+string hash switches with collisions and default jumps. Simple static
+initializers with a single trailing return are lowered to Java static blocks. It supports canonical
 NEW/DUP/INVOKESPECIAL object allocation and ECJ's DUP_X1/SWAP constructor
 permutations,
 static final fields backed by ConstantValue, Java 9+ StringConcatFactory recipes
@@ -72,8 +75,9 @@ reconstructor, or a hierarchy-aware reference merger.
 
 This is not yet a full Java type system: generic resolution, hierarchy
 analysis, general uninitialized-reference tracking, nontrivial super/this
-constructor delegation, static initialization, exception regions, nested or
-conditional switch cases outside the supported acyclic loop lowering,
+constructor delegation, general static initialization (including blank final
+fields), exception regions, nested or conditional switch cases outside the
+supported acyclic region lowering, source-level string switch reconstruction,
 hierarchy-sensitive stack merges, arbitrary nonlocal jumps, irreducible loops
 and complex loop bodies containing additional cycles or distinct continuations
 and many other instructions remain unsupported. Unsupported class structures
@@ -156,8 +160,10 @@ The modern-only implementation/dispatch tests are supplemental:
 On the migration branch, heavy classic CI jobs remain disabled unless
 `PROCYON_RUN_LEGACY_CI=true`. The modern CI job runs supplemental tests,
 selected **unchanged historical tests** using the normal test task (including
-the two-consecutive-loops ECJ regression, four existing concatenation cases,
-and the wiki CLI JAR regression), and the promoted compiler-matrix slice:
+the two-consecutive-loops ECJ regression, the stripped initializer regression,
+the ECJ string-switch default-jump regression from #227, four existing
+concatenation cases, the wiki CLI JAR regression and nine
+`GenericRecompilationTest` cases on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation` and `IntSwitches`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes.
 Promote an existing regression by adding its method filter to the same CI job
