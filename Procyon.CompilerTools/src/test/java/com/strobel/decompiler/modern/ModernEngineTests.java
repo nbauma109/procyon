@@ -50,6 +50,50 @@ public class ModernEngineTests {
     }
 
     @Test
+    public void lambdaCapturesAndDescriptorAdaptationRoundTrip() throws Exception {
+        final File original = compile("import java.util.function.*; public class Fixture { " +
+            "static int effects; int count; Fixture(int count) { this.count = count; } " +
+            "static Fixture receiver() { effects++; return new Fixture(7); } " +
+            "static long widen(int n) { effects++; return n + 2L; } " +
+            "int value() { return count; } " +
+            "int capturingThis(int n) { IntSupplier s = () -> count + n; count++; return s.getAsInt(); } " +
+            "static Supplier<? extends Number> generic(int n) { return () -> n; } " +
+            "public static String run(int n) { effects = 0; IntSupplier[] steps = new IntSupplier[3]; " +
+            "for (int i = 0; i < steps.length; i++) { int copy = i * n; steps[i] = () -> copy; } " +
+            "IntSupplier bound = receiver()::value; Function<Integer,Long> f = Fixture::widen; " +
+            "Fixture self = new Fixture(8); return steps[0].getAsInt() + \",\" + steps[2].getAsInt() + \",\" + " +
+            "bound.getAsInt() + \",\" + f.apply(n) + \",\" + self.capturingThis(n) + \",\" + generic(n).get() + \",\" + effects; } " +
+            "public static int checkBadArgument() { effects = 0; Function f = (Function<Integer,Long>) Fixture::widen; " +
+            "try { f.apply(\"bad\"); return -1; } catch (ClassCastException e) { return effects; } } " +
+            "public static int checkNullReceiver() { String s = null; effects = 0; " +
+            "try { Supplier<Integer> r = s::length; effects++; return -1; } catch (NullPointerException e) { return effects; } } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("->"));
+        assertTrue(source, source.contains("Supplier<? extends java.lang.Number>"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (int n : new int[]{-3, 0, 9})
+                assertEquals(left.getMethod("run", int.class).invoke(null, n), right.getMethod("run", int.class).invoke(null, n));
+            for (String check : new String[]{"checkBadArgument", "checkNullReceiver"})
+                assertEquals(left.getMethod(check).invoke(null), right.getMethod(check).invoke(null));
+        }
+    }
+
+    @Test
+    public void alternateLambdaBootstrapStillFailsExplicitly() throws Exception {
+        final File original = compile("public class Fixture { static Object run() { " +
+            "return (Runnable & java.io.Serializable) () -> {}; } }");
+        try {
+            decompile(original);
+            fail("Serializable/intersection bootstraps are not yet supported");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("LambdaMetafactory"));
+        }
+    }
+
+    @Test
     public void staticMemberTypesAndNonGenericHierarchyRoundTrip() throws Exception {
         final File original = compile("public class Fixture { " +
             "interface Step { int apply(int n) throws IllegalArgumentException; default int twice(int n) { return apply(n) * 2; } } " +

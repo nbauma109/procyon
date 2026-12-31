@@ -213,9 +213,15 @@ final class ILReader {
             case INVOKESTATIC: case INVOKEVIRTUAL: case INVOKEINTERFACE:
                 invoke((MethodInsnNode) instruction); break;
             case INVOKESPECIAL:
-                construct((MethodInsnNode) instruction); break;
+                final MethodInsnNode special = (MethodInsnNode) instruction;
+                if ("<init>".equals(special.name)) construct(special);
+                else invoke(special);
+                break;
             case INVOKEDYNAMIC:
-                stringConcat((InvokeDynamicInsnNode) instruction); break;
+                final InvokeDynamicInsnNode indy = (InvokeDynamicInsnNode) instruction;
+                if (LambdaLowering.isMetafactory(indy)) lambda(indy);
+                else stringConcat(indy);
+                break;
             case DUP: duplicate(1, 0); break;
             case DUP_X1: duplicate(1, 1); break;
             case DUP_X2: duplicate(1, 2); break;
@@ -637,6 +643,27 @@ final class ILReader {
         }
     }
 
+    private void lambda(final InvokeDynamicInsnNode instruction) {
+        final LambdaLowering lowering = new LambdaLowering(names, owner);
+        final org.objectweb.asm.Handle handle = lowering.implementation(instruction);
+        final Type[] parameters = Type.getArgumentTypes(instruction.desc);
+        final ILFunction.Expression[] captures = new ILFunction.Expression[parameters.length];
+        for (int i = parameters.length - 1; i >= 0; i--) captures[i] = convert(pop(), parameters[i]);
+        if (captures.length != 0) {
+            spillStack();
+            for (int i = 0; i < captures.length; i++) captures[i] = temporary(captures[i]);
+            // A bound implementation receiver is required non-null when the
+            // call site creates the function, not when it is later invoked.
+            if (LambdaLowering.instanceHandle(handle)) {
+                if (captures[0].stackType() != StackType.OBJ) throw unsupported("lambda receiver");
+                final ILFunction.Expression receiver = captures[0];
+                captures[0] = temporary(new ILFunction.Value(receiver.type(),
+                    "java.util.Objects.requireNonNull(" + receiver.render() + ")"));
+            }
+        }
+        stack.push(lowering.lower(instruction, captures));
+    }
+
     private void stringConcat(final InvokeDynamicInsnNode instruction) {
         final org.objectweb.asm.Handle bootstrap = instruction.bsm;
         if (bootstrap.getTag() != H_INVOKESTATIC || !"java/lang/invoke/StringConcatFactory".equals(bootstrap.getOwner()) ||
@@ -701,14 +728,24 @@ final class ILReader {
     }
 
     private void invoke(final MethodInsnNode instruction) {
-        JavaSourceEmitter.identifier(instruction.name);
+        final String methodName = names.methodName(instruction.owner, instruction.name, instruction.desc);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
         for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
-        final String target = instruction.getOpcode() == INVOKESTATIC ?
-            names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
-        final ILFunction.Call call = new ILFunction.Call(Type.getReturnType(instruction.desc), target, instruction.name,
-                                                         java.util.Arrays.asList(arguments));
+        final String target;
+        final boolean bridge = names.instanceBridge(instruction.owner, instruction.name, instruction.desc);
+        if (bridge) target = "(" + arguments[0].render() + ")";
+        else if (instruction.getOpcode() == INVOKESTATIC) target = names.javaType(Type.getObjectType(instruction.owner));
+        else if (instruction.getOpcode() == INVOKESPECIAL) {
+            if (owner.equals(instruction.owner) && names.privateMethod(owner, instruction.name, instruction.desc))
+                target = receiver(instruction.owner);
+            else if (superName.equals(instruction.owner) && "this".equals(pop().render()))
+                target = "super";
+            else throw unsupported("nonvirtual dispatch");
+        }
+        else target = receiver(instruction.owner);
+        final ILFunction.Call call = new ILFunction.Call(Type.getReturnType(instruction.desc), target, methodName,
+                                                         java.util.Arrays.asList(bridge ? java.util.Arrays.copyOfRange(arguments, 1, arguments.length) : arguments));
         if (Type.VOID_TYPE.equals(call.type())) {
             spillStack();
             block.statements.add(new ILFunction.ExpressionStatement(call));
@@ -772,7 +809,9 @@ final class ILReader {
     }
 
     private void constant(final Object value) {
-        stack.push(literal(value));
+        if (value instanceof Type && (((Type) value).getSort() == Type.OBJECT || ((Type) value).getSort() == Type.ARRAY))
+            stack.push(new ILFunction.Value(Type.getObjectType("java/lang/Class"), names.javaType((Type) value) + ".class"));
+        else stack.push(literal(value));
     }
 
     static ILFunction.Expression literal(final Object value) {

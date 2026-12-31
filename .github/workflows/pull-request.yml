@@ -95,6 +95,9 @@ jobs:
           --tests '*GenericRecompilationTest.keepsTheTypeOfACompoundAssignmentOperand'
           --tests '*GenericRecompilationTest.keepsLongZeroAndOneAsNumbers'
           --tests '*GenericRecompilationTest.removesUnreachableReturnAfterAbruptTryCatch'
+          --tests '*GenericRecompilationTest.avoidsShadowingLambdaParameterWithHoistedLoopVariable'
+          --tests '*GenericRecompilationTest.parameterizesTheLambdasOfRawVariablesAndReceivers'
+          --tests '*GenericRecompilationTest.keepsAWhileLoopWhoseLastStatementUsesAVariableOfItsBody'
       - name: Run enabled modern compiler matrix cases
         run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest

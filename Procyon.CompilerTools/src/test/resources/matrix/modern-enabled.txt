@@ -4,3 +4,4 @@ StackAndArrays
 StringConcatenation
 IntSwitches
 StringSwitches
+MethodReferences

@@ -52,7 +52,21 @@ their enclosing declaration rather than writing duplicate source files.
 Other implemented features include primitive
 integer/long/float/double arithmetic and conversions, mutable typed local
 slots, ordinary field accesses, descriptor-based static/virtual/interface
-calls, string literals, typed operand-stack transfers across blocks,
+calls, string and reference/array class literals, typed operand-stack transfers across blocks,
+standard LambdaMetafactory call sites (lambdas and constructor/static/virtual/
+interface method references), including descriptor-directed reference casts,
+boxing/unboxing and primitive widening. Captures are snapshotted at creation
+and bound receivers are checked for null at creation, not invocation. Only
+synthetic helpers actually referenced by accepted LambdaMetafactory sites are
+retained and renamed to avoid javac-generated name collisions. Exact ECJ
+static super-reference shims are converted into private instance helpers;
+direct superclass dispatch and private instance dispatch are supported.
+Concrete parameterized method signature types (including wildcards), and
+varargs declarations are emitted from metadata; not yet type-variable or
+generic class reconstruction. The engine may emit raw functional interface
+casts and retained implementation helpers rather than pretty method references,
+but the generated code is executable and recompiled by the matrix.
+Other supported features include
 if/else joins, short-circuit conditions, and natural loops with a conditional
 normal exit (including nesting for simple loops). Complex acyclic loop bodies
 can use labeled block exits and labeled loop breaks/continues; empty jump
@@ -88,9 +102,10 @@ This lets compilers reuse slots for unrelated types, including arrays, without
 casting on untaken paths. This is not yet a full verifier, a variable lifetime
 reconstructor, or a hierarchy-aware reference merger.
 
-This is not yet a full Java type system: generic resolution, hierarchy
+This is not yet a full Java type system: general generic resolution and type-variable signatures, hierarchy
 analysis, non-static member/local/anonymous classes and captured instances,
-records, enums, sealed types, annotation reconstruction, general
+records, enums, sealed types, annotation reconstruction, altMetafactory
+(intersection/serializable lambdas), private Java 8 interface lambda helpers, general
 uninitialized-reference tracking, nontrivial super/this
 constructor delegation, general static initialization (including blank final
 fields), multiple/overlapping/nested exception regions, finally, handler
@@ -181,10 +196,10 @@ selected **unchanged historical tests** using the normal test task (including
 the two-consecutive-loops ECJ regression, the stripped initializer regression,
 both ECJ switch default regressions from #227, four existing
 concatenation cases, two existing nested-class constructor visibility/default
-constructor regressions, the wiki CLI JAR regression and ten
+constructor regressions, the wiki CLI JAR regression and thirteen
 `GenericRecompilationTest` cases on JDK 21), and the promoted compiler-matrix slice:
-`BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches` and
-`StringSwitches`
+`BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches`,
+`StringSwitches`, and `MethodReferences`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes.
 Promote an existing regression by adding its method filter to the same CI job
 or its fixture name to `matrix/modern-enabled.txt`, not by copying or

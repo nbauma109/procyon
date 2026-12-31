@@ -1,6 +1,12 @@
 package com.strobel.decompiler.modern;
 
 import org.objectweb.asm.Type;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InnerClassNode;
 import java.util.HashMap;
@@ -8,13 +14,115 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import static org.objectweb.asm.Opcodes.ACC_STATIC;
+import static org.objectweb.asm.Opcodes.*;
 
 /** Source names are recovered from InnerClasses, never by splitting binary names on '$'. */
 final class JavaTypeNames {
     private final Map<String, InnerClassNode> members = new HashMap<>();
+    private final Map<String, ClassNode> classes = new HashMap<>();
+    private final Map<HandleKey, String> helpers = new HashMap<>();
+    private final Set<HandleKey> instanceBridges = new HashSet<>();
+
+    private static final class HandleKey {
+        final String owner, name, desc;
+        HandleKey(final String owner, final String name, final String desc) {
+            this.owner = owner; this.name = name; this.desc = desc;
+        }
+        @Override public boolean equals(final Object other) {
+            if (!(other instanceof HandleKey)) return false;
+            final HandleKey key = (HandleKey) other;
+            return owner.equals(key.owner) && name.equals(key.name) && desc.equals(key.desc);
+        }
+        @Override public int hashCode() { return java.util.Objects.hash(owner, name, desc); }
+    }
+
+    // Only methods actually named by LambdaMetafactory are admitted as synthetic
+    // helpers. Rename them to avoid colliding with javac's own lambda$ methods.
+    void prepareLambdaHelpers() {
+        final Set<HandleKey> referenced = new HashSet<>();
+        final Set<String> used = new HashSet<>();
+        for (final ClassNode type : classes.values()) {
+            for (final MethodNode method : type.methods) {
+                used.add(method.name);
+                for (final AbstractInsnNode instruction : method.instructions) {
+                    if (!(instruction instanceof InvokeDynamicInsnNode)) continue;
+                    final InvokeDynamicInsnNode indy = (InvokeDynamicInsnNode) instruction;
+                    if (LambdaLowering.isMetafactory(indy) && indy.bsmArgs.length == 3 && indy.bsmArgs[1] instanceof Handle) {
+                        final Handle h = (Handle) indy.bsmArgs[1];
+                        referenced.add(new HandleKey(h.getOwner(), h.getName(), h.getDesc()));
+                    }
+                }
+            }
+        }
+        int index = 0;
+        // Sorting is independent of the order in which the class loader supplied members.
+        final java.util.List<String> owners = new java.util.ArrayList<>(classes.keySet());
+        java.util.Collections.sort(owners);
+        for (final String owner : owners) {
+            for (final MethodNode method : classes.get(owner).methods) {
+                final HandleKey key = new HandleKey(owner, method.name, method.desc);
+                if ((method.access & org.objectweb.asm.Opcodes.ACC_SYNTHETIC) == 0 || !referenced.contains(key)) continue;
+                String name;
+                do { name = "procyonLambdaBody" + index++; } while (!used.add(name));
+                helpers.put(key, name);
+                // ECJ may implement super::method with a static synthetic shim
+                // taking the receiver as argument zero. Its exact ALOAD 0 /
+                // invokespecial / return body is also valid as an instance method.
+                if (superBridge(classes.get(owner), method)) {
+                    instanceBridges.add(key);
+                    method.desc = Type.getMethodDescriptor(Type.getReturnType(method.desc));
+                    method.access = (method.access & ~ACC_STATIC) | ACC_PRIVATE;
+                    helpers.put(new HandleKey(owner, method.name, method.desc), name);
+                }
+            }
+        }
+    }
+
+    private static boolean superBridge(final ClassNode type, final MethodNode method) {
+        final Type[] arguments = Type.getArgumentTypes(method.desc);
+        if ((method.access & ACC_STATIC) == 0 ||
+            (method.access & ~(ACC_STATIC | ACC_SYNTHETIC | ACC_PRIVATE | ACC_PUBLIC | ACC_PROTECTED)) != 0 ||
+            arguments.length != 1 || !Type.getObjectType(type.name).equals(arguments[0]) || method.signature != null ||
+            !method.tryCatchBlocks.isEmpty()) return false;
+        final String instanceDesc = Type.getMethodDescriptor(Type.getReturnType(method.desc));
+        for (final MethodNode other : type.methods)
+            if (other != method && other.name.equals(method.name) && other.desc.equals(instanceDesc)) return false;
+        final java.util.List<AbstractInsnNode> code = new java.util.ArrayList<>();
+        for (final AbstractInsnNode insn : method.instructions) if (insn.getOpcode() >= 0) code.add(insn);
+        if (code.size() != 3 || !(code.get(0) instanceof VarInsnNode) || code.get(0).getOpcode() != ALOAD ||
+            ((VarInsnNode) code.get(0)).var != 0 || code.get(1).getOpcode() != INVOKESPECIAL ||
+            !(code.get(1) instanceof MethodInsnNode)) return false;
+        final MethodInsnNode call = (MethodInsnNode) code.get(1);
+        final Type result = Type.getReturnType(method.desc);
+        return type.superName.equals(call.owner) && !"<init>".equals(call.name) &&
+            Type.getMethodDescriptor(result).equals(call.desc) && code.get(2).getOpcode() == result.getOpcode(IRETURN);
+    }
+
+    boolean instanceBridge(final String owner, final String name, final String desc) {
+        return instanceBridges.contains(new HandleKey(owner, name, desc));
+    }
+
+    boolean lambdaHelper(final String owner, final MethodNode method) {
+        return helpers.containsKey(new HandleKey(owner, method.name, method.desc));
+    }
+
+    String methodName(final String owner, final String name, final String desc) {
+        final String result = helpers.getOrDefault(new HandleKey(owner, name, desc), name);
+        JavaSourceEmitter.identifier(result);
+        return result;
+    }
+
+    boolean privateMethod(final String owner, final String name, final String desc) {
+        final ClassNode type = classes.get(owner);
+        if (type == null) return false;
+        for (final MethodNode method : type.methods)
+            if (method.name.equals(name) && method.desc.equals(desc))
+                return (method.access & org.objectweb.asm.Opcodes.ACC_PRIVATE) != 0;
+        return false;
+    }
 
     void add(final ClassNode type) {
+        classes.put(type.name, type);
         for (final InnerClassNode inner : type.innerClasses) {
             final InnerClassNode previous = members.putIfAbsent(inner.name, inner);
             if (previous != null && (!java.util.Objects.equals(previous.outerName, inner.outerName) ||

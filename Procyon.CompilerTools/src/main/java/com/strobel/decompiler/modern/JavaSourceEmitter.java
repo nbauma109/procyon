@@ -29,6 +29,7 @@ final class JavaSourceEmitter {
     String emit(final MetadataFile metadata, final ModernDecompiler.ClassBytes resolver) throws IOException {
         final ClassNode root = metadata.type;
         collect(root, resolver);
+        typeNames.prepareLambdaHelpers();
         if (!empty(root.nestMembers) && !types.keySet().containsAll(root.nestMembers))
             throw unsupported("unreconstructed nest members", root.name);
         final StringBuilder out = new StringBuilder();
@@ -128,13 +129,17 @@ final class JavaSourceEmitter {
         }
         boolean constructor = false;
         for (final MethodNode method : type.methods) {
-            if (method.signature != null || !empty(method.visibleAnnotations) ||
+            final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
+            if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
                 !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
                 method.invisibleParameterAnnotations != null || !empty(method.attrs) ||
                 (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
-                                   ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT)) != 0)
+                                   ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT | ACC_VARARGS | (lambdaHelper ? ACC_SYNTHETIC : 0))) != 0)
                 throw unsupported("method declaration", method.name);
+            if (isInterface && lambdaHelper && (method.access & ACC_PRIVATE) != 0 && type.version < V9)
+                throw unsupported("Java 8 private interface lambda helper", method.name);
+            final MethodSignature signature = method.signature == null ? null : MethodSignature.parse(method, typeNames);
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
             final ILFunction function = abstractMethod ? null : new ILReader(type.name, type.superName, method, typeNames).read();
             if ("<clinit>".equals(method.name)) {
@@ -172,14 +177,19 @@ final class JavaSourceEmitter {
                 out.append(simpleName);
             }
             else {
-                identifier(method.name);
-                out.append(typeNames.javaType(Type.getReturnType(method.desc))).append(' ').append(method.name);
+                out.append(signature == null ? typeNames.javaType(Type.getReturnType(method.desc)) : signature.returnType)
+                    .append(' ').append(typeNames.methodName(type.name, method.name, method.desc));
             }
             out.append('(');
             final Type[] parameters = Type.getArgumentTypes(method.desc);
             for (int i = 0; i < parameters.length; i++) {
                 if (i != 0) out.append(", ");
-                out.append(typeNames.javaType(parameters[i])).append(" p").append(i);
+                String parameterType = signature == null ? typeNames.javaType(parameters[i]) : signature.parameters.get(i);
+                if ((method.access & ACC_VARARGS) != 0 && i == parameters.length - 1) {
+                    if (!parameterType.endsWith("[]")) throw unsupported("varargs parameter", method.name);
+                    parameterType = parameterType.substring(0, parameterType.length() - 2) + "...";
+                }
+                out.append(parameterType).append(" p").append(i);
             }
             out.append(')');
             if (!empty(method.exceptions)) {
