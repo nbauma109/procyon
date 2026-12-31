@@ -134,6 +134,47 @@ public class EclipseTryWithResourcesTransformTests {
     }
 
     @Test
+    public void rebuildsATryOnAnExistingVariable() {
+        final String code = transform(method(list(tryFinally(block(call("a", "read")), close("a")))));
+
+        assertEquals(code, " { try (a) { a.read(); } } ", code);
+    }
+
+    @Test
+    public void acceptsAPrimaryExceptionDeclaredWithinTheHandler() {
+        final TryCatchStatement outer = tryFinally(
+            block(tryFinally(block(call("a", "read")), close("a"))),
+            declare("p", nul()),
+            bookkeeping()
+        );
+
+        final String code = transform(block(outer));
+
+        assertEquals(code, " { try (a) { a.read(); } } ", code);
+    }
+
+    @Test
+    public void rebuildsATryOnSeveralExistingVariables() {
+        final String code = transform(method(list(
+            tryFinally(block(tryFinally(block(call("b", "read")), close("b")), close("a")), bookkeeping(), close("a"))
+        )));
+
+        assertEquals(code, -1, code.indexOf("finally"));
+        assertNotEquals(code, -1, code.indexOf("try (b)"));
+    }
+
+    @Test
+    public void keepsATryOnAnExistingVariableForOlderTargets() {
+        final DecompilerContext context = new DecompilerContext();
+        context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK1_8);
+
+        final BlockStatement body = method(list(tryFinally(block(call("a", "read")), close("a"))));
+        final String before = text(declaring(body).getBody());
+
+        assertEquals(before, transform(body, context));
+    }
+
+    @Test
     public void rebuildsOneResourceAndRemovesThePrimaryException() {
         final String code = transform(method(list(resource("a"), tryFinally(block(call("a", "use")), close("a")))));
         assertEquals(code, -1, code.indexOf("Throwable"));

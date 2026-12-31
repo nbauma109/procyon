@@ -3,9 +3,15 @@ public class ExistingResources {
     static final StringBuilder LOG = new StringBuilder();
 
     static class Resource implements AutoCloseable {
+        private final char id;
+
+        Resource(char id) {
+            this.id = id;
+        }
+
         @Override
         public void close() {
-            LOG.append('c');
+            LOG.append(id);
         }
     }
 
@@ -15,13 +21,34 @@ public class ExistingResources {
         }
     }
 
+    static void afterOtherStatements(Resource resource) {
+        int length = LOG.length();
+        try (resource) {
+            LOG.append('o');
+        }
+        LOG.append(length);
+    }
+
+    static void several() {
+        Resource first = new Resource('1');
+        Resource second = new Resource('2');
+        try (first; second) {
+            LOG.append('s');
+        }
+        try (first; Resource third = new Resource('3')) {
+            LOG.append('m');
+        }
+    }
+
     public static String run() {
-        final Resource local = new Resource();
+        final Resource local = new Resource('c');
         try (local) {
             LOG.append('l');
         }
         parameter(local);
         parameter(null);
+        afterOtherStatements(local);
+        several();
         return LOG.toString();
     }
 }
