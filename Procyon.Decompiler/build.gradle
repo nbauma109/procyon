@@ -1,6 +1,7 @@
 jar {
     dependsOn configurations.runtimeClasspath
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    exclude 'module-info.class'
     manifest {
         attributes 'Title': project.base.archivesName.get(), 'Manifest-Version': '1.0', 'Version': version, 'Main-Class' : 'com.strobel.decompiler.DecompilerDriver'
     }
@@ -27,4 +28,16 @@ dependencies {
     implementation project(':Procyon.Core')
     implementation project(':Procyon.CompilerTools')
     testImplementation 'commons-io:commons-io:2.22.0'
+}
+
+// Small modern-engine CLI suite; historical tests remain in the classic test task.
+test {
+    exclude 'com/strobel/decompiler/EngineOptionTests.class'
+}
+tasks.register('modernEngineTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include 'com/strobel/decompiler/EngineOptionTests.class'
+    jacoco.enabled = false
+    finalizedBy = []
 }

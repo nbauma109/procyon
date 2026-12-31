@@ -32,7 +32,7 @@ public class ExistingResourceRoundTripTests {
             final File original = compile(compiler, source, debug);
             final PlainTextOutput output = new PlainTextOutput();
 
-            Decompiler.decompile(new File(original, "ExistingResources.class").getAbsolutePath(), output, DecompilerSettings.javaDefaults());
+            Decompiler.decompile(new File(original, "ExistingResources.class").getAbsolutePath(), output, DecompilerSettings.legacyDefaults());
 
             final String decompiled = output.toString();
 

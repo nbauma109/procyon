@@ -128,7 +128,6 @@ public class DecompilerDriver {
         settings.setDisableForEachTransforms(options.getDisableForEachTransforms());
         settings.setForcedCompilerTarget(options.getCompilerTargetOverride());
         settings.setTextBlockLineMinimum(options.getTextBlockLineMinimum());
-        settings.setTypeLoader(new InputTypeLoader());
 
         if (!options.getSuppressBanner()) {
             settings.setOutputFileHeaderText("\nDecompiled by Procyon v" + Procyon.version() + "\n");
@@ -145,6 +144,15 @@ public class DecompilerDriver {
             );
         }
 
+        if (settings.getEngine() == DecompilerEngine.MODERN && !options.isRawBytecode() && !options.isBytecodeAst()) {
+            if (!ModernDecompilerDriver.run(decompileJar ? java.util.Collections.singletonList(jarFile) : typeNames, options)) {
+                System.exit(1);
+            }
+            return;
+        }
+
+        // Raw bytecode and the legacy AST diagnostic modes retain their existing reader.
+        settings.setTypeLoader(new InputTypeLoader());
         final DecompilationOptions decompilationOptions = new DecompilationOptions();
 
         decompilationOptions.setSettings(settings);

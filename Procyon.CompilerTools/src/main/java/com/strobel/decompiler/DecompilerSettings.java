@@ -281,6 +281,13 @@ public class DecompilerSettings {
         _arePreviewFeaturesEnabled = arePreviewFeaturesEnabled;
     }
 
+    /** Settings for the retained classic Java engine. */
+    public static DecompilerSettings legacyDefaults() {
+        final DecompilerSettings settings = javaDefaults();
+        settings.setEngine(DecompilerEngine.LEGACY);
+        return settings;
+    }
+
     public static DecompilerSettings javaDefaults() {
         final DecompilerSettings settings = new DecompilerSettings();
         settings.setJavaFormattingOptions(JavaFormattingOptions.createDefault());

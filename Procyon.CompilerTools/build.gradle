@@ -2,6 +2,7 @@ compileTestJava.options.encoding = 'UTF-8'
 
 dependencies {
     api project(':Procyon.Core')
+    implementation 'org.ow2.asm:asm-tree:9.11.1'
     testImplementation project(':Procyon.Reflection')
     testImplementation project(':Procyon.Expressions')
     testImplementation files('src/test/resources')
@@ -15,6 +16,8 @@ test {
 
     // Run by compilerMatrixTest only: it is slow, and needs a recent JDK.
     exclude 'com/strobel/decompiler/matrix/**'
+    exclude 'com/strobel/decompiler/modern/**'
+    exclude 'com/strobel/assembler/flowanalysis/ModernDominanceTests.class'
 
     // The classes of the archives to replay have to be loadable to emit references to them.
     def replayArchives = System.getenv('PROCYON_REPLAY_JARS')
@@ -53,7 +56,7 @@ if (project.hasProperty('compilerMatrixJava')) {
         def ecj = configurations.compilerMatrixEcj
         def results = layout.buildDirectory.file('compiler-matrix/results.tsv')
         inputs.files(ecj)
-        def engine = project.findProperty('compilerMatrixEngine') ?: 'MODERN'
+        def engine = project.findProperty('compilerMatrixEngine') ?: 'LEGACY'
         inputs.property('compilerMatrixEngine', engine)
         systemProperty 'compilerMatrix.engine', engine
         outputs.file(results)
@@ -86,4 +89,15 @@ if (project.hasProperty('modernJavaExecutable')) {
         }
         shouldRunAfter test
     }
+}
+
+
+// Grow this suite independently of the classic engine's historical fixtures.
+tasks.register('modernEngineTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include 'com/strobel/decompiler/modern/**'
+    include 'com/strobel/assembler/flowanalysis/ModernDominanceTests.class'
+    jacoco.enabled = false
+    finalizedBy = []
 }

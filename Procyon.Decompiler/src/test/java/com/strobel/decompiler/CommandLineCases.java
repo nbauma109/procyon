@@ -248,7 +248,7 @@ public final class CommandLineCases {
 
             final File target = folder.newFolder("out");
 
-            DecompilerDriver.main("-jar", jar.getAbsolutePath(), "-o", target.getAbsolutePath());
+            DecompilerDriver.main("-leg", "-jar", jar.getAbsolutePath(), "-o", target.getAbsolutePath());
 
             final String written = new String(Files.readAllBytes(new File(target, "Greeter.java").toPath()), StandardCharsets.UTF_8);
 
@@ -261,7 +261,7 @@ public final class CommandLineCases {
 
             try (final PrintStream capture = new PrintStream(printed, true, "UTF-8")) {
                 System.setOut(capture);
-                DecompilerDriver.main(arguments);
+                DecompilerDriver.main(java.util.stream.Stream.concat(java.util.stream.Stream.of("-leg"), java.util.Arrays.stream(arguments)).toArray(String[]::new));
             }
             finally {
                 System.setOut(console);

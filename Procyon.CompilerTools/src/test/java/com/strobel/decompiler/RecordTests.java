@@ -14,7 +14,7 @@ public class RecordTests {
     public void keepsTheDeclaredModifiersOfRecords() {
         final StringWriter writer = new StringWriter();
 
-        Decompiler.decompile("RecordModifiers", new PlainTextOutput(writer));
+        Decompiler.decompile("RecordModifiers", new PlainTextOutput(writer), DecompilerSettings.legacyDefaults());
 
         final StringBuilder declarations = new StringBuilder();
 

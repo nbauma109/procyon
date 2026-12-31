@@ -34,7 +34,7 @@ public final class ModernBytecodeCases {
         @Test
         public void resourcesOfJava11ClassesBehaveAsBefore() throws Exception {
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("modern/java11/" + RESOURCES + ".class", new DecompilerSettings());
+            final String source = decompile("modern/java11/" + RESOURCES + ".class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile(RESOURCES, source, "-g");
 
             assertEquals(source, EXPECTED, java.run(recompiled, RESOURCES).trim());
@@ -43,7 +43,7 @@ public final class ModernBytecodeCases {
         @Test
         public void concatenationsWithoutRecipesBehaveAsBefore() throws Exception {
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("modern/concat/PlainConcat.class", new DecompilerSettings());
+            final String source = decompile("modern/concat/PlainConcat.class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile("PlainConcat", source, "-g");
 
             assertEquals(source, "a1b|23|null", java.run(recompiled, "PlainConcat").trim());
@@ -52,7 +52,7 @@ public final class ModernBytecodeCases {
         @Test
         public void concatenatedCharactersKeepTheirTypeOfTheCallSite() throws Exception {
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("modern/concat/CharConcat.class", new DecompilerSettings());
+            final String source = decompile("modern/concat/CharConcat.class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile("CharConcat", source, "-g");
 
             // A character passed as an int is a number, and an int passed as a char is a letter.
@@ -62,7 +62,7 @@ public final class ModernBytecodeCases {
         @Test
         public void concatenatedConstantsAndNarrowTypesKeepTheirTypeOfTheCallSite() throws Exception {
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("modern/concat/MixedConcat.class", new DecompilerSettings());
+            final String source = decompile("modern/concat/MixedConcat.class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile("MixedConcat", source, "-g");
 
             assertEquals(
@@ -75,7 +75,7 @@ public final class ModernBytecodeCases {
         @Test
         public void charactersKeepTheirTypeOfTheCallSiteInRecipes() throws Exception {
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("modern/concat/RecipeConcat.class", new DecompilerSettings());
+            final String source = decompile("modern/concat/RecipeConcat.class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile("RecipeConcat", source, "-g");
 
             assertEquals(source, "65|B|C67", java.run(recompiled, "RecipeConcat").trim());
@@ -87,7 +87,7 @@ public final class ModernBytecodeCases {
             // a parameter beside a taken replacement name, and a catch parameter are all named "value", like the field of the class around
             // it (the class file was patched to give them that name: see the sources next to it).
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("shadow/Collide2.class", new DecompilerSettings());
+            final String source = decompile("shadow/Collide2.class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile("Collide2", source, "-g");
 
             assertEquals(source, "9,9,16,16,8", java.run(recompiled, "Collide2").trim());
@@ -98,7 +98,7 @@ public final class ModernBytecodeCases {
             // In Collide$1$1 a parameter is named "value", like the field of the anonymous class around it
             // which the method reads (the class file was patched to give it that name).
             final JavaSamples java = new JavaSamples(folder);
-            final String source = decompile("shadow/Collide.class", new DecompilerSettings());
+            final String source = decompile("shadow/Collide.class", DecompilerSettings.legacyDefaults());
             final File recompiled = java.compile("Collide", source, "-g");
 
             assertEquals(source, "8", java.run(recompiled, "Collide").trim());
@@ -110,13 +110,13 @@ public final class ModernBytecodeCases {
                 "Java17Features", "Java17Features$Point", "Java17Features$Shape", "Java17Features$Square",
                 "Java17Features$Color", "Java17Features$Greeter"
             }) {
-                final DecompilerSettings settings = new DecompilerSettings();
+                final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
                 final String source = decompile("modern/java17/" + name + ".class", settings);
 
                 assertFalse(source, source.contains("could not be decompiled"));
             }
 
-            final String source = decompile("modern/java17/Java17Features.class", new DecompilerSettings());
+            final String source = decompile("modern/java17/Java17Features.class", DecompilerSettings.legacyDefaults());
 
             assertTrue(source, source.contains("record Point(int x, int y)"));
             assertTrue(source, source.contains("enum Color"));
@@ -184,7 +184,7 @@ public final class ModernBytecodeCases {
 
             final PlainTextOutput output = new PlainTextOutput();
 
-            Decompiler.decompile(new File(modern.toURI()).getCanonicalPath(), output, new DecompilerSettings());
+            Decompiler.decompile(new File(modern.toURI()).getCanonicalPath(), output, DecompilerSettings.legacyDefaults());
 
             final File original = java.compile(name, java.resource(source + ".java.txt"), "-g");
             final File recompiled = java.compile(name, output.toString(), "-g");

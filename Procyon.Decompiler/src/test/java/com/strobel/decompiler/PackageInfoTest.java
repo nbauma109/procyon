@@ -40,7 +40,7 @@ public class PackageInfoTest {
 
         final File output = folder.newFolder("output");
 
-        DecompilerDriver.main(jar.getPath(), "--suppress-banner", "-o", output.getPath());
+        DecompilerDriver.main("-leg", jar.getPath(), "--suppress-banner", "-o", output.getPath());
 
         final File a = new File(output, "a/package-info.java");
         final File b = new File(output, "b/package-info.java");
@@ -60,7 +60,7 @@ public class PackageInfoTest {
         final File classes = compile("classes", null, write(sources, "a/package-info.java", "@Deprecated\npackage a;\n"));
         final File output = folder.newFolder("output");
 
-        DecompilerDriver.main(new File(classes, "a/package-info.class").getPath(), "--suppress-banner", "-o", output.getPath());
+        DecompilerDriver.main("-leg", new File(classes, "a/package-info.class").getPath(), "--suppress-banner", "-o", output.getPath());
 
         final String code = FileUtils.readFileToString(new File(output, "a/package-info.java"), UTF_8);
 
@@ -82,7 +82,7 @@ public class PackageInfoTest {
 
         final File output = folder.newFolder("output");
 
-        DecompilerDriver.main(unnamed.getPath(), "--suppress-banner", "-o", output.getPath());
+        DecompilerDriver.main("-leg", unnamed.getPath(), "--suppress-banner", "-o", output.getPath());
 
         final String written = FileUtils.readFileToString(new File(output, "package-info.java"), UTF_8);
 

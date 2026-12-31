@@ -229,7 +229,7 @@ public class EclipseTryWithResourcesTransformTests {
 
     @Test
     public void doesNothingForATargetWithoutTheStatement() {
-        final DecompilerSettings settings = new DecompilerSettings();
+        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
         settings.setForcedCompilerTarget(CompilerTarget.JDK1_6);
         final DecompilerContext context = new DecompilerContext();
         context.setSettings(settings);

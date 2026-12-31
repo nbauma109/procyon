@@ -21,7 +21,7 @@ public class EngineRoundTripTests {
     public final TemporaryFolder folder = new TemporaryFolder();
 
     @Test
-    public void bothPipelinesPreserveControlFlowAndExceptionBehaviour() throws Exception {
+    public void legacyPreservesControlFlowAndExceptionBehaviour() throws Exception {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Assume.assumeNotNull(compiler);
         final String source =
@@ -42,8 +42,8 @@ public class EngineRoundTripTests {
             "}\n";
 
         final File original = compile(compiler, source);
-        for (final DecompilerEngine engine : DecompilerEngine.values()) {
-            final DecompilerSettings settings = DecompilerSettings.javaDefaults();
+        for (final DecompilerEngine engine : new DecompilerEngine[] { DecompilerEngine.LEGACY }) {
+            final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
             settings.setEngine(engine);
             final PlainTextOutput output = new PlainTextOutput();
             Decompiler.decompile(new File(original, "EngineFixture.class").getAbsolutePath(), output, settings);

@@ -1,0 +1,112 @@
+package com.strobel.decompiler.modern;
+
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.objectweb.asm.Opcodes.*;
+
+/** Java lowering for the subset implemented by the new IL reader. */
+final class JavaSourceEmitter {
+    private static final Set<String> RESERVED = new HashSet<>(Arrays.asList(
+        ("abstract assert boolean break byte case catch char class const continue default do double else enum " +
+        "extends final finally float for goto if implements import instanceof int interface long native new package " +
+        "private protected public return short static strictfp super switch synchronized this throw throws transient " +
+        "try void volatile while true false null _ var yield record sealed permits").split(" ")));
+
+    String emit(final MetadataFile metadata) {
+        final ClassNode type = metadata.type;
+        if (!"java/lang/Object".equals(type.superName) || !type.interfaces.isEmpty() ||
+            !type.fields.isEmpty() || type.signature != null || !type.innerClasses.isEmpty() ||
+            type.outerClass != null || type.nestHostClass != null ||
+            !empty(type.nestMembers) || !empty(type.permittedSubclasses) ||
+            !empty(type.recordComponents) || !empty(type.visibleAnnotations) ||
+            !empty(type.invisibleAnnotations) || !empty(type.visibleTypeAnnotations) ||
+            !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
+            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER)) != 0)
+            throw unsupported("class structure", type.name);
+
+        final String[] names = type.name.split("/", -1);
+        for (final String name : names) identifier(name);
+        final String simpleName = names[names.length - 1];
+        final StringBuilder out = new StringBuilder();
+        if (names.length > 1)
+            out.append("package ").append(type.name.substring(0, type.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
+        modifiers(out, type.access & ~ACC_SUPER);
+        out.append("class ").append(simpleName).append(" {\n");
+        boolean constructor = false;
+        for (final MethodNode method : type.methods) {
+            if (method.signature != null || !empty(method.exceptions) || !empty(method.visibleAnnotations) ||
+                !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
+                !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
+                method.invisibleParameterAnnotations != null || !empty(method.attrs) ||
+                (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
+                                   ACC_SYNCHRONIZED | ACC_STRICT)) != 0)
+                throw unsupported("method declaration", method.name);
+            final ILFunction function = new ILReader(method).read();
+            out.append("    ");
+            modifiers(out, method.access);
+            if (function.constructor) {
+                constructor = true;
+                out.append(simpleName);
+            }
+            else {
+                identifier(method.name);
+                out.append(javaType(Type.getReturnType(method.desc))).append(' ').append(method.name);
+            }
+            out.append('(');
+            final Type[] parameters = Type.getArgumentTypes(method.desc);
+            for (int i = 0; i < parameters.length; i++) {
+                if (i != 0) out.append(", ");
+                out.append(javaType(parameters[i])).append(" p").append(i);
+            }
+            out.append(") {\n");
+            for (final ILFunction.Expression expression : function.returns)
+                out.append("        return ").append(expression.render()).append(";\n");
+            out.append("    }\n");
+        }
+        if (!constructor) throw unsupported("missing constructor", type.name);
+        return out.append("}\n").toString();
+    }
+
+    private static boolean empty(final java.util.Collection<?> values) {
+        return values == null || values.isEmpty();
+    }
+
+    private static void identifier(final String name) {
+        if (name.isEmpty() || RESERVED.contains(name) || !Character.isJavaIdentifierStart(name.charAt(0)))
+            throw unsupported("Java identifier", name);
+        for (int i = 1; i < name.length(); i++)
+            if (!Character.isJavaIdentifierPart(name.charAt(i)) || Character.isIdentifierIgnorable(name.charAt(i)))
+                throw unsupported("Java identifier", name);
+    }
+
+    private static String javaType(final Type type) {
+        switch (type.getSort()) {
+            case Type.VOID: case Type.INT: case Type.LONG: case Type.FLOAT: case Type.DOUBLE:
+                return type.getClassName();
+            case Type.OBJECT:
+                for (final String name : type.getInternalName().split("/", -1)) identifier(name);
+                return type.getClassName();
+            default: throw unsupported("Java type", type.toString());
+        }
+    }
+
+    private static void modifiers(final StringBuilder out, final int access) {
+        if ((access & ACC_PUBLIC) != 0) out.append("public ");
+        if ((access & ACC_PROTECTED) != 0) out.append("protected ");
+        if ((access & ACC_PRIVATE) != 0) out.append("private ");
+        if ((access & ACC_STATIC) != 0) out.append("static ");
+        if ((access & ACC_FINAL) != 0) out.append("final ");
+        if ((access & ACC_SYNCHRONIZED) != 0) out.append("synchronized ");
+        if ((access & ACC_STRICT) != 0) out.append("strictfp ");
+    }
+
+    private static UnsupportedOperationException unsupported(final String feature, final String name) {
+        return new UnsupportedOperationException("Modern engine: unsupported " + feature + ": " + name);
+    }
+}

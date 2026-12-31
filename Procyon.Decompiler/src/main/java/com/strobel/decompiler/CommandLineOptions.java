@@ -42,8 +42,8 @@ public class CommandLineOptions {
     private boolean _printUsage;
 
     @Parameter(
-        names = { "--legacy-engine", "--legacy" },
-        description = "Use the classic decompiler analysis pipeline.")
+        names = { "-leg", "--legacy" },
+        description = "Use the classic Java decompiler instead of the experimental modern engine.")
     private boolean _legacyEngine;
 
     @Parameter(

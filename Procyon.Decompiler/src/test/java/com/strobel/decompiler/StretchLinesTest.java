@@ -289,7 +289,7 @@ public class StretchLinesTest extends RoundTripSupport {
     private void assertStretchedRoundTrip(final BraceStyle style, final BraceEnforcement enforcement) throws Exception {
         final String name = style + "-" + enforcement;
         final File original = compile(name + "-original", "-g", CROWDED);
-        final DecompilerSettings settings = DecompilerSettings.javaDefaults();
+        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
         final JavaFormattingOptions formatting = settings.getJavaFormattingOptions();
 
         formatting.ClassBraceStyle = style;

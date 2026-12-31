@@ -142,7 +142,7 @@ abstract class RoundTripSupport {
 
         try (final PrintStream capture = new PrintStream(printed, true, "UTF-8")) {
             System.setOut(capture);
-            DecompilerDriver.main(arguments);
+            DecompilerDriver.main(java.util.stream.Stream.concat(java.util.stream.Stream.of("-leg"), java.util.Arrays.stream(arguments)).toArray(String[]::new));
         }
         finally {
             System.setOut(console);

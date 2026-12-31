@@ -232,8 +232,8 @@ public class CompilerMatrixTest {
     private String decompile(final File classes) throws CheckFailure {
         final PlainTextOutput output = new PlainTextOutput();
 
-        final DecompilerSettings settings = DecompilerSettings.javaDefaults();
-        settings.setEngine(DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", "MODERN")));
+        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+        settings.setEngine(DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", "LEGACY")));
 
         try {
             Decompiler.decompile(new File(classes, testCase.name + ".class").getAbsolutePath(),

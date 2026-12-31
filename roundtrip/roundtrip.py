@@ -480,6 +480,8 @@ class Project:
             command.append("-javaagent:%s=destfile=%s,append=true,includes=com.strobel.*" %
                            (self.options.coverage_agent, self.options.coverage_data))
         command.extend(["-cp", classpath, "com.strobel.decompiler.DecompilerDriver"])
+        if self.options.engine == "legacy":
+            command.append("-leg")
         command.extend(options_for(list_classes(self.original), self.options.decompiler_options))
         command.extend(["-jar", archive, "-o", output])
         code, _ = run(command, log=self.log("decompile"), timeout=self.options.decompile_timeout)
@@ -853,6 +855,7 @@ def parse_arguments(argv):
     parser.add_argument("--work-dir", default=os.path.join(ROOT, "build", "roundtrip"))
     parser.add_argument("--jar", default=find_decompiler_jar(), help="Procyon decompiler jar")
     parser.add_argument("--java", default=java_tool("java"))
+    parser.add_argument("--engine", choices=("legacy", "modern"), default="legacy")
     parser.add_argument("--decompiler-option", dest="decompiler_options", action="append", default=[],
                         help="option passed on to the decompiler, e.g. --decompiler-option=--stretch-lines (repeatable)")
     parser.add_argument("--coverage-agent", help="path to the JaCoCo runtime agent")
