@@ -13,7 +13,10 @@ import static org.objectweb.asm.Opcodes.*;
  *  Unsupported instructions are rejected, never sent to the classic optimizer.
  */
 final class ILReader {
-    private final Map<Integer, ILFunction.Expression> locals = new HashMap<>();
+    // A physical JVM slot can have separate lifetimes in distinct verification
+    // categories. Keep one mutable Java carrier per slot/category.
+    private final Map<String, ILFunction.Expression> locals = new HashMap<>();
+    private org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.BasicValue>[] frames;
     private final Deque<ILFunction.Expression> stack = new ArrayDeque<>();
     private final MethodNode method;
     private final String owner;
@@ -26,10 +29,17 @@ final class ILReader {
         this.owner = owner;
         this.method = method;
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
-        if (slot != 0) locals.put(0, new ILFunction.Value(Type.getObjectType(owner), "this"));
+        if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
         for (final Type type : Type.getArgumentTypes(method.desc)) {
-            locals.put(slot, new ILFunction.Value(type, "p" + argument++));
+            final ILFunction.Expression parameter = new ILFunction.Value(type, "p" + argument++);
+            final Type carrier = carrierType(type);
+            if (carrier.equals(type)) locals.put(localKey(slot, StackType.of(type)), parameter);
+            else {
+                final ILFunction.Expression variable = new ILFunction.Value(carrier, localKey(slot, StackType.of(type)));
+                locals.put(localKey(slot, StackType.of(type)), variable);
+                function.locals.add(new ILFunction.Declaration(variable, convert(parameter, carrier)));
+            }
             slot += type.getSize();
         }
     }
@@ -40,7 +50,8 @@ final class ILReader {
         if (graph.starts.isEmpty()) throw unsupported("empty method");
         function.constructor = "<init>".equals(method.name);
         if (function.constructor) verifyConstructor(graph);
-        initializeEntryStacks(StackFrames.entries(owner, method, graph));
+        frames = StackFrames.analyze(owner, method);
+        initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
             function.blocks.add(block);
@@ -216,23 +227,20 @@ final class ILReader {
     }
 
     private void load(final VarInsnNode instruction) {
-        ILFunction.Expression local = locals.get(instruction.var);
-        if (local == null && instruction.getOpcode() != ALOAD)
-            local = local(instruction.var, opcodeType(instruction.getOpcode()));
-        if (local == null || loadOpcode(local.type()) != instruction.getOpcode()) throw unsupported("local type");
-        stack.push(local);
+        final Type type = StackFrames.localType(frames[method.instructions.indexOf(instruction)], instruction.var);
+        if (loadOpcode(type) != instruction.getOpcode()) throw unsupported("local type");
+        // On ALOAD the analyzer's incoming descriptor determines the exact
+        // reference view. Cast from the Object carrier only at the actual load,
+        // never on an untaken edge or at a store.
+        final ILFunction.Expression variable = local(instruction.var, type);
+        stack.push(convert(variable, type));
     }
 
     private void store(final VarInsnNode instruction) {
         final ILFunction.Expression value = pop();
         final int opcode = instruction.getOpcode() - (ISTORE - ILOAD);
         final Type type = opcode == ALOAD ? value.type() : opcodeType(opcode);
-        final ILFunction.Expression previous = locals.get(instruction.var);
-        final boolean compatible = previous != null && (
-            previous.stackType() == StackType.I4 && StackType.of(type) == StackType.I4 ||
-            previous.stackType() == StackType.OBJ && value.stackType() == StackType.OBJ &&
-                (Type.getObjectType("java/lang/Object").equals(previous.type()) || "null".equals(value.render())));
-        final ILFunction.Expression local = compatible ? previous : local(instruction.var, type);
+        final ILFunction.Expression local = local(instruction.var, type);
         if ("this".equals(local.render())) throw unsupported("assignment to this");
         spillStack();
         block.statements.add(new ILFunction.Assignment(local, convert(value, local.type())));
@@ -255,19 +263,24 @@ final class ILReader {
         }
     }
 
+    private static String localKey(final int slot, final StackType category) {
+        return "v" + slot + "_" + category.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static Type carrierType(final Type type) {
+        if (StackType.of(type) == StackType.OBJ) return Type.getObjectType("java/lang/Object");
+        if (StackType.of(type) == StackType.I4) return Type.INT_TYPE;
+        return type;
+    }
+
     private ILFunction.Expression local(final int slot, final Type type) {
-        final ILFunction.Expression existing = locals.get(slot);
-        if (existing != null) {
-            if (!existing.type().equals(type)) throw unsupported("local slot reused with different type");
-            return existing;
-        }
-        for (final Map.Entry<Integer, ILFunction.Expression> entry : locals.entrySet()) {
-            if (slot < entry.getKey() + entry.getValue().type().getSize() && entry.getKey() < slot + type.getSize())
-                throw unsupported("overlapping JVM local slots");
-        }
-        final ILFunction.Expression variable = new ILFunction.Value(type, "v" + slot);
-        locals.put(slot, variable);
-        function.locals.add(new ILFunction.Declaration(variable, initialValue(type)));
+        final String key = localKey(slot, StackType.of(type));
+        final ILFunction.Expression existing = locals.get(key);
+        if (existing != null) return existing;
+        final Type carrier = carrierType(type);
+        final ILFunction.Expression variable = new ILFunction.Value(carrier, key);
+        locals.put(key, variable);
+        function.locals.add(new ILFunction.Declaration(variable, initialValue(carrier)));
         return variable;
     }
 
@@ -342,11 +355,28 @@ final class ILReader {
 
     // Before statements with effects or local writes, evaluate older pending stack values
     // bottom-to-top. This preserves JVM evaluation order and snapshots mutable locals.
-    private void spillStack() {
+    private void spillStack() { spillStack(false); }
+
+    // Stack permutations may move or duplicate an allocation token before <init>.
+    // Such tokens have no Java expression yet; preserve their identity, not a local.
+    // Ordinary side-effect barriers and block boundaries must still reject them.
+    private void spillStack(final boolean permutation) {
         final java.util.List<ILFunction.Expression> saved = new java.util.ArrayList<>();
+        boolean pendingAllocation = false;
         while (!stack.isEmpty()) {
             final ILFunction.Expression value = stack.removeLast();
-            saved.add("null".equals(value.render()) ? value : temporary(value));
+            if (permutation && value instanceof ILFunction.Uninitialized) {
+                pendingAllocation = true;
+                saved.add(value);
+                continue;
+            }
+            final String source = value.render();
+            // Don't move a potentially effectful argument before an allocation:
+            // NEW can trigger class initialization. The ECJ permutation only
+            // moves stack values already snapshotted below the token.
+            if (pendingAllocation && !source.matches("this|null|[tp][0-9]+|v[0-9]+_[a-z0-9]+"))
+                throw unsupported("effectful stack permutation across uninitialized object");
+            saved.add("null".equals(source) ? value : temporary(value));
         }
         for (final ILFunction.Expression expression : saved) stack.push(expression);
     }
@@ -380,7 +410,7 @@ final class ILReader {
             stack.push(stack.peek());
             return;
         }
-        spillStack();
+        spillStack(true);
         final java.util.List<ILFunction.Expression> top = popSlots(slots), middle = popSlots(below);
         pushGroup(top);
         pushGroup(middle);
@@ -388,7 +418,7 @@ final class ILReader {
     }
 
     private void swap() {
-        spillStack();
+        spillStack(true);
         final java.util.List<ILFunction.Expression> top = popSlots(1), below = popSlots(1);
         pushGroup(top);
         pushGroup(below);

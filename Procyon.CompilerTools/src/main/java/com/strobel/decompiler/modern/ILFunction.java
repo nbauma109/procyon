@@ -215,17 +215,44 @@ final class ILFunction {
         }
     }
 
+    /** A forward CFG edge lowered to a Java labeled block exit, or a loop edge. */
+    static final class Jump implements Statement {
+        final String keyword, label;
+        Jump(final String keyword, final String label) { this.keyword = keyword; this.label = label; }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append(keyword).append(' ').append(label).append(";\n");
+        }
+    }
+
+    static final class LabeledBlock implements Statement {
+        final String label;
+        final List<Statement> body;
+        LabeledBlock(final String label, final List<Statement> body) { this.label = label; this.body = body; }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append(label).append(": {\n");
+            emitAll(body, out, indent + "    ");
+            out.append(indent).append("}\n");
+        }
+    }
+
     static final class Loop implements Statement {
         final Expression condition;
         final List<Statement> header, body;
+        final String label;
 
         Loop(final Expression condition, final List<Statement> header, final List<Statement> body) {
+            this(condition, header, body, null);
+        }
+
+        Loop(final Expression condition, final List<Statement> header, final List<Statement> body, final String label) {
             this.condition = condition;
             this.header = header;
             this.body = body;
+            this.label = label;
         }
 
         public void emit(final StringBuilder out, final String indent) {
+            if (label != null) out.append(indent).append(label).append(":\n");
             if (header.isEmpty()) {
                 out.append(indent).append("while (").append(condition.render()).append(") {\n");
             }

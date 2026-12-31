@@ -17,7 +17,7 @@ import static org.objectweb.asm.Opcodes.*;
 final class StackFrames {
     private StackFrames() {}
 
-    static List<List<Type>> entries(final String owner, final MethodNode method, final BlockBuilder graph) {
+    static Frame<BasicValue>[] analyze(final String owner, final MethodNode method) {
         final Frame<BasicValue>[] frames;
         try {
             frames = new Analyzer<>(new Interpreter()).analyze(owner, method);
@@ -25,6 +25,16 @@ final class StackFrames {
         catch (final AnalyzerException e) {
             throw new UnsupportedOperationException("Modern engine: stack analysis failed for " + method.name, e);
         }
+        return frames;
+    }
+
+    static Type localType(final Frame<BasicValue> frame, final int slot) {
+        final Type type = frame.getLocal(slot).getType();
+        if (type == null) throw new UnsupportedOperationException("Modern engine: uninitialized local slot " + slot);
+        return BasicInterpreter.NULL_TYPE.equals(type) ? Type.getObjectType("java/lang/Object") : type;
+    }
+
+    static List<List<Type>> entries(final Frame<BasicValue>[] frames, final MethodNode method, final BlockBuilder graph) {
         final List<List<Type>> entries = new ArrayList<>();
         for (final int start : graph.starts) {
             final Frame<BasicValue> frame = frames[method.instructions.indexOf(graph.code.get(start))];

@@ -3,7 +3,8 @@ package com.strobel.decompiler.modern;
 import java.util.*;
 
 /** Structured regions over a JVM basic-block graph. The supported loop form has a single
- * header, one condition and a single exit; unsupported regions are rejected. */
+ * header with a conditional normal exit. Acyclic complex loop bodies also
+ * support forward branches and explicit labeled exits; unsupported regions are rejected. */
 final class ControlFlowStructurer {
     private final List<ILFunction.Block> blocks;
     private final int exit;
@@ -178,15 +179,158 @@ final class ControlFlowStructurer {
         if (takenInside == members.get(header.notTaken)) throw unsupported("loop without single conditional exit");
         final int body = takenInside ? header.taken : header.notTaken;
         final int after = takenInside ? header.notTaken : header.taken;
-        for (int i = members.nextSetBit(0); i >= 0; i = members.nextSetBit(i + 1))
+        boolean complex = false;
+        for (int i = members.nextSetBit(0); i >= 0; i = members.nextSetBit(i + 1)) {
             for (final int target : blocks.get(i).successors(exit))
-                if (!members.get(target) && (i != header.index || target != after))
-                    throw unsupported("multiple loop exits");
-        final ILFunction.Expression condition = takenInside ? header.condition :
-            not(header.condition);
-        result.add(new ILFunction.Loop(condition, header.statements, region(body, header.index, header.index, depth + 1)));
+                if (!members.get(target) && (i != header.index || target != after)) complex = true;
+        }
+        final ILFunction.Expression condition = takenInside ? header.condition : not(header.condition);
+        if (!complex) {
+            final BitSet before = (BitSet) emitted.clone();
+            try {
+                result.add(new ILFunction.Loop(condition, header.statements, region(body, header.index, header.index, depth + 1)));
+                return after;
+            }
+            catch (final UnsupportedOperationException unsupportedRegion) {
+                // Retry a reducible acyclic body without duplicating already emitted nodes.
+                emitted.clear();
+                emitted.or(before);
+            }
+        }
+        result.add(new ILFunction.Loop(condition, header.statements,
+            forwardLoopBody(header.index, body, after, members), loopLabel(header.index)));
         return after;
     }
+
+    /**
+     * A natural loop contains only nodes which can reach its backedge. Include
+     * dominated, single-successor exit corridors which end at the same normal
+     * continuation (or return). Removing the backedge leaves a DAG for this
+     * subset. Topologically order it and represent forward jumps with nested
+     * labeled Java blocks, without duplicating effects or inventing a state machine.
+     */
+    private List<ILFunction.Statement> forwardLoopBody(final int header, final int body, final int after,
+                                                       final BitSet naturalMembers) {
+        final BitSet members = (BitSet) naturalMembers.clone();
+        final Deque<Integer> work = new ArrayDeque<>();
+        for (int i = members.nextSetBit(0); i >= 0; i = members.nextSetBit(i + 1))
+            for (final int target : blocks.get(i).successors(exit)) work.add(target);
+        while (!work.isEmpty()) {
+            final int node = work.removeFirst();
+            if (node == after || node == exit || members.get(node)) continue;
+            if (emitted.get(node) || !dominators.dominates(header, node) ||
+                blocks.get(node).condition != null || blocks.get(node).switchValue != null)
+                throw unsupported("multiple loop exits");
+            members.set(node);
+            for (final int target : blocks.get(node).successors(exit)) work.add(target);
+        }
+        members.clear(header);
+        // Every entry to the extended body is from the loop header or the body
+        // itself. Do not steal shared code belonging to an enclosing region.
+        final BitSet trampolines = new BitSet();
+        for (int node = members.nextSetBit(0); node >= 0; node = members.nextSetBit(node + 1)) {
+            if (emitted.get(node)) throw unsupported("overlapping loop bodies");
+            for (final int predecessor : predecessors.get(node))
+                if (!members.get(predecessor) && (predecessor != header || node != body))
+                    throw unsupported("multiple loop entries");
+            final ILFunction.Block block = blocks.get(node);
+            if (node != body && block.statements.isEmpty() && block.condition == null &&
+                block.switchValue == null && block.taken >= 0) trampolines.set(node);
+        }
+        // Empty goto-only blocks carry no effects and merely introduce labels.
+        // Collapse them before grouping switch targets and ordering the DAG.
+        members.andNot(trampolines);
+        final int[] inDegree = new int[exit];
+        for (int node = members.nextSetBit(0); node >= 0; node = members.nextSetBit(node + 1))
+            for (final int target : forwardSuccessors(node, trampolines))
+                if (members.get(target)) inDegree[target]++;
+        final PriorityQueue<Integer> ready = new PriorityQueue<>();
+        for (int node = members.nextSetBit(0); node >= 0; node = members.nextSetBit(node + 1))
+            if (inDegree[node] == 0) ready.add(node);
+        final List<Integer> order = new ArrayList<>();
+        while (!ready.isEmpty()) {
+            final int node = ready.remove();
+            order.add(node);
+            for (final int target : forwardSuccessors(node, trampolines))
+                if (members.get(target) && --inDegree[target] == 0) ready.add(target);
+        }
+        if (order.size() != members.cardinality() || order.isEmpty() || order.get(0) != body)
+            throw unsupported("complex loop body contains an additional cycle or entry");
+        // Only non-adjacent forward edges need a label. A label encloses the
+        // prefix before its target, so breaking it executes that target next.
+        final BitSet labels = new BitSet();
+        final int[] positions = new int[exit];
+        Arrays.fill(positions, -1);
+        for (int i = 0; i < order.size(); i++) positions[order.get(i)] = i;
+        for (int i = 0; i < order.size(); i++)
+            for (final int target : forwardSuccessors(order.get(i), trampolines))
+                if (members.get(target) && positions[target] != i + 1) labels.set(target);
+        if (labels.cardinality() > 256) throw unsupported("excessive labeled region depth");
+        emitted.or(trampolines);
+        List<ILFunction.Statement> result = new ArrayList<>();
+        for (int i = 0; i < order.size(); i++) {
+            final int node = order.get(i);
+            final int next = i + 1 < order.size() ? order.get(i + 1) : header;
+            if (labels.get(node)) {
+                final ILFunction.LabeledBlock prefix = new ILFunction.LabeledBlock(blockLabel(node), result);
+                result = new ArrayList<>();
+                result.add(prefix);
+            }
+            final ILFunction.Block block = blocks.get(node);
+            emitted.set(node);
+            result.addAll(block.statements);
+            if (block.switchValue != null) {
+                final Map<Integer, ILFunction.Switch.Section> sections = new LinkedHashMap<>();
+                for (final Map.Entry<Integer, Integer> entry : block.cases.entrySet())
+                    sections.computeIfAbsent(forwardTarget(entry.getValue(), trampolines), key -> new ILFunction.Switch.Section()).keys.add(entry.getKey());
+                sections.computeIfAbsent(forwardTarget(block.defaultTarget, trampolines), key -> new ILFunction.Switch.Section()).defaultLabel = true;
+                for (final Map.Entry<Integer, ILFunction.Switch.Section> entry : sections.entrySet()) {
+                    final ILFunction.Switch.Section section = entry.getValue();
+                    forwardJump(section.body, entry.getKey(), next, header, after, labels);
+                    // An adjacent target must exit the switch, not fall through
+                    // into another section. All other paths have explicit jumps.
+                    section.breakAfter = section.body.isEmpty();
+                }
+                result.add(new ILFunction.Switch(block.switchValue, new ArrayList<>(sections.values())));
+            }
+            else if (block.condition != null) {
+                final List<ILFunction.Statement> taken = new ArrayList<>(), notTaken = new ArrayList<>();
+                forwardJump(taken, forwardTarget(block.taken, trampolines), next, header, after, labels);
+                forwardJump(notTaken, forwardTarget(block.notTaken, trampolines), next, header, after, labels);
+                result.add(new ILFunction.If(block.condition, taken, notTaken));
+            }
+            else if (block.taken >= 0) forwardJump(result, forwardTarget(block.taken, trampolines), next, header, after, labels);
+            // Terminal blocks already contain their return statement.
+        }
+        return result;
+    }
+
+    private int forwardTarget(int target, final BitSet trampolines) {
+        int remaining = trampolines.cardinality();
+        while (trampolines.get(target)) {
+            if (remaining-- == 0) throw unsupported("cyclic jump trampolines");
+            target = blocks.get(target).taken;
+        }
+        return target;
+    }
+
+    private Set<Integer> forwardSuccessors(final int node, final BitSet trampolines) {
+        final Set<Integer> targets = new LinkedHashSet<>();
+        for (final int target : blocks.get(node).successors(exit)) targets.add(forwardTarget(target, trampolines));
+        return targets;
+    }
+
+    private static void forwardJump(final List<ILFunction.Statement> statements, final int target,
+                                    final int next, final int header, final int after, final BitSet labels) {
+        if (target == next) return;
+        if (target == header) statements.add(new ILFunction.Jump("continue", loopLabel(header)));
+        else if (target == after) statements.add(new ILFunction.Jump("break", loopLabel(header)));
+        else if (labels.get(target)) statements.add(new ILFunction.Jump("break", blockLabel(target)));
+        else throw unsupported("unstructured complex loop edge");
+    }
+
+    private static String loopLabel(final int header) { return "loop_" + header; }
+    private static String blockLabel(final int node) { return "block_" + node; }
 
     private int immediatePostdominator(final int node) {
         final int join = postdominators.immediateDominator(node);

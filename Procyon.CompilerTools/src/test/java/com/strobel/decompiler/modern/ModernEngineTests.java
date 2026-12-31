@@ -3,6 +3,8 @@ package com.strobel.decompiler.modern;
 import com.strobel.decompiler.Decompiler;
 import com.strobel.decompiler.DecompilerSettings;
 import com.strobel.decompiler.PlainTextOutput;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -14,6 +16,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import static org.junit.Assert.*;
+import static org.objectweb.asm.Opcodes.*;
 
 public class ModernEngineTests {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
@@ -217,6 +220,98 @@ public class ModernEngineTests {
                              right.getMethod("character", char.class).invoke(null, c));
             for (String method : new String[] {"selector", "make", "make", "selector"})
                 assertEquals(left.getMethod(method).invoke(null), right.getMethod(method).invoke(null));
+        }
+    }
+
+    @Test
+    public void loopExitsAndSwitchContinuePreserveEffects() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "public static int run(int[] values) { int sum = 0; outer: for (int n : values) { " +
+            "switch(n) { case 0: continue; case 1: break; case 2: break outer; default: sum += n; } " +
+            "sum += 100; } return sum; } " +
+            "public static int early(int n) { int sum = 0; for(int i=0;i<n;i++) { " +
+            "if(i==7) break; if(i==5) return -sum; if(i%2==0) continue; sum += i; } return sum; } }");
+        final File rebuilt = compile(decompile(original));
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (int[] values : new int[][] {{}, {0}, {2}, {0, 1, 5, 0, 1, 2, 9}, {7, 8}, {1, 1, 1}})
+                assertEquals(left.getMethod("run", int[].class).invoke(null, (Object) values),
+                             right.getMethod("run", int[].class).invoke(null, (Object) values));
+            for (int n : new int[] {-1, 0, 1, 3, 5, 6, 8, 100})
+                assertEquals(left.getMethod("early", int.class).invoke(null, n),
+                             right.getMethod("early", int.class).invoke(null, n));
+        }
+    }
+
+    @Test
+    public void verifierCategoriesAllowSlotReuseAndAllocationPermutations() throws Exception {
+        // Deliberately reuse a boolean parameter slot as an int, and then as
+        // unrelated array types. Also exercise the ECJ NEW/DUP_X1/SWAP pattern.
+        final ClassWriter writer = new ClassWriter(
+            ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(V1_8, ACC_PUBLIC,
+                     "Fixture", null, "java/lang/Object", null);
+        final MethodVisitor ctor = writer.visitMethod(
+            ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(ALOAD, 0);
+        ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        final MethodVisitor method = writer.visitMethod(
+            ACC_PUBLIC | ACC_STATIC,
+            "reuse", "(Z)I", null, null);
+        method.visitCode();
+        method.visitIntInsn(SIPUSH, 260);
+        method.visitVarInsn(ISTORE, 0);
+        method.visitVarInsn(ILOAD, 0);
+        method.visitVarInsn(ISTORE, 1);
+        method.visitInsn(ICONST_2);
+        method.visitIntInsn(NEWARRAY, T_INT);
+        method.visitVarInsn(ASTORE, 0);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitInsn(ARRAYLENGTH);
+        method.visitVarInsn(ILOAD, 1);
+        method.visitInsn(IADD);
+        method.visitVarInsn(ISTORE, 1);
+        method.visitInsn(ICONST_3);
+        method.visitIntInsn(NEWARRAY, T_CHAR);
+        method.visitVarInsn(ASTORE, 0);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitInsn(ARRAYLENGTH);
+        method.visitVarInsn(ILOAD, 1);
+        method.visitInsn(IADD);
+        method.visitInsn(IRETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+        final MethodVisitor permutation = writer.visitMethod(
+            ACC_PUBLIC | ACC_STATIC,
+            "permutation", "(Ljava/lang/String;)Ljava/lang/String;", null, null);
+        permutation.visitCode();
+        permutation.visitVarInsn(ALOAD, 0);
+        permutation.visitTypeInsn(NEW, "java/lang/StringBuilder");
+        permutation.visitInsn(DUP_X1);
+        permutation.visitInsn(SWAP);
+        permutation.visitMethodInsn(INVOKESPECIAL, "java/lang/StringBuilder",
+                                    "<init>", "(Ljava/lang/String;)V", false);
+        permutation.visitMethodInsn(INVOKEVIRTUAL, "java/lang/StringBuilder",
+                                    "toString", "()Ljava/lang/String;", false);
+        permutation.visitInsn(ARETURN);
+        permutation.visitMaxs(0, 0);
+        permutation.visitEnd();
+        writer.visitEnd();
+
+        final File original = folder.newFolder();
+        Files.write(new File(original, "Fixture.class").toPath(), writer.toByteArray());
+        final File rebuilt = compile(decompile(original));
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            assertEquals(265, left.getMethod("reuse", boolean.class).invoke(null, false));
+            assertEquals(left.getMethod("reuse", boolean.class).invoke(null, true),
+                         right.getMethod("reuse", boolean.class).invoke(null, true));
+            assertEquals(left.getMethod("permutation", String.class).invoke(null, "test"),
+                         right.getMethod("permutation", String.class).invoke(null, "test"));
         }
     }
 
