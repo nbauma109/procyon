@@ -847,9 +847,8 @@ final class LoopsAndConditions {
 
                     final CaseBlock defaultBlock = new CaseBlock();
                     defaultBlock.setEntryGoto(new Expression(AstCode.Goto, defaultLabel, Expression.MYSTERY_OFFSET));
-                    switchNode.getCaseBlocks().add(defaultBlock);
-
                     if (!defaultFollowsSwitch) {
+                        switchNode.getCaseBlocks().add(defaultBlock);
                         final Set<ControlFlowNode> content = findDominatedNodes(scope, defaultTarget);
                         scope.removeAll(content);
                         defaultBlock.getBody().addAll(findConditions(content, defaultTarget));
@@ -863,6 +862,12 @@ final class LoopsAndConditions {
                     defaultBlock.getBody().add(explicitBreak);
 
                     reorderCaseBlocks(switchNode);
+
+                    if (defaultFollowsSwitch) {
+                        // The default target is outside the switch.  Keep its synthetic
+                        // section first so no case can fall through to it.
+                        switchNode.getCaseBlocks().add(0, defaultBlock);
+                    }
                 }
 
                 //
