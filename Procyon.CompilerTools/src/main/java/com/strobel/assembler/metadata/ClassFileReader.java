@@ -1256,6 +1256,14 @@ public final class ClassFileReader extends MetadataReader {
                     final List<MethodParameterEntry> parameterEntries = methodParameters != null ? methodParameters.getEntries() : null;
                     final List<ParameterDefinition> parametersList = methodDefinition.getParameters();
 
+                    // ECJ does not always record the hidden enum name and ordinal in a Signature or
+                    // MethodParameters attribute.  Both precede the declared parameters in the descriptor.
+                    final boolean hasEnumPrefix = methodDefinition.isConstructor() &&
+                                                  _typeDefinition.isEnum() &&
+                                                  descriptorParameters.size() >= 2 &&
+                                                  "java/lang/String".equals(descriptorParameters.get(0).getParameterType().getInternalName()) &&
+                                                  descriptorParameters.get(1).getParameterType().getSimpleType() == JvmType.Integer;
+
                     for (int i = 0; i < parametersList.size(); i++) {
                         final ParameterDefinition parameter = parametersList.get(i);
 
@@ -1271,6 +1279,10 @@ public final class ClassFileReader extends MetadataReader {
                             }
 
                             parameter.setFlags(entry.getFlags());
+                        }
+
+                        if (hasEnumPrefix && i < 2) {
+                            parameter.setFlags(parameter.getFlags() | Flags.SYNTHETIC);
                         }
                     }
 

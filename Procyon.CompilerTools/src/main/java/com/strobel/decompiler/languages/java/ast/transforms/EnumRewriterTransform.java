@@ -359,10 +359,18 @@ public class EnumRewriterTransform implements IAstTransform {
                 int i = 0;
 
                 final AstNodeCollection<Expression> arguments = initializer.getArguments();
-                final boolean trimArguments = arguments.size() == constructor.getParameters().size();
+                final List<ParameterDefinition> parameters = constructor.getParameters();
+
+                // The initializer may still carry the descriptor arguments, even if its constructor
+                // is not synthetic (ECJ).  Only trim a full argument list, not one already adjusted
+                // by AstMethodBodyBuilder: a declared constructor may itself start with String, int.
+                final boolean trimArguments = arguments.size() == parameters.size() &&
+                                              parameters.size() >= 2 &&
+                                              "java/lang/String".equals(parameters.get(0).getParameterType().getInternalName()) &&
+                                              parameters.get(1).getParameterType().getSimpleType() == JvmType.Integer;
 
                 for (final Expression argument : arguments) {
-                    if (trimArguments && resolvedConstructor != null && resolvedConstructor.isSynthetic() && i++ < 2) {
+                    if (trimArguments && i++ < 2) {
                         continue;
                     }
 

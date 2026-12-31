@@ -15,6 +15,29 @@ public class EnumSwitches {
         }
     }
 
+    // The source parameters have the same types as the hidden name/ordinal pair.
+    enum Labelled {
+        PLAIN("first", 7),
+        SPECIAL("second", 9) {
+            @Override
+            String label() {
+                return super.label() + "!";
+            }
+        };
+
+        private final String text;
+        private final int number;
+
+        Labelled(String text, int number) {
+            this.text = text;
+            this.number = number;
+        }
+
+        String label() {
+            return text + ":" + number;
+        }
+    }
+
     static int color(Color c) {
         switch (c) {
             case BLUE:
@@ -73,6 +96,6 @@ public class EnumSwitches {
         catch (NullPointerException e) {
             out += "npe";
         }
-        return out + Size.valueOf("LARGE").ordinal();
+        return out + Size.valueOf("LARGE").ordinal() + "," + Labelled.PLAIN.label() + "," + Labelled.SPECIAL.label();
     }
 }
