@@ -48,7 +48,11 @@ can use labeled block exits and labeled loop breaks/continues; empty jump
 trampolines are collapsed before lowering. The same forward-region lowering
 now supports acyclic methods with conditional switch cases, including ECJ
 string hash switches with collisions and default jumps. Simple static
-initializers with a single trailing return are lowered to Java static blocks. It supports canonical
+initializers with a single trailing return are lowered to Java static blocks.
+A single contiguous typed exception-table range with one catch can be
+structured without moving unprotected instructions into the try; the handler
+entry receives the actual caught value through its typed stack slot. Normal
+continuations, separate return paths and explicit throws are supported. It supports canonical
 NEW/DUP/INVOKESPECIAL object allocation and ECJ's DUP_X1/SWAP constructor
 permutations,
 static final fields backed by ConstantValue, Java 9+ StringConcatFactory recipes
@@ -76,7 +80,8 @@ reconstructor, or a hierarchy-aware reference merger.
 This is not yet a full Java type system: generic resolution, hierarchy
 analysis, general uninitialized-reference tracking, nontrivial super/this
 constructor delegation, general static initialization (including blank final
-fields), exception regions, nested or conditional switch cases outside the
+fields), multiple/overlapping/nested exception regions, finally, handler
+re-entry, hierarchy-aware throw typing, nested or conditional switch cases outside the
 supported acyclic region lowering, source-level string switch reconstruction,
 hierarchy-sensitive stack merges, arbitrary nonlocal jumps, irreducible loops
 and complex loop bodies containing additional cycles or distinct continuations
@@ -100,7 +105,7 @@ the master revision inspected on 2026-12-31.
 | Metadata/MetadataFile.cs | modern.MetadataFile | Corresponding JVM boundary using ASM instead of System.Reflection.Metadata; not a line-by-line port |
 | IL/ILReader.cs | modern.ILReader | JVM-specific importer with mutable locals, calls/fields and typed stack transfers; category-specific local carriers and frame-driven reference loads; richer reference merges and lifetime reconstruction pending |
 | IL/Instructions and ILFunction | modern.ILFunction | Typed expressions, assignments, declarations, blocks, branches, loops and switches; not the full upstream instruction model |
-| IL/BlockBuilder.cs, BlockContainer, ControlFlow transforms | modern.BlockBuilder, modern.ControlFlowStructurer | JVM-specific block construction, dominance-based natural loops, short-circuit conditions and postdominator joins and labeled lowering of acyclic loop bodies; general control flow and exception regions pending |
+| IL/BlockBuilder.cs, BlockContainer, ControlFlow transforms | modern.BlockBuilder, modern.ControlFlowStructurer, modern.ExceptionRegionStructurer | JVM-specific block construction, dominance-based natural loops, short-circuit conditions and postdominator joins, labeled lowering of acyclic regions and a contiguous typed catch; general control flow and exception regions pending |
 | TypeSystem, metadata modules, overload resolution | — | Next: semantic JVM type model, linkage, generics |
 | CSharp reconstruction | modern.JavaSourceEmitter | JVM-specific initial source lowering; full Java reconstruction planned |
 
@@ -161,10 +166,11 @@ On the migration branch, heavy classic CI jobs remain disabled unless
 `PROCYON_RUN_LEGACY_CI=true`. The modern CI job runs supplemental tests,
 selected **unchanged historical tests** using the normal test task (including
 the two-consecutive-loops ECJ regression, the stripped initializer regression,
-the ECJ string-switch default-jump regression from #227, four existing
-concatenation cases, the wiki CLI JAR regression and nine
+both ECJ switch default regressions from #227, four existing
+concatenation cases, the wiki CLI JAR regression and ten
 `GenericRecompilationTest` cases on JDK 21), and the promoted compiler-matrix slice:
-`BasicControlFlow`, `StackAndArrays`, `StringConcatenation` and `IntSwitches`
+`BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches` and
+`StringSwitches`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes.
 Promote an existing regression by adding its method filter to the same CI job
 or its fixture name to `matrix/modern-enabled.txt`, not by copying or

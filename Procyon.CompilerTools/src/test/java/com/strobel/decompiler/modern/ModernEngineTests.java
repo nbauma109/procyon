@@ -51,7 +51,7 @@ public class ModernEngineTests {
 
     @Test
     public void unsupportedBytecodeDoesNotFallBackOrEmitPartialClass() throws Exception {
-        final File original = compile("public class Fixture { public static int run(int a) { try { return 100 / a; } catch (ArithmeticException e) { return -1; } } }");
+        final File original = compile("public class Fixture { static int count; public static int run(int a) { try { return 100 / a; } finally { count++; } } }");
         final String path = new File(original, "Fixture.class").getPath();
         final PlainTextOutput output = new PlainTextOutput();
         try {
@@ -66,6 +66,38 @@ public class ModernEngineTests {
         assertTrue(output.toString(), output.toString().contains("class Fixture"));
     }
 
+
+    @Test
+    public void typedCatchPreservesProtectedBoundariesAndPropagation() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "public static int effects; " +
+            "static int fail(int value) { effects++; if (value == 0) throw new ArithmeticException(\"zero\"); return value; } " +
+            "public static int run(int mode) { " +
+            "effects = 0; fail(mode == 0 ? 0 : 1); int result; " +
+            "try { result = fail(mode == 1 || mode == 2 ? 0 : 9); } " +
+            "catch (ArithmeticException e) { effects += 10; if (mode == 2) throw e; result = -1; } " +
+            "fail(mode == 3 ? 0 : 1); return result; } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("catch (java.lang.ArithmeticException"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (int mode = 0; mode < 5; mode++) {
+                assertEquals("mode " + mode, outcome(left, mode), outcome(right, mode));
+                assertEquals("effects for mode " + mode, left.getField("effects").get(null),
+                             right.getField("effects").get(null));
+            }
+        }
+    }
+
+    private static Object outcome(final Class<?> type, final int mode) throws Exception {
+        try {
+            return type.getMethod("run", int.class).invoke(null, mode);
+        }
+        catch (final java.lang.reflect.InvocationTargetException e) {
+            return e.getCause().getClass().getName() + ": " + e.getCause().getMessage();
+        }
+    }
 
     @Test
     public void loopsLocalsAndBranchesRoundTrip() throws Exception {

@@ -155,6 +155,32 @@ final class ILFunction {
         }
     }
 
+    static final class Throw implements Statement {
+        final Expression value;
+        Throw(final Expression value) { this.value = value; }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("throw ").append(value.render()).append(";\n");
+        }
+    }
+
+    static final class TryCatch implements Statement {
+        final List<Statement> body, handler;
+        final Expression exception;
+        TryCatch(final List<Statement> body, final List<Statement> handler, final Expression exception) {
+            this.body = body;
+            this.handler = handler;
+            this.exception = exception;
+        }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("try {\n");
+            emitAll(body, out, indent + "    ");
+            out.append(indent).append("} catch (").append(JavaSourceEmitter.javaType(exception.type()))
+               .append(' ').append(exception.render()).append(") {\n");
+            emitAll(handler, out, indent + "    ");
+            out.append(indent).append("}\n");
+        }
+    }
+
     static final class ExpressionStatement implements Statement {
         final Expression expression;
         ExpressionStatement(final Expression expression) { this.expression = expression; }

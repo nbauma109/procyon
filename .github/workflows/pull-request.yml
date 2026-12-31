@@ -66,12 +66,14 @@ jobs:
             21
             8
       - run: ./gradlew --no-daemon :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
-      - name: Run promoted historical API regressions with modern
+      - name: Run promoted historical API regressions with modern (JDK 21)
+        # Includes the original Java 14 ECJ switch-expression regression.
         run: >-
-          ./gradlew --no-daemon :Procyon.CompilerTools:test -PtestEngine=MODERN
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :Procyon.CompilerTools:test -PtestEngine=MODERN
           --tests '*GeneratedClassRoundTripTests.keepsConsecutiveLoopsOfTheEclipseCompilerApart'
           --tests '*GeneratedClassRoundTripTests.decompilesInitializersWithoutLineNumberTables'
           --tests '*GeneratedClassRoundTripTests.keepsDefaultJumpOfEclipseStringSwitch'
+          --tests '*GeneratedClassRoundTripTests.keepsThrowingDefaultOfEclipseStringSwitchExpression'
           --tests '*ModernBytecodeTests.concatenationsWithoutRecipesBehaveAsBefore'
           --tests '*ModernBytecodeTests.concatenatedCharactersKeepTheirTypeOfTheCallSite'
           --tests '*ModernBytecodeTests.concatenatedConstantsAndNarrowTypesKeepTheirTypeOfTheCallSite'
@@ -90,6 +92,7 @@ jobs:
           --tests '*GenericRecompilationTest.keepsUnboxingCastsInConditions'
           --tests '*GenericRecompilationTest.keepsTheTypeOfACompoundAssignmentOperand'
           --tests '*GenericRecompilationTest.keepsLongZeroAndOneAsNumbers'
+          --tests '*GenericRecompilationTest.removesUnreachableReturnAfterAbruptTryCatch'
       - name: Run enabled modern compiler matrix cases
         run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest

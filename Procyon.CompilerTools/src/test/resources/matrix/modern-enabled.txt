@@ -3,3 +3,4 @@ BasicControlFlow
 StackAndArrays
 StringConcatenation
 IntSwitches
+StringSwitches

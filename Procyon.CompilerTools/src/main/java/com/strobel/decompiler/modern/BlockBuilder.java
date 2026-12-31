@@ -37,6 +37,14 @@ final class BlockBuilder {
                 leaders.add(index + 1);
             }
         }
+        // Exception ranges are half-open. Split at both boundaries even if
+        // normal control flow would otherwise keep these instructions together.
+        for (final TryCatchBlockNode handler : method.tryCatchBlocks) {
+            leaders.add(target(handler.start));
+            final int end = boundary(handler.end);
+            if (end < code.size()) leaders.add(end);
+            leaders.add(target(handler.handler));
+        }
         starts = new ArrayList<>(leaders);
         for (int i = 0; i < starts.size(); i++) blocks.put(starts.get(i), i);
     }
@@ -53,9 +61,21 @@ final class BlockBuilder {
         return blocks.get(target(label));
     }
 
-    private int target(final LabelNode label) {
+    int blockBoundary(final LabelNode label) {
+        final int index = boundary(label);
+        return index == code.size() ? starts.size() : blocks.get(index);
+    }
+
+    private int boundary(final LabelNode label) {
         final Integer index = labels.get(label);
-        if (index == null || index >= code.size())
+        if (index == null || index > code.size())
+            throw new UnsupportedOperationException("Modern engine: invalid exception or branch boundary");
+        return index;
+    }
+
+    private int target(final LabelNode label) {
+        final int index = boundary(label);
+        if (index >= code.size())
             throw new UnsupportedOperationException("Modern engine: invalid branch target");
         return index;
     }

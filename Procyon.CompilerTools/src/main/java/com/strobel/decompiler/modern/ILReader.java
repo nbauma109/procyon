@@ -45,11 +45,16 @@ final class ILReader {
     }
 
     ILFunction read() {
-        if (!method.tryCatchBlocks.isEmpty()) throw unsupported("exception handlers");
         final BlockBuilder graph = new BlockBuilder(method);
         if (graph.starts.isEmpty()) throw unsupported("empty method");
         function.constructor = "<init>".equals(method.name);
-        if (function.constructor) verifyConstructor(graph);
+        if (function.constructor) {
+            if (!method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
+            verifyConstructor(graph);
+        }
+        if (method.tryCatchBlocks.size() > 1 ||
+            (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null))
+            throw unsupported("overlapping or finally exception handlers");
         frames = StackFrames.analyze(owner, method);
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
@@ -70,7 +75,21 @@ final class ILReader {
             }
             transferStack();
         }
-        function.body = new ControlFlowStructurer(function.blocks).structure();
+        if (method.tryCatchBlocks.isEmpty())
+            function.body = new ControlFlowStructurer(function.blocks).structure();
+        else {
+            final TryCatchBlockNode handler = method.tryCatchBlocks.get(0);
+            final int target = graph.blockTarget(handler.handler);
+            if ((handler.visibleTypeAnnotations != null && !handler.visibleTypeAnnotations.isEmpty()) ||
+                (handler.invisibleTypeAnnotations != null && !handler.invisibleTypeAnnotations.isEmpty()) ||
+                entryStacks.get(target).size() != 1)
+                throw unsupported("exception handler metadata");
+            final ILFunction.Expression slot = entryStacks.get(target).get(0);
+            final Type type = Type.getObjectType(handler.type);
+            if (!type.equals(slot.type())) throw unsupported("exception handler stack type");
+            function.body = new ExceptionRegionStructurer(function.blocks).structure(
+                graph.blockBoundary(handler.start), graph.blockBoundary(handler.end), target, slot);
+        }
         return function;
     }
 
@@ -148,6 +167,17 @@ final class ILReader {
             case RETURN:
                 if (!Type.VOID_TYPE.equals(Type.getReturnType(method.desc))) throw unsupported("void return");
                 block.statements.add(new ILFunction.Return(null)); break;
+            case ATHROW:
+                final ILFunction.Expression exception = pop();
+                if (exception.type().getSort() != Type.OBJECT ||
+                    (!"null".equals(exception.render()) && Type.getObjectType("java/lang/Object").equals(exception.type())))
+                    throw unsupported("throw without exception type");
+                // JVM discards any older operands. Their evaluation may still
+                // have effects and must happen before the thrown expression.
+                spillStack();
+                stack.clear();
+                block.statements.add(new ILFunction.Throw(exception));
+                break;
             case NEW:
                 stack.push(new ILFunction.Uninitialized(Type.getObjectType(((TypeInsnNode) instruction).desc)));
                 break;
