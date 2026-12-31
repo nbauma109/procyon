@@ -101,7 +101,7 @@ final class JavaSourceEmitter {
 
     static String javaType(final Type type) {
         switch (type.getSort()) {
-            case Type.VOID: case Type.INT: case Type.LONG: case Type.FLOAT: case Type.DOUBLE:
+            case Type.VOID: case Type.BOOLEAN: case Type.BYTE: case Type.CHAR: case Type.SHORT: case Type.INT: case Type.LONG: case Type.FLOAT: case Type.DOUBLE:
                 return type.getClassName();
             case Type.ARRAY:
                 final StringBuilder array = new StringBuilder(javaType(type.getElementType()));

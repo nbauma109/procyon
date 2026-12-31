@@ -77,13 +77,50 @@ final class ControlFlowStructurer {
             else {
                 final int join = immediatePostdominator(node);
                 if (join == node) throw unsupported("invalid branch join");
-                final List<ILFunction.Statement> taken = region(block.taken, join, activeLoop, depth + 1);
-                final List<ILFunction.Statement> notTaken = region(block.notTaken, join, activeLoop, depth + 1);
-                result.add(new ILFunction.If(block.condition, taken, notTaken));
+                final ILFunction.Block branch = foldCondition(block, join, activeLoop);
+                final List<ILFunction.Statement> taken = region(branch.taken, join, activeLoop, depth + 1);
+                final List<ILFunction.Statement> notTaken = region(branch.notTaken, join, activeLoop, depth + 1);
+                result.add(new ILFunction.If(branch.condition, taken, notTaken));
                 node = join;
             }
         }
         return result;
+    }
+
+    /** Collapse short-circuit chains with a common successor, without duplicating
+     * shared blocks or hoisting a condition out of its conditional evaluation.
+     */
+    private ILFunction.Block foldCondition(final ILFunction.Block original, final int join, final int activeLoop) {
+        final ILFunction.Block combined = new ILFunction.Block(original.index);
+        combined.condition = original.condition;
+        combined.taken = original.taken;
+        combined.notTaken = original.notTaken;
+        while (true) {
+            if (foldSuccessor(combined, combined.notTaken, combined.taken, false, join, activeLoop)) continue;
+            if (foldSuccessor(combined, combined.taken, combined.notTaken, true, join, activeLoop)) continue;
+            return combined;
+        }
+    }
+
+    private boolean foldSuccessor(final ILFunction.Block combined, final int child, final int shared,
+                                  final boolean invert, final int join, final int activeLoop) {
+        if (child == join || child == exit || emitted.get(child) || loops.containsKey(child) ||
+            predecessors.get(child).size() != 1 || (activeLoop >= 0 && !loops.get(activeLoop).get(child)))
+            return false;
+        final ILFunction.Block next = blocks.get(child);
+        if (next.condition == null || !next.statements.isEmpty() ||
+            (next.taken != shared && next.notTaken != shared)) return false;
+        final ILFunction.Expression first = invert ? not(combined.condition) : combined.condition;
+        final ILFunction.Expression second = next.taken == shared ? next.condition : not(next.condition);
+        combined.condition = new ILFunction.Binary(org.objectweb.asm.Type.BOOLEAN_TYPE, first, "||", second);
+        combined.taken = shared;
+        combined.notTaken = next.taken == shared ? next.notTaken : next.taken;
+        emitted.set(child);
+        return true;
+    }
+
+    private static ILFunction.Expression not(final ILFunction.Expression expression) {
+        return new ILFunction.Value(org.objectweb.asm.Type.BOOLEAN_TYPE, "!(" + expression.render() + ")");
     }
 
     private int emitLoop(final ILFunction.Block header, final List<ILFunction.Statement> result, final int depth) {
@@ -98,7 +135,7 @@ final class ControlFlowStructurer {
                 if (!members.get(target) && (i != header.index || target != after))
                     throw unsupported("multiple loop exits");
         final ILFunction.Expression condition = takenInside ? header.condition :
-            new ILFunction.Value(org.objectweb.asm.Type.BOOLEAN_TYPE, "!(" + header.condition.render() + ")");
+            not(header.condition);
         result.add(new ILFunction.Loop(condition, header.statements, region(body, header.index, header.index, depth + 1)));
         return after;
     }

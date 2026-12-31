@@ -19,6 +19,7 @@ final class ILReader {
     private final String owner;
     private final ILFunction function = new ILFunction();
     private int temporary;
+    private java.util.List<java.util.List<ILFunction.Expression>> entryStacks;
     private ILFunction.Block block;
 
     ILReader(final String owner, final MethodNode method) {
@@ -39,18 +40,20 @@ final class ILReader {
         if (graph.starts.isEmpty()) throw unsupported("empty method");
         function.constructor = "<init>".equals(method.name);
         if (function.constructor) verifyConstructor(graph);
+        initializeEntryStacks(StackFrames.entries(owner, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
             function.blocks.add(block);
+            for (final ILFunction.Expression value : entryStacks.get(i)) stack.push(value);
             final int start = function.constructor && i == 0 ? 2 : graph.starts.get(i);
             for (int index = start; index < graph.end(i); index++)
                 importInstruction(graph, graph.code.get(index));
-            requireEmptyStack();
             final int last = graph.code.get(graph.end(i) - 1).getOpcode();
             if (!(graph.code.get(graph.end(i) - 1) instanceof JumpInsnNode) && !BlockBuilder.terminal(last)) {
                 if (i + 1 == graph.starts.size()) throw unsupported("fallthrough out of method");
                 block.taken = i + 1;
             }
+            transferStack();
         }
         function.body = new ControlFlowStructurer(function.blocks).structure();
         return function;
@@ -60,6 +63,7 @@ final class ILReader {
         final int op = instruction.getOpcode();
         switch (op) {
             case NOP: break;
+            case ACONST_NULL: stack.push(new ILFunction.Value(Type.getObjectType("java/lang/Object"), "null")); break;
             case ILOAD: case LLOAD: case FLOAD: case DLOAD: case ALOAD:
                 load((VarInsnNode) instruction); break;
             case ISTORE: case LSTORE: case FSTORE: case DSTORE: case ASTORE:
@@ -84,6 +88,9 @@ final class ILReader {
             case IXOR: case LXOR: binary(op - IXOR, "^"); break;
             case INEG: case LNEG: case FNEG: case DNEG:
                 negate(op - INEG); break;
+            case I2B: castNumeric(Type.INT_TYPE, Type.BYTE_TYPE); break;
+            case I2C: castNumeric(Type.INT_TYPE, Type.CHAR_TYPE); break;
+            case I2S: castNumeric(Type.INT_TYPE, Type.SHORT_TYPE); break;
             case I2L: castNumeric(Type.INT_TYPE, Type.LONG_TYPE); break;
             case I2F: castNumeric(Type.INT_TYPE, Type.FLOAT_TYPE); break;
             case I2D: castNumeric(Type.INT_TYPE, Type.DOUBLE_TYPE); break;
@@ -98,6 +105,7 @@ final class ILReader {
             case D2F: castNumeric(Type.DOUBLE_TYPE, Type.FLOAT_TYPE); break;
             case IFEQ: case IFNE: case IFLT: case IFGE: case IFGT: case IFLE:
             case IF_ICMPEQ: case IF_ICMPNE: case IF_ICMPLT: case IF_ICMPGE: case IF_ICMPGT: case IF_ICMPLE:
+            case IF_ACMPEQ: case IF_ACMPNE: case IFNULL: case IFNONNULL:
                 conditional(graph, (JumpInsnNode) instruction); break;
             case GOTO:
                 block.taken = graph.blockTarget((JumpInsnNode) instruction); break;
@@ -111,19 +119,45 @@ final class ILReader {
             case RETURN:
                 if (!Type.VOID_TYPE.equals(Type.getReturnType(method.desc))) throw unsupported("void return");
                 block.statements.add(new ILFunction.Return(null)); break;
+            case NEWARRAY: newPrimitiveArray(((IntInsnNode) instruction).operand); break;
+            case ANEWARRAY: newArray(Type.getObjectType(((TypeInsnNode) instruction).desc)); break;
+            case MULTIANEWARRAY:
+                multiArray((MultiANewArrayInsnNode) instruction); break;
+            case ARRAYLENGTH:
+                final ILFunction.Expression array = pop();
+                if (array.type().getSort() != Type.ARRAY) throw unsupported("array length type");
+                stack.push(new ILFunction.Value(Type.INT_TYPE, "(" + array.render() + ").length"));
+                break;
+            case IALOAD: case LALOAD: case FALOAD: case DALOAD: case AALOAD: case BALOAD: case CALOAD: case SALOAD:
+                arrayAccess(op, false); break;
+            case IASTORE: case LASTORE: case FASTORE: case DASTORE: case AASTORE: case BASTORE: case CASTORE: case SASTORE:
+                arrayAccess(op - (IASTORE - IALOAD), true); break;
+            case CHECKCAST:
+                stack.push(convert(pop(), Type.getObjectType(((TypeInsnNode) instruction).desc))); break;
+            case INSTANCEOF:
+                final ILFunction.Expression reference = convert(pop(), Type.getObjectType("java/lang/Object"));
+                stack.push(new ILFunction.Value(Type.BOOLEAN_TYPE, "(" + reference.render() + " instanceof " +
+                    JavaSourceEmitter.javaType(Type.getObjectType(((TypeInsnNode) instruction).desc)) + ")"));
+                break;
+            case LCMP: case FCMPL: case FCMPG: case DCMPL: case DCMPG:
+                compare(op); break;
+            case ISHL: case ISHR: case IUSHR: case LSHL: case LSHR: case LUSHR:
+                shift(op); break;
             case GETSTATIC: case GETFIELD: case PUTSTATIC: case PUTFIELD:
                 field((FieldInsnNode) instruction); break;
             case INVOKESTATIC: case INVOKEVIRTUAL: case INVOKEINTERFACE:
                 invoke((MethodInsnNode) instruction); break;
-            case DUP:
-                if (stack.isEmpty() || stack.peek().type().getSize() != 1) throw unsupported("dup category");
+            case DUP: duplicate(1, 0); break;
+            case DUP_X1: duplicate(1, 1); break;
+            case DUP_X2: duplicate(1, 2); break;
+            case DUP2: duplicate(2, 0); break;
+            case DUP2_X1: duplicate(2, 1); break;
+            case DUP2_X2: duplicate(2, 2); break;
+            case SWAP: swap(); break;
+            case POP: case POP2:
                 spillStack();
-                stack.push(stack.peek()); break;
-            case POP:
-                final ILFunction.Expression dropped = pop();
-                if (dropped.type().getSize() != 1) throw unsupported("pop category");
-                spillStack();
-                temporary(dropped); break;
+                popSlots(op == POP ? 1 : 2);
+                break;
             default: throw unsupported("opcode " + op);
         }
     }
@@ -139,13 +173,21 @@ final class ILReader {
 
     private void conditional(final BlockBuilder graph, final JumpInsnNode jump) {
         final int op = jump.getOpcode();
-        final boolean pair = op >= IF_ICMPEQ;
-        final ILFunction.Expression right = pair ? pop() : new ILFunction.Value(Type.INT_TYPE, "0");
-        final ILFunction.Expression left = pop();
-        if (!Type.INT_TYPE.equals(left.type()) || !Type.INT_TYPE.equals(right.type()))
-            throw unsupported("conditional operand types");
-        final String comparison = new String[] {"==", "!=", "<", ">=", ">", "<="}[op - (pair ? IF_ICMPEQ : IFEQ)];
-        block.condition = new ILFunction.Binary(Type.BOOLEAN_TYPE, left, comparison, right);
+        if (op == IFNULL || op == IFNONNULL || op == IF_ACMPEQ || op == IF_ACMPNE) {
+            final Type object = Type.getObjectType("java/lang/Object");
+            final ILFunction.Expression right = op == IF_ACMPEQ || op == IF_ACMPNE ?
+                convert(pop(), object) : new ILFunction.Value(object, "null");
+            final ILFunction.Expression left = convert(pop(), object);
+            block.condition = new ILFunction.Binary(Type.BOOLEAN_TYPE, left,
+                op == IFNULL || op == IF_ACMPEQ ? "==" : "!=", right);
+        }
+        else {
+            final boolean pair = op >= IF_ICMPEQ;
+            final ILFunction.Expression right = pair ? convert(pop(), Type.INT_TYPE) : new ILFunction.Value(Type.INT_TYPE, "0");
+            final ILFunction.Expression left = convert(pop(), Type.INT_TYPE);
+            final String comparison = new String[] {"==", "!=", "<", ">=", ">", "<="}[op - (pair ? IF_ICMPEQ : IFEQ)];
+            block.condition = new ILFunction.Binary(Type.BOOLEAN_TYPE, left, comparison, right);
+        }
         block.taken = graph.blockTarget(jump);
         block.notTaken = block.index + 1;
         if (block.notTaken >= graph.starts.size()) throw unsupported("conditional fallthrough");
@@ -163,7 +205,9 @@ final class ILReader {
         final ILFunction.Expression value = pop();
         final int opcode = instruction.getOpcode() - (ISTORE - ILOAD);
         final Type type = opcode == ALOAD ? value.type() : opcodeType(opcode);
-        final ILFunction.Expression local = local(instruction.var, type);
+        final ILFunction.Expression previous = locals.get(instruction.var);
+        final ILFunction.Expression local = previous != null && previous.stackType() == StackType.I4 &&
+            StackType.of(type) == StackType.I4 ? previous : local(instruction.var, type);
         if ("this".equals(local.render())) throw unsupported("assignment to this");
         spillStack();
         block.statements.add(new ILFunction.Assignment(local, convert(value, local.type())));
@@ -198,28 +242,78 @@ final class ILReader {
         }
         final ILFunction.Expression variable = new ILFunction.Value(type, "v" + slot);
         locals.put(slot, variable);
+        function.locals.add(new ILFunction.Declaration(variable, initialValue(type)));
+        return variable;
+    }
+
+    private ILFunction.Expression initialValue(final Type type) {
         final String initial;
         switch (type.getSort()) {
-            case Type.INT: initial = "0"; break;
+            case Type.BOOLEAN: initial = "false"; break;
+            case Type.BYTE: case Type.CHAR: case Type.SHORT: case Type.INT: initial = "0"; break;
             case Type.LONG: initial = "0L"; break;
             case Type.FLOAT: initial = "0f"; break;
             case Type.DOUBLE: initial = "0d"; break;
             case Type.ARRAY: case Type.OBJECT: initial = "null"; break;
             default: throw unsupported("local type " + type);
         }
-        function.locals.add(new ILFunction.Declaration(variable, new ILFunction.Value(type, initial)));
-        return variable;
+        return new ILFunction.Value(type, initial);
     }
 
-    private void requireEmptyStack() {
-        if (!stack.isEmpty()) throw unsupported("nonempty stack at block boundary");
+    private void initializeEntryStacks(final java.util.List<java.util.List<Type>> entries) {
+        entryStacks = new java.util.ArrayList<>();
+        for (int b = 0; b < entries.size(); b++) {
+            final java.util.List<ILFunction.Expression> values = new java.util.ArrayList<>();
+            for (final Type type : entries.get(b)) {
+                final ILFunction.Expression variable = new ILFunction.Value(type, "s" + b + "_" + values.size());
+                function.locals.add(new ILFunction.Declaration(variable, initialValue(type)));
+                values.add(variable);
+            }
+            entryStacks.add(values);
+        }
+    }
+
+    private void transferStack() {
+        if (block.taken < 0) {
+            if (!stack.isEmpty()) throw unsupported("nonempty stack at return");
+            return;
+        }
+        // Snapshot all carried values before evaluating the branch or overwriting any
+        // destination slot (including loop backedges). Copies cannot affect user state.
+        if (!stack.isEmpty()) {
+            spillStack();
+            if (block.condition != null) block.condition = temporary(block.condition);
+        }
+        copyStack(block.taken);
+        if (block.notTaken >= 0 && block.notTaken != block.taken) copyStack(block.notTaken);
+        stack.clear();
+    }
+
+    private void copyStack(final int target) {
+        final java.util.List<ILFunction.Expression> destination = entryStacks.get(target);
+        if (destination.size() != stack.size()) throw unsupported("inconsistent stack heights");
+        final java.util.Iterator<ILFunction.Expression> values = stack.descendingIterator();
+        for (final ILFunction.Expression variable : destination) {
+            final ILFunction.Expression value = values.next();
+            if (value.stackType() != variable.stackType()) throw unsupported("inconsistent stack types");
+            // Only descriptor-compatible references or widening to Object are accepted
+            // here; a speculative cast on the non-taken edge must never throw.
+            if (variable.stackType() == StackType.OBJ && !variable.type().equals(value.type()) &&
+                !Type.getObjectType("java/lang/Object").equals(variable.type()) &&
+                !"null".equals(value.render()))
+                throw unsupported("reference stack join requires hierarchy resolution");
+            block.statements.add(new ILFunction.Assignment(variable, convert(value, variable.type())));
+        }
     }
 
     // Before statements with effects or local writes, evaluate older pending stack values
     // bottom-to-top. This preserves JVM evaluation order and snapshots mutable locals.
     private void spillStack() {
         final java.util.List<ILFunction.Expression> saved = new java.util.ArrayList<>();
-        while (!stack.isEmpty()) saved.add(temporary(stack.removeLast()));
+        while (!stack.isEmpty()) {
+            final ILFunction.Expression value = stack.removeLast();
+            saved.add("null".equals(value.render()) ? value : temporary(value));
+        }
         for (final ILFunction.Expression expression : saved) stack.push(expression);
     }
 
@@ -227,6 +321,131 @@ final class ILReader {
         final ILFunction.Expression variable = new ILFunction.Value(expression.type(), "t" + temporary++);
         block.statements.add(new ILFunction.Declaration(variable, expression));
         return variable;
+    }
+
+    /** Stack-manipulation opcodes name JVM slots rather than expression count.
+     * Spill first so duplicated expressions are evaluated exactly once in bytecode order.
+     */
+    private java.util.List<ILFunction.Expression> popSlots(int slots) {
+        final java.util.List<ILFunction.Expression> values = new java.util.ArrayList<>();
+        while (slots > 0) {
+            final ILFunction.Expression value = pop();
+            values.add(value);
+            slots -= value.type().getSize();
+        }
+        if (slots != 0) throw unsupported("invalid stack permutation category");
+        return values;
+    }
+
+    private void pushGroup(final java.util.List<ILFunction.Expression> values) {
+        for (int i = values.size() - 1; i >= 0; i--) stack.push(values.get(i));
+    }
+
+    private void duplicate(final int slots, final int below) {
+        spillStack();
+        final java.util.List<ILFunction.Expression> top = popSlots(slots), middle = popSlots(below);
+        pushGroup(top);
+        pushGroup(middle);
+        pushGroup(top);
+    }
+
+    private void swap() {
+        spillStack();
+        final java.util.List<ILFunction.Expression> top = popSlots(1), below = popSlots(1);
+        pushGroup(top);
+        pushGroup(below);
+    }
+
+    private void newPrimitiveArray(final int operand) {
+        final Type element;
+        switch (operand) {
+            case T_BOOLEAN: element = Type.BOOLEAN_TYPE; break;
+            case T_BYTE: element = Type.BYTE_TYPE; break;
+            case T_CHAR: element = Type.CHAR_TYPE; break;
+            case T_SHORT: element = Type.SHORT_TYPE; break;
+            case T_INT: element = Type.INT_TYPE; break;
+            case T_LONG: element = Type.LONG_TYPE; break;
+            case T_FLOAT: element = Type.FLOAT_TYPE; break;
+            case T_DOUBLE: element = Type.DOUBLE_TYPE; break;
+            default: throw unsupported("primitive array type");
+        }
+        newArray(element);
+    }
+
+    private void newArray(final Type element) {
+        final Type type = Type.getType("[" + element.getDescriptor());
+        allocateArray(type, 1);
+    }
+
+    private void multiArray(final MultiANewArrayInsnNode instruction) {
+        allocateArray(Type.getType(instruction.desc), instruction.dims);
+    }
+
+    private void allocateArray(final Type type, final int dimensions) {
+        if (dimensions < 1 || dimensions > type.getDimensions()) throw unsupported("array dimensions");
+        final ILFunction.Expression[] sizes = new ILFunction.Expression[dimensions];
+        for (int i = dimensions - 1; i >= 0; i--) sizes[i] = convert(pop(), Type.INT_TYPE);
+        final StringBuilder source = new StringBuilder("new ").append(JavaSourceEmitter.javaType(type.getElementType()));
+        for (final ILFunction.Expression size : sizes) source.append('[').append(size.render()).append(']');
+        for (int i = dimensions; i < type.getDimensions(); i++) source.append("[]");
+        stack.push(new ILFunction.Value(type, source.toString()));
+    }
+
+    private void arrayAccess(final int load, final boolean write) {
+        final ILFunction.Expression value = write ? pop() : null;
+        final ILFunction.Expression index = convert(pop(), Type.INT_TYPE);
+        ILFunction.Expression array = pop();
+        if (array.type().getSort() != Type.ARRAY) throw unsupported("array operand type");
+        Type element = Type.getType(array.type().getDescriptor().substring(1));
+        final boolean compatible;
+        switch (load) {
+            case IALOAD: compatible = Type.INT_TYPE.equals(element); break;
+            case LALOAD: compatible = Type.LONG_TYPE.equals(element); break;
+            case FALOAD: compatible = Type.FLOAT_TYPE.equals(element); break;
+            case DALOAD: compatible = Type.DOUBLE_TYPE.equals(element); break;
+            case BALOAD: compatible = Type.BYTE_TYPE.equals(element) || Type.BOOLEAN_TYPE.equals(element); break;
+            case CALOAD: compatible = Type.CHAR_TYPE.equals(element); break;
+            case SALOAD: compatible = Type.SHORT_TYPE.equals(element); break;
+            case AALOAD: compatible = StackType.of(element) == StackType.OBJ; break;
+            default: throw unsupported("array opcode");
+        }
+        if (!compatible) throw unsupported("array element type");
+        if (write && load == AALOAD) {
+            // aastore checks the runtime component type and throws ArrayStoreException;
+            // narrowing the RHS with a source-level cast would change that exception.
+            array = convert(array, Type.getType("[Ljava/lang/Object;"));
+            element = Type.getObjectType("java/lang/Object");
+        }
+        final ILFunction.Expression elementAccess = new ILFunction.Value(element,
+            "(" + array.render() + ")[" + index.render() + "]");
+        if (write) {
+            spillStack();
+            block.statements.add(new ILFunction.Assignment(elementAccess, convert(value, element)));
+        }
+        else stack.push(elementAccess);
+    }
+
+    private void compare(final int opcode) {
+        final Type type = opcode == LCMP ? Type.LONG_TYPE :
+            opcode == FCMPL || opcode == FCMPG ? Type.FLOAT_TYPE : Type.DOUBLE_TYPE;
+        final ILFunction.Expression right = convert(pop(), type), left = convert(pop(), type);
+        spillStack();
+        final ILFunction.Expression a = temporary(left), b = temporary(right);
+        // JVM fcmp/dcmp use different NaN directions, and treat signed zeros as equal.
+        // Float.compare/Double.compare would not have the same ordering.
+        final boolean greaterOnNaN = opcode == FCMPG || opcode == DCMPG;
+        final String x = a.render(), y = b.render();
+        final String expression = greaterOnNaN ?
+            "(" + x + " < " + y + " ? -1 : " + x + " == " + y + " ? 0 : 1)" :
+            "(" + x + " > " + y + " ? 1 : " + x + " == " + y + " ? 0 : -1)";
+        stack.push(new ILFunction.Value(Type.INT_TYPE, expression));
+    }
+
+    private void shift(final int opcode) {
+        final Type type = (opcode & 1) == 0 ? Type.INT_TYPE : Type.LONG_TYPE;
+        final ILFunction.Expression distance = convert(pop(), Type.INT_TYPE), value = convert(pop(), type);
+        final String operator = new String[] {"<<", ">>", ">>>"}[(opcode - ISHL) / 2];
+        stack.push(new ILFunction.Binary(type, value, operator, distance));
     }
 
     private void field(final FieldInsnNode instruction) {
@@ -268,26 +487,33 @@ final class ILReader {
 
     private ILFunction.Expression convert(final ILFunction.Expression expression, final Type type) {
         if (type.equals(expression.type())) return expression;
+        if (StackType.of(type) == StackType.I4 && expression.stackType() == StackType.I4) {
+            final String value = Type.BOOLEAN_TYPE.equals(expression.type()) ?
+                "(" + expression.render() + " ? 1 : 0)" : expression.render();
+            if (Type.BOOLEAN_TYPE.equals(type))
+                return new ILFunction.Value(type, "((" + value + " & 1) != 0)");
+            if (Type.INT_TYPE.equals(type))
+                return new ILFunction.Value(type, Type.BOOLEAN_TYPE.equals(expression.type()) ? value : "(int) (" + value + ")");
+            return new ILFunction.Value(type, "((" + JavaSourceEmitter.javaType(type) + ") " + value + ")");
+        }
         if (StackType.of(type) == StackType.OBJ && expression.stackType() == StackType.OBJ)
             return new ILFunction.Value(type, "((" + JavaSourceEmitter.javaType(type) + ") " + expression.render() + ")");
         throw unsupported("conversion " + expression.type() + " to " + type);
     }
 
     private void castNumeric(final Type from, final Type to) {
-        final ILFunction.Expression value = pop();
-        if (!from.equals(value.type())) throw unsupported("numeric conversion");
+        final ILFunction.Expression value = convert(pop(), from);
         stack.push(new ILFunction.Value(to, "((" + JavaSourceEmitter.javaType(to) + ") " + value.render() + ")"));
     }
 
     private void negate(final int kind) {
         final Type type = new Type[] {Type.INT_TYPE, Type.LONG_TYPE, Type.FLOAT_TYPE, Type.DOUBLE_TYPE}[kind];
-        final ILFunction.Expression value = pop();
-        if (!type.equals(value.type())) throw unsupported("negation type");
+        final ILFunction.Expression value = convert(pop(), type);
         stack.push(new ILFunction.Value(type, "(-(" + value.render() + "))"));
     }
 
     private int loadOpcode(final Type type) {
-        if (Type.INT_TYPE.equals(type)) return ILOAD;
+        if (StackType.of(type) == StackType.I4) return ILOAD;
         if (Type.LONG_TYPE.equals(type)) return LLOAD;
         if (Type.FLOAT_TYPE.equals(type)) return FLOAD;
         if (Type.DOUBLE_TYPE.equals(type)) return DLOAD;
@@ -302,8 +528,7 @@ final class ILReader {
 
     private void binary(final int kind, final String operator) {
         final Type type = new Type[] {Type.INT_TYPE, Type.LONG_TYPE, Type.FLOAT_TYPE, Type.DOUBLE_TYPE}[kind];
-        final ILFunction.Expression right = pop(), left = pop();
-        if (StackType.of(type) != left.stackType() || StackType.of(type) != right.stackType()) throw unsupported("operand types");
+        final ILFunction.Expression right = convert(pop(), type), left = convert(pop(), type);
         // Parenthesization preserves JVM evaluation order and numeric promotion.
         stack.push(new ILFunction.Binary(left, operator, right));
     }

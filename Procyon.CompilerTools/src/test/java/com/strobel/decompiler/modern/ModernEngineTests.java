@@ -115,6 +115,80 @@ public class ModernEngineTests {
         }
     }
 
+    @Test
+    public void stackJoinsPreserveEvaluationOrderAndCategoryTwoValues() throws Exception {
+        final File original = compile("public class Fixture { private static int calls; " +
+            "public static int tick() { return ++calls; } " +
+            "public static int joined(boolean b) { return tick() * 100 + (b ? tick() * 10 : tick() + 4); } " +
+            "public static long wide(boolean b, long n) { return n + (b ? 200L : -300L); } " +
+            "public static String reference(boolean b) { return b ? \"hello\" : null; } " +
+            "public static boolean check(Object a, Object b) { return a == b || a == null; } " +
+            "public static boolean less(double a, double b) { return a < b; } " +
+            "public static boolean greater(double a, double b) { return a > b; } " +
+            "public static boolean longLess(long a, long b) { return a < b; } }");
+        final File rebuilt = compile(decompile(original));
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (boolean flag : new boolean[] {true, false, false, true}) {
+                assertEquals(left.getMethod("joined", boolean.class).invoke(null, flag),
+                             right.getMethod("joined", boolean.class).invoke(null, flag));
+                assertEquals(left.getMethod("wide", boolean.class, long.class).invoke(null, flag, Long.MAX_VALUE),
+                             right.getMethod("wide", boolean.class, long.class).invoke(null, flag, Long.MAX_VALUE));
+                assertEquals(left.getMethod("reference", boolean.class).invoke(null, flag),
+                             right.getMethod("reference", boolean.class).invoke(null, flag));
+            }
+            for (double x : new double[] {Double.NaN, -0.0, 0.0, Double.NEGATIVE_INFINITY, 1.0})
+                for (String method : new String[] {"less", "greater"})
+                    assertEquals(left.getMethod(method, double.class, double.class).invoke(null, x, 0.0),
+                                 right.getMethod(method, double.class, double.class).invoke(null, x, 0.0));
+            assertEquals(left.getMethod("longLess", long.class, long.class).invoke(null, Long.MIN_VALUE, Long.MAX_VALUE),
+                         right.getMethod("longLess", long.class, long.class).invoke(null, Long.MIN_VALUE, Long.MAX_VALUE));
+            final Object same = new Object();
+            for (Object x : new Object[] { null, same, new Object() })
+                assertEquals(left.getMethod("check", Object.class, Object.class).invoke(null, x, same),
+                             right.getMethod("check", Object.class, Object.class).invoke(null, x, same));
+        }
+    }
+
+    @Test
+    public void arraysAndStackPermutationsRoundTrip() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "public static int arrays(int n) { int[] a = {1, 3, 5}; int old = a[1]++; a[2] += n; " +
+            "return old + a.length + a[1] + a[2]; } " +
+            "public static long wide(long n) { long[] a = {n}; return a[0]++ + a[0]; } " +
+            "public static int multi(int n) { int[][] a = new int[n][2]; a[0][1] = 17; return a[0][1] + a.length; } " +
+            "public static int narrow(byte n) { byte[] a = {n}; return ++a[0]; } " +
+            "public static boolean bits(boolean b) { boolean[] a = {b, !b}; return a[0] ^ a[1]; } " +
+            "public static Object cast(Object o) { return o instanceof String ? (String) o : null; } " +
+            "public static void covariance(Object[] a, Object x) { a[0] = x; } }");
+        final File rebuilt = compile(decompile(original));
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (int n : new int[] {1, 7, 127}) {
+                assertEquals(left.getMethod("arrays", int.class).invoke(null, n), right.getMethod("arrays", int.class).invoke(null, n));
+                assertEquals(left.getMethod("multi", int.class).invoke(null, n), right.getMethod("multi", int.class).invoke(null, n));
+                assertEquals(left.getMethod("narrow", byte.class).invoke(null, (byte) n),
+                             right.getMethod("narrow", byte.class).invoke(null, (byte) n));
+            }
+            assertEquals(left.getMethod("wide", long.class).invoke(null, Long.MAX_VALUE),
+                         right.getMethod("wide", long.class).invoke(null, Long.MAX_VALUE));
+            for (boolean flag : new boolean[] {false, true})
+                assertEquals(left.getMethod("bits", boolean.class).invoke(null, flag),
+                             right.getMethod("bits", boolean.class).invoke(null, flag));
+            for (Object o : new Object[] {null, "test", 42})
+                assertEquals(left.getMethod("cast", Object.class).invoke(null, o), right.getMethod("cast", Object.class).invoke(null, o));
+            for (Class<?> type : new Class<?>[] {left, right}) {
+                try {
+                    type.getMethod("covariance", Object[].class, Object.class).invoke(null, new String[1], 42);
+                    fail("Expected ArrayStoreException");
+                }
+                catch (java.lang.reflect.InvocationTargetException e) {
+                    assertTrue(e.getCause().toString(), e.getCause() instanceof ArrayStoreException);
+                }
+            }
+        }
+    }
+
     private static String captureMain(final Class<?> type) throws Exception {
         final java.io.PrintStream old = System.out;
         final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
