@@ -189,6 +189,37 @@ public class ModernEngineTests {
         }
     }
 
+    @Test
+    public void allocationConcatenationAndSwitchesRoundTrip() throws Exception {
+        final File original = compile("public class Fixture { private static int calls; private int n; " +
+            "public Fixture(int n) { this.n = n; } " +
+            "public static int tick() { return ++calls; } " +
+            "public String toString() { return \"n=\" + n + \":\" + tick(); } " +
+            "public static String make() { return new Fixture(tick()) + \"/\" + tick() + \"/\" + String.valueOf((Object)null); } " +
+            "public static int dense(int n) { int r = 0; switch(n) { " +
+            "case 0: r += 1; case 1: r += 2; break; case 2: case 3: r += 4; break; " +
+            "default: r += 8; case 5: r += 16; } return r; } " +
+            "public static int sparse(int n) { switch(n) { case -1000000: return 1; " +
+            "case 0: return 2; case 1000000: return 3; } return 4; } " +
+            "public static int character(char c) { switch(c) { case 'a': return 1; default: return 2; } } " +
+            "public static int selector() { switch(tick()) { case 1: return 10; default: return 20; } } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("switch ("));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (int n : new int[] {-1000000, -1, 0, 1, 2, 3, 4, 5, 6, 1000000})
+                for (String method : new String[] {"dense", "sparse"})
+                    assertEquals(method + " " + n, left.getMethod(method, int.class).invoke(null, n),
+                                 right.getMethod(method, int.class).invoke(null, n));
+            for (char c : new char[] {'a', 'b', 0})
+                assertEquals(left.getMethod("character", char.class).invoke(null, c),
+                             right.getMethod("character", char.class).invoke(null, c));
+            for (String method : new String[] {"selector", "make", "make", "selector"})
+                assertEquals(left.getMethod(method).invoke(null), right.getMethod(method).invoke(null));
+        }
+    }
+
     private static String captureMain(final Class<?> type) throws Exception {
         final java.io.PrintStream old = System.out;
         final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();

@@ -49,7 +49,8 @@ final class ILReader {
             for (int index = start; index < graph.end(i); index++)
                 importInstruction(graph, graph.code.get(index));
             final int last = graph.code.get(graph.end(i) - 1).getOpcode();
-            if (!(graph.code.get(graph.end(i) - 1) instanceof JumpInsnNode) && !BlockBuilder.terminal(last)) {
+            if (!(graph.code.get(graph.end(i) - 1) instanceof JumpInsnNode) && block.switchValue == null &&
+                !BlockBuilder.terminal(last)) {
                 if (i + 1 == graph.starts.size()) throw unsupported("fallthrough out of method");
                 block.taken = i + 1;
             }
@@ -107,6 +108,20 @@ final class ILReader {
             case IF_ICMPEQ: case IF_ICMPNE: case IF_ICMPLT: case IF_ICMPGE: case IF_ICMPGT: case IF_ICMPLE:
             case IF_ACMPEQ: case IF_ACMPNE: case IFNULL: case IFNONNULL:
                 conditional(graph, (JumpInsnNode) instruction); break;
+            case TABLESWITCH:
+                final TableSwitchInsnNode table = (TableSwitchInsnNode) instruction;
+                block.switchValue = convert(pop(), Type.INT_TYPE);
+                block.defaultTarget = graph.blockTarget(table.dflt);
+                for (int i = 0; i < table.labels.size(); i++)
+                    block.cases.put(table.min + i, graph.blockTarget(table.labels.get(i)));
+                break;
+            case LOOKUPSWITCH:
+                final LookupSwitchInsnNode lookup = (LookupSwitchInsnNode) instruction;
+                block.switchValue = convert(pop(), Type.INT_TYPE);
+                block.defaultTarget = graph.blockTarget(lookup.dflt);
+                for (int i = 0; i < lookup.labels.size(); i++)
+                    block.cases.put(lookup.keys.get(i), graph.blockTarget(lookup.labels.get(i)));
+                break;
             case GOTO:
                 block.taken = graph.blockTarget((JumpInsnNode) instruction); break;
             case IRETURN: case LRETURN: case FRETURN: case DRETURN: case ARETURN:
@@ -119,6 +134,9 @@ final class ILReader {
             case RETURN:
                 if (!Type.VOID_TYPE.equals(Type.getReturnType(method.desc))) throw unsupported("void return");
                 block.statements.add(new ILFunction.Return(null)); break;
+            case NEW:
+                stack.push(new ILFunction.Uninitialized(Type.getObjectType(((TypeInsnNode) instruction).desc)));
+                break;
             case NEWARRAY: newPrimitiveArray(((IntInsnNode) instruction).operand); break;
             case ANEWARRAY: newArray(Type.getObjectType(((TypeInsnNode) instruction).desc)); break;
             case MULTIANEWARRAY:
@@ -147,6 +165,10 @@ final class ILReader {
                 field((FieldInsnNode) instruction); break;
             case INVOKESTATIC: case INVOKEVIRTUAL: case INVOKEINTERFACE:
                 invoke((MethodInsnNode) instruction); break;
+            case INVOKESPECIAL:
+                construct((MethodInsnNode) instruction); break;
+            case INVOKEDYNAMIC:
+                stringConcat((InvokeDynamicInsnNode) instruction); break;
             case DUP: duplicate(1, 0); break;
             case DUP_X1: duplicate(1, 1); break;
             case DUP_X2: duplicate(1, 2); break;
@@ -206,8 +228,11 @@ final class ILReader {
         final int opcode = instruction.getOpcode() - (ISTORE - ILOAD);
         final Type type = opcode == ALOAD ? value.type() : opcodeType(opcode);
         final ILFunction.Expression previous = locals.get(instruction.var);
-        final ILFunction.Expression local = previous != null && previous.stackType() == StackType.I4 &&
-            StackType.of(type) == StackType.I4 ? previous : local(instruction.var, type);
+        final boolean compatible = previous != null && (
+            previous.stackType() == StackType.I4 && StackType.of(type) == StackType.I4 ||
+            previous.stackType() == StackType.OBJ && value.stackType() == StackType.OBJ &&
+                (Type.getObjectType("java/lang/Object").equals(previous.type()) || "null".equals(value.render())));
+        final ILFunction.Expression local = compatible ? previous : local(instruction.var, type);
         if ("this".equals(local.render())) throw unsupported("assignment to this");
         spillStack();
         block.statements.add(new ILFunction.Assignment(local, convert(value, local.type())));
@@ -274,6 +299,15 @@ final class ILReader {
     }
 
     private void transferStack() {
+        if (block.switchValue != null) {
+            if (!stack.isEmpty()) {
+                spillStack();
+                block.switchValue = temporary(block.switchValue);
+            }
+            for (final int target : block.successors(function.blocks.size())) copyStack(target);
+            stack.clear();
+            return;
+        }
         if (block.taken < 0) {
             if (!stack.isEmpty()) throw unsupported("nonempty stack at return");
             return;
@@ -342,6 +376,10 @@ final class ILReader {
     }
 
     private void duplicate(final int slots, final int below) {
+        if (slots == 1 && below == 0 && stack.peek() instanceof ILFunction.Uninitialized) {
+            stack.push(stack.peek());
+            return;
+        }
         spillStack();
         final java.util.List<ILFunction.Expression> top = popSlots(slots), middle = popSlots(below);
         pushGroup(top);
@@ -464,6 +502,93 @@ final class ILReader {
         else stack.push(field);
     }
 
+    private void construct(final MethodInsnNode instruction) {
+        if (!"<init>".equals(instruction.name)) {
+            throw unsupported("nonvirtual dispatch");
+        }
+        final Type[] parameters = Type.getArgumentTypes(instruction.desc);
+        final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
+        for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
+        final ILFunction.Expression instance = pop();
+        if (!(instance instanceof ILFunction.Uninitialized) ||
+            !Type.getObjectType(instruction.owner).equals(instance.type()))
+            throw unsupported("constructor receiver");
+        final ILFunction.Expression result = new ILFunction.NewObject(instance.type(), java.util.Arrays.asList(arguments));
+        if (stack.peek() == instance) {
+            stack.pop();
+            if (stack.contains(instance)) throw unsupported("multiple constructor aliases");
+            stack.push(result);
+        }
+        else {
+            if (stack.contains(instance)) throw unsupported("nonadjacent constructor alias");
+            spillStack();
+            block.statements.add(new ILFunction.ExpressionStatement(result));
+        }
+    }
+
+    private void stringConcat(final InvokeDynamicInsnNode instruction) {
+        final org.objectweb.asm.Handle bootstrap = instruction.bsm;
+        if (bootstrap.getTag() != H_INVOKESTATIC || !"java/lang/invoke/StringConcatFactory".equals(bootstrap.getOwner()) ||
+            !Type.getObjectType("java/lang/String").equals(Type.getReturnType(instruction.desc)))
+            throw unsupported("invokedynamic bootstrap " + bootstrap.getOwner());
+        final Type[] parameters = Type.getArgumentTypes(instruction.desc);
+        final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
+        for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
+        // JVM evaluates every argument before the bootstrap's string conversion. Snapshot
+        // them in source order so an object's toString cannot move before another argument.
+        spillStack();
+        for (int i = 0; i < arguments.length; i++) arguments[i] = temporary(arguments[i]);
+        final String recipe;
+        int constantIndex;
+        if ("makeConcat".equals(bootstrap.getName()) && instruction.bsmArgs.length == 0) {
+            final StringBuilder markers = new StringBuilder();
+            for (int i = 0; i < arguments.length; i++) markers.append((char) 1);
+            recipe = markers.toString();
+            constantIndex = 0;
+        }
+        else if ("makeConcatWithConstants".equals(bootstrap.getName()) && instruction.bsmArgs.length > 0 &&
+                 instruction.bsmArgs[0] instanceof String) {
+            recipe = (String) instruction.bsmArgs[0];
+            constantIndex = 1;
+        }
+        else throw unsupported("string concatenation bootstrap " + bootstrap.getName());
+
+        final StringBuilder out = new StringBuilder("(\"\"");
+        final StringBuilder literal = new StringBuilder();
+        int argumentIndex = 0;
+        for (int i = 0; i < recipe.length(); i++) {
+            final char c = recipe.charAt(i);
+            if (c != 1 && c != 2) {
+                literal.append(c);
+                continue;
+            }
+            appendConcatLiteral(out, literal);
+            if (c == 1) {
+                if (argumentIndex >= arguments.length) throw unsupported("invalid concat recipe");
+                final ILFunction.Expression argument = arguments[argumentIndex++];
+                out.append(" + (").append(argument.render()).append(')');
+            }
+            else {
+                if (constantIndex >= instruction.bsmArgs.length) throw unsupported("invalid concat constant");
+                final Object value = instruction.bsmArgs[constantIndex++];
+                if (!(value instanceof String || value instanceof Integer || value instanceof Long ||
+                    value instanceof Float || value instanceof Double)) throw unsupported("concat constant " + value);
+                literal.append(value.toString());
+            }
+        }
+        if (argumentIndex != arguments.length || constantIndex != instruction.bsmArgs.length)
+            throw unsupported("concat recipe arity");
+        appendConcatLiteral(out, literal);
+        stack.push(new ILFunction.Value(Type.getObjectType("java/lang/String"), out.append(')').toString()));
+    }
+
+    private static void appendConcatLiteral(final StringBuilder out, final StringBuilder literal) {
+        if (literal.length() != 0) {
+            out.append(" + ").append(quote(literal.toString()));
+            literal.setLength(0);
+        }
+    }
+
     private void invoke(final MethodInsnNode instruction) {
         JavaSourceEmitter.identifier(instruction.name);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
@@ -486,7 +611,9 @@ final class ILReader {
     }
 
     private ILFunction.Expression convert(final ILFunction.Expression expression, final Type type) {
-        if (type.equals(expression.type())) return expression;
+        if (expression instanceof ILFunction.Uninitialized) throw unsupported("uninitialized reference use");
+        if (type.equals(expression.type()) &&
+            !(StackType.of(type) == StackType.OBJ && "null".equals(expression.render()))) return expression;
         if (StackType.of(type) == StackType.I4 && expression.stackType() == StackType.I4) {
             final String value = Type.BOOLEAN_TYPE.equals(expression.type()) ?
                 "(" + expression.render() + " ? 1 : 0)" : expression.render();
@@ -534,6 +661,10 @@ final class ILReader {
     }
 
     private void constant(final Object value) {
+        stack.push(literal(value));
+    }
+
+    static ILFunction.Expression literal(final Object value) {
         final Type type;
         final String source;
         if (value instanceof Integer) { type = Type.INT_TYPE; source = value.toString(); }
@@ -556,8 +687,8 @@ final class ILReader {
             type = Type.getObjectType("java/lang/String");
             source = quote((String) value);
         }
-        else throw unsupported("constant " + value);
-        stack.push(new ILFunction.Value(type, source));
+        else throw new UnsupportedOperationException("Modern engine: unsupported constant " + value);
+        return new ILFunction.Value(type, source);
     }
 
     static String quote(final String text) {

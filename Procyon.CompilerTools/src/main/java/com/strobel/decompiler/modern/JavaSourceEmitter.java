@@ -22,7 +22,7 @@ final class JavaSourceEmitter {
     String emit(final MetadataFile metadata) {
         final ClassNode type = metadata.type;
         if (!"java/lang/Object".equals(type.superName) || !type.interfaces.isEmpty() ||
-            type.signature != null || !type.innerClasses.isEmpty() ||
+            type.signature != null || declaresNestedTypes(type) ||
             type.outerClass != null || type.nestHostClass != null ||
             !empty(type.nestMembers) || !empty(type.permittedSubclasses) ||
             !empty(type.recordComponents) || !empty(type.visibleAnnotations) ||
@@ -40,17 +40,31 @@ final class JavaSourceEmitter {
         modifiers(out, type.access & ~ACC_SUPER);
         out.append("class ").append(simpleName).append(" {\n");
         for (final FieldNode field : type.fields) {
-            if (field.signature != null || field.value != null || !empty(field.visibleAnnotations) ||
+            if (field.signature != null || !empty(field.visibleAnnotations) ||
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
                 !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
-                (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_VOLATILE | ACC_TRANSIENT)) != 0)
+                (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_FINAL | ACC_VOLATILE | ACC_TRANSIENT)) != 0 ||
+                ((field.access & ACC_FINAL) != 0 && (field.value == null || (field.access & ACC_STATIC) == 0)))
                 throw unsupported("field declaration", field.name);
             identifier(field.name);
             out.append("    ");
             modifiers(out, field.access);
             if ((field.access & ACC_VOLATILE) != 0) out.append("volatile ");
             if ((field.access & ACC_TRANSIENT) != 0) out.append("transient ");
-            out.append(javaType(Type.getType(field.desc))).append(' ').append(field.name).append(";\n");
+            final Type fieldType = Type.getType(field.desc);
+            out.append(javaType(fieldType)).append(' ').append(field.name);
+            if (field.value != null) {
+                if ((field.access & (ACC_STATIC | ACC_FINAL)) != (ACC_STATIC | ACC_FINAL))
+                    throw unsupported("constant field flags", field.name);
+                final ILFunction.Expression literal = ILReader.literal(field.value);
+                out.append(" = ");
+                if (Type.BOOLEAN_TYPE.equals(fieldType)) out.append(((Integer) field.value & 1) != 0);
+                else if (StackType.of(fieldType) == StackType.I4 && !Type.INT_TYPE.equals(fieldType))
+                    out.append('(').append(javaType(fieldType)).append(") ").append(literal.render());
+                else if (fieldType.equals(literal.type())) out.append(literal.render());
+                else throw unsupported("constant field type", field.name);
+            }
+            out.append(";\n");
         }
         boolean constructor = false;
         for (final MethodNode method : type.methods) {
@@ -85,6 +99,12 @@ final class JavaSourceEmitter {
         }
         if (!constructor) throw unsupported("missing constructor", type.name);
         return out.append("}\n").toString();
+    }
+
+    private static boolean declaresNestedTypes(final ClassNode type) {
+        for (final org.objectweb.asm.tree.InnerClassNode inner : type.innerClasses)
+            if (type.name.equals(inner.name) || type.name.equals(inner.outerName)) return true;
+        return false;
     }
 
     private static boolean empty(final java.util.Collection<?> values) {

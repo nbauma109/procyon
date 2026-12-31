@@ -21,7 +21,16 @@ final class BlockBuilder {
         for (int index = 0; index < code.size(); index++) {
             final AbstractInsnNode instruction = code.get(index);
             if (instruction instanceof JumpInsnNode) {
-                leaders.add(target((JumpInsnNode) instruction));
+                leaders.add(target(((JumpInsnNode) instruction).label));
+                if (index + 1 < code.size()) leaders.add(index + 1);
+            }
+            else if (instruction instanceof TableSwitchInsnNode || instruction instanceof LookupSwitchInsnNode) {
+                final LabelNode defaultLabel = instruction instanceof TableSwitchInsnNode ?
+                    ((TableSwitchInsnNode) instruction).dflt : ((LookupSwitchInsnNode) instruction).dflt;
+                final List<LabelNode> targets = instruction instanceof TableSwitchInsnNode ?
+                    ((TableSwitchInsnNode) instruction).labels : ((LookupSwitchInsnNode) instruction).labels;
+                leaders.add(target(defaultLabel));
+                for (final LabelNode label : targets) leaders.add(target(label));
                 if (index + 1 < code.size()) leaders.add(index + 1);
             }
             else if (terminal(instruction.getOpcode()) && index + 1 < code.size()) {
@@ -37,11 +46,15 @@ final class BlockBuilder {
     }
 
     int blockTarget(final JumpInsnNode jump) {
-        return blocks.get(target(jump));
+        return blockTarget(jump.label);
     }
 
-    private int target(final JumpInsnNode jump) {
-        final Integer index = labels.get(jump.label);
+    int blockTarget(final LabelNode label) {
+        return blocks.get(target(label));
+    }
+
+    private int target(final LabelNode label) {
+        final Integer index = labels.get(label);
         if (index == null || index >= code.size())
             throw new UnsupportedOperationException("Modern engine: invalid branch target");
         return index;

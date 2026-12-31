@@ -29,6 +29,34 @@ final class ILFunction {
         public String render() { return source; }
     }
 
+    /** JVM uninitialized reference: identity is the NEW instruction, not its type. */
+    static final class Uninitialized implements Expression {
+        private final Type type;
+        Uninitialized(final Type type) { this.type = type; }
+        public Type type() { return type; }
+        public String render() {
+            throw new UnsupportedOperationException("Modern engine: uninitialized object escaped constructor");
+        }
+    }
+
+    static final class NewObject implements Expression {
+        final Type type;
+        final List<Expression> arguments;
+        NewObject(final Type type, final List<Expression> arguments) {
+            this.type = type;
+            this.arguments = arguments;
+        }
+        public Type type() { return type; }
+        public String render() {
+            final StringBuilder out = new StringBuilder("new ").append(JavaSourceEmitter.javaType(type)).append('(');
+            for (int i = 0; i < arguments.size(); i++) {
+                if (i != 0) out.append(", ");
+                out.append(arguments.get(i).render());
+            }
+            return out.append(')').toString();
+        }
+    }
+
     static final class Binary implements Expression {
         private final Expression left, right;
         private final String operator;
@@ -158,6 +186,35 @@ final class ILFunction {
         }
     }
 
+    static final class Switch implements Statement {
+        static final class Section {
+            final List<Integer> keys = new ArrayList<>();
+            final List<Statement> body = new ArrayList<>();
+            boolean defaultLabel, breakAfter;
+        }
+
+        final Expression selector;
+        final List<Section> sections;
+
+        Switch(final Expression selector, final List<Section> sections) {
+            this.selector = selector;
+            this.sections = sections;
+        }
+
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("switch (").append(selector.render()).append(") {\n");
+            for (final Section section : sections) {
+                for (final int key : section.keys) out.append(indent).append("    case ").append(key).append(":\n");
+                if (section.defaultLabel) out.append(indent).append("    default:\n");
+                out.append(indent).append("    {\n");
+                emitAll(section.body, out, indent + "        ");
+                if (section.breakAfter) out.append(indent).append("        break;\n");
+                out.append(indent).append("    }\n");
+            }
+            out.append(indent).append("}\n");
+        }
+    }
+
     static final class Loop implements Statement {
         final Expression condition;
         final List<Statement> header, body;
@@ -189,12 +246,19 @@ final class ILFunction {
     static final class Block {
         final int index;
         final List<Statement> statements = new ArrayList<>();
-        Expression condition;
+        Expression condition, switchValue;
+        final java.util.Map<Integer, Integer> cases = new java.util.LinkedHashMap<>();
+        int defaultTarget = -1;
         int taken = -1, notTaken = -1;
 
         Block(final int index) { this.index = index; }
 
         int[] successors(final int exit) {
+            if (switchValue != null) {
+                final java.util.Set<Integer> targets = new java.util.LinkedHashSet<>(cases.values());
+                targets.add(defaultTarget);
+                return targets.stream().mapToInt(Integer::intValue).toArray();
+            }
             if (condition != null) return new int[] { taken, notTaken };
             return new int[] { taken < 0 ? exit : taken };
         }

@@ -69,7 +69,10 @@ final class ControlFlowStructurer {
                 continue;
             }
             result.addAll(block.statements);
-            if (block.condition == null) {
+            if (block.switchValue != null) {
+                node = emitSwitch(block, result, activeLoop);
+            }
+            else if (block.condition == null) {
                 // A return is a genuine terminal, even when the enclosing region stops elsewhere.
                 node = block.taken < 0 ? exit : block.taken;
                 if (node == exit && stop != exit) return result;
@@ -85,6 +88,51 @@ final class ControlFlowStructurer {
             }
         }
         return result;
+    }
+
+    /** Group switch labels by actual CFG target. Bytecode layout determines the
+     * only legal fall-through order; nonlocal or nonadjacent jumps remain unsupported.
+     */
+    private int emitSwitch(final ILFunction.Block block, final List<ILFunction.Statement> result,
+                           final int activeLoop) {
+        final int join = immediatePostdominator(block.index);
+        final SortedMap<Integer, ILFunction.Switch.Section> sections = new TreeMap<>();
+        for (final Map.Entry<Integer, Integer> entry : block.cases.entrySet())
+            sections.computeIfAbsent(entry.getValue(), key -> new ILFunction.Switch.Section()).keys.add(entry.getKey());
+        sections.computeIfAbsent(block.defaultTarget, key -> new ILFunction.Switch.Section()).defaultLabel = true;
+        final List<Integer> targets = new ArrayList<>(sections.keySet());
+        // A label which jumps directly to the join is an empty section.
+        if (targets.remove((Integer) join)) targets.add(join);
+        final List<ILFunction.Switch.Section> ordered = new ArrayList<>();
+        for (int i = 0; i < targets.size(); i++) {
+            final int start = targets.get(i);
+            final int next = i + 1 < targets.size() ? targets.get(i + 1) : -1;
+            final ILFunction.Switch.Section section = sections.get(start);
+            int node = start;
+            while (node != join && node != exit) {
+                if (node != start && sections.containsKey(node)) {
+                    if (node != next) throw unsupported("nonadjacent switch fall-through");
+                    break;
+                }
+                if (emitted.get(node) || loops.containsKey(node) ||
+                    (activeLoop >= 0 && !loops.get(activeLoop).get(node)))
+                    throw unsupported("nonlocal switch case");
+                final ILFunction.Block body = blocks.get(node);
+                if (body.condition != null || body.switchValue != null)
+                    throw unsupported("conditional or nested switch case");
+                emitted.set(node);
+                section.body.addAll(body.statements);
+                if (body.taken < 0) {
+                    node = exit;
+                    break;
+                }
+                node = body.taken;
+            }
+            if (node == join && join != exit) section.breakAfter = true;
+            ordered.add(section);
+        }
+        result.add(new ILFunction.Switch(block.switchValue, ordered));
+        return join;
     }
 
     /** Collapse short-circuit chains with a common successor, without duplicating
