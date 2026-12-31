@@ -845,30 +845,22 @@ final class LoopsAndConditions {
                         }
                     }
 
+                    final CaseBlock defaultBlock = new CaseBlock();
+                    defaultBlock.setEntryGoto(new Expression(AstCode.Goto, defaultLabel, Expression.MYSTERY_OFFSET));
+                    switchNode.getCaseBlocks().add(defaultBlock);
+
                     if (!defaultFollowsSwitch) {
-                        final CaseBlock defaultBlock = new CaseBlock();
-
-                        defaultBlock.setEntryGoto(new Expression(AstCode.Goto, defaultLabel, Expression.MYSTERY_OFFSET));
-
-                        switchNode.getCaseBlocks().add(defaultBlock);
-
                         final Set<ControlFlowNode> content = findDominatedNodes(scope, defaultTarget);
-
                         scope.removeAll(content);
                         defaultBlock.getBody().addAll(findConditions(content, defaultTarget));
-
-                        //
-                        // Add explicit break that should not be used by default, but which might be used
-                        // by goto removal.
-                        //
-
-                        final BasicBlock explicitBreak = new BasicBlock();
-
-                        explicitBreak.getBody().add(new Label("SwitchBreak_" + _nextLabelIndex++));
-                        explicitBreak.getBody().add(new Expression(AstCode.LoopOrSwitchBreak, null, Expression.MYSTERY_OFFSET));
-
-                        defaultBlock.getBody().add(explicitBreak);
                     }
+
+                    // Keep the explicit default jump even if the target is outside the switch.
+                    // Shared case bodies can lie between the switch and its default target.
+                    final BasicBlock explicitBreak = new BasicBlock();
+                    explicitBreak.getBody().add(new Label("SwitchBreak_" + _nextLabelIndex++));
+                    explicitBreak.getBody().add(new Expression(AstCode.LoopOrSwitchBreak, null, Expression.MYSTERY_OFFSET));
+                    defaultBlock.getBody().add(explicitBreak);
 
                     reorderCaseBlocks(switchNode);
                 }

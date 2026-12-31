@@ -195,10 +195,8 @@ public class SwitchTests extends DecompilerTest {
     @Test
     public void testSwitchFallThrough() {
         //
-        // The decompiler is expected to forgo the 'default' label in cases where all
-        // case blocks have edges connecting to the default block in a CFG.  This is
-        // normally the desired behavior, though in the rare cases of total fall-through,
-        // it results in slightly different code.
+        // Here the default target immediately follows the switch.  The explicit
+        // default jump and the last case's redundant break can both be removed.
         //
 
         verifyOutput(
@@ -215,7 +213,6 @@ public class SwitchTests extends DecompilerTest {
             "                System.out.print(\"0\");\n" +
             "            case -1:\n" +
             "                System.out.print(\"-1\");\n" +
-            "                break;\n" +
             "        }\n" +
             "        System.out.print(\"end of fall through\");\n" +
             "        System.out.println(\"after switch\");\n" +

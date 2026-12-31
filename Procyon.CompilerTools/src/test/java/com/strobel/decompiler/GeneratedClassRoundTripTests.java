@@ -8,6 +8,7 @@ import com.strobel.assembler.metadata.Buffer;
 import com.strobel.assembler.metadata.CompositeTypeLoader;
 import com.strobel.assembler.metadata.MetadataParser;
 import com.strobel.assembler.metadata.TypeReference;
+import org.junit.Assume;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -83,6 +84,37 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
         }
     }
 
+    /** A default jump must skip the shared bodies of the other cases. */
+    @Test
+    public void keepsDefaultJumpOfEclipseStringSwitch() throws Exception {
+        assertEcjRoundTrip("StringSwitchFallThrough", "12.2.34.34...", 8);
+    }
+
+    @Test
+    public void keepsThrowingDefaultOfEclipseStringSwitchExpression() throws Exception {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_14")));
+        assertEcjRoundTrip("SwitchExpressionDefault", "<ab><cc>:d", 14);
+    }
+
+    private void assertEcjRoundTrip(final String name, final String result, final int release) throws Exception {
+        final File original = temporaryFolder.newFolder();
+
+        try (final InputStream input = getClass().getResourceAsStream("/fixtures/ecj/" + name + ".class")) {
+            Files.copy(input, new File(original, name + ".class").toPath());
+        }
+
+        final String decompiled = decompile(name, Files.readAllBytes(new File(original, name + ".class").toPath()));
+        final File recompiled = compile(name, decompiled, release);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals(result, expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
     @Test
     public void recompilesAndExecutesMethodHandleConstants() throws Throwable {
         final String name = "HandleFixture";
@@ -114,13 +146,19 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
     }
 
     private File compile(final String name, final String source) throws IOException {
+        return compile(name, source, 8);
+    }
+
+    private File compile(final String name, final String source, final int release) throws IOException {
         final File directory = temporaryFolder.newFolder();
         final File file = new File(directory, name + ".java");
         Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         assertNotNull("A Java development kit is required.", compiler);
-        assertEquals(source, 0, compiler.run(null, null, null, "-g:none", "-source", "8",
-            "-target", "8", "-d", directory.getPath(), file.getPath()));
+        final String[] arguments = release == 8
+                                 ? new String[] { "-g:none", "-source", "8", "-target", "8", "-d", directory.getPath(), file.getPath() }
+                                 : new String[] { "-g:none", "--release", Integer.toString(release), "-d", directory.getPath(), file.getPath() };
+        assertEquals(source, 0, compiler.run(null, null, null, arguments));
         return directory;
     }
 
