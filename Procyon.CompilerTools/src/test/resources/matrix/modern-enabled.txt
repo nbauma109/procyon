@@ -5,3 +5,4 @@ StringConcatenation
 IntSwitches
 StringSwitches
 MethodReferences
+Lambdas

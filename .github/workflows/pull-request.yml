@@ -98,6 +98,8 @@ jobs:
           --tests '*GenericRecompilationTest.avoidsShadowingLambdaParameterWithHoistedLoopVariable'
           --tests '*GenericRecompilationTest.parameterizesTheLambdasOfRawVariablesAndReceivers'
           --tests '*GenericRecompilationTest.keepsAWhileLoopWhoseLastStatementUsesAVariableOfItsBody'
+          --tests '*LambdaIntersectionRoundTripTest.keepsTheMethodSelectedAmongVariableArguments'
+          --tests '*LambdaIntersectionRoundTripTest.keepsTheMethodSelectedWhereTheMarkerIsNamed'
       - name: Run enabled modern compiler matrix cases
         run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest

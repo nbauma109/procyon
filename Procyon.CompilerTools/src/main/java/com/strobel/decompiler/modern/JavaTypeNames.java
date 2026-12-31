@@ -22,6 +22,10 @@ final class JavaTypeNames {
     private final Map<String, ClassNode> classes = new HashMap<>();
     private final Map<HandleKey, String> helpers = new HashMap<>();
     private final Set<HandleKey> instanceBridges = new HashSet<>();
+    private final Set<HandleKey> staticizedInterfaceHelpers = new HashSet<>();
+    private final Set<MethodNode> interfaceReceiverHelpers = new HashSet<>();
+    private final Set<MethodNode> deserializationAdapters = new HashSet<>();
+    private final Set<HandleKey> deserializationKeys = new HashSet<>();
 
     private static final class HandleKey {
         final String owner, name, desc;
@@ -39,16 +43,31 @@ final class JavaTypeNames {
     // Only methods actually named by LambdaMetafactory are admitted as synthetic
     // helpers. Rename them to avoid colliding with javac's own lambda$ methods.
     void prepareLambdaHelpers() {
+        for (final ClassNode type : classes.values()) {
+            for (final MethodNode method : LambdaDeserialization.recognize(type)) {
+                deserializationAdapters.add(method);
+                deserializationKeys.add(new HandleKey(type.name, method.name, method.desc));
+            }
+        }
         final Set<HandleKey> referenced = new HashSet<>();
         final Set<String> used = new HashSet<>();
         for (final ClassNode type : classes.values()) {
             for (final MethodNode method : type.methods) {
                 used.add(method.name);
+                if (deserializationAdapters.contains(method)) continue;
                 for (final AbstractInsnNode instruction : method.instructions) {
+                    if (instruction instanceof MethodInsnNode) {
+                        final MethodInsnNode call = (MethodInsnNode) instruction;
+                        rejectDeserializationReference(call.owner, call.name, call.desc);
+                    }
+                    if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode)
+                        rejectDeserializationReference(((org.objectweb.asm.tree.LdcInsnNode) instruction).cst);
                     if (!(instruction instanceof InvokeDynamicInsnNode)) continue;
                     final InvokeDynamicInsnNode indy = (InvokeDynamicInsnNode) instruction;
-                    if (LambdaLowering.isMetafactory(indy) && indy.bsmArgs.length == 3 && indy.bsmArgs[1] instanceof Handle) {
-                        final Handle h = (Handle) indy.bsmArgs[1];
+                    rejectDeserializationReference(indy.bsm);
+                    for (final Object argument : indy.bsmArgs) rejectDeserializationReference(argument);
+                    if (LambdaLowering.isMetafactory(indy)) {
+                        final Handle h = LambdaLowering.implementation(indy);
                         referenced.add(new HandleKey(h.getOwner(), h.getName(), h.getDesc()));
                     }
                 }
@@ -68,7 +87,30 @@ final class JavaTypeNames {
                 // ECJ may implement super::method with a static synthetic shim
                 // taking the receiver as argument zero. Its exact ALOAD 0 /
                 // invokespecial / return body is also valid as an instance method.
-                if (superBridge(classes.get(owner), method)) {
+                final ClassNode declaration = classes.get(owner);
+                if ((declaration.access & ACC_INTERFACE) != 0 && declaration.version < V9 &&
+                    (method.access & ACC_PRIVATE) != 0) {
+                    if ((method.access & ~(ACC_PRIVATE | ACC_STATIC | ACC_SYNTHETIC | ACC_STRICT)) != 0 ||
+                        method.signature != null) throw unsupported("Java 8 private interface lambda helper", method.name);
+                    if ((method.access & ACC_STATIC) == 0) {
+                        final Type[] original = Type.getArgumentTypes(method.desc);
+                        final Type[] arguments = new Type[original.length + 1];
+                        arguments[0] = Type.getObjectType(owner);
+                        System.arraycopy(original, 0, arguments, 1, original.length);
+                        final String staticDesc = Type.getMethodDescriptor(Type.getReturnType(method.desc), arguments);
+                        for (final MethodNode other : declaration.methods)
+                            if (other != method && other.name.equals(method.name) && other.desc.equals(staticDesc))
+                                throw unsupported("interface helper descriptor collision", method.name);
+                        staticizedInterfaceHelpers.add(key);
+                        interfaceReceiverHelpers.add(method);
+                        method.desc = staticDesc;
+                        helpers.put(new HandleKey(owner, method.name, method.desc), name);
+                    }
+                    // Java 8 source has no private interface methods. Keep the
+                    // implementation non-virtual via a generated static method.
+                    method.access = (method.access & ~ACC_PRIVATE) | ACC_PUBLIC | ACC_STATIC;
+                }
+                else if (superBridge(declaration, method)) {
                     instanceBridges.add(key);
                     method.desc = Type.getMethodDescriptor(Type.getReturnType(method.desc));
                     method.access = (method.access & ~ACC_STATIC) | ACC_PRIVATE;
@@ -76,6 +118,32 @@ final class JavaTypeNames {
                 }
             }
         }
+    }
+
+    private void rejectDeserializationReference(final Object value) {
+        if (value instanceof Handle) {
+            final Handle h = (Handle) value;
+            rejectDeserializationReference(h.getOwner(), h.getName(), h.getDesc());
+        }
+        else if (value instanceof org.objectweb.asm.ConstantDynamic) {
+            final org.objectweb.asm.ConstantDynamic constant = (org.objectweb.asm.ConstantDynamic) value;
+            rejectDeserializationReference(constant.getBootstrapMethod());
+            for (int i = 0; i < constant.getBootstrapMethodArgumentCount(); i++)
+                rejectDeserializationReference(constant.getBootstrapMethodArgument(i));
+        }
+    }
+
+    private void rejectDeserializationReference(final String owner, final String name, final String desc) {
+        if (deserializationKeys.contains(new HandleKey(owner, name, desc)))
+            throw unsupported("explicit reference to lambda deserialization adapter", name);
+    }
+
+    boolean deserializationAdapter(final MethodNode method) { return deserializationAdapters.contains(method); }
+
+    boolean interfaceReceiverHelper(final MethodNode method) { return interfaceReceiverHelpers.contains(method); }
+
+    boolean staticizedInterfaceHelper(final String owner, final String name, final String desc) {
+        return staticizedInterfaceHelpers.contains(new HandleKey(owner, name, desc));
     }
 
     private static boolean superBridge(final ClassNode type, final MethodNode method) {

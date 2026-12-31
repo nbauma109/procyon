@@ -129,6 +129,7 @@ final class JavaSourceEmitter {
         }
         boolean constructor = false;
         for (final MethodNode method : type.methods) {
+            if (typeNames.deserializationAdapter(method)) continue;
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
@@ -205,6 +206,7 @@ final class JavaSourceEmitter {
                 continue;
             }
             out.append(" {\n");
+            if (typeNames.interfaceReceiverHelper(method)) out.append("        java.util.Objects.requireNonNull(p0);\n");
             ILFunction.emitAll(function.locals, out, "        ");
             final int size = function.body.size();
             final boolean implicitReturn = function.constructor && size > 0 &&

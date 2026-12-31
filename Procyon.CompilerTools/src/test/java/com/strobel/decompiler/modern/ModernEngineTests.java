@@ -81,15 +81,97 @@ public class ModernEngineTests {
     }
 
     @Test
-    public void alternateLambdaBootstrapStillFailsExplicitly() throws Exception {
+    public void serializableLambdaMarkersAndCapturesRoundTrip() throws Exception {
+        final File original = compile("import java.util.function.*; import java.io.Serializable; public class Fixture { " +
+            "public interface Marker {} " +
+            "public static IntSupplier capture(int n, long extra, String text) { " +
+            "return (IntSupplier & Marker & Serializable) () -> n + (int) extra + text.length(); } " +
+            "public static Function<String,Integer> reference() { return (Function<String,Integer> & Serializable) String::length; } " +
+            "public static Runnable marker() { return (Runnable & Marker) () -> {}; } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("java.io.Serializable"));
+        assertTrue(source, source.contains("Fixture.Marker"));
+        assertFalse(source, source.contains("$deserializeLambda$"));
+        final File rebuilt = compile(source);
+        for (final File classes : new File[]{original, rebuilt}) {
+            try (URLClassLoader classLoader = loader(classes)) {
+                final Class<?> fixture = classLoader.loadClass("Fixture");
+                final Class<?> marker = classLoader.loadClass("Fixture$Marker");
+                final Object captured = fixture.getMethod("capture", int.class, long.class, String.class)
+                    .invoke(null, 4, 7L, "abc");
+                assertTrue(marker.isInstance(captured));
+                assertTrue(captured instanceof java.io.Serializable);
+                final Object copy = serializationRoundTrip(captured, classLoader);
+                assertTrue(marker.isInstance(copy));
+                assertEquals(14, ((java.util.function.IntSupplier) copy).getAsInt());
+                final Object reference = fixture.getMethod("reference").invoke(null);
+                assertEquals(4, ((java.util.function.Function) serializationRoundTrip(reference, classLoader)).apply("abcd"));
+                final Object marked = fixture.getMethod("marker").invoke(null);
+                assertTrue(marker.isInstance(marked));
+                assertFalse(marked instanceof java.io.Serializable);
+            }
+        }
+    }
+
+    private static Object serializationRoundTrip(final Object value, final ClassLoader loader) throws Exception {
+        final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream output = new java.io.ObjectOutputStream(bytes)) {
+            output.writeObject(value);
+        }
+        try (java.io.ObjectInputStream input = new java.io.ObjectInputStream(
+            new java.io.ByteArrayInputStream(bytes.toByteArray())) {
+            @Override
+            protected Class<?> resolveClass(final java.io.ObjectStreamClass descriptor)
+                throws java.io.IOException, ClassNotFoundException {
+                try { return Class.forName(descriptor.getName(), false, loader); }
+                catch (ClassNotFoundException e) { return super.resolveClass(descriptor); }
+            }
+        }) {
+            return input.readObject();
+        }
+    }
+
+    @Test
+    public void modifiedDeserializationAdapterIsNotSilentlyRemoved() throws Exception {
         final File original = compile("public class Fixture { static Object run() { " +
             "return (Runnable & java.io.Serializable) () -> {}; } }");
+        final java.nio.file.Path classFile = new File(original, "Fixture.class").toPath();
+        final org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(java.nio.file.Files.readAllBytes(classFile)).accept(node, 0);
+        final org.objectweb.asm.tree.MethodNode adapter = node.methods.stream()
+            .filter(m -> "$deserializeLambda$".equals(m.name)).findFirst().get();
+        adapter.instructions.insert(new org.objectweb.asm.tree.MethodInsnNode(
+            INVOKESTATIC, "java/lang/System", "gc", "()V", false));
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        java.nio.file.Files.write(classFile, writer.toByteArray());
         try {
             decompile(original);
-            fail("Serializable/intersection bootstraps are not yet supported");
+            fail("An arbitrary synthetic method must not be discarded");
         }
         catch (UnsupportedOperationException expected) {
-            assertTrue(expected.getMessage(), expected.getMessage().contains("LambdaMetafactory"));
+            assertTrue(expected.getMessage(), expected.getMessage().contains("deserialization adapter"));
+        }
+    }
+
+    @Test
+    public void alternateLambdaBridgeSignaturesStillFailExplicitly() {
+        final org.objectweb.asm.Handle bootstrap = new org.objectweb.asm.Handle(H_INVOKESTATIC,
+            "java/lang/invoke/LambdaMetafactory", "altMetafactory",
+            "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;", false);
+        final org.objectweb.asm.Handle helper = new org.objectweb.asm.Handle(
+            H_INVOKESTATIC, "Fixture", "body", "(Ljava/lang/String;)Ljava/lang/String;", false);
+        final org.objectweb.asm.tree.InvokeDynamicInsnNode indy = new org.objectweb.asm.tree.InvokeDynamicInsnNode(
+            "apply", "()Ljava/util/function/Function;", bootstrap,
+            org.objectweb.asm.Type.getMethodType("(Ljava/lang/Object;)Ljava/lang/Object;"), helper,
+            org.objectweb.asm.Type.getMethodType("(Ljava/lang/String;)Ljava/lang/String;"), 4, 1,
+            org.objectweb.asm.Type.getMethodType("(Ljava/lang/String;)Ljava/lang/String;"));
+        try {
+            LambdaLowering.implementation(indy);
+            fail("Additional bridge signatures are not yet reconstructed");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("bridge signatures"));
         }
     }
 

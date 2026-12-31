@@ -645,7 +645,7 @@ final class ILReader {
 
     private void lambda(final InvokeDynamicInsnNode instruction) {
         final LambdaLowering lowering = new LambdaLowering(names, owner);
-        final org.objectweb.asm.Handle handle = lowering.implementation(instruction);
+        final org.objectweb.asm.Handle handle = LambdaLowering.implementation(instruction);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] captures = new ILFunction.Expression[parameters.length];
         for (int i = parameters.length - 1; i >= 0; i--) captures[i] = convert(pop(), parameters[i]);
@@ -734,7 +734,15 @@ final class ILReader {
         for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
         final String target;
         final boolean bridge = names.instanceBridge(instruction.owner, instruction.name, instruction.desc);
-        if (bridge) target = "(" + arguments[0].render() + ")";
+        final boolean staticized = names.staticizedInterfaceHelper(instruction.owner, instruction.name, instruction.desc);
+        final java.util.List<ILFunction.Expression> callArguments = new java.util.ArrayList<>(
+            java.util.Arrays.asList(bridge ? java.util.Arrays.copyOfRange(arguments, 1, arguments.length) : arguments));
+        if (staticized) {
+            if (instruction.getOpcode() == INVOKESTATIC) throw unsupported("static invocation of interface receiver helper");
+            callArguments.add(0, convert(pop(), Type.getObjectType(instruction.owner)));
+            target = names.javaType(Type.getObjectType(instruction.owner));
+        }
+        else if (bridge) target = "(" + arguments[0].render() + ")";
         else if (instruction.getOpcode() == INVOKESTATIC) target = names.javaType(Type.getObjectType(instruction.owner));
         else if (instruction.getOpcode() == INVOKESPECIAL) {
             if (owner.equals(instruction.owner) && names.privateMethod(owner, instruction.name, instruction.desc))
@@ -745,7 +753,7 @@ final class ILReader {
         }
         else target = receiver(instruction.owner);
         final ILFunction.Call call = new ILFunction.Call(Type.getReturnType(instruction.desc), target, methodName,
-                                                         java.util.Arrays.asList(bridge ? java.util.Arrays.copyOfRange(arguments, 1, arguments.length) : arguments));
+                                                         callArguments);
         if (Type.VOID_TYPE.equals(call.type())) {
             spillStack();
             block.statements.add(new ILFunction.ExpressionStatement(call));
