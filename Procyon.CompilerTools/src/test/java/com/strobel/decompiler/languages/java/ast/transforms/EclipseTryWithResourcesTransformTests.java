@@ -133,9 +133,16 @@ public class EclipseTryWithResourcesTransformTests {
         return code.split(java.util.regex.Pattern.quote(part), -1).length - 1;
     }
 
+    /** {@code try (variable)} needs a target which the tests' default, the running JVM, may not be. */
+    private static DecompilerContext java9() {
+        final DecompilerContext context = new DecompilerContext();
+        context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK9);
+        return context;
+    }
+
     @Test
     public void rebuildsATryOnAnExistingVariable() {
-        final String code = transform(method(list(tryFinally(block(call("a", "read")), close("a")))));
+        final String code = transform(method(list(tryFinally(block(call("a", "read")), close("a")))), java9());
 
         assertEquals(code, " { try (a) { a.read(); } } ", code);
     }
@@ -148,7 +155,7 @@ public class EclipseTryWithResourcesTransformTests {
             bookkeeping()
         );
 
-        final String code = transform(block(outer));
+        final String code = transform(block(outer), java9());
 
         assertEquals(code, " { try (a) { a.read(); } } ", code);
     }
@@ -157,7 +164,7 @@ public class EclipseTryWithResourcesTransformTests {
     public void rebuildsATryOnSeveralExistingVariables() {
         final String code = transform(method(list(
             tryFinally(block(tryFinally(block(call("b", "read")), close("b")), close("a")), bookkeeping(), close("a"))
-        )));
+        )), java9());
 
         assertEquals(code, -1, code.indexOf("finally"));
         assertNotEquals(code, -1, code.indexOf("try (b)"));
