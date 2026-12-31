@@ -954,6 +954,7 @@ public final class JavaNameResolver {
                 return Collections.emptySet();
             }
 
+            // The statement declares the class only: what it inherits is not in scope around it, nor in its header.
             if (StringUtilities.equals(typeDeclaration.getName(), name)) {
                 final TypeDefinition type = typeDeclaration.getUserData(Keys.TYPE_DEFINITION);
 
@@ -962,12 +963,7 @@ public final class JavaNameResolver {
                 }
             }
 
-            return searchUpScope(
-                name,
-                typeDeclaration.getUserData(Keys.TYPE_DEFINITION),
-                new LinkedHashSet<>(),
-                true
-            );
+            return Collections.emptySet();
         }
 
         @Override

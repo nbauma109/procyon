@@ -85,6 +85,7 @@ public final class TransformationPipeline {
             new RenameShadowedCatchVariablesTransform(context),
             new AddReferenceQualifiersTransform(context),
             new RemoveHiddenMembersTransform(context),
+            new RenameHiddenCapturesTransform(context), // (after the synthetic methods of lambdas are gone)
             new RewriteForLegacyTargetTransform(context), // (before imports are collapsed)
             new CollapseImportsTransform(context),
             new RewriteInitForLineStretchTransform(),

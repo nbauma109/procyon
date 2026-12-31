@@ -30,7 +30,7 @@ import static com.strobel.core.CollectionUtilities.any;
 import static com.strobel.core.CollectionUtilities.firstOrDefault;
 
 /** Resolves the abstract declarations that define a functional interface's descriptor. */
-final class FunctionalInterfaceDescriptors {
+public final class FunctionalInterfaceDescriptors {
     private FunctionalInterfaceDescriptors() {
     }
 
@@ -40,6 +40,11 @@ final class FunctionalInterfaceDescriptors {
         return "equals(Ljava/lang/Object;)Z".equals(signature) ||
                "hashCode()I".equals(signature) ||
                "toString()Ljava/lang/String;".equals(signature);
+    }
+
+    /** Tells whether a lambda or a method reference can be written where the given type is expected. */
+    public static boolean isFunctional(final TypeDefinition type) {
+        return type != null && type.isInterface() && descriptorOf(type) != null;
     }
 
     /** Returns the abstract method of a functional interface, which it may inherit. */
