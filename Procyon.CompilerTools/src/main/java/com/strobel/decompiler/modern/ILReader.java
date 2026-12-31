@@ -23,10 +23,18 @@ final class ILReader {
     private final JavaTypeNames names;
     private final ILFunction function = new ILFunction();
     private int temporary;
+    private final java.util.List<String> parameterNames;
+    private final Map<String, ILFunction.Expression> directParameters = new HashMap<>();
     private java.util.List<java.util.List<ILFunction.Expression>> entryStacks;
     private ILFunction.Block block;
 
     ILReader(final String owner, final String superName, final MethodNode method, final JavaTypeNames names) {
+        this(owner, superName, method, names, java.util.Collections.emptyList());
+    }
+
+    ILReader(final String owner, final String superName, final MethodNode method, final JavaTypeNames names,
+             final java.util.List<String> parameterNames) {
+        this.parameterNames = parameterNames;
         this.owner = owner;
         this.superName = superName;
         this.names = names;
@@ -35,11 +43,14 @@ final class ILReader {
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
         for (final Type type : Type.getArgumentTypes(method.desc)) {
-            final ILFunction.Expression parameter = new ILFunction.Value(type, "p" + argument++);
+            final String parameterName = parameterNames.isEmpty() ? "p" + argument : parameterNames.get(argument);
+            argument++;
+            final ILFunction.Expression parameter = new ILFunction.Value(type, parameterName);
+            directParameters.put(localKey(slot, StackType.of(type)), parameter);
             final Type carrier = carrierType(type);
             if (carrier.equals(type)) locals.put(localKey(slot, StackType.of(type)), parameter);
             else {
-                final ILFunction.Expression variable = new ILFunction.Value(carrier, localKey(slot, StackType.of(type)));
+                final ILFunction.Expression variable = new ILFunction.Value(carrier, freshName(localKey(slot, StackType.of(type))));
                 locals.put(localKey(slot, StackType.of(type)), variable);
                 function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, convert(parameter, carrier)));
             }
@@ -51,22 +62,20 @@ final class ILReader {
         final BlockBuilder graph = new BlockBuilder(method);
         if (graph.starts.isEmpty()) throw unsupported("empty method");
         function.constructor = "<init>".equals(method.name);
-        if (function.constructor) {
-            if (!method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
-            verifyConstructor(graph);
-        }
+        if (function.constructor && !method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
         if (method.tryCatchBlocks.size() > 1 ||
             (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null))
             throw unsupported("overlapping or finally exception handlers");
         frames = StackFrames.analyze(owner, method);
+        final int firstInstruction = function.constructor ? importConstructorPrefix(graph) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
             function.blocks.add(block);
             for (final ILFunction.Expression value : entryStacks.get(i)) stack.push(value);
-            final int start = function.constructor && i == 0 ? 2 : graph.starts.get(i);
+            final int start = i == 0 ? firstInstruction : graph.starts.get(i);
             for (int index = start; index < graph.end(i); index++) {
-                final int lastInitializer = tryImportIntArrayInitializer(graph, index, graph.end(i));
+                final int lastInitializer = tryImportArrayInitializer(graph, index, graph.end(i));
                 if (lastInitializer > index) index = lastInitializer;
                 else importInstruction(graph, graph.code.get(index));
             }
@@ -237,13 +246,68 @@ final class ILReader {
         }
     }
 
-    private void verifyConstructor(final BlockBuilder graph) {
-        if (graph.end(0) < 3 || graph.code.get(0).getOpcode() != ALOAD ||
-            ((VarInsnNode) graph.code.get(0)).var != 0 || graph.code.get(1).getOpcode() != INVOKESPECIAL)
+    /**
+     * The initial invokespecial must be a Java constructor invocation, before
+     * any hoisted locals. Import only a straight-line expression prefix using
+     * the original parameters, not their post-initialization mutable carriers.
+     */
+    private int importConstructorPrefix(final BlockBuilder graph) {
+        if (graph.end(0) < 3 || !(graph.code.get(0) instanceof VarInsnNode) ||
+            graph.code.get(0).getOpcode() != ALOAD || ((VarInsnNode) graph.code.get(0)).var != 0)
             throw unsupported("constructor delegation");
-        final MethodInsnNode call = (MethodInsnNode) graph.code.get(1);
-        if (!superName.equals(call.owner) || !"<init>".equals(call.name) || !"()V".equals(call.desc))
-            throw unsupported("constructor delegation");
+        final Map<String, ILFunction.Expression> saved = new HashMap<>(locals);
+        locals.putAll(directParameters);
+        final int localCount = function.locals.size();
+        block = new ILFunction.Block(0);
+        // Keep the receiver separate: no subsequent instruction may access the
+        // uninitialized this. Accepted arguments are ordinary parameter expressions.
+        for (int i = 1; i < graph.end(0); i++) {
+            final AbstractInsnNode instruction = graph.code.get(i);
+            final int op = instruction.getOpcode();
+            if (op == INVOKESPECIAL && instruction instanceof MethodInsnNode) {
+                final MethodInsnNode call = (MethodInsnNode) instruction;
+                if (!"<init>".equals(call.name) || call.itf ||
+                    !(owner.equals(call.owner) || superName.equals(call.owner)))
+                    throw unsupported("constructor delegation");
+                final Type[] parameters = Type.getArgumentTypes(call.desc);
+                if (stack.size() != parameters.length || i + 1 >= graph.end(0))
+                    throw unsupported("constructor argument stack");
+                final java.util.List<ILFunction.Expression> args = new java.util.ArrayList<>();
+                for (int j = parameters.length - 1; j >= 0; j--) args.add(0, convert(pop(), parameters[j]));
+                final boolean self = owner.equals(call.owner);
+                if (self && method.desc.equals(call.desc)) throw unsupported("recursive constructor delegation");
+                if (self || parameters.length != 0) {
+                    final StringBuilder invocation = new StringBuilder(self ? "this(" : "super(");
+                    for (int j = 0; j < args.size(); j++) {
+                        if (j != 0) invocation.append(", ");
+                        invocation.append(args.get(j).render());
+                    }
+                    function.constructorInvocation = invocation.append(");").toString();
+                }
+                locals.clear();
+                locals.putAll(saved);
+                return i + 1;
+            }
+            // No statements, permutations, or control flow in the prefix.
+            // In particular, never move evaluation across the super/this call.
+            if (!((op >= ILOAD && op <= ALOAD) || (op >= ACONST_NULL && op <= LDC) ||
+                  (op >= IADD && op <= LXOR) || (op >= I2L && op <= I2S) ||
+                  op == CHECKCAST || op == GETSTATIC || op == INVOKESTATIC ||
+                  op == INVOKEVIRTUAL || op == INVOKEINTERFACE))
+                throw unsupported("constructor argument opcode " + op);
+            if (instruction instanceof VarInsnNode && ((VarInsnNode) instruction).var == 0)
+                throw unsupported("uninitialized this in constructor arguments");
+            importInstruction(graph, instruction);
+            if (!block.statements.isEmpty() || function.locals.size() != localCount)
+                throw unsupported("constructor argument statements");
+        }
+        throw unsupported("constructor delegation");
+    }
+
+    private String freshName(final String base) {
+        String name = base;
+        while (parameterNames.contains(name) || ("<clinit>".equals(method.name) && names.blankStaticFinal(owner, name))) name += "$";
+        return name;
     }
 
     private void conditional(final BlockBuilder graph, final JumpInsnNode jump) {
@@ -320,7 +384,7 @@ final class ILReader {
         final ILFunction.Expression existing = locals.get(key);
         if (existing != null) return existing;
         final Type carrier = carrierType(type);
-        final ILFunction.Expression variable = new ILFunction.Value(carrier, key);
+        final ILFunction.Expression variable = new ILFunction.Value(carrier, freshName(key));
         locals.put(key, variable);
         function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, initialValue(carrier)));
         return variable;
@@ -345,7 +409,7 @@ final class ILReader {
         for (int b = 0; b < entries.size(); b++) {
             final java.util.List<ILFunction.Expression> values = new java.util.ArrayList<>();
             for (final Type type : entries.get(b)) {
-                final ILFunction.Expression variable = new ILFunction.Value(type, "s" + b + "_" + values.size());
+                final ILFunction.Expression variable = new ILFunction.Value(type, freshName("s" + b + "_" + values.size()));
                 function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, initialValue(type)));
                 values.add(variable);
             }
@@ -424,7 +488,7 @@ final class ILReader {
     }
 
     private ILFunction.Expression temporary(final ILFunction.Expression expression) {
-        final ILFunction.Expression variable = new ILFunction.Value(expression.type(), "t" + temporary++);
+        final ILFunction.Expression variable = new ILFunction.Value(expression.type(), freshName("t" + temporary++));
         block.statements.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, expression));
         return variable;
     }
@@ -467,38 +531,48 @@ final class ILReader {
     }
 
     /**
-     * Recover literal int-array initialization as one expression. This keeps
-     * an array used as a constructor argument inside the allocation expression
-     * instead of spilling its stores across an uninitialized NEW token.
+     * Recover literal array initialization as one expression. This keeps
+     * an array used as a constructor argument inside the allocation expression.
      * Only increasing, in-bounds constant stores to the fresh array are folded.
+     * Reference constants are limited to known assignment-compatible types.
      */
-    private int tryImportIntArrayInitializer(final BlockBuilder graph, final int index, final int end) {
+    private int tryImportArrayInitializer(final BlockBuilder graph, final int index, final int end) {
         final AbstractInsnNode instruction = graph.code.get(index);
-        if (instruction.getOpcode() != NEWARRAY || ((IntInsnNode) instruction).operand != T_INT ||
-            index == 0 || stack.isEmpty()) return index;
+        final boolean ints = instruction.getOpcode() == NEWARRAY && ((IntInsnNode) instruction).operand == T_INT;
+        final boolean strings = instruction.getOpcode() == ANEWARRAY &&
+            ("java/lang/String".equals(((TypeInsnNode) instruction).desc) ||
+             "java/lang/Object".equals(((TypeInsnNode) instruction).desc));
+        if ((!ints && !strings) || index == 0 || stack.isEmpty()) return index;
         final Integer length = intConstant(graph.code.get(index - 1));
         if (length == null || length <= 0 || length > 1024 ||
             !Integer.toString(length).equals(stack.peek().render())) return index;
 
-        final int[] values = new int[length];
+        final String[] values = new String[length];
+        java.util.Arrays.fill(values, ints ? "0" : "null");
         int cursor = index + 1, previous = -1;
         while (cursor + 3 < end && graph.code.get(cursor).getOpcode() == DUP &&
-               graph.code.get(cursor + 3).getOpcode() == IASTORE) {
+               graph.code.get(cursor + 3).getOpcode() == (ints ? IASTORE : AASTORE)) {
             final Integer offset = intConstant(graph.code.get(cursor + 1));
-            final Integer value = intConstant(graph.code.get(cursor + 2));
-            if (offset == null || offset <= previous || offset >= length || value == null) break;
-            values[offset] = value;
+            if (offset == null || offset <= previous || offset >= length) break;
+            final AbstractInsnNode value = graph.code.get(cursor + 2);
+            if (ints) {
+                final Integer constant = intConstant(value);
+                if (constant == null) break;
+                values[offset] = constant.toString();
+            }
+            else if (value.getOpcode() == ACONST_NULL) values[offset] = "null";
+            else if (value instanceof LdcInsnNode && ((LdcInsnNode) value).cst instanceof String)
+                values[offset] = quote((String) ((LdcInsnNode) value).cst);
+            else break;
             previous = offset;
             cursor += 4;
         }
         if (cursor == index + 1) return index;
         pop();
-        final StringBuilder out = new StringBuilder("new int[] {");
-        for (int i = 0; i < values.length; i++) {
-            if (i != 0) out.append(", ");
-            out.append(values[i]);
-        }
-        stack.push(new ILFunction.Value(Type.getType("[I"), out.append('}').toString()));
+        final Type arrayType = ints ? Type.getType("[I") :
+            Type.getType("[L" + ((TypeInsnNode) instruction).desc + ";");
+        stack.push(new ILFunction.Value(arrayType,
+            "new " + names.javaType(arrayType) + " {" + String.join(", ", values) + "}"));
         return cursor - 1;
     }
 
@@ -611,12 +685,20 @@ final class ILReader {
         final ILFunction.Expression value = write ? convert(pop(), type) : null;
         final String target = opcode == GETSTATIC || opcode == PUTSTATIC ?
             names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
-        final ILFunction.Field field = new ILFunction.Field(type, target, instruction.name);
+        final ILFunction.Expression field = opcode == PUTSTATIC && owner.equals(instruction.owner) &&
+            "<clinit>".equals(method.name) && names.blankStaticFinal(owner, instruction.name) ?
+            new ILFunction.Value(type, instruction.name) : new ILFunction.Field(type, target, instruction.name);
         if (write) {
             spillStack();
             block.statements.add(new ILFunction.Assignment(field, value));
         }
+        else if (names.genericField(instruction.owner, instruction.name, instruction.desc))
+            stack.push(erasedView(field, type));
         else stack.push(field);
+    }
+
+    private ILFunction.Expression erasedView(final ILFunction.Expression expression, final Type descriptor) {
+        return new ILFunction.Value(descriptor, "((" + names.javaType(descriptor) + ") " + expression.render() + ")");
     }
 
     private void construct(final MethodInsnNode instruction) {
@@ -625,7 +707,11 @@ final class ILReader {
         }
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
-        for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
+        for (int i = parameters.length - 1; i >= 0; i--) {
+            arguments[i] = convert(pop(), parameters[i]);
+            if (names.genericRecordArgument(instruction.owner, instruction.desc, i))
+                arguments[i] = erasedView(arguments[i], parameters[i]);
+        }
         final ILFunction.Expression instance = pop();
         if (!(instance instanceof ILFunction.Uninitialized) ||
             !Type.getObjectType(instruction.owner).equals(instance.type()))

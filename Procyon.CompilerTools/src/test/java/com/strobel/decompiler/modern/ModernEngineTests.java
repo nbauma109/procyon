@@ -210,6 +210,31 @@ public class ModernEngineTests {
     }
 
     @Test
+    public void delegatedConstructorsAndBlankStaticFinalsPreserveEvaluationOrder() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "static int effects; static final Child t0; static { t0 = new Child(2); } " +
+            "static String mark(String value) { effects = effects * 10 + 1; return value; } " +
+            "static int markInt(int n) { effects = effects * 10 + 2; return n; } " +
+            "static class Parent { int n; String value; Parent(String value, int n) { " +
+            "this.value = value; this.n = n; effects = effects * 10 + 3; } } " +
+            "static class Child extends Parent { Child(int n) { this(n, \"x\"); } " +
+            "Child(int n, String value) { super(mark(value), markInt(n + 1)); effects = effects * 10 + 4; } } " +
+            "static class Words { String[] words; Words(String... words) { this.words = words; } } " +
+            "public static String run() { int before = effects; effects = 0; " +
+            "Child child = new Child(6); Words words = new Words(\"a\", null, \"b\"); " +
+            "return before + \":\" + effects + \":\" + t0.n + \":\" + child.n + child.value + java.util.Arrays.toString(words.words); } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("this(p0,"));
+        assertTrue(source, source.contains("super("));
+        assertTrue(source, source.contains("static final Fixture.Child t0;"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals(a.loadClass("Fixture").getMethod("run").invoke(null),
+                         b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
     public void capturedMemberTypesStillFailExplicitly() throws Exception {
         final File original = compile("public class Fixture { int n; class Member { int get() { return n; } } }");
         try {

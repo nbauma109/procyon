@@ -33,12 +33,17 @@ public class RecordLoweringTests {
     }
 
     @Test
-    public void rejectsModifiedCanonicalConstructor() {
+    public void retainsModifiedCanonicalConstructor() {
         final ClassNode node = new MetadataFile(record(false)).type;
         final MethodNode ctor = node.methods.stream().filter(m -> m.name.equals("<init>")).findFirst().get();
         ctor.instructions.insertBefore(ctor.instructions.getLast(), new MethodInsnNode(
             INVOKESTATIC, "java/lang/System", "gc", "()V", false));
-        assertUnsupported(node, "canonical constructor");
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        final String source = ModernDecompiler.decompile(writer.toByteArray()).source;
+        assertTrue(source, source.contains("java.lang.System.gc()"));
+        assertTrue(source, source.contains("this.wide = wide"));
+        assertTrue(source, source.contains("public Sample(long wide, double fraction, java.lang.String... values)"));
     }
 
     @Test

@@ -25,6 +25,11 @@ final class JavaSourceEmitter {
 
     private final JavaTypeNames typeNames = new JavaTypeNames();
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
+    private final Map<String, java.util.List<ClassNode>> localRecords = new LinkedHashMap<>();
+
+    private static String methodKey(final String owner, final MethodNode method) {
+        return owner + "." + method.name + method.desc;
+    }
 
     String emit(final MetadataFile metadata, final ModernDecompiler.ClassBytes resolver) throws IOException {
         final ClassNode root = metadata.type;
@@ -64,17 +69,46 @@ final class JavaSourceEmitter {
                 if (!declared) throw unsupported("missing member declaration metadata", child.name);
                 collect(child, resolver);
             }
-            else if (inner.outerName == null && inner.name.startsWith(type.name + "$"))
-                throw unsupported("local or anonymous type", inner.name);
+            else if (inner.outerName == null && inner.name.startsWith(type.name + "$")) {
+                // A local record is implicitly static and cannot capture a live
+                // enclosing instance or local. Only restore the unambiguous
+                // binary naming shape and a verified EnclosingMethod owner.
+                if (inner.innerName == null || !inner.name.equals(type.name + "$1" + inner.innerName) ||
+                    (inner.access & (ACC_STATIC | ACC_FINAL)) != (ACC_STATIC | ACC_FINAL))
+                    throw unsupported("local or anonymous type", inner.name);
+                identifier(inner.innerName);
+                final byte[] bytes = resolver.load(inner.name);
+                if (bytes == null) throw unsupported("missing local record", inner.name);
+                final ClassNode child = new MetadataFile(bytes).type;
+                if (!inner.name.equals(child.name) || (child.access & ACC_RECORD) == 0 ||
+                    !type.name.equals(child.outerClass) || child.outerMethod == null || child.outerMethodDesc == null ||
+                    child.innerClasses.stream().noneMatch(entry -> entry.name.equals(inner.name) &&
+                        entry.outerName == null && inner.innerName.equals(entry.innerName) && entry.access == inner.access))
+                    throw unsupported("local record metadata", inner.name);
+                final MethodNode method = type.methods.stream().filter(m -> m.name.equals(child.outerMethod) &&
+                    m.desc.equals(child.outerMethodDesc)).findFirst().orElseThrow(() -> unsupported("local record owner", inner.name));
+                if (method.name.startsWith("<")) throw unsupported("local record in initializer", inner.name);
+                final java.util.List<ClassNode> siblings = localRecords.computeIfAbsent(methodKey(type.name, method),
+                    key -> new java.util.ArrayList<>());
+                // Restrict to one local record per method for now: no lexical
+                // ordering or interdependent local type declarations to recover.
+                if (!siblings.isEmpty()) throw unsupported("multiple local records", inner.name);
+                siblings.add(child);
+                typeNames.addLocalRecord(child.name, inner.innerName);
+                collect(child, resolver);
+            }
         }
     }
 
     private void emitType(final ClassNode type, final StringBuilder output, final String indent) {
         final InnerClassNode member = typeNames.member(type.name);
+        final boolean isLocal = typeNames.isLocalRecord(type.name);
+        final Set<String> previousScope = typeNames.localScope(isLocal ?
+            java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
         final boolean isRecord = (type.access & ACC_RECORD) != 0;
         final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
         final int access = member == null ? type.access : member.access;
-        if (type.superName == null || type.signature != null || type.outerClass != null ||
+        if (type.superName == null || (!isRecord && type.signature != null) || (!isLocal && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
             !empty(type.permittedSubclasses) || (!isRecord && !empty(type.recordComponents)) ||
             !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
@@ -82,11 +116,11 @@ final class JavaSourceEmitter {
             (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD)) != 0 ||
             (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                         ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD)) != 0 ||
-            (member != null && (member.outerName == null || member.innerName == null || (access & ACC_STATIC) == 0)) ||
+            (member != null && ((!isLocal && member.outerName == null) || member.innerName == null || (access & ACC_STATIC) == 0)) ||
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
-        final RecordLowering record = isRecord ? new RecordLowering(type, access) : null;
+        final RecordLowering record = isRecord ? new RecordLowering(type, access, typeNames) : null;
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
         identifier(simpleName);
         final StringBuilder out = new StringBuilder();
@@ -94,11 +128,11 @@ final class JavaSourceEmitter {
             (isRecord ? ACC_RECORD | ACC_FINAL | ACC_STATIC : 0)));
         out.append(isRecord ? "record " : isInterface ? "interface " : "class ").append(simpleName);
         if (isRecord) {
-            out.append('(');
+            out.append(record.signature.formals).append('(');
             for (int i = 0; i < record.components.size(); i++) {
                 if (i != 0) out.append(", ");
                 final org.objectweb.asm.tree.RecordComponentNode component = record.components.get(i);
-                String componentType = typeNames.javaType(Type.getType(component.descriptor));
+                String componentType = record.componentTypes.get(i);
                 if (record.varargs && i == record.components.size() - 1)
                     componentType = componentType.substring(0, componentType.length() - 2) + "...";
                 out.append(componentType).append(' ').append(component.name);
@@ -111,7 +145,7 @@ final class JavaSourceEmitter {
             out.append(isInterface ? " extends " : " implements ");
             for (int i = 0; i < type.interfaces.size(); i++) {
                 if (i != 0) out.append(", ");
-                out.append(typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
+                out.append(isRecord ? record.signature.interfaces.get(i) : typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
             }
         }
         out.append(" {\n");
@@ -121,7 +155,9 @@ final class JavaSourceEmitter {
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
                 !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
                 (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_FINAL | ACC_VOLATILE | ACC_TRANSIENT)) != 0 ||
-                ((field.access & ACC_FINAL) != 0 && (field.value == null || (field.access & ACC_STATIC) == 0)))
+                ((field.access & ACC_FINAL) != 0 && (field.access & ACC_STATIC) == 0) ||
+                ((field.access & (ACC_STATIC | ACC_FINAL)) == (ACC_STATIC | ACC_FINAL) && field.value == null &&
+                    !hasStaticInitializerAssignment(type, field)))
                 throw unsupported("field declaration", field.name);
             identifier(field.name);
             out.append("    ");
@@ -145,6 +181,7 @@ final class JavaSourceEmitter {
         }
         boolean constructor = isRecord;
         for (final MethodNode method : type.methods) {
+            typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if ((isRecord && record.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             if (!empty(method.visibleAnnotations) ||
@@ -156,9 +193,23 @@ final class JavaSourceEmitter {
                 throw unsupported("method declaration", method.name);
             if (isInterface && lambdaHelper && (method.access & ACC_PRIVATE) != 0 && type.version < V9)
                 throw unsupported("Java 8 private interface lambda helper", method.name);
-            final MethodSignature signature = method.signature == null ? null : MethodSignature.parse(method, typeNames);
+            final MethodSignature signature = method.signature == null ? null :
+                MethodSignature.parse(method, typeNames, isRecord ? record.signature.variables : java.util.Collections.emptyMap());
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
-            final ILFunction function = abstractMethod ? null : new ILReader(type.name, type.superName, method, typeNames).read();
+            final java.util.List<String> parameterNames = isRecord && method == record.canonical ?
+                record.components.stream().map(c -> c.name).collect(java.util.stream.Collectors.toList()) :
+                java.util.Collections.emptyList();
+            final java.util.List<ClassNode> methodLocals = localRecords.getOrDefault(methodKey(type.name, method),
+                java.util.Collections.emptyList());
+            final Set<String> scope = new HashSet<>();
+            if (isLocal) scope.add(type.name);
+            for (final ClassNode local : methodLocals) scope.add(local.name);
+            typeNames.localScope(scope);
+            final ILFunction function = abstractMethod ? null :
+                new ILReader(type.name, type.superName, method, typeNames, parameterNames).read();
+            if (isRecord && function != null && function.constructor && method != record.canonical &&
+                (function.constructorInvocation == null || !function.constructorInvocation.startsWith("this(")))
+                throw unsupported("noncanonical record constructor", type.name);
             if ("<clinit>".equals(method.name)) {
                 if (isInterface) throw unsupported("interface static initializer", type.name);
                 // A source static initializer cannot contain a return statement.
@@ -179,7 +230,7 @@ final class JavaSourceEmitter {
                 constructor = true;
                 // The compiler supplies exactly this constructor if it is the sole
                 // constructor, has the class visibility and no declared throws.
-                if (Type.getArgumentTypes(method.desc).length == 0 &&
+                if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == 0 &&
                     empty(method.exceptions) && method.access == (access & (ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE)) &&
                     type.methods.stream().filter(m -> "<init>".equals(m.name)).count() == 1 &&
                     function.locals.isEmpty() && function.body.size() == 1 &&
@@ -206,7 +257,7 @@ final class JavaSourceEmitter {
                     if (!parameterType.endsWith("[]")) throw unsupported("varargs parameter", method.name);
                     parameterType = parameterType.substring(0, parameterType.length() - 2) + "...";
                 }
-                out.append(parameterType).append(" p").append(i);
+                out.append(parameterType).append(' ').append(parameterNames.isEmpty() ? "p" + i : parameterNames.get(i));
             }
             out.append(')');
             if (!empty(method.exceptions)) {
@@ -222,7 +273,10 @@ final class JavaSourceEmitter {
                 continue;
             }
             out.append(" {\n");
+            if (function.constructorInvocation != null)
+                out.append("        ").append(function.constructorInvocation).append('\n');
             if (typeNames.interfaceReceiverHelper(method)) out.append("        java.util.Objects.requireNonNull(p0);\n");
+            for (final ClassNode local : methodLocals) emitType(local, out, "        ");
             ILFunction.emitAll(function.locals, out, "        ");
             final int size = function.body.size();
             final boolean implicitReturn = function.constructor && size > 0 &&
@@ -231,13 +285,34 @@ final class JavaSourceEmitter {
             out.append("    }\n");
         }
         if (!constructor && !isInterface) throw unsupported("missing constructor", type.name);
-        // The JVM does not require InnerClasses entries to follow source order.
-        type.innerClasses.stream().filter(inner -> type.name.equals(inner.outerName))
-            .sorted(java.util.Comparator.comparing(inner -> inner.innerName))
-            .forEach(inner -> emitType(types.get(inner.name), out, "    "));
+        // javac writes record member declarations in reverse order. Retain
+        // that order for record owners; ordinary classes retain the stable
+        // name order used by the initial emitter.
+        final java.util.List<InnerClassNode> children = type.innerClasses.stream()
+            .filter(inner -> type.name.equals(inner.outerName)).collect(java.util.stream.Collectors.toList());
+        if (isRecord) java.util.Collections.reverse(children);
+        else children.sort(java.util.Comparator.comparing(inner -> inner.innerName));
+        for (final InnerClassNode inner : children) emitType(types.get(inner.name), out, "    ");
         out.append("}\n");
-        for (final String line : out.toString().split("\n"))
+        if (isRecord && member != null && out.toString().endsWith(" {\n}\n"))
+            output.append(indent).append(out.substring(0, out.length() - 3)).append("}\n");
+        else for (final String line : out.toString().split("\n"))
             output.append(indent).append(line).append('\n');
+        typeNames.localScope(previousScope);
+    }
+
+    private static boolean hasStaticInitializerAssignment(final ClassNode type, final FieldNode field) {
+        int writes = 0;
+        for (final MethodNode method : type.methods) {
+            for (final org.objectweb.asm.tree.AbstractInsnNode instruction : method.instructions) {
+                if (instruction.getOpcode() != PUTSTATIC) continue;
+                final org.objectweb.asm.tree.FieldInsnNode put = (org.objectweb.asm.tree.FieldInsnNode) instruction;
+                if (!put.owner.equals(type.name) || !put.name.equals(field.name) || !put.desc.equals(field.desc)) continue;
+                if (!"<clinit>".equals(method.name)) return false;
+                writes++;
+            }
+        }
+        return writes == 1;
     }
 
     private static boolean empty(final java.util.Collection<?> values) {

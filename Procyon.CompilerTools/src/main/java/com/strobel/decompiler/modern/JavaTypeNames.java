@@ -20,6 +20,16 @@ import static org.objectweb.asm.Opcodes.*;
 final class JavaTypeNames {
     private final Map<String, InnerClassNode> members = new HashMap<>();
     private final Map<String, ClassNode> classes = new HashMap<>();
+    private final Map<String, String> localRecords = new HashMap<>();
+    private Set<String> localScope = java.util.Collections.emptySet();
+
+    void addLocalRecord(final String name, final String simpleName) { localRecords.put(name, simpleName); }
+    boolean isLocalRecord(final String name) { return localRecords.containsKey(name); }
+    Set<String> localScope(final Set<String> scope) {
+        final Set<String> previous = localScope;
+        localScope = scope;
+        return previous;
+    }
     private final Map<HandleKey, String> helpers = new HashMap<>();
     private final Set<HandleKey> instanceBridges = new HashSet<>();
     private final Set<HandleKey> staticizedInterfaceHelpers = new HashSet<>();
@@ -175,9 +185,35 @@ final class JavaTypeNames {
     }
 
     String methodName(final String owner, final String name, final String desc) {
+        final ClassNode declaration = classes.get(owner);
+        if (declaration != null && declaration.methods.stream().anyMatch(m -> m.name.equals(name) &&
+            m.desc.equals(desc) && (m.access & ACC_BRIDGE) != 0))
+            throw unsupported("direct bridge method reference", owner + "." + name + desc);
         final String result = helpers.getOrDefault(new HandleKey(owner, name, desc), name);
         JavaSourceEmitter.identifier(result);
         return result;
+    }
+
+    boolean genericField(final String owner, final String name, final String descriptor) {
+        final ClassNode declaration = classes.get(owner);
+        return declaration != null && declaration.fields.stream().anyMatch(f -> f.name.equals(name) &&
+            f.desc.equals(descriptor) && f.signature != null);
+    }
+
+    boolean genericRecordArgument(final String owner, final String descriptor, final int argument) {
+        final ClassNode declaration = classes.get(owner);
+        if (declaration == null || (declaration.access & ACC_RECORD) == 0 || declaration.recordComponents == null) return false;
+        final Type[] parameters = Type.getArgumentTypes(descriptor);
+        if (parameters.length != declaration.recordComponents.size()) return false;
+        for (int i = 0; i < parameters.length; i++)
+            if (!parameters[i].getDescriptor().equals(declaration.recordComponents.get(i).descriptor)) return false;
+        return declaration.recordComponents.get(argument).signature != null;
+    }
+
+    boolean blankStaticFinal(final String owner, final String name) {
+        final ClassNode declaration = classes.get(owner);
+        return declaration != null && declaration.fields.stream().anyMatch(f -> f.name.equals(name) &&
+            (f.access & (ACC_STATIC | ACC_FINAL)) == (ACC_STATIC | ACC_FINAL) && f.value == null);
     }
 
     boolean privateMethod(final String owner, final String name, final String desc) {
@@ -216,6 +252,10 @@ final class JavaTypeNames {
 
     private String objectName(final String name, final Set<String> seen) {
         if (!seen.add(name)) throw unsupported("cyclic inner class metadata", name);
+        if (localRecords.containsKey(name)) {
+            if (!localScope.contains(name)) throw unsupported("out-of-scope local record", name);
+            return localRecords.get(name);
+        }
         final InnerClassNode member = members.get(name);
         if (member == null) return JavaSourceEmitter.javaType(Type.getObjectType(name));
         if (member.outerName == null || member.innerName == null)

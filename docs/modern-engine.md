@@ -92,7 +92,7 @@ entry receives the actual caught value through its typed stack slot. Normal
 continuations, separate return paths and explicit throws are supported. It supports canonical
 NEW/DUP/INVOKESPECIAL object allocation and ECJ's DUP_X1/SWAP constructor
 permutations,
-static final fields backed by ConstantValue, Java 9+ StringConcatFactory recipes
+static final fields backed by ConstantValue or a single verified initializer assignment, Java 9+ StringConcatFactory recipes
 (in addition to ordinary Java 8 StringBuilder calls), and integer switches with
 shared labels, linear case bodies and adjacent fall-through. It supports
 primitive and reference arrays, including
@@ -114,13 +114,13 @@ This lets compilers reuse slots for unrelated types, including arrays, without
 casting on untaken paths. This is not yet a full verifier, a variable lifetime
 reconstructor, or a hierarchy-aware reference merger.
 
-This is not yet a full Java type system: general generic resolution and type-variable signatures, hierarchy
-analysis, non-static member/local/anonymous classes and captured instances,
-records, enums, sealed types, annotation reconstruction, additional altMetafactory
+This is not yet a full Java type system: general generic resolution and method type-variable signatures, hierarchy
+analysis, non-static members, arbitrary local/anonymous classes and captured instances,
+full record reconstruction, enums, sealed types, annotation reconstruction, additional altMetafactory
 bridge signatures, general
-uninitialized-reference tracking, nontrivial super/this
-constructor delegation, general static initialization (including blank final
-fields), multiple/overlapping/nested exception regions, finally, handler
+uninitialized-reference tracking, constructor delegation with control flow or
+statement-producing arguments, general static initialization (including multiple
+blank final field assignments), multiple/overlapping/nested exception regions, finally, handler
 re-entry, hierarchy-aware throw typing, nested or conditional switch cases outside the
 supported acyclic region lowering, source-level string switch reconstruction,
 hierarchy-sensitive stack merges, arbitrary nonlocal jumps, irreducible loops
@@ -212,16 +212,20 @@ constructor regressions, the wiki CLI JAR regression and thirteen
 `GenericRecompilationTest` cases and two unchanged
 `LambdaIntersectionRoundTripTest` overload regressions on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches`,
-`StringSwitches`, `MethodReferences`, `Lambdas`, and `PatternInstanceof`
+`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, and `Records`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes (where the
-fixture minimum source release allows it). Simple nongeneric named records
-are reconstructed from record metadata and verified implicit member bodies,
-including empty records and varargs components. User-defined accessors and
-object methods are retained; unsupported constructors, generic/local records
-and record annotations are not silently discarded. The shared RecordTests suite
-also checks generated object methods, an explicit accessor, an overridden
-toString and the varargs constructor flag with both debug modes. Pattern-instanceof bytecode
-currently lowers to ordinary instanceof tests and explicit casts.
+fixture minimum source release allows it). Named records and a single
+noncapturing local record per method are reconstructed from record metadata,
+including empty records, varargs components, generic component types and
+record class type variables with recursive bounds. Verified implicit members
+and the exact Comparable<Self> erasure bridge can be regenerated; supported
+custom canonical constructors and straight-line this/super delegation retain
+their bodies. Explicit generic canonical constructors, arbitrary local scopes,
+record annotations and nontrivial generic bridges remain unsupported. Erased
+casts may be emitted for generic expressions. All three shared RecordTests
+methods, including both pre-migration regressions, run in the modern CI job.
+Pattern-instanceof bytecode currently lowers to ordinary instanceof tests and
+explicit casts.
 Promote an existing regression by adding its method filter to the same CI job
 or its fixture name to `matrix/modern-enabled.txt`, not by copying or
 weakening assertions. In particular, the original regressions for closed

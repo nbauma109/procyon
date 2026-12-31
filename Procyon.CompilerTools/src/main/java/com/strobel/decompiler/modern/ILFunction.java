@@ -327,4 +327,5 @@ final class ILFunction {
     final List<Block> blocks = new ArrayList<>();
     List<Statement> body = new ArrayList<>();
     boolean constructor;
+    String constructorInvocation;
 }
