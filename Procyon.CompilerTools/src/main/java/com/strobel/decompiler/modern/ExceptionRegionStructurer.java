@@ -13,8 +13,10 @@ import java.util.Map;
 final class ExceptionRegionStructurer {
     private final List<ILFunction.Block> blocks;
     private final int exit;
+    private final JavaTypeNames names;
 
-    ExceptionRegionStructurer(final List<ILFunction.Block> blocks) {
+    ExceptionRegionStructurer(final List<ILFunction.Block> blocks, final JavaTypeNames names) {
+        this.names = names;
         this.blocks = blocks;
         exit = blocks.size();
     }
@@ -47,7 +49,7 @@ final class ExceptionRegionStructurer {
         final ILFunction.Expression exception = new ILFunction.Value(catchSlot.type(), "caught" + handler);
         catchBody.add(new ILFunction.Assignment(catchSlot, exception));
         catchBody.addAll(slice(handler, join < 0 ? exit : join, join));
-        result.add(new ILFunction.TryCatch(body, catchBody, exception));
+        result.add(new ILFunction.TryCatch(body, catchBody, exception, names.javaType(exception.type())));
 
         if (join >= 0)
             result.addAll(slice(join, exit, -1));

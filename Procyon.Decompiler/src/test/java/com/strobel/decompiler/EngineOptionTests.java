@@ -38,6 +38,32 @@ public class EngineOptionTests {
     }
 
     @Test
+    public void jarWritesMemberTypesOnlyWithinTheirOwner() throws Exception {
+        final File input = folder.newFolder();
+        final File java = new File(input, "Example.java");
+        Files.write(java.toPath(), ("public class Example { static class Member { static int value() { return 3; } } " +
+            "public static int run() { return Member.value(); } }").getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", input.getPath(), java.getPath()));
+        final File jar = new File(input, "example.jar");
+        // Deliberately put the member before the owner in ZIP order.
+        try (JarOutputStream archive = new JarOutputStream(Files.newOutputStream(jar.toPath()))) {
+            for (final String entry : new String[] { "Example$Member.class", "Example.class" }) {
+                archive.putNextEntry(new JarEntry(entry));
+                archive.write(Files.readAllBytes(new File(input, entry).toPath()));
+                archive.closeEntry();
+            }
+        }
+        final File output = folder.newFolder();
+        DecompilerDriver.main("--suppress-banner", "-o", output.getPath(), "-jar", jar.getPath());
+        assertFalse(new File(output, "Example$Member.java").exists());
+        final File source = new File(output, "Example.java");
+        assertTrue(source.isFile());
+        final File rebuilt = folder.newFolder();
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", rebuilt.getPath(), source.getPath()));
+        assertTrue(new File(rebuilt, "Example$Member.class").isFile());
+    }
+
+    @Test
     public void defaultDoesNotSelectLegacy() {
         final CommandLineOptions options = new CommandLineOptions();
         JCommander.newBuilder().addObject(options).build().parse("Sample.class");

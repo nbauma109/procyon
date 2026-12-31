@@ -47,7 +47,9 @@ final class ModernDecompilerDriver {
                 if (entry.isDirectory() || !name.endsWith(".class") || name.startsWith("META-INF/")) continue;
                 if (!matches(name.substring(0, name.length() - 6), options)) continue;
                 try (InputStream input = jar.getInputStream(entry)) {
-                    write(ModernDecompiler.decompile(ModernDecompiler.read(input)), options);
+                    final byte[] bytes = ModernDecompiler.read(input);
+                    if (coveredBySelectedOwner(bytes, jar, options)) continue;
+                    write(ModernDecompiler.decompile(bytes, internalName -> load(jar, internalName)), options);
                 }
                 catch (final IOException | RuntimeException e) {
                     System.err.println(path + "!" + name + ": " + e.getMessage());
@@ -56,6 +58,27 @@ final class ModernDecompilerDriver {
             }
         }
         return success;
+    }
+
+    private static byte[] load(final JarFile jar, final String internalName) throws IOException {
+        final JarEntry entry = jar.getJarEntry(internalName + ".class");
+        if (entry == null) return null;
+        try (InputStream input = jar.getInputStream(entry)) {
+            return ModernDecompiler.read(input);
+        }
+    }
+
+    private static boolean coveredBySelectedOwner(final byte[] bytes, final JarFile jar,
+                                                  final CommandLineOptions options) throws IOException {
+        String owner = ModernDecompiler.memberOwner(bytes);
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        while (owner != null && seen.add(owner)) {
+            final byte[] enclosing = load(jar, owner);
+            if (enclosing == null) return false;
+            if (matches(owner, options)) return true;
+            owner = ModernDecompiler.memberOwner(enclosing);
+        }
+        return false;
     }
 
     private static boolean matches(final String name, final CommandLineOptions options) {

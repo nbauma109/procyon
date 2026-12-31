@@ -4,6 +4,10 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.InnerClassNode;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -19,26 +23,82 @@ final class JavaSourceEmitter {
         "private protected public return short static strictfp super switch synchronized this throw throws transient " +
         "try void volatile while true false null _ var yield record sealed permits").split(" ")));
 
-    String emit(final MetadataFile metadata) {
-        final ClassNode type = metadata.type;
-        if (!"java/lang/Object".equals(type.superName) || !type.interfaces.isEmpty() ||
-            type.signature != null || declaresNestedTypes(type) ||
-            type.outerClass != null || type.nestHostClass != null ||
-            !empty(type.nestMembers) || !empty(type.permittedSubclasses) ||
-            !empty(type.recordComponents) || !empty(type.visibleAnnotations) ||
-            !empty(type.invisibleAnnotations) || !empty(type.visibleTypeAnnotations) ||
-            !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
-            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER)) != 0)
+    private final JavaTypeNames typeNames = new JavaTypeNames();
+    private final Map<String, ClassNode> types = new LinkedHashMap<>();
+
+    String emit(final MetadataFile metadata, final ModernDecompiler.ClassBytes resolver) throws IOException {
+        final ClassNode root = metadata.type;
+        collect(root, resolver);
+        if (!empty(root.nestMembers) && !types.keySet().containsAll(root.nestMembers))
+            throw unsupported("unreconstructed nest members", root.name);
+        final StringBuilder out = new StringBuilder();
+        final String[] names = root.name.split("/", -1);
+        for (final String name : names) identifier(name);
+        if (names.length > 1)
+            out.append("package ").append(root.name.substring(0, root.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
+        emitType(root, out, "");
+        return out.toString();
+    }
+
+    private void collect(final ClassNode type, final ModernDecompiler.ClassBytes resolver) throws IOException {
+        if (types.putIfAbsent(type.name, type) != null)
+            throw unsupported("duplicate or cyclic member type", type.name);
+        typeNames.add(type);
+        for (final InnerClassNode inner : type.innerClasses) {
+            if (type.name.equals(inner.outerName)) {
+                if (inner.innerName == null || (inner.access & ACC_STATIC) == 0)
+                    throw unsupported("non-static or anonymous member type", inner.name);
+                if (!inner.name.equals(type.name + "$" + inner.innerName))
+                    throw unsupported("member binary name", inner.name);
+                identifier(inner.innerName);
+                final byte[] bytes = resolver.load(inner.name);
+                if (bytes == null) throw unsupported("missing member class", inner.name);
+                final ClassNode child = new MetadataFile(bytes).type;
+                if (!inner.name.equals(child.name))
+                    throw unsupported("member class name mismatch", child.name);
+                boolean declared = false;
+                for (final InnerClassNode entry : child.innerClasses)
+                    if (entry.name.equals(inner.name) && type.name.equals(entry.outerName) &&
+                        inner.innerName.equals(entry.innerName) && entry.access == inner.access) declared = true;
+                if (!declared) throw unsupported("missing member declaration metadata", child.name);
+                collect(child, resolver);
+            }
+            else if (inner.outerName == null && inner.name.startsWith(type.name + "$"))
+                throw unsupported("local or anonymous type", inner.name);
+        }
+    }
+
+    private void emitType(final ClassNode type, final StringBuilder output, final String indent) {
+        final InnerClassNode member = typeNames.member(type.name);
+        final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
+        final int access = member == null ? type.access : member.access;
+        if (type.superName == null || type.signature != null || type.outerClass != null ||
+            (type.nestHostClass != null && member == null) ||
+            !empty(type.permittedSubclasses) || !empty(type.recordComponents) ||
+            !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
+            !empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
+            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE)) != 0 ||
+            (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
+                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE)) != 0 ||
+            (member != null && (member.outerName == null || member.innerName == null || (access & ACC_STATIC) == 0)) ||
+            (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
-        final String[] names = type.name.split("/", -1);
-        for (final String name : names) identifier(name);
-        final String simpleName = names[names.length - 1];
+        final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
+        identifier(simpleName);
         final StringBuilder out = new StringBuilder();
-        if (names.length > 1)
-            out.append("package ").append(type.name.substring(0, type.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
-        modifiers(out, type.access & ~ACC_SUPER);
-        out.append("class ").append(simpleName).append(" {\n");
+        modifiers(out, access & ~(ACC_SUPER | (isInterface ? ACC_ABSTRACT : 0)));
+        out.append(isInterface ? "interface " : "class ").append(simpleName);
+        if (!isInterface && !"java/lang/Object".equals(type.superName))
+            out.append(" extends ").append(typeNames.javaType(Type.getObjectType(type.superName)));
+        if (!type.interfaces.isEmpty()) {
+            out.append(isInterface ? " extends " : " implements ");
+            for (int i = 0; i < type.interfaces.size(); i++) {
+                if (i != 0) out.append(", ");
+                out.append(typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
+            }
+        }
+        out.append(" {\n");
         for (final FieldNode field : type.fields) {
             if (field.signature != null || !empty(field.visibleAnnotations) ||
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
@@ -52,7 +112,7 @@ final class JavaSourceEmitter {
             if ((field.access & ACC_VOLATILE) != 0) out.append("volatile ");
             if ((field.access & ACC_TRANSIENT) != 0) out.append("transient ");
             final Type fieldType = Type.getType(field.desc);
-            out.append(javaType(fieldType)).append(' ').append(field.name);
+            out.append(typeNames.javaType(fieldType)).append(' ').append(field.name);
             if (field.value != null) {
                 if ((field.access & (ACC_STATIC | ACC_FINAL)) != (ACC_STATIC | ACC_FINAL))
                     throw unsupported("constant field flags", field.name);
@@ -60,7 +120,7 @@ final class JavaSourceEmitter {
                 out.append(" = ");
                 if (Type.BOOLEAN_TYPE.equals(fieldType)) out.append(((Integer) field.value & 1) != 0);
                 else if (StackType.of(fieldType) == StackType.I4 && !Type.INT_TYPE.equals(fieldType))
-                    out.append('(').append(javaType(fieldType)).append(") ").append(literal.render());
+                    out.append('(').append(typeNames.javaType(fieldType)).append(") ").append(literal.render());
                 else if (fieldType.equals(literal.type())) out.append(literal.render());
                 else throw unsupported("constant field type", field.name);
             }
@@ -68,15 +128,17 @@ final class JavaSourceEmitter {
         }
         boolean constructor = false;
         for (final MethodNode method : type.methods) {
-            if (method.signature != null || !empty(method.exceptions) || !empty(method.visibleAnnotations) ||
+            if (method.signature != null || !empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
                 !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
                 method.invisibleParameterAnnotations != null || !empty(method.attrs) ||
                 (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
-                                   ACC_SYNCHRONIZED | ACC_STRICT)) != 0)
+                                   ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT)) != 0)
                 throw unsupported("method declaration", method.name);
-            final ILFunction function = new ILReader(type.name, method).read();
+            final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
+            final ILFunction function = abstractMethod ? null : new ILReader(type.name, type.superName, method, typeNames).read();
             if ("<clinit>".equals(method.name)) {
+                if (isInterface) throw unsupported("interface static initializer", type.name);
                 // A source static initializer cannot contain a return statement.
                 // Only accept the common single terminal return, not early exits
                 // buried in branches. Preserve bytecode ordering within the block.
@@ -91,35 +153,63 @@ final class JavaSourceEmitter {
                 out.append("    }\n");
                 continue;
             }
+            if (function != null && function.constructor) {
+                constructor = true;
+                // The compiler supplies exactly this constructor if it is the sole
+                // constructor, has the class visibility and no declared throws.
+                if (Type.getArgumentTypes(method.desc).length == 0 &&
+                    empty(method.exceptions) && method.access == (access & (ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE)) &&
+                    type.methods.stream().filter(m -> "<init>".equals(m.name)).count() == 1 &&
+                    function.locals.isEmpty() && function.body.size() == 1 &&
+                    function.body.get(0) instanceof ILFunction.Return)
+                    continue;
+            }
             out.append("    ");
-            modifiers(out, method.access);
-            if (function.constructor) {
+            modifiers(out, method.access & ~(isInterface ? ACC_ABSTRACT : 0));
+            if (isInterface && !abstractMethod && (method.access & (ACC_STATIC | ACC_PRIVATE)) == 0) out.append("default ");
+            if (function != null && function.constructor) {
                 constructor = true;
                 out.append(simpleName);
             }
             else {
                 identifier(method.name);
-                out.append(javaType(Type.getReturnType(method.desc))).append(' ').append(method.name);
+                out.append(typeNames.javaType(Type.getReturnType(method.desc))).append(' ').append(method.name);
             }
             out.append('(');
             final Type[] parameters = Type.getArgumentTypes(method.desc);
             for (int i = 0; i < parameters.length; i++) {
                 if (i != 0) out.append(", ");
-                out.append(javaType(parameters[i])).append(" p").append(i);
+                out.append(typeNames.javaType(parameters[i])).append(" p").append(i);
             }
-            out.append(") {\n");
+            out.append(')');
+            if (!empty(method.exceptions)) {
+                out.append(" throws ");
+                for (int i = 0; i < method.exceptions.size(); i++) {
+                    if (i != 0) out.append(", ");
+                    out.append(typeNames.javaType(Type.getObjectType(method.exceptions.get(i))));
+                }
+            }
+            if (abstractMethod) {
+                if (method.instructions.size() != 0) throw unsupported("abstract method body", method.name);
+                out.append(";\n");
+                continue;
+            }
+            out.append(" {\n");
             ILFunction.emitAll(function.locals, out, "        ");
-            ILFunction.emitAll(function.body, out, "        ");
+            final int size = function.body.size();
+            final boolean implicitReturn = function.constructor && size > 0 &&
+                function.body.get(size - 1) instanceof ILFunction.Return;
+            ILFunction.emitAll(function.body.subList(0, implicitReturn ? size - 1 : size), out, "        ");
             out.append("    }\n");
         }
-        if (!constructor) throw unsupported("missing constructor", type.name);
-        return out.append("}\n").toString();
-    }
-
-    private static boolean declaresNestedTypes(final ClassNode type) {
-        for (final org.objectweb.asm.tree.InnerClassNode inner : type.innerClasses)
-            if (type.name.equals(inner.name) || type.name.equals(inner.outerName)) return true;
-        return false;
+        if (!constructor && !isInterface) throw unsupported("missing constructor", type.name);
+        // The JVM does not require InnerClasses entries to follow source order.
+        type.innerClasses.stream().filter(inner -> type.name.equals(inner.outerName))
+            .sorted(java.util.Comparator.comparing(inner -> inner.innerName))
+            .forEach(inner -> emitType(types.get(inner.name), out, "    "));
+        out.append("}\n");
+        for (final String line : out.toString().split("\n"))
+            output.append(indent).append(line).append('\n');
     }
 
     private static boolean empty(final java.util.Collection<?> values) {
@@ -155,6 +245,7 @@ final class JavaSourceEmitter {
         if ((access & ACC_PRIVATE) != 0) out.append("private ");
         if ((access & ACC_STATIC) != 0) out.append("static ");
         if ((access & ACC_FINAL) != 0) out.append("final ");
+        if ((access & ACC_ABSTRACT) != 0) out.append("abstract ");
         if ((access & ACC_SYNCHRONIZED) != 0) out.append("synchronized ");
         if ((access & ACC_STRICT) != 0) out.append("strictfp ");
     }

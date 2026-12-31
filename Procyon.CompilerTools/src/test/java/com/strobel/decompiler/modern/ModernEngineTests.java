@@ -50,6 +50,52 @@ public class ModernEngineTests {
     }
 
     @Test
+    public void staticMemberTypesAndNonGenericHierarchyRoundTrip() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "interface Step { int apply(int n) throws IllegalArgumentException; default int twice(int n) { return apply(n) * 2; } } " +
+            "abstract static class Base implements Step { int count; public abstract int apply(int n); } " +
+            "static final class Dollar$Name extends Base { public int apply(int n) { count += n; return count; } " +
+            "static class Deeper { static int value() { return 7; } } } " +
+            "static Step create() { return new Dollar$Name(); } " +
+            "public static int run(int n) { Step step = create(); return step.twice(n) + step.apply(2) + Dollar$Name.Deeper.value(); } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("class Dollar$Name extends Fixture.Base"));
+        assertTrue(source, source.contains("interface Step"));
+        assertTrue(source, source.contains("default int twice"));
+        assertTrue(source, source.contains("Fixture.Dollar$Name.Deeper.value()"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            for (int n : new int[]{-3, 0, 9})
+                assertEquals(a.loadClass("Fixture").getMethod("run", int.class).invoke(null, n),
+                             b.loadClass("Fixture").getMethod("run", int.class).invoke(null, n));
+            assertEquals(a.loadClass("Fixture$Dollar$Name").getSuperclass().getName(),
+                         b.loadClass("Fixture$Dollar$Name").getSuperclass().getName());
+        }
+        final byte[] root = Files.readAllBytes(new File(original, "Fixture.class").toPath());
+        assertEquals(source, ModernDecompiler.decompile(root,
+            name -> Files.readAllBytes(new File(original, name + ".class").toPath())).source);
+        try {
+            ModernDecompiler.decompile(root);
+            fail("Missing member bytes must not silently erase the nested declaration");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("missing member class"));
+        }
+    }
+
+    @Test
+    public void capturedMemberTypesStillFailExplicitly() throws Exception {
+        final File original = compile("public class Fixture { int n; class Member { int get() { return n; } } }");
+        try {
+            decompile(original);
+            fail("Captured enclosing instances require a separate lowering pass");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("non-static"));
+        }
+    }
+
+    @Test
     public void unsupportedBytecodeDoesNotFallBackOrEmitPartialClass() throws Exception {
         final File original = compile("public class Fixture { static int count; public static int run(int a) { try { return 100 / a; } finally { count++; } } }");
         final String path = new File(original, "Fixture.class").getPath();

@@ -19,14 +19,17 @@ final class ILReader {
     private org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.BasicValue>[] frames;
     private final Deque<ILFunction.Expression> stack = new ArrayDeque<>();
     private final MethodNode method;
-    private final String owner;
+    private final String owner, superName;
+    private final JavaTypeNames names;
     private final ILFunction function = new ILFunction();
     private int temporary;
     private java.util.List<java.util.List<ILFunction.Expression>> entryStacks;
     private ILFunction.Block block;
 
-    ILReader(final String owner, final MethodNode method) {
+    ILReader(final String owner, final String superName, final MethodNode method, final JavaTypeNames names) {
         this.owner = owner;
+        this.superName = superName;
+        this.names = names;
         this.method = method;
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
@@ -38,7 +41,7 @@ final class ILReader {
             else {
                 final ILFunction.Expression variable = new ILFunction.Value(carrier, localKey(slot, StackType.of(type)));
                 locals.put(localKey(slot, StackType.of(type)), variable);
-                function.locals.add(new ILFunction.Declaration(variable, convert(parameter, carrier)));
+                function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, convert(parameter, carrier)));
             }
             slot += type.getSize();
         }
@@ -87,7 +90,7 @@ final class ILReader {
             final ILFunction.Expression slot = entryStacks.get(target).get(0);
             final Type type = Type.getObjectType(handler.type);
             if (!type.equals(slot.type())) throw unsupported("exception handler stack type");
-            function.body = new ExceptionRegionStructurer(function.blocks).structure(
+            function.body = new ExceptionRegionStructurer(function.blocks, names).structure(
                 graph.blockBoundary(handler.start), graph.blockBoundary(handler.end), target, slot);
         }
         return function;
@@ -199,7 +202,7 @@ final class ILReader {
             case INSTANCEOF:
                 final ILFunction.Expression reference = convert(pop(), Type.getObjectType("java/lang/Object"));
                 stack.push(new ILFunction.Value(Type.BOOLEAN_TYPE, "(" + reference.render() + " instanceof " +
-                    JavaSourceEmitter.javaType(Type.getObjectType(((TypeInsnNode) instruction).desc)) + ")"));
+                    names.javaType(Type.getObjectType(((TypeInsnNode) instruction).desc)) + ")"));
                 break;
             case LCMP: case FCMPL: case FCMPG: case DCMPL: case DCMPG:
                 compare(op); break;
@@ -233,7 +236,7 @@ final class ILReader {
             ((VarInsnNode) graph.code.get(0)).var != 0 || graph.code.get(1).getOpcode() != INVOKESPECIAL)
             throw unsupported("constructor delegation");
         final MethodInsnNode call = (MethodInsnNode) graph.code.get(1);
-        if (!"java/lang/Object".equals(call.owner) || !"<init>".equals(call.name) || !"()V".equals(call.desc))
+        if (!superName.equals(call.owner) || !"<init>".equals(call.name) || !"()V".equals(call.desc))
             throw unsupported("constructor delegation");
     }
 
@@ -313,7 +316,7 @@ final class ILReader {
         final Type carrier = carrierType(type);
         final ILFunction.Expression variable = new ILFunction.Value(carrier, key);
         locals.put(key, variable);
-        function.locals.add(new ILFunction.Declaration(variable, initialValue(carrier)));
+        function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, initialValue(carrier)));
         return variable;
     }
 
@@ -337,7 +340,7 @@ final class ILReader {
             final java.util.List<ILFunction.Expression> values = new java.util.ArrayList<>();
             for (final Type type : entries.get(b)) {
                 final ILFunction.Expression variable = new ILFunction.Value(type, "s" + b + "_" + values.size());
-                function.locals.add(new ILFunction.Declaration(variable, initialValue(type)));
+                function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, initialValue(type)));
                 values.add(variable);
             }
             entryStacks.add(values);
@@ -416,7 +419,7 @@ final class ILReader {
 
     private ILFunction.Expression temporary(final ILFunction.Expression expression) {
         final ILFunction.Expression variable = new ILFunction.Value(expression.type(), "t" + temporary++);
-        block.statements.add(new ILFunction.Declaration(variable, expression));
+        block.statements.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, expression));
         return variable;
     }
 
@@ -531,7 +534,7 @@ final class ILReader {
         if (dimensions < 1 || dimensions > type.getDimensions()) throw unsupported("array dimensions");
         final ILFunction.Expression[] sizes = new ILFunction.Expression[dimensions];
         for (int i = dimensions - 1; i >= 0; i--) sizes[i] = convert(pop(), Type.INT_TYPE);
-        final StringBuilder source = new StringBuilder("new ").append(JavaSourceEmitter.javaType(type.getElementType()));
+        final StringBuilder source = new StringBuilder("new ").append(names.javaType(type.getElementType()));
         for (final ILFunction.Expression size : sizes) source.append('[').append(size.render()).append(']');
         for (int i = dimensions; i < type.getDimensions(); i++) source.append("[]");
         stack.push(new ILFunction.Value(type, source.toString()));
@@ -601,7 +604,7 @@ final class ILReader {
         final boolean write = opcode == PUTFIELD || opcode == PUTSTATIC;
         final ILFunction.Expression value = write ? convert(pop(), type) : null;
         final String target = opcode == GETSTATIC || opcode == PUTSTATIC ?
-            JavaSourceEmitter.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
+            names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
         final ILFunction.Field field = new ILFunction.Field(type, target, instruction.name);
         if (write) {
             spillStack();
@@ -621,7 +624,7 @@ final class ILReader {
         if (!(instance instanceof ILFunction.Uninitialized) ||
             !Type.getObjectType(instruction.owner).equals(instance.type()))
             throw unsupported("constructor receiver");
-        final ILFunction.Expression result = new ILFunction.NewObject(instance.type(), java.util.Arrays.asList(arguments));
+        final ILFunction.Expression result = new ILFunction.NewObject(names.constructionType(instance.type()), instance.type(), java.util.Arrays.asList(arguments));
         if (stack.peek() == instance) {
             stack.pop();
             if (stack.contains(instance)) throw unsupported("multiple constructor aliases");
@@ -703,7 +706,7 @@ final class ILReader {
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
         for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
         final String target = instruction.getOpcode() == INVOKESTATIC ?
-            JavaSourceEmitter.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
+            names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
         final ILFunction.Call call = new ILFunction.Call(Type.getReturnType(instruction.desc), target, instruction.name,
                                                          java.util.Arrays.asList(arguments));
         if (Type.VOID_TYPE.equals(call.type())) {
@@ -729,16 +732,16 @@ final class ILReader {
                 return new ILFunction.Value(type, "((" + value + " & 1) != 0)");
             if (Type.INT_TYPE.equals(type))
                 return new ILFunction.Value(type, Type.BOOLEAN_TYPE.equals(expression.type()) ? value : "(int) (" + value + ")");
-            return new ILFunction.Value(type, "((" + JavaSourceEmitter.javaType(type) + ") " + value + ")");
+            return new ILFunction.Value(type, "((" + names.javaType(type) + ") " + value + ")");
         }
         if (StackType.of(type) == StackType.OBJ && expression.stackType() == StackType.OBJ)
-            return new ILFunction.Value(type, "((" + JavaSourceEmitter.javaType(type) + ") " + expression.render() + ")");
+            return new ILFunction.Value(type, "((" + names.javaType(type) + ") " + expression.render() + ")");
         throw unsupported("conversion " + expression.type() + " to " + type);
     }
 
     private void castNumeric(final Type from, final Type to) {
         final ILFunction.Expression value = convert(pop(), from);
-        stack.push(new ILFunction.Value(to, "((" + JavaSourceEmitter.javaType(to) + ") " + value.render() + ")"));
+        stack.push(new ILFunction.Value(to, "((" + names.javaType(to) + ") " + value.render() + ")"));
     }
 
     private void negate(final int kind) {

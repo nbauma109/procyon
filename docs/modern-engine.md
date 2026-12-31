@@ -37,8 +37,19 @@ Cecil-derived parsing on this path. The historical ITypeLoader/Buffer interface
 can still supply raw bytes to API callers; the default reader does not use it.
 The legacy metadata code remains for legacy mode and diagnostic APIs.
 
-Implemented: simple top-level classes extending Object, ordinary fields
-and constructors that delegate directly to Object, primitive
+Implemented: non-generic classes and interfaces, including named static
+member classes (recursively reconstructed from InnerClasses and companion class
+bytes), abstract and default methods, extends/implements clauses, declared
+throws, ordinary fields and constructors that delegate directly to a no-argument
+superclass constructor. A sole empty constructor is omitted only when the class
+would receive the same default constructor; visibility and throws declarations
+are otherwise retained. Member names use class-file metadata rather than
+splitting binary names on dollar signs. File, custom-loader/classpath and JAR
+entry paths can supply companion bytes; missing members fail explicitly.
+Direct requests for static member classes return declaration fragments, not
+standalone compilation units. Whole-JAR output places selected members inside
+their enclosing declaration rather than writing duplicate source files.
+Other implemented features include primitive
 integer/long/float/double arithmetic and conversions, mutable typed local
 slots, ordinary field accesses, descriptor-based static/virtual/interface
 calls, string literals, typed operand-stack transfers across blocks,
@@ -78,7 +89,9 @@ casting on untaken paths. This is not yet a full verifier, a variable lifetime
 reconstructor, or a hierarchy-aware reference merger.
 
 This is not yet a full Java type system: generic resolution, hierarchy
-analysis, general uninitialized-reference tracking, nontrivial super/this
+analysis, non-static member/local/anonymous classes and captured instances,
+records, enums, sealed types, annotation reconstruction, general
+uninitialized-reference tracking, nontrivial super/this
 constructor delegation, general static initialization (including blank final
 fields), multiple/overlapping/nested exception regions, finally, handler
 re-entry, hierarchy-aware throw typing, nested or conditional switch cases outside the
@@ -167,7 +180,8 @@ On the migration branch, heavy classic CI jobs remain disabled unless
 selected **unchanged historical tests** using the normal test task (including
 the two-consecutive-loops ECJ regression, the stripped initializer regression,
 both ECJ switch default regressions from #227, four existing
-concatenation cases, the wiki CLI JAR regression and ten
+concatenation cases, two existing nested-class constructor visibility/default
+constructor regressions, the wiki CLI JAR regression and ten
 `GenericRecompilationTest` cases on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches` and
 `StringSwitches`

@@ -42,13 +42,15 @@ final class ILFunction {
     static final class NewObject implements Expression {
         final Type type;
         final List<Expression> arguments;
-        NewObject(final Type type, final List<Expression> arguments) {
+        final String sourceType;
+        NewObject(final String sourceType, final Type type, final List<Expression> arguments) {
+            this.sourceType = sourceType;
             this.type = type;
             this.arguments = arguments;
         }
         public Type type() { return type; }
         public String render() {
-            final StringBuilder out = new StringBuilder("new ").append(JavaSourceEmitter.javaType(type)).append('(');
+            final StringBuilder out = new StringBuilder("new ").append(sourceType).append('(');
             for (int i = 0; i < arguments.size(); i++) {
                 if (i != 0) out.append(", ");
                 out.append(arguments.get(i).render());
@@ -131,14 +133,16 @@ final class ILFunction {
 
     static final class Declaration implements Statement {
         final Expression variable, initial;
+        final String sourceType;
 
-        Declaration(final Expression variable, final Expression initial) {
+        Declaration(final String sourceType, final Expression variable, final Expression initial) {
+            this.sourceType = sourceType;
             this.variable = variable;
             this.initial = initial;
         }
 
         public void emit(final StringBuilder out, final String indent) {
-            out.append(indent).append(JavaSourceEmitter.javaType(variable.type())).append(' ').append(variable.render())
+            out.append(indent).append(sourceType).append(' ').append(variable.render())
                .append(" = ").append(initial.render()).append(";\n");
         }
     }
@@ -166,7 +170,9 @@ final class ILFunction {
     static final class TryCatch implements Statement {
         final List<Statement> body, handler;
         final Expression exception;
-        TryCatch(final List<Statement> body, final List<Statement> handler, final Expression exception) {
+        final String sourceType;
+        TryCatch(final List<Statement> body, final List<Statement> handler, final Expression exception, final String sourceType) {
+            this.sourceType = sourceType;
             this.body = body;
             this.handler = handler;
             this.exception = exception;
@@ -174,7 +180,7 @@ final class ILFunction {
         public void emit(final StringBuilder out, final String indent) {
             out.append(indent).append("try {\n");
             emitAll(body, out, indent + "    ");
-            out.append(indent).append("} catch (").append(JavaSourceEmitter.javaType(exception.type()))
+            out.append(indent).append("} catch (").append(sourceType)
                .append(' ').append(exception.render()).append(") {\n");
             emitAll(handler, out, indent + "    ");
             out.append(indent).append("}\n");
