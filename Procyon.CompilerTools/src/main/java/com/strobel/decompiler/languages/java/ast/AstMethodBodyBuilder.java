@@ -720,6 +720,7 @@ public class AstMethodBodyBuilder {
                     catchClause.putUserData(Keys.VARIABLE, exceptionVariable);
                 }
 
+                _typeAnnotations.annotate(catchClause, catchBlock);
                 tryCatch.getCatchClauses().add(catchClause);
             }
 

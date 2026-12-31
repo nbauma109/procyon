@@ -69,6 +69,11 @@ public class ObjectCreationExpression extends Expression {
         setChildByRole(Roles.TARGET_EXPRESSION, value);
     }
 
+    /** The type arguments which are explicitly given. */
+    public final AstNodeCollection<AstType> getTypeArguments() {
+        return getChildrenByRole(Roles.TYPE_ARGUMENT);
+    }
+
     public final AstNodeCollection<Expression> getArguments() {
         return getChildrenByRole(Roles.ARGUMENT);
     }

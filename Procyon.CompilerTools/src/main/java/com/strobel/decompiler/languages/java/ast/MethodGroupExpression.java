@@ -31,6 +31,11 @@ public class MethodGroupExpression extends Expression {
     }
 
     
+    /** The type arguments which are explicitly given. */
+    public final AstNodeCollection<AstType> getTypeArguments() {
+        return getChildrenByRole(Roles.TYPE_ARGUMENT);
+    }
+
     public final AstNodeCollection<Expression> getClosureArguments() {
         return getChildrenByRole(CLOSURE_ARGUMENT_RULE);
     }

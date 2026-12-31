@@ -36,6 +36,10 @@ public final class TypeAnnotation {
     public static final int CONSTRUCTOR_REFERENCE = 0x45;
     public static final int METHOD_REFERENCE = 0x46;
     public static final int CAST = 0x47;
+    public static final int CONSTRUCTOR_INVOCATION_TYPE_ARGUMENT = 0x48;
+    public static final int METHOD_INVOCATION_TYPE_ARGUMENT = 0x49;
+    public static final int CONSTRUCTOR_REFERENCE_TYPE_ARGUMENT = 0x4A;
+    public static final int METHOD_REFERENCE_TYPE_ARGUMENT = 0x4B;
 
     /** The {@link #getIndex() index} of the superclass among the supertypes. */
     public static final int SUPERCLASS_INDEX = 0xFFFF;
@@ -88,7 +92,8 @@ public final class TypeAnnotation {
         return _targetType;
     }
 
-    /** The index of the type parameter, supertype, formal parameter or thrown type; zero for the other targets. */
+    /** The index of the type parameter, supertype, formal parameter, thrown type, exception table entry or type argument; for a
+     * cast, that of the type of an intersection; zero for the other targets. */
     public int getIndex() {
         return _index;
     }
