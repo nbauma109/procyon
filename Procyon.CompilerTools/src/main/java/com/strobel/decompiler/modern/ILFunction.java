@@ -4,12 +4,16 @@ import org.objectweb.asm.Type;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Typed, expression-based intermediate representation, independent of the legacy bytecode AST. */
+/** Typed expressions, statements and basic blocks, independent of the legacy AST. */
 final class ILFunction {
     interface Expression {
         Type type();
         default StackType stackType() { return StackType.of(type()); }
         String render();
+    }
+
+    interface Statement {
+        void emit(StringBuilder out, String indent);
     }
 
     static final class Value implements Expression {
@@ -28,37 +32,176 @@ final class ILFunction {
     static final class Binary implements Expression {
         private final Expression left, right;
         private final String operator;
+        private final Type type;
 
         Binary(final Expression left, final String operator, final Expression right) {
+            this(left.type(), left, operator, right);
+        }
+
+        Binary(final Type type, final Expression left, final String operator, final Expression right) {
+            this.type = type;
             this.left = left;
             this.operator = operator;
             this.right = right;
         }
 
-        public Type type() { return left.type(); }
+        public Type type() { return type; }
         public String render() {
             return "(" + left.render() + " " + operator + " " + right.render() + ")";
         }
     }
 
-    static final class Conditional implements Expression {
-        private final Expression left, right, taken, notTaken;
-        private final String comparison;
-        Conditional(final Expression left, final String comparison, final Expression right,
-                    final Expression taken, final Expression notTaken) {
-            this.left = left;
-            this.comparison = comparison;
-            this.right = right;
-            this.taken = taken;
-            this.notTaken = notTaken;
+    static final class Field implements Expression {
+        final Type type;
+        final String target, name;
+
+        Field(final Type type, final String target, final String name) {
+            this.type = type;
+            this.target = target;
+            this.name = name;
         }
-        public Type type() { return taken.type(); }
+
+        public Type type() { return type; }
+        public String render() { return target + "." + name; }
+    }
+
+    static final class Call implements Expression {
+        final Type type;
+        final String target, name;
+        final List<Expression> arguments;
+
+        Call(final Type type, final String target, final String name, final List<Expression> arguments) {
+            this.type = type;
+            this.target = target;
+            this.name = name;
+            this.arguments = arguments;
+        }
+
+        public Type type() { return type; }
         public String render() {
-            return "(" + left.render() + " " + comparison + " " + right.render() +
-                " ? " + taken.render() + " : " + notTaken.render() + ")";
+            final StringBuilder out = new StringBuilder(target).append('.').append(name).append('(');
+            for (int i = 0; i < arguments.size(); i++) {
+                if (i != 0) out.append(", ");
+                out.append(arguments.get(i).render());
+            }
+            return out.append(')').toString();
         }
     }
 
-    final List<Expression> returns = new ArrayList<>();
+    static final class Assignment implements Statement {
+        final Expression target, value;
+
+        Assignment(final Expression target, final Expression value) {
+            this.target = target;
+            this.value = value;
+        }
+
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append(target.render()).append(" = ").append(value.render()).append(";\n");
+        }
+    }
+
+    static final class Declaration implements Statement {
+        final Expression variable, initial;
+
+        Declaration(final Expression variable, final Expression initial) {
+            this.variable = variable;
+            this.initial = initial;
+        }
+
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append(JavaSourceEmitter.javaType(variable.type())).append(' ').append(variable.render())
+               .append(" = ").append(initial.render()).append(";\n");
+        }
+    }
+
+    static final class Return implements Statement {
+        final Expression value;
+
+        Return(final Expression value) { this.value = value; }
+
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("return");
+            if (value != null) out.append(' ').append(value.render());
+            out.append(";\n");
+        }
+    }
+
+    static final class ExpressionStatement implements Statement {
+        final Expression expression;
+        ExpressionStatement(final Expression expression) { this.expression = expression; }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append(expression.render()).append(";\n");
+        }
+    }
+
+    static final class If implements Statement {
+        final Expression condition;
+        final List<Statement> taken, notTaken;
+
+        If(final Expression condition, final List<Statement> taken, final List<Statement> notTaken) {
+            this.condition = condition;
+            this.taken = taken;
+            this.notTaken = notTaken;
+        }
+
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("if (").append(condition.render()).append(") {\n");
+            emitAll(taken, out, indent + "    ");
+            out.append(indent).append('}');
+            if (!notTaken.isEmpty()) {
+                out.append(" else {\n");
+                emitAll(notTaken, out, indent + "    ");
+                out.append(indent).append('}');
+            }
+            out.append('\n');
+        }
+    }
+
+    static final class Loop implements Statement {
+        final Expression condition;
+        final List<Statement> header, body;
+
+        Loop(final Expression condition, final List<Statement> header, final List<Statement> body) {
+            this.condition = condition;
+            this.header = header;
+            this.body = body;
+        }
+
+        public void emit(final StringBuilder out, final String indent) {
+            if (header.isEmpty()) {
+                out.append(indent).append("while (").append(condition.render()).append(") {\n");
+            }
+            else {
+                out.append(indent).append("while (true) {\n");
+                emitAll(header, out, indent + "    ");
+                out.append(indent).append("    if (!(").append(condition.render()).append(")) break;\n");
+            }
+            emitAll(body, out, indent + "    ");
+            out.append(indent).append("}\n");
+        }
+    }
+
+    static void emitAll(final List<Statement> statements, final StringBuilder out, final String indent) {
+        for (final Statement statement : statements) statement.emit(out, indent);
+    }
+
+    static final class Block {
+        final int index;
+        final List<Statement> statements = new ArrayList<>();
+        Expression condition;
+        int taken = -1, notTaken = -1;
+
+        Block(final int index) { this.index = index; }
+
+        int[] successors(final int exit) {
+            if (condition != null) return new int[] { taken, notTaken };
+            return new int[] { taken < 0 ? exit : taken };
+        }
+    }
+
+    final List<Statement> locals = new ArrayList<>();
+    final List<Block> blocks = new ArrayList<>();
+    List<Statement> body = new ArrayList<>();
     boolean constructor;
 }

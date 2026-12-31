@@ -27,7 +27,8 @@ emitter yet.
 ```
 Class bytes (file, classpath, custom loader, JAR entry)
   -> modern.MetadataFile (ASM ClassReader/ClassNode, version 9.11.1)
-  -> modern.ILReader -> modern.ILFunction / StackType
+  -> modern.BlockBuilder -> modern.ILReader / ILFunction / StackType
+  -> modern.DominanceTree / ControlFlowStructurer
   -> modern.JavaSourceEmitter
 ```
 
@@ -36,10 +37,21 @@ Cecil-derived parsing on this path. The historical ITypeLoader/Buffer interface
 can still supply raw bytes to API callers; the default reader does not use it.
 The legacy metadata code remains for legacy mode and diagnostic APIs.
 
-Implemented: simple top-level classes extending Object with no fields,
-trivial constructors, primitive integer/long/float/double arithmetic,
-reference parameter identity, simple forward integer conditional with two
-value-returning successors, and void returns. Unsupported class structures
+Implemented: simple top-level classes extending Object, ordinary fields
+and constructors that delegate directly to Object, primitive
+integer/long/float/double arithmetic and conversions, mutable typed local
+slots, ordinary field accesses, descriptor-based static/virtual/interface
+calls, string literals, empty-stack block boundaries, if/else joins and
+single-exit natural loops (including nesting). Method parameters can be
+reference or supported array types. The importer snapshots pending stack
+values before writes or side-effecting statements to preserve evaluation
+order.
+
+This is not yet a full Java type system: generic resolution, hierarchy
+analysis, object creation, nontrivial super/this constructor delegation,
+static initialization, exception regions, switches, arbitrary stack joins,
+irreducible/multi-exit loops, arrays beyond declarations/identity and many
+other instructions remain unsupported. Unsupported class structures
 or bytecode fail explicitly; the API does not emit a partial class and the
 CLI reports failure (nonzero exit code). The modern JAR reader processes
 ordinary class entries; multi-release overrides and module metadata are
@@ -54,12 +66,12 @@ the master revision inspected on 2026-12-31.
 
 | Upstream path under ICSharpCode.Decompiler | JVM implementation | Status |
 | --- | --- | --- |
-| FlowAnalysis/Dominance.cs | assembler.flowanalysis.ModernDominance | Existing adaptation; not yet connected to the independent block importer |
+| FlowAnalysis/Dominance.cs | modern.DominanceTree, assembler.flowanalysis.ModernDominance (adapter) | Shared RPO algorithm now drives forward dominance and postdominance in the independent graph |
 | IL/StackType.cs | modern.StackType | Adapted; excludes CLR native integers, managed pointers, value types; no ordinal-based merge |
 | Metadata/MetadataFile.cs | modern.MetadataFile | Corresponding JVM boundary using ASM instead of System.Reflection.Metadata; not a line-by-line port |
-| IL/ILReader.cs | modern.ILReader | Initial JVM-specific importer, with only straight-line and two terminal successor blocks |
-| IL/Instructions and ILFunction | modern.ILFunction | Initial expression IR, not the full upstream instruction model |
-| IL/BlockBuilder.cs, BlockContainer, ControlFlow transforms | — | Next: general CFG, stack joins, locals, dominance, loops, exceptions |
+| IL/ILReader.cs | modern.ILReader | JVM-specific importer with mutable locals, calls/fields and empty-stack block boundaries; general stack merge pending |
+| IL/Instructions and ILFunction | modern.ILFunction | Typed expressions, assignments, declarations, blocks, branches and loops; not the full upstream instruction model |
+| IL/BlockBuilder.cs, BlockContainer, ControlFlow transforms | modern.BlockBuilder, modern.ControlFlowStructurer | JVM-specific block construction, dominance-based natural loops and postdominator joins; general control flow and exception regions pending |
 | TypeSystem, metadata modules, overload resolution | — | Next: semantic JVM type model, linkage, generics |
 | CSharp reconstruction | modern.JavaSourceEmitter | JVM-specific initial source lowering; full Java reconstruction planned |
 
@@ -104,9 +116,15 @@ Add or migrate fixtures to the dedicated modern tests only after their feature
 works end-to-end. Use semantic round trips (compile, decompile, recompile,
 compare results) and explicit failure tests until the feature is supported.
 Retain existing legacy tests as an oracle, never mark unsupported fixtures as
-passing. The matrix and real-world runner can target modern explicitly, but
-their existing failure baselines are for classic; do not compare or overwrite
-those baselines with modern results.
+passing. The matrix now has a separate modern known-failure file and result path
+(`compiler-matrix/modern-results.tsv`). In the focused CI job, only
+`BasicControlFlow` is enabled (javac and ECJ targeting 8, 17, 21, with and
+without debug info). Add fixtures to `matrix/modern-enabled.txt` after each feature lands; use
+`-PcompilerMatrixIncludeUnpromoted=true` with a filter to develop against an
+unsupported fixture. Do not
+mark unsupported cases as passing or use the classic known failures to
+mask modern failures. The real-world runner can target modern explicitly;
+its historical comparison baseline is still classic.
 
 Before release, require equivalent or improved correctness across the full
 compiler matrix, real-world suites and relevant metadata/Java language tests,

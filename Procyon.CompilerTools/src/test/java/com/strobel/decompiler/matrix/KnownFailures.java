@@ -81,10 +81,10 @@ final class KnownFailures {
 
     final List<Entry> entries = new ArrayList<>();
 
-    static KnownFailures load() {
+    static KnownFailures load(final String resource) {
         final KnownFailures failures = new KnownFailures();
 
-        try (InputStream stream = KnownFailures.class.getResourceAsStream("/matrix/known-failures.txt");
+        try (InputStream stream = KnownFailures.class.getResourceAsStream(resource);
              BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
 
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {

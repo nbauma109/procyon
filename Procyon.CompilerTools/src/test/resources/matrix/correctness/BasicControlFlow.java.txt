@@ -1,0 +1,37 @@
+public class BasicControlFlow {
+    private int total;
+    private static int calls;
+
+    public BasicControlFlow(int initial) {
+        total = initial;
+    }
+
+    public int add(int value) {
+        total += value;
+        return total;
+    }
+
+    static int tick() {
+        calls++;
+        return calls;
+    }
+
+    static int calculate(int n) {
+        int result = 0;
+        for (int i = 0; i < n; i++) {
+            if (i % 2 == 0) {
+                for (int j = 0; j < i; j++) {
+                    result += j;
+                }
+            }
+            else {
+                result -= i;
+            }
+        }
+        return result + tick() * 10 + tick();
+    }
+
+    public static String run() {
+        return Integer.toString(calculate(12));
+    }
+}

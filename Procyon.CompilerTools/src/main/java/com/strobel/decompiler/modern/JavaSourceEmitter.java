@@ -3,6 +3,7 @@ package com.strobel.decompiler.modern;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.FieldNode;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -21,7 +22,7 @@ final class JavaSourceEmitter {
     String emit(final MetadataFile metadata) {
         final ClassNode type = metadata.type;
         if (!"java/lang/Object".equals(type.superName) || !type.interfaces.isEmpty() ||
-            !type.fields.isEmpty() || type.signature != null || !type.innerClasses.isEmpty() ||
+            type.signature != null || !type.innerClasses.isEmpty() ||
             type.outerClass != null || type.nestHostClass != null ||
             !empty(type.nestMembers) || !empty(type.permittedSubclasses) ||
             !empty(type.recordComponents) || !empty(type.visibleAnnotations) ||
@@ -38,6 +39,19 @@ final class JavaSourceEmitter {
             out.append("package ").append(type.name.substring(0, type.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
         modifiers(out, type.access & ~ACC_SUPER);
         out.append("class ").append(simpleName).append(" {\n");
+        for (final FieldNode field : type.fields) {
+            if (field.signature != null || field.value != null || !empty(field.visibleAnnotations) ||
+                !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
+                !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
+                (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_VOLATILE | ACC_TRANSIENT)) != 0)
+                throw unsupported("field declaration", field.name);
+            identifier(field.name);
+            out.append("    ");
+            modifiers(out, field.access);
+            if ((field.access & ACC_VOLATILE) != 0) out.append("volatile ");
+            if ((field.access & ACC_TRANSIENT) != 0) out.append("transient ");
+            out.append(javaType(Type.getType(field.desc))).append(' ').append(field.name).append(";\n");
+        }
         boolean constructor = false;
         for (final MethodNode method : type.methods) {
             if (method.signature != null || !empty(method.exceptions) || !empty(method.visibleAnnotations) ||
@@ -47,7 +61,7 @@ final class JavaSourceEmitter {
                 (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                                    ACC_SYNCHRONIZED | ACC_STRICT)) != 0)
                 throw unsupported("method declaration", method.name);
-            final ILFunction function = new ILReader(method).read();
+            final ILFunction function = new ILReader(type.name, method).read();
             out.append("    ");
             modifiers(out, method.access);
             if (function.constructor) {
@@ -65,8 +79,8 @@ final class JavaSourceEmitter {
                 out.append(javaType(parameters[i])).append(" p").append(i);
             }
             out.append(") {\n");
-            for (final ILFunction.Expression expression : function.returns)
-                out.append("        return ").append(expression.render()).append(";\n");
+            ILFunction.emitAll(function.locals, out, "        ");
+            ILFunction.emitAll(function.body, out, "        ");
             out.append("    }\n");
         }
         if (!constructor) throw unsupported("missing constructor", type.name);
@@ -77,7 +91,7 @@ final class JavaSourceEmitter {
         return values == null || values.isEmpty();
     }
 
-    private static void identifier(final String name) {
+    static void identifier(final String name) {
         if (name.isEmpty() || RESERVED.contains(name) || !Character.isJavaIdentifierStart(name.charAt(0)))
             throw unsupported("Java identifier", name);
         for (int i = 1; i < name.length(); i++)
@@ -85,10 +99,14 @@ final class JavaSourceEmitter {
                 throw unsupported("Java identifier", name);
     }
 
-    private static String javaType(final Type type) {
+    static String javaType(final Type type) {
         switch (type.getSort()) {
             case Type.VOID: case Type.INT: case Type.LONG: case Type.FLOAT: case Type.DOUBLE:
                 return type.getClassName();
+            case Type.ARRAY:
+                final StringBuilder array = new StringBuilder(javaType(type.getElementType()));
+                for (int i = 0; i < type.getDimensions(); i++) array.append("[]");
+                return array.toString();
             case Type.OBJECT:
                 for (final String name : type.getInternalName().split("/", -1)) identifier(name);
                 return type.getClassName();

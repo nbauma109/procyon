@@ -62,8 +62,16 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: zulu
-          java-version: '8'
+          java-version: |
+            21
+            8
       - run: ./gradlew --no-daemon :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
+      - name: Run enabled modern compiler matrix cases
+        run: >-
+          ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest
+          -PcompilerMatrixJava="$JAVA_HOME_21_X64/bin/java"
+          -PcompilerMatrixEngine=MODERN
+          '-PcompilerMatrixFilter= (javac-release-(8|17|21)|ecj-(8|17|21)) '
 
   validation:
     uses: ./.github/workflows/gradle-wrapper-validation.yml

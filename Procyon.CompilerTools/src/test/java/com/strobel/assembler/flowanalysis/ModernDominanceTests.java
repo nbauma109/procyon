@@ -78,8 +78,8 @@ public class ModernDominanceTests {
         assertSame(nodes[3], nodes[1].getImmediateDominator());
         nodes[3].getOutgoing().clear();
         nodes[1].getIncoming().clear();
-        assertThrows(CancellationException.class,
-                     () -> ModernDominance.compute(graph, new BooleanBox(true)));
+        final BooleanBox cancelled = new BooleanBox(true);
+        assertThrows(CancellationException.class, () -> ModernDominance.compute(graph, cancelled));
         assertSame(nodes[3], nodes[1].getImmediateDominator());
         ModernDominance.compute(graph, null);
         assertNull(nodes[1].getImmediateDominator());

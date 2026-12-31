@@ -54,9 +54,9 @@ if (project.hasProperty('compilerMatrixJava')) {
         testLogging.events = ['failed']
 
         def ecj = configurations.compilerMatrixEcj
-        def results = layout.buildDirectory.file('compiler-matrix/results.tsv')
-        inputs.files(ecj)
         def engine = project.findProperty('compilerMatrixEngine') ?: 'LEGACY'
+        def results = layout.buildDirectory.file(engine == 'MODERN' ? 'compiler-matrix/modern-results.tsv' : 'compiler-matrix/results.tsv')
+        inputs.files(ecj)
         inputs.property('compilerMatrixEngine', engine)
         systemProperty 'compilerMatrix.engine', engine
         outputs.file(results)
@@ -67,6 +67,8 @@ if (project.hasProperty('compilerMatrixJava')) {
             file.delete()
             systemProperty 'compilerMatrix.results', file.path
         }
+
+        systemProperty 'compilerMatrix.includeUnpromoted', project.findProperty('compilerMatrixIncludeUnpromoted') ?: 'false'
 
         if (project.hasProperty('compilerMatrixFilter')) {
             systemProperty 'compilerMatrix.filter', project.property('compilerMatrixFilter')

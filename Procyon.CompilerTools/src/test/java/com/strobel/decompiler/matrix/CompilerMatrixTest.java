@@ -45,7 +45,10 @@ import static org.junit.Assert.fail;
 public class CompilerMatrixTest {
     private static final String[] DEBUG_OPTIONS = { "-g", "-g:none" };
     private static final long TIME_LIMIT_SECONDS = 30;
-    private static final KnownFailures KNOWN_FAILURES = KnownFailures.load();
+    private static final DecompilerEngine ENGINE = DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", "LEGACY"));
+    private static final String FAILURE_FILE = ENGINE == DecompilerEngine.MODERN ?
+        "modern-known-failures.txt" : "known-failures.txt";
+    private static final KnownFailures KNOWN_FAILURES = KnownFailures.load("/matrix/" + FAILURE_FILE);
 
     /** A check which failed, named as in the list of known failures. */
     private static final class CheckFailure extends Exception {
@@ -80,7 +83,9 @@ public class CompilerMatrixTest {
         // A regular expression which the names of the combinations to run contain, for local runs.
         final Pattern filter = Pattern.compile(System.getProperty("compilerMatrix.filter", ""));
 
-        for (final MatrixCase testCase : MatrixCase.all()) {
+        final List<MatrixCase> cases = ENGINE == DecompilerEngine.MODERN &&
+            !Boolean.getBoolean("compilerMatrix.includeUnpromoted") ? MatrixCase.modernEnabled() : MatrixCase.all();
+        for (final MatrixCase testCase : cases) {
             for (final MatrixCompiler compiler : MatrixCompiler.all()) {
                 if (compiler.release >= testCase.release) {
                     for (final String debug : DEBUG_OPTIONS) {
@@ -101,7 +106,7 @@ public class CompilerMatrixTest {
     @BeforeClass
     public static void knownFailuresCoverCombinations() {
         for (final KnownFailures.Entry entry : KNOWN_FAILURES.entries) {
-            assertTrue("known-failures.txt covers no combination: " + entry.testCase + " " + entry.check,
+            assertTrue(FAILURE_FILE + " covers no combination: " + entry.testCase + " " + entry.check,
                        coversCombination(entry));
         }
     }
@@ -137,7 +142,7 @@ public class CompilerMatrixTest {
         catch (final CheckFailure failure) {
             if (known == null || !known.check.equals(failure.check)) {
                 keepOutcome("fail", failure.check);
-                fail("New failure; known-failures.txt line: " + name() + " " + failure.check + "\n" +
+                fail("New failure; " + FAILURE_FILE + " line: " + name() + " " + failure.check + "\n" +
                      failure.getMessage());
             }
 
@@ -148,7 +153,7 @@ public class CompilerMatrixTest {
         keepOutcome("pass", "");
 
         if (known != null) {
-            fail("Passes now, so remove it from known-failures.txt: " + known.testCase + " " + known.check +
+            fail("Passes now, so remove it from " + FAILURE_FILE + ": " + known.testCase + " " + known.check +
                  " # " + known.reason);
         }
     }
@@ -233,7 +238,7 @@ public class CompilerMatrixTest {
         final PlainTextOutput output = new PlainTextOutput();
 
         final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
-        settings.setEngine(DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", "LEGACY")));
+        settings.setEngine(ENGINE);
 
         try {
             Decompiler.decompile(new File(classes, testCase.name + ".class").getAbsolutePath(),
