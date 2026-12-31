@@ -30,7 +30,7 @@ dependencies {
     testImplementation 'commons-io:commons-io:2.22.0'
 }
 
-// Small modern-engine CLI suite; historical tests remain in the classic test task.
+// Supplemental CLI engine-selection tests; the historical suite is shared via -PtestEngine.
 test {
     exclude 'com/strobel/decompiler/EngineOptionTests.class'
 }

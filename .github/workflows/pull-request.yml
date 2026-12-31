@@ -66,11 +66,24 @@ jobs:
             21
             8
       - run: ./gradlew --no-daemon :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
+      - name: Run promoted historical API regressions with modern
+        run: >-
+          ./gradlew --no-daemon :Procyon.CompilerTools:test -PtestEngine=MODERN
+          --tests '*GeneratedClassRoundTripTests.keepsConsecutiveLoopsOfTheEclipseCompilerApart'
+          --tests '*ModernBytecodeTests.concatenationsWithoutRecipesBehaveAsBefore'
+          --tests '*ModernBytecodeTests.concatenatedCharactersKeepTheirTypeOfTheCallSite'
+          --tests '*ModernBytecodeTests.concatenatedConstantsAndNarrowTypesKeepTheirTypeOfTheCallSite'
+          --tests '*ModernBytecodeTests.charactersKeepTheirTypeOfTheCallSiteInRecipes'
+      - name: Run promoted historical CLI regressions with modern
+        run: >-
+          ./gradlew --no-daemon :Procyon.Decompiler:test -PtestEngine=MODERN
+          --tests '*WikiCommandLineTest.decompilesAWholeJarToADirectory'
       - name: Run enabled modern compiler matrix cases
         run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest
           -PcompilerMatrixJava="$JAVA_HOME_21_X64/bin/java"
           -PcompilerMatrixEngine=MODERN
+          -PcompilerMatrixIncludeUnpromoted=false
           '-PcompilerMatrixFilter= (javac-release-(8|17|21)|ecj-(8|17|21)) '
 
   validation:

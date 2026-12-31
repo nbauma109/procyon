@@ -3,6 +3,7 @@ package com.strobel.decompiler.matrix;
 import com.strobel.decompiler.Decompiler;
 import com.strobel.decompiler.DecompilerSettings;
 import com.strobel.decompiler.DecompilerEngine;
+import com.strobel.decompiler.TestEngine;
 import com.strobel.decompiler.PlainTextOutput;
 import org.junit.Assume;
 import org.junit.BeforeClass;
@@ -45,7 +46,7 @@ import static org.junit.Assert.fail;
 public class CompilerMatrixTest {
     private static final String[] DEBUG_OPTIONS = { "-g", "-g:none" };
     private static final long TIME_LIMIT_SECONDS = 30;
-    private static final DecompilerEngine ENGINE = DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", "LEGACY"));
+    private static final DecompilerEngine ENGINE = DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", TestEngine.selected().name()));
     private static final String FAILURE_FILE = ENGINE == DecompilerEngine.MODERN ?
         "modern-known-failures.txt" : "known-failures.txt";
     private static final KnownFailures KNOWN_FAILURES = KnownFailures.load("/matrix/" + FAILURE_FILE);
@@ -84,7 +85,7 @@ public class CompilerMatrixTest {
         final Pattern filter = Pattern.compile(System.getProperty("compilerMatrix.filter", ""));
 
         final List<MatrixCase> cases = ENGINE == DecompilerEngine.MODERN &&
-            !Boolean.getBoolean("compilerMatrix.includeUnpromoted") ? MatrixCase.modernEnabled() : MatrixCase.all();
+            !Boolean.parseBoolean(System.getProperty("compilerMatrix.includeUnpromoted", "true")) ? MatrixCase.modernEnabled() : MatrixCase.all();
         for (final MatrixCase testCase : cases) {
             for (final MatrixCompiler compiler : MatrixCompiler.all()) {
                 if (compiler.release >= testCase.release) {
@@ -237,7 +238,7 @@ public class CompilerMatrixTest {
     private String decompile(final File classes) throws CheckFailure {
         final PlainTextOutput output = new PlainTextOutput();
 
-        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+        final DecompilerSettings settings = TestEngine.settings();
         settings.setEngine(ENGINE);
 
         try {

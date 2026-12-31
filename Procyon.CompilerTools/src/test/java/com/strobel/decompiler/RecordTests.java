@@ -41,7 +41,7 @@ public class RecordTests {
             final File original = compile(compiler, source, debug);
             final PlainTextOutput output = new PlainTextOutput();
 
-            Decompiler.decompile(new File(original, "Records.class").getAbsolutePath(), output, DecompilerSettings.legacyDefaults());
+            Decompiler.decompile(new File(original, "Records.class").getAbsolutePath(), output, TestEngine.settings());
 
             final String decompiled = output.toString();
 
@@ -69,7 +69,7 @@ public class RecordTests {
     public void keepsTheDeclaredModifiersOfRecords() {
         final StringWriter writer = new StringWriter();
 
-        Decompiler.decompile("RecordModifiers", new PlainTextOutput(writer), DecompilerSettings.legacyDefaults());
+        Decompiler.decompile("RecordModifiers", new PlainTextOutput(writer), TestEngine.settings());
 
         final StringBuilder declarations = new StringBuilder();
 

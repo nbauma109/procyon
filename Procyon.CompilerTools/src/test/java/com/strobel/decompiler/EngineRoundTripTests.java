@@ -42,17 +42,14 @@ public class EngineRoundTripTests {
             "}\n";
 
         final File original = compile(compiler, source);
-        for (final DecompilerEngine engine : new DecompilerEngine[] { DecompilerEngine.LEGACY }) {
-            final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
-            settings.setEngine(engine);
-            final PlainTextOutput output = new PlainTextOutput();
-            Decompiler.decompile(new File(original, "EngineFixture.class").getAbsolutePath(), output, settings);
-            final String result = output.toString();
-            assertFalse(result, result.contains("An error occurred while decompiling"));
-            final File rebuilt = compile(compiler, result);
-            for (int n = 0; n < 20; n++) {
-                assertEquals(engine.name(), invoke(original, n), invoke(rebuilt, n));
-            }
+        final DecompilerSettings settings = TestEngine.settings();
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, "EngineFixture.class").getAbsolutePath(), output, settings);
+        final String result = output.toString();
+        assertFalse(result, result.contains("An error occurred while decompiling"));
+        final File rebuilt = compile(compiler, result);
+        for (int n = 0; n < 20; n++) {
+            assertEquals(settings.getEngine().name(), invoke(original, n), invoke(rebuilt, n));
         }
     }
 

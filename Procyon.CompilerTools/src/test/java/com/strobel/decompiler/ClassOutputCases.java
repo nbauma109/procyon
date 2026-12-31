@@ -73,8 +73,8 @@ public final class ClassOutputCases {
 
         @Test
         public void rendersJavaSource() {
-            final String text = assertSameText(Languages.java(), DecompilerSettings.legacyDefaults());
-            final DecompilerSettings verbose = DecompilerSettings.legacyDefaults();
+            final String text = assertSameText(Languages.java(), TestEngine.settings());
+            final DecompilerSettings verbose = TestEngine.settings();
 
             verbose.setForceExplicitImports(true);
             verbose.setForceExplicitTypeArguments(true);
@@ -95,7 +95,7 @@ public final class ClassOutputCases {
 
         @Test
         public void rendersBytecode() {
-            final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+            final DecompilerSettings settings = TestEngine.settings();
 
             settings.setIncludeLineNumbersInBytecode(true);
 
@@ -104,7 +104,7 @@ public final class ClassOutputCases {
 
         @Test
         public void rendersTheOptimizedSyntaxTree() {
-            assertSameText(Languages.bytecodeAst(), DecompilerSettings.legacyDefaults());
+            assertSameText(Languages.bytecodeAst(), TestEngine.settings());
         }
 
         private String assertSameText(final Language language, final DecompilerSettings settings) {
@@ -175,7 +175,7 @@ public final class ClassOutputCases {
         }
 
         private static String decompile(final String internalName) {
-            final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+            final DecompilerSettings settings = TestEngine.settings();
             final PlainTextOutput output = new PlainTextOutput();
 
             settings.setTypeLoader(new InputTypeLoader());

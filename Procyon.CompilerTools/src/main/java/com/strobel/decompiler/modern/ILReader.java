@@ -57,8 +57,11 @@ final class ILReader {
             function.blocks.add(block);
             for (final ILFunction.Expression value : entryStacks.get(i)) stack.push(value);
             final int start = function.constructor && i == 0 ? 2 : graph.starts.get(i);
-            for (int index = start; index < graph.end(i); index++)
-                importInstruction(graph, graph.code.get(index));
+            for (int index = start; index < graph.end(i); index++) {
+                final int lastInitializer = tryImportIntArrayInitializer(graph, index, graph.end(i));
+                if (lastInitializer > index) index = lastInitializer;
+                else importInstruction(graph, graph.code.get(index));
+            }
             final int last = graph.code.get(graph.end(i) - 1).getOpcode();
             if (!(graph.code.get(graph.end(i) - 1) instanceof JumpInsnNode) && block.switchValue == null &&
                 !BlockBuilder.terminal(last)) {
@@ -422,6 +425,51 @@ final class ILReader {
         final java.util.List<ILFunction.Expression> top = popSlots(1), below = popSlots(1);
         pushGroup(top);
         pushGroup(below);
+    }
+
+    /**
+     * Recover literal int-array initialization as one expression. This keeps
+     * an array used as a constructor argument inside the allocation expression
+     * instead of spilling its stores across an uninitialized NEW token.
+     * Only increasing, in-bounds constant stores to the fresh array are folded.
+     */
+    private int tryImportIntArrayInitializer(final BlockBuilder graph, final int index, final int end) {
+        final AbstractInsnNode instruction = graph.code.get(index);
+        if (instruction.getOpcode() != NEWARRAY || ((IntInsnNode) instruction).operand != T_INT ||
+            index == 0 || stack.isEmpty()) return index;
+        final Integer length = intConstant(graph.code.get(index - 1));
+        if (length == null || length <= 0 || length > 1024 ||
+            !Integer.toString(length).equals(stack.peek().render())) return index;
+
+        final int[] values = new int[length];
+        int cursor = index + 1, previous = -1;
+        while (cursor + 3 < end && graph.code.get(cursor).getOpcode() == DUP &&
+               graph.code.get(cursor + 3).getOpcode() == IASTORE) {
+            final Integer offset = intConstant(graph.code.get(cursor + 1));
+            final Integer value = intConstant(graph.code.get(cursor + 2));
+            if (offset == null || offset <= previous || offset >= length || value == null) break;
+            values[offset] = value;
+            previous = offset;
+            cursor += 4;
+        }
+        if (cursor == index + 1) return index;
+        pop();
+        final StringBuilder out = new StringBuilder("new int[] {");
+        for (int i = 0; i < values.length; i++) {
+            if (i != 0) out.append(", ");
+            out.append(values[i]);
+        }
+        stack.push(new ILFunction.Value(Type.getType("[I"), out.append('}').toString()));
+        return cursor - 1;
+    }
+
+    private static Integer intConstant(final AbstractInsnNode instruction) {
+        final int opcode = instruction.getOpcode();
+        if (opcode >= ICONST_M1 && opcode <= ICONST_5) return opcode - ICONST_0;
+        if (opcode == BIPUSH || opcode == SIPUSH) return ((IntInsnNode) instruction).operand;
+        if (opcode == LDC && ((LdcInsnNode) instruction).cst instanceof Integer)
+            return (Integer) ((LdcInsnNode) instruction).cst;
+        return null;
     }
 
     private void newPrimitiveArray(final int operand) {

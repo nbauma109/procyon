@@ -104,7 +104,7 @@ public class ListingLanguageTests {
 
     /** Returns what is wrong with the listing of a class, or null if it names every method without errors. */
     private static String list(final String internalName, final Language language, final BytecodeOutputOptions options) {
-        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+        final DecompilerSettings settings = TestEngine.settings();
         final PlainTextOutput output = new PlainTextOutput();
 
         settings.setTypeLoader(new InputTypeLoader());

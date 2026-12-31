@@ -3,8 +3,6 @@ package com.strobel.decompiler;
 import com.strobel.assembler.InputTypeLoader;
 import com.strobel.assembler.metadata.ArrayTypeLoader;
 import com.strobel.assembler.metadata.CompositeTypeLoader;
-import com.strobel.assembler.metadata.MetadataSystem;
-import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.decompiler.languages.TypeDecompilationResults;
 import com.strobel.decompiler.languages.java.BraceEnforcement;
 import com.strobel.decompiler.languages.java.BraceStyle;
@@ -289,7 +287,7 @@ public class StretchLinesTest extends RoundTripSupport {
     private void assertStretchedRoundTrip(final BraceStyle style, final BraceEnforcement enforcement) throws Exception {
         final String name = style + "-" + enforcement;
         final File original = compile(name + "-original", "-g", CROWDED);
-        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+        final DecompilerSettings settings = TestEngine.settings();
         final JavaFormattingOptions formatting = settings.getJavaFormattingOptions();
 
         formatting.ClassBraceStyle = style;
@@ -310,15 +308,8 @@ public class StretchLinesTest extends RoundTripSupport {
     }
 
     private static String stretched(final DecompilerSettings settings) throws IOException {
-        final DecompilationOptions options = new DecompilationOptions();
-
-        options.setSettings(settings);
-        options.setFullDecompilation(true);
-
         final StringWriter emitted = new StringWriter();
-        final TypeDefinition type = new MetadataSystem(settings.getTypeLoader()).lookupType("Sample").resolve();
-        final TypeDecompilationResults results =
-            settings.getLanguage().decompileType(type, new PlainTextOutput(emitted), options);
+        final TypeDecompilationResults results = Decompiler.decompile("Sample", new PlainTextOutput(emitted), settings);
         final AbstractLineNumberFormatter formatter = new InMemoryLineNumberFormatter(
             emitted.toString(), results.getLineNumberPositions(), EnumSet.of(LineNumberOption.STRETCHED));
 

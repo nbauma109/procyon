@@ -55,7 +55,7 @@ if (project.hasProperty('compilerMatrixJava')) {
         testLogging.events = ['failed']
 
         def ecj = configurations.compilerMatrixEcj
-        def engine = project.findProperty('compilerMatrixEngine') ?: 'LEGACY'
+        def engine = project.findProperty('compilerMatrixEngine') ?: project.findProperty('testEngine') ?: 'LEGACY'
         def results = layout.buildDirectory.file(engine == 'MODERN' ? 'compiler-matrix/modern-results.tsv' : 'compiler-matrix/results.tsv')
         inputs.files(ecj)
         inputs.property('compilerMatrixEngine', engine)
@@ -69,7 +69,7 @@ if (project.hasProperty('compilerMatrixJava')) {
             systemProperty 'compilerMatrix.results', file.path
         }
 
-        systemProperty 'compilerMatrix.includeUnpromoted', project.findProperty('compilerMatrixIncludeUnpromoted') ?: 'false'
+        systemProperty 'compilerMatrix.includeUnpromoted', project.findProperty('compilerMatrixIncludeUnpromoted') ?: 'true'
 
         if (project.hasProperty('compilerMatrixFilter')) {
             systemProperty 'compilerMatrix.filter', project.property('compilerMatrixFilter')
@@ -97,7 +97,7 @@ if (project.hasProperty('modernJavaExecutable')) {
 }
 
 
-// Grow this suite independently of the classic engine's historical fixtures.
+// Supplemental modern implementation/dispatch tests; the historical suite is shared via -PtestEngine.
 tasks.register('modernEngineTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

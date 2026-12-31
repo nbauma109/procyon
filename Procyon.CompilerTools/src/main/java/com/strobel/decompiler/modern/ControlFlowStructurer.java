@@ -66,7 +66,7 @@ final class ControlFlowStructurer {
             final ILFunction.Block block = blocks.get(node);
             emitted.set(node);
             if (loops.containsKey(node)) {
-                node = emitLoop(block, result, depth);
+                node = emitLoop(block, result, stop, depth);
                 continue;
             }
             result.addAll(block.statements);
@@ -172,17 +172,34 @@ final class ControlFlowStructurer {
         return new ILFunction.Value(org.objectweb.asm.Type.BOOLEAN_TYPE, "!(" + expression.render() + ")");
     }
 
-    private int emitLoop(final ILFunction.Block header, final List<ILFunction.Statement> result, final int depth) {
+    private int emitLoop(final ILFunction.Block header, final List<ILFunction.Statement> result, final int stop, final int depth) {
         final BitSet members = loops.get(header.index);
         if (header.condition == null) throw unsupported("loop without conditional header");
         final boolean takenInside = members.get(header.taken);
         if (takenInside == members.get(header.notTaken)) throw unsupported("loop without single conditional exit");
         final int body = takenInside ? header.taken : header.notTaken;
-        final int after = takenInside ? header.notTaken : header.taken;
+        final int normalExit = takenInside ? header.notTaken : header.taken;
+        // A compiler may route the normal condition exit through an empty
+        // goto block while a break jumps straight to the next loop. Only
+        // skip exclusively owned, effect-free trampolines, not shared code
+        // or the enclosing structured region's stop.
+        int after = normalExit;
+        int previous = header.index;
+        while (after != stop && after != exit && !members.get(after) && !emitted.get(after) &&
+               !loops.containsKey(after) && predecessors.get(after).size() == 1 &&
+               predecessors.get(after).get(0) == previous) {
+            final ILFunction.Block trampoline = blocks.get(after);
+            if (!trampoline.statements.isEmpty() || trampoline.condition != null ||
+                trampoline.switchValue != null || trampoline.taken < 0 ||
+                members.get(trampoline.taken)) break;
+            emitted.set(after);
+            previous = after;
+            after = trampoline.taken;
+        }
         boolean complex = false;
         for (int i = members.nextSetBit(0); i >= 0; i = members.nextSetBit(i + 1)) {
             for (final int target : blocks.get(i).successors(exit))
-                if (!members.get(target) && (i != header.index || target != after)) complex = true;
+                if (i != header.index && !members.get(target)) complex = true;
         }
         final ILFunction.Expression condition = takenInside ? header.condition : not(header.condition);
         if (!complex) {
@@ -214,7 +231,8 @@ final class ControlFlowStructurer {
         final BitSet members = (BitSet) naturalMembers.clone();
         final Deque<Integer> work = new ArrayDeque<>();
         for (int i = members.nextSetBit(0); i >= 0; i = members.nextSetBit(i + 1))
-            for (final int target : blocks.get(i).successors(exit)) work.add(target);
+            if (i != header)
+                for (final int target : blocks.get(i).successors(exit)) work.add(target);
         while (!work.isEmpty()) {
             final int node = work.removeFirst();
             if (node == after || node == exit || members.get(node)) continue;

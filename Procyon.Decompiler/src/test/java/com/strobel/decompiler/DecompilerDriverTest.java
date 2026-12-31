@@ -31,7 +31,7 @@ public class DecompilerDriverTest {
     @Test
     public void filtersJarClassesByQualifiedName() throws IOException {
         final File target = folder.newFolder();
-        DecompilerDriver.main("-leg", "src/test/resources/jar/platform-1.0.0.jar",
+        TestCli.run("src/test/resources/jar/platform-1.0.0.jar",
             "--filter", "com\\.example\\.platform\\.api\\..*", "-o", target.getAbsolutePath());
 
         assertTrue(new File(target, "com/example/platform/api/ApiMarker.java").isFile());
@@ -43,7 +43,7 @@ public class DecompilerDriverTest {
     @Test
     public void filtersDeprecatedJarOptionWithoutPartialMatches() throws IOException {
         final File target = folder.newFolder();
-        DecompilerDriver.main("-leg", "-jar", "src/test/resources/jar/platform-1.0.0.jar",
+        TestCli.run("-jar", "src/test/resources/jar/platform-1.0.0.jar",
             "-f", "ApiMarker", "-o", target.getAbsolutePath());
 
         assertEquals(0, target.list().length);
@@ -52,7 +52,7 @@ public class DecompilerDriverTest {
     @Test
     public void filtersExplicitClassNames() throws IOException {
         final File target = folder.newFolder();
-        DecompilerDriver.main("-leg", "java.lang.Runnable", "java.lang.Cloneable",
+        TestCli.run("java.lang.Runnable", "java.lang.Cloneable",
             "-f", "java\\.lang\\.Runnable", "-o", target.getAbsolutePath());
 
         assertTrue(new File(target, "java/lang/Runnable.java").isFile());
@@ -82,7 +82,7 @@ public class DecompilerDriverTest {
             Files.createSymbolicLink(upper.toPath(), lower.toPath());
         }
 
-        DecompilerDriver.main("-leg", jar.getPath(), "-o", target.getAbsolutePath());
+        TestCli.run(jar.getPath(), "-o", target.getAbsolutePath());
 
         assertTrue(getFileAsString(target, "aa.java").contains("class aa"));
         assertTrue(getFileAsString(target, "Aa_2.java").contains("class Aa"));
@@ -132,7 +132,7 @@ public class DecompilerDriverTest {
 	@Test
 	public void testDecompileModule() throws Exception {
 		File outputDir = new File("build/platform-1.0.0_decompiled");
-		DecompilerDriver.main("-leg", "src/test/resources/jar/platform-1.0.0.jar", "--suppress-banner", "-o", outputDir.getAbsolutePath());
+		TestCli.run("src/test/resources/jar/platform-1.0.0.jar", "--suppress-banner", "-o", outputDir.getAbsolutePath());
 		assertEqualsIgnoreEOL(getResourceAsString("/txt/platform-1.0.0/module-info.txt"), getFileAsString(outputDir, "module-info.java"));
 	}
 
@@ -142,7 +142,7 @@ public class DecompilerDriverTest {
 		try {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			System.setOut(new PrintStream(out, true, UTF_8.name()));
-			DecompilerDriver.main("-leg", "src/test/resources/jar/platform-1.0.0.jar", "--suppress-banner", "-r", "-cp", "-lv", "-ta", "-v");
+			TestCli.run("src/test/resources/jar/platform-1.0.0.jar", "--suppress-banner", "-r", "-cp", "-lv", "-ta", "-v");
 			assertEqualsIgnoreEOL(getResourceAsString("/txt/platform-1.0.0/platform-1.0.0-bytecode.txt"), new String(out.toByteArray(), UTF_8));
 		} finally {
 			System.setOut(systemOut);
@@ -152,7 +152,7 @@ public class DecompilerDriverTest {
 	@Test
 	public void testDecompileAllJavaSyntaxes() throws Exception {
 		File outputDir = new File("build/all-java-syntaxes");
-		DecompilerDriver.main("-leg", "src/test/resources/jar/all-java-syntaxes.jar", "--suppress-banner", "-o", outputDir.getAbsolutePath());
+		TestCli.run("src/test/resources/jar/all-java-syntaxes.jar", "--suppress-banner", "-o", outputDir.getAbsolutePath());
 		assertEqualsIgnoreEOL(getResourceAsString("/txt/all-java-syntaxes/all-java-syntaxes.txt"), getFileAsString(outputDir, "demo/AllJavaSyntaxes.java"));
 	}
 	
@@ -162,7 +162,7 @@ public class DecompilerDriverTest {
 		try {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			System.setOut(new PrintStream(out, true, UTF_8.name()));
-			DecompilerDriver.main("-leg", "src/test/resources/jar/all-java-syntaxes.jar", "--suppress-banner", "-r", "-cp", "-lv", "-ta", "-v");
+			TestCli.run("src/test/resources/jar/all-java-syntaxes.jar", "--suppress-banner", "-r", "-cp", "-lv", "-ta", "-v");
 			assertEqualsIgnoreEOL(getResourceAsString("/txt/all-java-syntaxes/all-java-syntaxes-bytecode.txt"), new String(out.toByteArray(), UTF_8));
 		} finally {
 			System.setOut(systemOut);

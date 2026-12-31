@@ -59,7 +59,7 @@ public abstract class DecompilerTest {
     }
 
     protected static DecompilerSettings createSettings(final Language language, final int options) {
-        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
+        final DecompilerSettings settings = TestEngine.settings();
 
         settings.setLanguage(VerifyArgument.notNull(language, "language"));
         settings.setTypeLoader(new InputTypeLoader());

@@ -121,39 +121,49 @@ a focused regression test for each port. Do not silently advance the recorded
 pin before all affected implemented components are reviewed. Keep JVM-specific
 modules separate so unrelated upstream changes need not be retranslated.
 
-## Progressive testing
+## Progressive testing: one regression suite, two engines
 
-The historical tests explicitly use the classic engine (including the existing
-compiler matrix and real-world round trip). The migration PR's
-`feature/modern-ilspy-engine` CI skips the heavy classic jobs by default, while
-normal PRs still use their existing checks. Set repository variable
-`PROCYON_RUN_LEGACY_CI=true` to re-enable them for the migration branch.
+The historical Java-source API and CLI tests share the same fixtures, assertions
+and tasks. Their test-only selector is `-PtestEngine=LEGACY|MODERN` (legacy by
+default). This does not change application dispatch. Unsupported modern inputs
+are real test failures, not skips or silent classic fallbacks. The CLI tests
+invoke the same command implementation with a returned status instead of
+exiting the JUnit worker. Tests of classic AST/metadata internals remain tests
+of those APIs, and raw bytecode/bytecode-AST listing modes still use the
+classic diagnostic pipeline: their passes do not establish modern Java
+decompilation parity.
+
+Run the same historical test tasks under either engine:
 
 ```sh
-./gradlew :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
-./gradlew :Procyon.CompilerTools:modernEngineTest --tests '*ModernEngineTests'
-./gradlew :Procyon.CompilerTools:test :Procyon.Decompiler:test
-./gradlew :Procyon.CompilerTools:compilerMatrixTest -PcompilerMatrixJava=/path/to/jdk25/bin/java -PcompilerMatrixEngine=MODERN -PcompilerMatrixFilter=<fixture-filter>
+./gradlew test -PtestEngine=LEGACY
+./gradlew test -PtestEngine=MODERN
+./gradlew :Procyon.CompilerTools:test -PtestEngine=MODERN --tests '*GeneratedClassRoundTripTests'
+./gradlew :Procyon.CompilerTools:modernSyntaxTest -PtestEngine=MODERN -PmodernJavaExecutable=/path/to/jdk21/bin/java
+./gradlew :Procyon.CompilerTools:compilerMatrixTest -PtestEngine=MODERN -PcompilerMatrixJava=/path/to/jdk25/bin/java
 python3 roundtrip/roundtrip.py --engine modern --jar /path/to/procyon-decompiler.jar <project>
 ```
 
-Add or migrate fixtures to the dedicated modern tests only after their feature
-works end-to-end. Use semantic round trips (compile, decompile, recompile,
-compare results) and explicit failure tests until the feature is supported.
-Retain existing legacy tests as an oracle, never mark unsupported fixtures as
-passing. The matrix now has a separate modern known-failure file and result path
-(`compiler-matrix/modern-results.tsv`). In the focused CI job, only
-`BasicControlFlow`, `StackAndArrays`, `StringConcatenation` and `IntSwitches` are enabled (javac and ECJ
-targeting 8, 17, 21, with and without debug info). Add fixtures to `matrix/modern-enabled.txt` after each feature lands; use
-`-PcompilerMatrixIncludeUnpromoted=true` with a filter to develop against an
-unsupported fixture. `IntSwitches` exercises labeled loop exits, switch
-fall-through, and slot reuse across compilers. The complex-loop lowering may
-emit labeled blocks rather than idiomatic source; source quality remains a
-separate acceptance criterion. To survey the whole matrix locally, omit the filter and keep `-PcompilerMatrixIncludeUnpromoted=true`
-(the run is expected to fail until every case is supported). Do not
-mark unsupported cases as passing or use the classic known failures to
-mask modern failures. The real-world runner can target modern explicitly;
-its historical comparison baseline is still classic.
+The full modern runs are expected to fail until parity. In particular, the
+compiler matrix now defaults to all fixtures for either engine; use
+`-PcompilerMatrixIncludeUnpromoted=false` only for the promoted CI slice.
+The previous `-PcompilerMatrixEngine=MODERN` option still works and overrides
+the common selector for that task. Its known-failure file and result TSV
+remain independent of classic; never copy legacy known failures to modern.
+The modern-only implementation/dispatch tests are supplemental:
+`./gradlew :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest`.
+
+On the migration branch, heavy classic CI jobs remain disabled unless
+`PROCYON_RUN_LEGACY_CI=true`. The modern CI job runs supplemental tests,
+selected **unchanged historical tests** using the normal test task (including
+the two-consecutive-loops ECJ regression, four existing concatenation cases,
+and the wiki CLI JAR regression), and the promoted compiler-matrix slice:
+`BasicControlFlow`, `StackAndArrays`, `StringConcatenation` and `IntSwitches`
+on javac and ECJ targeting 8, 17 and 21 with both debug modes.
+Promote an existing regression by adding its method filter to the same CI job
+or its fixture name to `matrix/modern-enabled.txt`, not by copying or
+weakening assertions. In particular, the original regressions for closed
+issues #206, #207, #219, #220 and #221 remain mandatory for modern too.
 
 Before release, require equivalent or improved correctness across the full
 compiler matrix, real-world suites and relevant metadata/Java language tests,
