@@ -1,0 +1,31 @@
+// release: 16
+public class LocalTypes {
+    static String locals(int offset) {
+        interface Step {
+            int apply(int n);
+        }
+        enum Kind { X, Y }
+        record Range(int from, int to) {
+            int size() {
+                return to - from;
+            }
+        }
+        Step step = n -> n + offset;
+        String out = "";
+        for (Kind kind : Kind.values()) {
+            switch (kind) {
+                case X:
+                    out += "x" + step.apply(1);
+                    break;
+                case Y:
+                    out += "y" + new Range(offset, 9).size();
+                    break;
+            }
+        }
+        return out;
+    }
+
+    public static String run() {
+        return locals(2);
+    }
+}

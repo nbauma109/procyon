@@ -13,11 +13,58 @@ dependencies {
 test {
     jvmArgs '-Xverify:all'
 
+    // Run by compilerMatrixTest only: it is slow, and needs a recent JDK.
+    exclude 'com/strobel/decompiler/matrix/**'
+
     // The classes of the archives to replay have to be loadable to emit references to them.
     def replayArchives = System.getenv('PROCYON_REPLAY_JARS')
 
     if (replayArchives) {
         classpath += files(replayArchives.split(File.pathSeparator))
+    }
+}
+
+configurations {
+    compilerMatrixEcj {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    compilerMatrixEcj 'org.eclipse.jdt:ecj:3.47.0'
+}
+
+// Compiles the sources under src/test/resources/matrix with many compilers, and round trips each result.
+// Its JDK runs the decompiler and every class, so it has to be the newest of the targeted releases.
+if (project.hasProperty('compilerMatrixJava')) {
+    tasks.register('compilerMatrixTest', Test) {
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        executable = project.property('compilerMatrixJava')
+        include 'com/strobel/decompiler/matrix/**'
+        maxHeapSize = project.findProperty('compilerMatrixHeap') ?: '1g'
+        // Keeps the coverage report, which would run the whole test task first, out of this one.
+        jacoco.enabled = false
+        finalizedBy = []
+        // Thousands of passed and skipped combinations would hide the failures.
+        testLogging.events = ['failed']
+
+        def ecj = configurations.compilerMatrixEcj
+        def results = layout.buildDirectory.file('compiler-matrix/results.tsv')
+        inputs.files(ecj)
+        outputs.file(results)
+        doFirst {
+            systemProperty 'compilerMatrix.ecj', ecj.asPath
+            def file = results.get().asFile
+            file.parentFile.mkdirs()
+            file.delete()
+            systemProperty 'compilerMatrix.results', file.path
+        }
+
+        if (project.hasProperty('compilerMatrixFilter')) {
+            systemProperty 'compilerMatrix.filter', project.property('compilerMatrixFilter')
+        }
     }
 }
 

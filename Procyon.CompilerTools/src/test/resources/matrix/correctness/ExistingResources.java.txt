@@ -1,0 +1,27 @@
+// release: 9
+public class ExistingResources {
+    static final StringBuilder LOG = new StringBuilder();
+
+    static class Resource implements AutoCloseable {
+        @Override
+        public void close() {
+            LOG.append('c');
+        }
+    }
+
+    static void parameter(Resource resource) {
+        try (resource) {
+            LOG.append('p');
+        }
+    }
+
+    public static String run() {
+        final Resource local = new Resource();
+        try (local) {
+            LOG.append('l');
+        }
+        parameter(local);
+        parameter(null);
+        return LOG.toString();
+    }
+}

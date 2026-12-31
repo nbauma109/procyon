@@ -1,0 +1,77 @@
+// release: 14
+public class SwitchExpressions {
+    enum Day { MON, TUE, WED }
+
+    static int ofEnum(Day d) {
+        return switch (d) {
+            case MON -> 1;
+            case TUE -> 2;
+            case WED -> 3;
+        };
+    }
+
+    static String ofString(String s) {
+        return "<" + switch (s) {
+            case "a", "b" -> "ab";
+            case "c" -> {
+                String t = s + s;
+                yield t;
+            }
+            default -> throw new IllegalArgumentException(s);
+        } + ">";
+    }
+
+    static int ofInt(int n, int base) {
+        int result = base + switch (n) {
+            case 1:
+                yield 10;
+            case 2:
+                base += 5;
+            case 3:
+                yield base;
+            default:
+                try {
+                    yield 100 / (n - 4);
+                }
+                catch (ArithmeticException e) {
+                    yield -1;
+                }
+        };
+        return result;
+    }
+
+    static void statement(int n, StringBuilder out) {
+        switch (n) {
+            case 0 -> out.append("zero");
+            case 1, 2 -> {
+                if (n == 2) {
+                    break;
+                }
+                out.append("one");
+            }
+            default -> out.append("many");
+        }
+    }
+
+    public static String run() {
+        StringBuilder out = new StringBuilder();
+        for (Day d : Day.values()) {
+            out.append(ofEnum(d));
+        }
+        for (String s : new String[] { "a", "b", "c", "d" }) {
+            try {
+                out.append(ofString(s));
+            }
+            catch (IllegalArgumentException e) {
+                out.append("iae ").append(e.getMessage());
+            }
+        }
+        for (int n = 1; n <= 5; ++n) {
+            out.append(',').append(ofInt(n, 1000));
+        }
+        for (int n = 0; n <= 3; ++n) {
+            statement(n, out);
+        }
+        return out.toString();
+    }
+}

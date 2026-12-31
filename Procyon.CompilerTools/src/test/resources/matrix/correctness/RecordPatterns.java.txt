@@ -1,0 +1,42 @@
+// release: 21
+public class RecordPatterns {
+    record Point(int x, int y) {}
+
+    record Line(Point from, Point to) {}
+
+    record Box<T>(T content) {}
+
+    static String instance(Object o) {
+        if (o instanceof Line(Point(int x, int y), Point to) && x == y) {
+            return "diagonal " + x + " " + to.y();
+        }
+        if (o instanceof Box<?>(var content)) {
+            return "box " + content;
+        }
+        return "none";
+    }
+
+    static String switched(Object o) {
+        return switch (o) {
+            case Point(int x, int y) when x > y -> "over";
+            case Point(int x, int y) -> "point " + (x + y);
+            case Line(Point(var x, var y), Point(var u, var v)) -> "line " + x + y + u + v;
+            case Box<?>(String s) -> "string " + s;
+            case Box<?>(Integer i) -> "integer " + i;
+            case Box<?>(var rest) -> "other " + rest;
+            default -> "none";
+        };
+    }
+
+    public static String run() {
+        String out = "";
+        Object[] values = {
+            new Point(2, 1), new Point(1, 2), new Line(new Point(3, 3), new Point(4, 5)),
+            new Line(new Point(1, 2), null), new Box<>("s"), new Box<>(1), new Box<>(null), "x"
+        };
+        for (Object o : values) {
+            out += instance(o) + "/" + switched(o) + ";";
+        }
+        return out;
+    }
+}

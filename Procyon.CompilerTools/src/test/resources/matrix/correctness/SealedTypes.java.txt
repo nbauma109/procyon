@@ -1,0 +1,46 @@
+// release: 17
+import java.util.Arrays;
+
+public class SealedTypes {
+    sealed interface Shape {}
+
+    record Circle(int radius) implements Shape {}
+
+    static final class Square implements Shape {}
+
+    non-sealed interface Polygon extends Shape {}
+
+    static sealed class Animal permits Dog, Cat {}
+
+    static final class Dog extends Animal {}
+
+    static non-sealed class Cat extends Animal {}
+
+    static class Lion extends Cat {}
+
+    abstract static sealed class Explicit permits Only {}
+
+    static final class Only extends Explicit {}
+
+    enum Kind implements Shape { FLAT }
+
+    static String describe(Class<?> type) {
+        String out = type.getSimpleName() + (type.isSealed() ? " sealed" : "");
+        if (type.isSealed()) {
+            out += Arrays.stream(type.getPermittedSubclasses()).map(Class::getSimpleName).sorted().toList();
+        }
+        return out + (java.lang.reflect.Modifier.isFinal(type.getModifiers()) ? " final;" : ";");
+    }
+
+    public static String run() {
+        String out = "";
+        Class<?>[] types = {
+            Shape.class, Circle.class, Square.class, Polygon.class, Animal.class, Dog.class, Cat.class, Lion.class,
+            Explicit.class, Only.class, Kind.class
+        };
+        for (Class<?> type : types) {
+            out += describe(type);
+        }
+        return out;
+    }
+}

@@ -1,0 +1,39 @@
+public class PrettySwitches {
+    enum Color {
+        RED,
+        GREEN,
+        BLUE;
+    }
+    
+    static int ofEnum(Color color) {
+        switch (color) {
+            case RED: {
+                return 1;
+            }
+            case GREEN: {
+                return 2;
+            }
+            default: {
+                return 3;
+            }
+        }
+    }
+    
+    static int ofString(String text) {
+        switch (text) {
+            case "one": {
+                return 1;
+            }
+            case "two": {
+                return 2;
+            }
+            default: {
+                return 0;
+            }
+        }
+    }
+    
+    public static String run() {
+        return "" + ofEnum(Color.GREEN) + ofString("two") + ofString("three");
+    }
+}

@@ -1,0 +1,78 @@
+public class EnumSwitches {
+    enum Color { RED, GREEN, BLUE, BLACK }
+
+    enum Size {
+        SMALL,
+        LARGE {
+            @Override
+            String label() {
+                return "big";
+            }
+        };
+
+        String label() {
+            return name();
+        }
+    }
+
+    static int color(Color c) {
+        switch (c) {
+            case BLUE:
+                return 1;
+            case RED:
+                return 2;
+            default:
+                return 3;
+        }
+    }
+
+    static String nested(Color c, Size s) {
+        String out = "";
+        switch (c) {
+            case GREEN:
+                switch (s) {
+                    case LARGE:
+                        out = "gl";
+                        break;
+                    case SMALL:
+                        out = "gs";
+                        break;
+                }
+                break;
+            case BLACK:
+                out = "k";
+            case RED:
+                out += "r";
+                break;
+        }
+        return out + "/" + s.label();
+    }
+
+    static class Holder {
+        int again(Color c) {
+            switch (c) {
+                case BLACK:
+                    return 10;
+                case GREEN:
+                    return 20;
+                default:
+                    return 30;
+            }
+        }
+    }
+
+    public static String run() {
+        String out = "";
+        Holder holder = new Holder();
+        for (Color c : Color.values()) {
+            out += color(c) + "," + holder.again(c) + "," + nested(c, Size.SMALL) + nested(c, Size.LARGE) + ";";
+        }
+        try {
+            color(null);
+        }
+        catch (NullPointerException e) {
+            out += "npe";
+        }
+        return out + Size.valueOf("LARGE").ordinal();
+    }
+}
