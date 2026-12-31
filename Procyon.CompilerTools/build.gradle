@@ -53,6 +53,9 @@ if (project.hasProperty('compilerMatrixJava')) {
         def ecj = configurations.compilerMatrixEcj
         def results = layout.buildDirectory.file('compiler-matrix/results.tsv')
         inputs.files(ecj)
+        def engine = project.findProperty('compilerMatrixEngine') ?: 'MODERN'
+        inputs.property('compilerMatrixEngine', engine)
+        systemProperty 'compilerMatrix.engine', engine
         outputs.file(results)
         doFirst {
             systemProperty 'compilerMatrix.ecj', ecj.asPath

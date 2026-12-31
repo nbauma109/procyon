@@ -20,6 +20,8 @@
 
 The Procyon libraries are available from **Maven Central** under group ID `org.bitbucket.mstrobel`.
 
+For the ongoing modern decompiler migration and the legacy engine option, see [Modern engine migration](docs/modern-engine.md).
+
 ### Core Framework
 
 The `procyon-core` framework contains common support classes used by the other Procyon APIs.  Its facilities include string manipulation, collection extensions, filesystem/path utilities, freezable objects and collections, attached data stores, and some runtime type helpers.

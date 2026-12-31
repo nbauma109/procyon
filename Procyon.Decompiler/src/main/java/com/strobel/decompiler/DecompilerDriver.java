@@ -109,6 +109,7 @@ public class DecompilerDriver {
 
         final DecompilerSettings settings = new DecompilerSettings();
 
+        settings.setEngine(options.getLegacyEngine() ? DecompilerEngine.LEGACY : DecompilerEngine.MODERN);
         settings.setFlattenSwitchBlocks(options.getFlattenSwitchBlocks());
         settings.setForceExplicitImports(!options.getCollapseImports());
         settings.setForceExplicitTypeArguments(options.getForceExplicitTypeArguments());

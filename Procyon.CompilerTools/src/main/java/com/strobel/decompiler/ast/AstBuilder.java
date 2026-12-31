@@ -30,6 +30,7 @@ import com.strobel.assembler.ir.*;
 import com.strobel.assembler.metadata.*;
 import com.strobel.core.*;
 import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.DecompilerEngine;
 import com.strobel.decompiler.InstructionHelper;
 import com.strobel.functions.Function;
 
@@ -103,10 +104,10 @@ public final class AstBuilder {
         builder.pruneExceptionHandlers();
         builder.inlineSubroutines();
 
-        FinallyInlining.run(builder._body, builder._instructions, builder._exceptionHandlers, builder._removed);
+        FinallyInlining.run(builder._body, builder._instructions, builder._exceptionHandlers, builder._removed, context.getSettings().getEngine());
 
         builder._cfg = ControlFlowGraphBuilder.build(builder._instructions, builder._exceptionHandlers);
-        builder._cfg.computeDominance();
+        context.getSettings().getEngine().computeDominance(builder._cfg);
         builder._cfg.computeDominanceFrontier();
 
         LOG.fine("Performing stack analysis...");
@@ -549,7 +550,7 @@ public final class AstBuilder {
 
             if (cfg == null) {
                 cfg = ControlFlowGraphBuilder.build(instructions, _exceptionHandlers);
-                cfg.computeDominance();
+                _context.getSettings().getEngine().computeDominance(cfg);
                 cfg.computeDominanceFrontier();
 
                 subroutineMap = new IdentityHashMap<>();
@@ -4384,6 +4385,7 @@ public final class AstBuilder {
         private final Set<Instruction> _removed;
         private final Function<Instruction, Instruction> _previous;
         private final ControlFlowGraph _cfg;
+        private final DecompilerEngine _engine;
 
         private final Map<Instruction, ControlFlowNode> _nodeMap;
         private final Map<ExceptionHandler, HandlerInfo> _handlerMap = new IdentityHashMap<>();
@@ -4394,8 +4396,10 @@ public final class AstBuilder {
             final MethodBody body,
             final InstructionCollection instructions,
             final List<ExceptionHandler> handlers,
-            final Set<Instruction> removedInstructions) {
+            final Set<Instruction> removedInstructions,
+            final DecompilerEngine engine) {
 
+            _engine = engine;
             _body = body;
             _instructions = instructions;
             _exceptionHandlers = handlers;
@@ -4405,7 +4409,7 @@ public final class AstBuilder {
             preProcess();
 
             _cfg = ControlFlowGraphBuilder.build(instructions, handlers);
-            _cfg.computeDominance();
+            _engine.computeDominance(_cfg);
             _cfg.computeDominanceFrontier();
             _nodeMap = createNodeMap(_cfg);
 
@@ -4518,14 +4522,15 @@ public final class AstBuilder {
             final MethodBody body,
             final InstructionCollection instructions,
             final List<ExceptionHandler> handlers,
-            final Set<Instruction> removedInstructions) {
+            final Set<Instruction> removedInstructions,
+            final DecompilerEngine engine) {
 
             Collections.reverse(handlers);
 
             try {
                 LOG.fine("Removing inlined `finally` code...");
 
-                final FinallyInlining inlining = new FinallyInlining(body, instructions, handlers, removedInstructions);
+                final FinallyInlining inlining = new FinallyInlining(body, instructions, handlers, removedInstructions, engine);
 
                 inlining.runCore();
             }
@@ -5226,7 +5231,7 @@ public final class AstBuilder {
             final List<ExceptionHandler> handlers = _exceptionHandlers;
             final ControlFlowGraph cfg = ControlFlowGraphBuilder.build(_instructions, handlers);
 
-            cfg.computeDominance();
+            _engine.computeDominance(cfg);
             cfg.computeDominanceFrontier();
 
             for (int i = 0; i < handlers.size(); i++) {

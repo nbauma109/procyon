@@ -2,6 +2,7 @@ package com.strobel.decompiler.matrix;
 
 import com.strobel.decompiler.Decompiler;
 import com.strobel.decompiler.DecompilerSettings;
+import com.strobel.decompiler.DecompilerEngine;
 import com.strobel.decompiler.PlainTextOutput;
 import org.junit.Assume;
 import org.junit.BeforeClass;
@@ -231,10 +232,13 @@ public class CompilerMatrixTest {
     private String decompile(final File classes) throws CheckFailure {
         final PlainTextOutput output = new PlainTextOutput();
 
+        final DecompilerSettings settings = DecompilerSettings.javaDefaults();
+        settings.setEngine(DecompilerEngine.valueOf(System.getProperty("compilerMatrix.engine", "MODERN")));
+
         try {
             Decompiler.decompile(new File(classes, testCase.name + ".class").getAbsolutePath(),
                                  output,
-                                 DecompilerSettings.javaDefaults());
+                                 settings);
         }
         catch (final RuntimeException | StackOverflowError e) {
             throw new CheckFailure("decompile", e.toString());
