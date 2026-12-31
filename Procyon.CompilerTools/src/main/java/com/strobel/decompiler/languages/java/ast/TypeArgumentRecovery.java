@@ -76,12 +76,14 @@ final class TypeArgumentRecovery {
             final GenericParameter variable = variables.get(i);
             final List<TypeReference> values = passedFor(definition, variable, passed);
 
-            final TypeReference type = required.containsKey(variable)
-                                       ? required.get(variable)
-                                       : candidateType(definition,
-                                                       variable,
-                                                       inferred.size() == variables.size() ? inferred.get(i) : null,
-                                                       values);
+            TypeReference type = required.get(variable);
+
+            if (type == null) {
+                type = candidateType(definition,
+                                     variable,
+                                     inferred.size() == variables.size() ? inferred.get(i) : null,
+                                     values);
+            }
 
             if (!isWritable(type, definition) || !isAccessible(type, caller)) {
                 return Collections.emptyList();
@@ -168,14 +170,24 @@ final class TypeArgumentRecovery {
         final List<TypeReference> used = ((IGenericInstance) expected).getTypeArguments();
 
         for (int i = 0; i < declared.size() && i < used.size(); i++) {
-            for (final GenericParameter variable : method.getGenericParameters()) {
-                if (isVariable(declared.get(i), variable) && isWritable(used.get(i), method)) {
-                    required.put(variable, used.get(i));
-                }
-            }
+            require(required, method, declared.get(i), used.get(i));
         }
 
         return required;
+    }
+
+    /** Notes the type argument which a variable of the method has to be, if the declared type is one. */
+    private static void require(
+        final Map<TypeReference, TypeReference> required,
+        final MethodDefinition method,
+        final TypeReference declared,
+        final TypeReference used) {
+
+        for (final GenericParameter variable : method.getGenericParameters()) {
+            if (isVariable(declared, variable) && isWritable(used, method)) {
+                required.put(variable, used);
+            }
+        }
     }
 
     /** Returns the type which the value of a call, or of the function of a method reference, is expected to have. */
