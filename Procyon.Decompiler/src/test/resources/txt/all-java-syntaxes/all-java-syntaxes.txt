@@ -34,6 +34,32 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
     private static final long serialVersionUID = 1L;
     private static final AtomicInteger COUNTER;
     public abstract void log(final String p0);
+    enum Day
+    {
+        MONDAY,
+        TUESDAY,
+        WEDNESDAY,
+        THURSDAY,
+        FRIDAY,
+        SATURDAY,
+        SUNDAY;
+    }
+    enum Operation
+    {
+        ADD {
+            @Override
+            int apply(final int a, final int b) {
+                return a + b;
+            }
+        },
+        SUB {
+            @Override
+            int apply(final int a, final int b) {
+                return a - b;
+            }
+        };
+        native int apply(final int p0, final int p1);
+    }
     @Tags({ @Tag("one"), @Tag("two") })
     class Tagged
     {
@@ -397,18 +423,6 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
             l = ((l == null) ? List.of() : List.copyOf((Collection)l));
         }
     }
-    enum Day
-    {
-        MONDAY("MONDAY", 0),
-        TUESDAY("TUESDAY", 1),
-        WEDNESDAY("WEDNESDAY", 2),
-        THURSDAY("THURSDAY", 3),
-        FRIDAY("FRIDAY", 4),
-        SATURDAY("SATURDAY", 5),
-        SUNDAY("SUNDAY", 6);
-        private Day(final String s, final int n) {
-        }
-    }
     static <T> T genericMethod(final T value) {
         return value;
     }
@@ -548,24 +562,6 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
         void qualifiedThis() {
             AllJavaSyntaxes.this.log("qualified");
         }
-    }
-    enum Operation
-    {
-        ADD {
-            @Override
-            int apply(final int a, final int b) {
-                return a + b;
-            }
-        },
-        SUB {
-            @Override
-            int apply(final int a, final int b) {
-                return a - b;
-            }
-        };
-        private Operation(final String s, final int n) {
-        }
-        native int apply(final int p0, final int p1);
     }
     void allOperators() {
         int a = 10;
