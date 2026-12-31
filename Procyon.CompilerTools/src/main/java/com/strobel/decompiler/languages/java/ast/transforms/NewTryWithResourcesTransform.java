@@ -253,13 +253,12 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
                 }
             }
 
-            if (initResource != null && _resourceDeclaration.matches(initResource, m)) {
+            final Statement initialization = splitCopiedResource(initResource, resource.getIdentifier());
+
+            if (initialization != null && _resourceDeclaration.matches(initialization, m) &&
+                isResourceDeclaration(firstOrDefault(skip(m.<AstNode>get(RESOURCE_NAME), 1)), resource.getIdentifier())) {
+
                 declaration = firstOrDefault(skip(m.<AstNode>get(RESOURCE_NAME), 1));
-
-                if (!normalPattern && !isResourceDeclaration(declaration, resource.getIdentifier())) {
-                    return null;
-                }
-
                 isParameter = false;
             }
             else {
@@ -393,6 +392,55 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
         }
 
         return null;
+    }
+
+    /**
+     * javac closes an unnamed copy of an existing variable in {@code try (variable)}.  When the variable
+     * is initialized just before, both assignments are merged into {@code variable = copy = value}.
+     * Splits them again, so that the copy is what the 'try' declares, and the variable stays outside.
+     *
+     * @return the statement which now initializes the resource.
+     */
+    static Statement splitCopiedResource(final Statement statement, final String resourceName) {
+        if (!(statement instanceof ExpressionStatement)) {
+            return statement;
+        }
+
+        final Expression expression = ((ExpressionStatement) statement).getExpression();
+
+        if (!(expression instanceof AssignmentExpression)) {
+            return statement;
+        }
+
+        final AssignmentExpression outer = (AssignmentExpression) expression;
+
+        if (outer.getOperator() != AssignmentOperatorType.ASSIGN ||
+            !(outer.getLeft() instanceof IdentifierExpression) ||
+            !(outer.getRight() instanceof AssignmentExpression)) {
+            return statement;
+        }
+
+        final AssignmentExpression inner = (AssignmentExpression) outer.getRight();
+
+        if (inner.getOperator() != AssignmentOperatorType.ASSIGN ||
+            !isResourceDeclaration(inner.getLeft(), resourceName)) {
+            return statement;
+        }
+
+        final Expression variable = outer.getLeft();
+        final Expression copy = inner.getLeft();
+        final Expression value = inner.getRight();
+
+        copy.remove();
+        value.remove();
+        inner.replaceWith(value);
+
+        final Statement copyStatement = new ExpressionStatement(
+            new AssignmentExpression(copy, AssignmentOperatorType.ASSIGN, variable.clone())
+        );
+
+        ((BlockStatement) statement.getParent()).getStatements().insertAfter(statement, copyStatement);
+        return copyStatement;
     }
 
     /** A normal close must not be protected by the resource's own suppression handler. */
@@ -606,7 +654,8 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
 
             final Match m = Match.createNew();
 
-            if (!_emptyPattern.matches(node, m)) {
+            // A close within a 'finally' block belongs to the statement around it.
+            if (!_emptyPattern.matches(node, m) || node.getParent().getRole() == TryCatchStatement.FINALLY_BLOCK_ROLE) {
                 return null;
             }
 

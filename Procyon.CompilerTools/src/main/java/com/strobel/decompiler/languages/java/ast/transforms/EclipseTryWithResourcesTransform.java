@@ -125,7 +125,7 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
     }
 
     private static Statement replace(final TryCatchStatement node, final Level level) {
-        for (final VariableDeclarationStatement resource : level.resources) {
+        for (final AstNode resource : level.resources) {
             stripCloseBeforeExit(level.body, resourceName(resource));
         }
 
@@ -145,58 +145,124 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
     }
 
     private static boolean isTryWithResources(final Statement statement) {
-        return statement instanceof TryCatchStatement &&
-               !((TryCatchStatement) statement).getDeclaredResources().isEmpty();
+        if (!(statement instanceof TryCatchStatement)) {
+            return false;
+        }
+
+        final TryCatchStatement tryStatement = (TryCatchStatement) statement;
+
+        return !tryStatement.getDeclaredResources().isEmpty() || !tryStatement.getExternalResources().isEmpty();
     }
 
     private static final class Level {
-        final List<VariableDeclarationStatement> resources = new ArrayList<>();
+        /** Declarations of resources, or the names of existing variables. */
+        final List<AstNode> resources = new ArrayList<>();
         final List<Statement> rest = new ArrayList<>();
         BlockStatement body;
     }
 
-    private static Level matchLevel(final List<Statement> statements) {
-        if (statements.size() < 2 ||
-            !(statements.get(0) instanceof VariableDeclarationStatement) ||
-            !(statements.get(1) instanceof TryCatchStatement)) {
+    /**
+     * Matches one resource, and those nested in it.  A resource is either declared before the statement
+     * which closes it, or, in {@code try (variable)}, an existing variable which only that statement closes.
+     */
+    private Level matchLevel(final List<Statement> statements) {
+        final boolean declared = statements.size() >= 2 && statements.get(0) instanceof VariableDeclarationStatement;
+        final int position = declared ? 1 : 0;
 
+        if (statements.size() <= position || !isPlainTry(statements.get(position))) {
             return null;
         }
 
-        final VariableDeclarationStatement resource = (VariableDeclarationStatement) statements.get(0);
-        final TryCatchStatement inner = (TryCatchStatement) statements.get(1);
-        final String name = resourceName(resource);
+        final TryCatchStatement inner = (TryCatchStatement) statements.get(position);
 
-        if (name == null || !inner.getCatchClauses().isEmpty() || !inner.getDeclaredResources().isEmpty()) {
+        final List<Statement> cleanup = cleanupOf(inner);
+        final AstNode resource = declared ? statements.get(0) : existingResource(cleanup);
+        final String name = resource != null ? resourceName(resource) : null;
+
+        if (name == null) {
             return null;
         }
 
-        final List<Statement> cleanup = toList(inner.getFinallyBlock().getStatements());
-        final Level level;
+        final Level level = matchContent(inner, cleanup, name);
 
-        if (cleanup.size() == 1 && isClose(cleanup.get(0), name)) {
-            level = new Level();
-            level.body = inner.getTryBlock();
-        }
-        else if (cleanup.size() == 2 && isBookkeeping(cleanup.get(0)) != null && isClose(cleanup.get(1), name) ||
-                 cleanup.isEmpty() && closesAfterNested(inner, name)) {
-
-            // The handler of a resource in the middle can look like a copy of the one around it, and
-            // is then removed, leaving its finally block empty.
-            level = matchLevel(toList(inner.getTryBlock().getStatements()));
-
-            if (level == null || !removeTrailingClose(level.rest, name)) {
-                return null;
-            }
-        }
-        else {
+        if (level == null) {
             return null;
         }
 
-        level.resources.add(0, resource);
-        level.rest.addAll(statements.subList(2, statements.size()));
+        level.resources.add(0, declared ? resource : resource.clone());
+        level.rest.addAll(statements.subList(position + 1, statements.size()));
 
         return level;
+    }
+
+    private static boolean isPlainTry(final Statement statement) {
+        if (!(statement instanceof TryCatchStatement) || isTryWithResources(statement)) {
+            return false;
+        }
+
+        return ((TryCatchStatement) statement).getCatchClauses().isEmpty();
+    }
+
+    /**
+     * Matches what a statement which closes a resource contains: the body, or the nested resources.
+     */
+    private Level matchContent(final TryCatchStatement statement, final List<Statement> cleanup, final String name) {
+        if (cleanup.size() == 1 && isClose(cleanup.get(0), name)) {
+            final Level level = new Level();
+
+            level.body = statement.getTryBlock();
+            return level;
+        }
+
+        // The handler of a resource in the middle can look like a copy of the one around it, and is
+        // then removed, leaving its finally block empty.
+        final boolean nests = cleanup.size() == 2 && isBookkeeping(cleanup.get(0)) != null && isClose(cleanup.get(1), name) ||
+                              cleanup.isEmpty() && closesAfterNested(statement, name);
+
+        if (!nests) {
+            return null;
+        }
+
+        final Level level = matchLevel(toList(statement.getTryBlock().getStatements()));
+
+        return level != null && removeTrailingClose(level.rest, name) ? level : null;
+    }
+
+    /**
+     * The statements of a {@code finally} block, without the declarations of exceptions which are only
+     * used there.
+     */
+    private static List<Statement> cleanupOf(final TryCatchStatement node) {
+        final List<Statement> statements = new ArrayList<>(toList(node.getFinallyBlock().getStatements()));
+
+        while (!statements.isEmpty() && isNullDeclaration(statements.get(0))) {
+            statements.remove(0);
+        }
+
+        return statements;
+    }
+
+    private static boolean isNullDeclaration(final Statement statement) {
+        return statement instanceof VariableDeclarationStatement &&
+               ((VariableDeclarationStatement) statement).getVariables().firstOrNullObject().getInitializer() instanceof NullReferenceExpression;
+    }
+
+    private IdentifierExpression existingResource(final List<Statement> cleanup) {
+        if (!context.isSupported(LanguageFeature.TRY_EXPRESSION_RESOURCE)) {
+            return null;
+        }
+
+        final Statement close = lastOrDefault(cleanup);
+
+        if (!(close instanceof IfElseStatement) ||
+            !(((IfElseStatement) close).getCondition() instanceof BinaryOperatorExpression)) {
+
+            return null;
+        }
+
+        final Expression tested = ((BinaryOperatorExpression) ((IfElseStatement) close).getCondition()).getLeft();
+
+        return tested instanceof IdentifierExpression ? (IdentifierExpression) tested : null;
     }
 
     private static boolean closesAfterNested(final TryCatchStatement statement, final String name) {
@@ -311,7 +377,7 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
         TryCatchStatement result = null;
 
         for (int i = level.resources.size() - 1; i >= 0; i--) {
-            final VariableDeclarationStatement resource = level.resources.get(i);
+            final AstNode resource = level.resources.get(i);
 
             if (result != null) {
                 body = new BlockStatement(result);
@@ -320,11 +386,24 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
             result = new TryCatchStatement(Expression.MYSTERY_OFFSET);
             resource.remove();
             body.remove();
-            result.getDeclaredResources().add(resource);
+
+            if (resource instanceof VariableDeclarationStatement) {
+                result.getDeclaredResources().add((VariableDeclarationStatement) resource);
+            }
+            else {
+                result.getExternalResources().add((IdentifierExpression) resource);
+            }
+
             result.setTryBlock(body);
         }
 
         return result;
+    }
+
+    private static String resourceName(final AstNode resource) {
+        return resource instanceof VariableDeclarationStatement
+               ? resourceName((VariableDeclarationStatement) resource)
+               : ((IdentifierExpression) resource).getIdentifier();
     }
 
     private static String resourceName(final VariableDeclarationStatement declaration) {
@@ -414,7 +493,7 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
             return null;
         }
 
-        final List<Statement> statements = toList(node.getFinallyBlock().getStatements());
+        final List<Statement> statements = cleanupOf(node);
 
         return statements.size() == 1 ? isBookkeeping(statements.get(0)) : null;
     }

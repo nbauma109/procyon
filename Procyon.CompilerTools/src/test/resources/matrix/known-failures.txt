@@ -4,7 +4,6 @@
 # The checks are decompile, compile, behaviour and pretty.
 # A range such as ecj-8..25 stands for every release between its ends.
 
-ExistingResources javac-release-9..25,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-9..25 -g,-g:none compile # try (existingVariable) is decompiled to code which reads an unassigned variable, or which ECJ cannot parse
 InnerClasses ecj-8..10 -g,-g:none compile # ECJ accessor methods are written as static methods of an inner class
 Lambdas javac-release-8..25,javac-jdk-8,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-8..25 -g:none compile # without debug information the parameters of lambdas are typed Object
 MethodReferences javac-release-8..25,javac-jdk-8,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-8..25 -g:none compile # without debug information a method reference is cast to Function<T, Integer> with an undeclared T

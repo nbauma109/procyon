@@ -133,6 +133,82 @@ public class EclipseTryWithResourcesTransformTests {
         return code.split(java.util.regex.Pattern.quote(part), -1).length - 1;
     }
 
+    /** {@code try (variable)} needs a target which the tests' default, the running JVM, may not be. */
+    private static DecompilerContext java9() {
+        final DecompilerContext context = new DecompilerContext();
+        context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK9);
+        return context;
+    }
+
+    @Test
+    public void rebuildsATryOnAnExistingVariable() {
+        final String code = transform(method(list(tryFinally(block(call("a", "read")), close("a")))), java9());
+
+        assertEquals(code, " { try (a) { a.read(); } } ", code);
+    }
+
+    @Test
+    public void acceptsAPrimaryExceptionDeclaredWithinTheHandler() {
+        final TryCatchStatement outer = tryFinally(
+            block(tryFinally(block(call("a", "read")), close("a"))),
+            declare("p", nul()),
+            bookkeeping()
+        );
+
+        final String code = transform(block(outer), java9());
+
+        assertEquals(code, " { try (a) { a.read(); } } ", code);
+    }
+
+    @Test
+    public void rebuildsATryOnSeveralExistingVariables() {
+        final String code = transform(method(list(
+            tryFinally(block(tryFinally(block(call("b", "read")), close("b")), close("a")), bookkeeping(), close("a"))
+        )), java9());
+
+        assertEquals(code, -1, code.indexOf("finally"));
+        assertNotEquals(code, -1, code.indexOf("try (b)"));
+    }
+
+    @Test
+    public void keepsATryOnAnExistingVariableForOlderTargets() {
+        final DecompilerContext context = new DecompilerContext();
+        context.getSettings().setForcedCompilerTarget(CompilerTarget.JDK1_8);
+
+        final BlockStatement body = method(list(tryFinally(block(call("a", "read")), close("a"))));
+        final String before = text(declaring(body).getBody());
+
+        assertEquals(before, transform(body, context));
+    }
+
+    private static void assertKeptForJava9(final Statement... statements) {
+        final BlockStatement body = method(statements);
+        final String before = text(declaring(body).getBody());
+
+        assertEquals(before, transform(body, java9()));
+    }
+
+    @Test
+    public void keepsUnrecognizedExistingResourceHandlers() {
+        assertKeptForJava9();
+        assertKeptForJava9(tryFinally(block(), call("a", "close")));
+        assertKeptForJava9(tryFinally(block(), new IfElseStatement(id("condition"), block(call("a", "close")))));
+        assertKeptForJava9(tryFinally(block(), new IfElseStatement(
+            binary(nul(), BinaryOperatorType.INEQUALITY, id("a")), block(call("a", "close"))
+        )));
+        assertKeptForJava9(tryFinally(block()));
+        assertKeptForJava9(resource("a"), tryFinally(block(), bookkeeping(), close("b")));
+    }
+
+    @Test
+    public void keepsAnAlreadyRebuiltExternalResourceBeforeAnotherStatement() {
+        final TryCatchStatement rebuilt = new TryCatchStatement(NO_OFFSET);
+        rebuilt.getExternalResources().add(id("a"));
+        rebuilt.setTryBlock(block(call("a", "use")));
+
+        assertKeptForJava9(rebuilt, call("a", "flush"));
+    }
+
     @Test
     public void rebuildsOneResourceAndRemovesThePrimaryException() {
         final String code = transform(method(list(resource("a"), tryFinally(block(call("a", "use")), close("a")))));
