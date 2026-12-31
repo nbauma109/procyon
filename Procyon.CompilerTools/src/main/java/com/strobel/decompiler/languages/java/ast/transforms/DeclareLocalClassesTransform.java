@@ -367,7 +367,13 @@ public class DeclareLocalClassesTransform implements IAstTransform {
     }
 
     private static boolean referencesType(final TypeReference reference, final TypeReference localType) {
-        if (reference == null || localType  == null) {
+        return referencesType(reference, localType, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static boolean referencesType(final TypeReference reference,
+                                          final TypeReference localType,
+                                          final Set<TypeReference> visited) {
+        if (reference == null || localType == null) {
             return false;
         }
 
@@ -375,6 +381,11 @@ public class DeclareLocalClassesTransform implements IAstTransform {
 
         while (type.isArray()) {
             type = type.getElementType();
+        }
+
+        // Bounds and type arguments can form cycles, e.g. T extends Comparable<T>.
+        if (!visited.add(type)) {
+            return false;
         }
 
         TypeReference target = localType;
@@ -387,38 +398,36 @@ public class DeclareLocalClassesTransform implements IAstTransform {
             return true;
         }
 
-        if (type.hasExtendsBound()) {
-            final TypeReference bound = type.getExtendsBound();
-
-            if (!bound.isGenericParameter() && !MetadataHelper.isSameType(bound, type) && referencesType(bound, localType)) {
-                return true;
-            }
+        if (type.hasExtendsBound() && referencesBound(type.getExtendsBound(), type, localType, visited)) {
+            return true;
         }
 
-        if (type.hasSuperBound()) {
-            final TypeReference bound = type.getSuperBound();
-
-            if (!bound.isGenericParameter() && !MetadataHelper.isSameType(bound, type) && referencesType(bound, localType)) {
-                return true;
-            }
+        if (type.hasSuperBound() && referencesBound(type.getSuperBound(), type, localType, visited)) {
+            return true;
         }
 
-        if (type.isGenericType()) {
-            if (type instanceof IGenericInstance) {
-                final List<TypeReference> typeArguments = ((IGenericInstance) type).getTypeArguments();
+        return type.isGenericType() && referencesTypeArguments(type, localType, visited);
+    }
 
-                for (final TypeReference typeArgument : typeArguments) {
-                    if (!MetadataHelper.isSameType(typeArgument, type) && referencesType(typeArgument, localType)) {
-                        return true;
-                    }
-                }
-            }
-            else {
-                for (final TypeReference typeArgument : type.getGenericParameters()) {
-                    if (!MetadataHelper.isSameType(typeArgument, type) && referencesType(typeArgument, localType)) {
-                        return true;
-                    }
-                }
+    private static boolean referencesBound(final TypeReference bound,
+                                           final TypeReference type,
+                                           final TypeReference localType,
+                                           final Set<TypeReference> visited) {
+        return !bound.isGenericParameter() &&
+               !MetadataHelper.isSameType(bound, type) &&
+               referencesType(bound, localType, visited);
+    }
+
+    private static boolean referencesTypeArguments(final TypeReference type,
+                                                   final TypeReference localType,
+                                                   final Set<TypeReference> visited) {
+        final List<? extends TypeReference> arguments = type instanceof IGenericInstance
+                                                     ? ((IGenericInstance) type).getTypeArguments()
+                                                     : type.getGenericParameters();
+
+        for (final TypeReference argument : arguments) {
+            if (!MetadataHelper.isSameType(argument, type) && referencesType(argument, localType, visited)) {
+                return true;
             }
         }
 

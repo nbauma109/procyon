@@ -17,6 +17,5 @@ PrettyResourcesAndLambdas ecj-8 -g pretty # String.valueOf calls of the string c
 PrettySwitches javac-release-8..25,javac-jdk-21,ecj-8..25 -g pretty # switches on enums show ordinal() since javac 21, and ECJ enums show their constructor arguments
 RecordPatterns ecj-21..25 -g,-g:none behaviour # a method with record patterns compiled by ECJ cannot be decompiled
 RecordPatterns javac-release-21..25,javac-jdk-21 -g,-g:none compile # record patterns are decompiled to labels and jumps
-Records javac-release-16..25,javac-jdk-17,javac-jdk-21,ecj-16..25 -g:none decompile # StackOverflowError on a record without debug information
 TryWithResources javac-release-9..25,javac-jdk-11,javac-jdk-17,javac-jdk-21 -g,-g:none behaviour # nested try-with-resources close resources more than once
 TryWithResources javac-release-8,ecj-8..25 -g,-g:none compile # try-with-resources is not recovered: unreachable statements, or code which ECJ rejects
