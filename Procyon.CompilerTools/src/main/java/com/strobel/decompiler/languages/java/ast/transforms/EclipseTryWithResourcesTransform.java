@@ -169,18 +169,11 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
         final boolean declared = statements.size() >= 2 && statements.get(0) instanceof VariableDeclarationStatement;
         final int position = declared ? 1 : 0;
 
-        if (statements.size() <= position || !(statements.get(position) instanceof TryCatchStatement)) {
+        if (statements.size() <= position || !isPlainTry(statements.get(position))) {
             return null;
         }
 
         final TryCatchStatement inner = (TryCatchStatement) statements.get(position);
-
-        if (!inner.getCatchClauses().isEmpty() ||
-            !inner.getDeclaredResources().isEmpty() ||
-            !inner.getExternalResources().isEmpty()) {
-
-            return null;
-        }
 
         final List<Statement> cleanup = cleanupOf(inner);
         final AstNode resource = declared ? statements.get(0) : existingResource(cleanup);
@@ -190,24 +183,9 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
             return null;
         }
 
-        final Level level;
+        final Level level = matchContent(inner, cleanup, name);
 
-        if (cleanup.size() == 1 && isClose(cleanup.get(0), name)) {
-            level = new Level();
-            level.body = inner.getTryBlock();
-        }
-        else if (cleanup.size() == 2 && isBookkeeping(cleanup.get(0)) != null && isClose(cleanup.get(1), name) ||
-                 cleanup.isEmpty() && closesAfterNested(inner, name)) {
-
-            // The handler of a resource in the middle can look like a copy of the one around it, and
-            // is then removed, leaving its finally block empty.
-            level = matchLevel(toList(inner.getTryBlock().getStatements()));
-
-            if (level == null || !removeTrailingClose(level.rest, name)) {
-                return null;
-            }
-        }
-        else {
+        if (level == null) {
             return null;
         }
 
@@ -215,6 +193,39 @@ public class EclipseTryWithResourcesTransform extends ContextTrackingVisitor<Voi
         level.rest.addAll(statements.subList(position + 1, statements.size()));
 
         return level;
+    }
+
+    private static boolean isPlainTry(final Statement statement) {
+        if (!(statement instanceof TryCatchStatement) || isTryWithResources(statement)) {
+            return false;
+        }
+
+        return ((TryCatchStatement) statement).getCatchClauses().isEmpty();
+    }
+
+    /**
+     * Matches what a statement which closes a resource contains: the body, or the nested resources.
+     */
+    private Level matchContent(final TryCatchStatement statement, final List<Statement> cleanup, final String name) {
+        if (cleanup.size() == 1 && isClose(cleanup.get(0), name)) {
+            final Level level = new Level();
+
+            level.body = statement.getTryBlock();
+            return level;
+        }
+
+        // The handler of a resource in the middle can look like a copy of the one around it, and is
+        // then removed, leaving its finally block empty.
+        final boolean nests = cleanup.size() == 2 && isBookkeeping(cleanup.get(0)) != null && isClose(cleanup.get(1), name) ||
+                              cleanup.isEmpty() && closesAfterNested(statement, name);
+
+        if (!nests) {
+            return null;
+        }
+
+        final Level level = matchLevel(toList(statement.getTryBlock().getStatements()));
+
+        return level != null && removeTrailingClose(level.rest, name) ? level : null;
     }
 
     /**
