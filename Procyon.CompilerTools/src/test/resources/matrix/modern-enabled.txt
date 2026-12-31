@@ -6,3 +6,4 @@ IntSwitches
 StringSwitches
 MethodReferences
 Lambdas
+PatternInstanceof

@@ -80,6 +80,7 @@ jobs:
           --tests '*ModernBytecodeTests.charactersKeepTheirTypeOfTheCallSiteInRecipes'
           --tests '*ConstructorTests.testEmptyConstructorWithAccessModifierClashNotRemoved'
           --tests '*ConstructorTests.testDefaultConstructorsRemoved'
+          --tests '*RecordTests.ordinaryRecordsKeepExplicitAccessorsAndGeneratedObjectMethods'
       - name: Run promoted historical CLI regressions with modern (JDK 21)
         # These round trips also exercise modern javac's bytecode emission.
         run: >-

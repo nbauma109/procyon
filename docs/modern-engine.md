@@ -212,8 +212,16 @@ constructor regressions, the wiki CLI JAR regression and thirteen
 `GenericRecompilationTest` cases and two unchanged
 `LambdaIntersectionRoundTripTest` overload regressions on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches`,
-`StringSwitches`, `MethodReferences`, and `Lambdas`
-on javac and ECJ targeting 8, 17 and 21 with both debug modes.
+`StringSwitches`, `MethodReferences`, `Lambdas`, and `PatternInstanceof`
+on javac and ECJ targeting 8, 17 and 21 with both debug modes (where the
+fixture minimum source release allows it). Simple nongeneric named records
+are reconstructed from record metadata and verified implicit member bodies,
+including empty records and varargs components. User-defined accessors and
+object methods are retained; unsupported constructors, generic/local records
+and record annotations are not silently discarded. The shared RecordTests suite
+also checks generated object methods, an explicit accessor, an overridden
+toString and the varargs constructor flag with both debug modes. Pattern-instanceof bytecode
+currently lowers to ordinary instanceof tests and explicit casts.
 Promote an existing regression by adding its method filter to the same CI job
 or its fixture name to `matrix/modern-enabled.txt`, not by copying or
 weakening assertions. In particular, the original regressions for closed

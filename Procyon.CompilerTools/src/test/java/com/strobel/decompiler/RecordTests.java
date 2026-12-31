@@ -49,6 +49,35 @@ public class RecordTests {
         }
     }
 
+    @Test
+    public void ordinaryRecordsKeepExplicitAccessorsAndGeneratedObjectMethods() throws Exception {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_16")));
+
+        final String source = "public class Records {\n" +
+            "    record Sample(long n, double d, String label) {\n" +
+            "        public long n() { return n + 1; }\n" +
+            "    }\n" +
+            "    record Empty() {}\n" +
+            "    record Words(String... words) { public String toString() { return String.join(\"/\", words); } }\n" +
+            "    public static String run() {\n" +
+            "        Sample a = new Sample(7L, 2.5, \"hello\");\n" +
+            "        Sample b = new Sample(7L, 2.5, \"hello\");\n" +
+            "        String[] words = { \"a\", \"b\" };\n" +
+            "        Words w = new Words(words);\n" +
+            "        return a.toString() + a.n() + a.equals(b) + a.hashCode() + new Empty() + w + Words.class.getDeclaredConstructors()[0].isVarArgs();\n" +
+            "    }\n" +
+            "}\n";
+
+        for (final String debug : new String[] { "-g", "-g:none" }) {
+            final File original = compile(compiler, source, debug);
+            final PlainTextOutput output = new PlainTextOutput();
+            Decompiler.decompile(new File(original, "Records.class").getAbsolutePath(), output, TestEngine.settings());
+            final String decompiled = output.toString();
+            assertEquals(decompiled, run(original), run(compile(compiler, decompiled, debug)));
+        }
+    }
+
     private File compile(final JavaCompiler compiler, final String source, final String debug) throws Exception {
         final File directory = folder.newFolder();
         final File file = new File(directory, "Records.java");

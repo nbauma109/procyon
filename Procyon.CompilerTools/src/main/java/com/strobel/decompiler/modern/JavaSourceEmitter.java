@@ -71,26 +71,41 @@ final class JavaSourceEmitter {
 
     private void emitType(final ClassNode type, final StringBuilder output, final String indent) {
         final InnerClassNode member = typeNames.member(type.name);
+        final boolean isRecord = (type.access & ACC_RECORD) != 0;
         final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
         final int access = member == null ? type.access : member.access;
         if (type.superName == null || type.signature != null || type.outerClass != null ||
             (type.nestHostClass != null && member == null) ||
-            !empty(type.permittedSubclasses) || !empty(type.recordComponents) ||
+            !empty(type.permittedSubclasses) || (!isRecord && !empty(type.recordComponents)) ||
             !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
             !empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
-            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE)) != 0 ||
+            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD)) != 0 ||
             (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
-                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE)) != 0 ||
+                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD)) != 0 ||
             (member != null && (member.outerName == null || member.innerName == null || (access & ACC_STATIC) == 0)) ||
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
+        final RecordLowering record = isRecord ? new RecordLowering(type, access) : null;
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
         identifier(simpleName);
         final StringBuilder out = new StringBuilder();
-        modifiers(out, access & ~(ACC_SUPER | (isInterface ? ACC_ABSTRACT : 0)));
-        out.append(isInterface ? "interface " : "class ").append(simpleName);
-        if (!isInterface && !"java/lang/Object".equals(type.superName))
+        modifiers(out, access & ~(ACC_SUPER | (isInterface ? ACC_ABSTRACT : 0) |
+            (isRecord ? ACC_RECORD | ACC_FINAL | ACC_STATIC : 0)));
+        out.append(isRecord ? "record " : isInterface ? "interface " : "class ").append(simpleName);
+        if (isRecord) {
+            out.append('(');
+            for (int i = 0; i < record.components.size(); i++) {
+                if (i != 0) out.append(", ");
+                final org.objectweb.asm.tree.RecordComponentNode component = record.components.get(i);
+                String componentType = typeNames.javaType(Type.getType(component.descriptor));
+                if (record.varargs && i == record.components.size() - 1)
+                    componentType = componentType.substring(0, componentType.length() - 2) + "...";
+                out.append(componentType).append(' ').append(component.name);
+            }
+            out.append(')');
+        }
+        if (!isRecord && !isInterface && !"java/lang/Object".equals(type.superName))
             out.append(" extends ").append(typeNames.javaType(Type.getObjectType(type.superName)));
         if (!type.interfaces.isEmpty()) {
             out.append(isInterface ? " extends " : " implements ");
@@ -101,6 +116,7 @@ final class JavaSourceEmitter {
         }
         out.append(" {\n");
         for (final FieldNode field : type.fields) {
+            if (isRecord && record.implicit(field)) continue;
             if (field.signature != null || !empty(field.visibleAnnotations) ||
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
                 !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
@@ -127,9 +143,9 @@ final class JavaSourceEmitter {
             }
             out.append(";\n");
         }
-        boolean constructor = false;
+        boolean constructor = isRecord;
         for (final MethodNode method : type.methods) {
-            if (typeNames.deserializationAdapter(method)) continue;
+            if ((isRecord && record.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
