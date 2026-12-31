@@ -401,7 +401,7 @@ public class NewTryWithResourcesTransform extends ContextTrackingVisitor<Void> {
      *
      * @return the statement which now initializes the resource.
      */
-    private static Statement splitCopiedResource(final Statement statement, final String resourceName) {
+    static Statement splitCopiedResource(final Statement statement, final String resourceName) {
         if (!(statement instanceof ExpressionStatement)) {
             return statement;
         }
