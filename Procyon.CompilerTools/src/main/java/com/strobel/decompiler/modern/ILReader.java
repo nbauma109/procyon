@@ -36,6 +36,8 @@ final class ILReader {
     private final ILFunction function = new ILFunction();
     private int temporary;
     private final java.util.List<String> parameterNames;
+    private final LocalNames localNames;
+    private final Map<LocalNames.Variable, ILFunction.Expression> variables = new HashMap<>();
     private final Map<String, ILFunction.Expression> directParameters = new HashMap<>();
     private java.util.List<java.util.List<ILFunction.Expression>> entryStacks;
     private ILFunction.Block block;
@@ -46,6 +48,12 @@ final class ILReader {
 
     ILReader(final String owner, final String superName, final MethodNode method, final JavaTypeNames names,
              final java.util.List<String> parameterNames) {
+        this(owner, superName, method, names, parameterNames, null, java.util.Collections.emptySet());
+    }
+
+    ILReader(final String owner, final String superName, final MethodNode method, final JavaTypeNames names,
+             final java.util.List<String> parameterNames, final java.util.List<LocalNames.Range> ranges,
+             final java.util.Set<String> reserved) {
         this.parameterNames = parameterNames;
         this.owner = owner;
         this.superName = superName;
@@ -55,6 +63,7 @@ final class ILReader {
         final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
         this.method = pattern == null ? ExceptionRanges.coalesceReturns(LegacyResourceShape.normalize(method)) : pattern.method;
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
+        this.localNames = localNames(ranges, reserved);
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
@@ -89,6 +98,13 @@ final class ILReader {
             final ILFunction.Expression parameter = new ILFunction.Value(type, parameterName);
             directParameters.put(localKey(slot, StackType.of(type)), parameter);
             final Type carrier = carrierType(type);
+            final LocalNames.Variable source = localNames.parameters.get(slot);
+            if (source != null) {
+                variables.put(source, parameter);
+                locals.put(localKey(slot, StackType.of(type)), parameter);
+                slot += type.getSize();
+                continue;
+            }
             // A reference parameter which is never written needs no carrier.
             // Generic methods keep it: the source type would narrow overloads
             // and inference below the erasure which the bytecode was bound to.
@@ -102,6 +118,31 @@ final class ILReader {
             }
             slot += type.getSize();
         }
+    }
+
+    /** Debug names apply only where the source types are the erased ones. */
+    private LocalNames localNames(final java.util.List<LocalNames.Range> ranges,
+                                  final java.util.Set<String> reserved) {
+        if (method.signature != null || captureConstructor != null || enclosing != null ||
+            names.capture(owner) != null) return LocalNames.of(method, null, reserved);
+        final java.util.Set<String> unavailable = new java.util.HashSet<>(reserved);
+        final LocalNames result = LocalNames.of(method, ranges, unavailable);
+        for (final LocalNames.Variable variable : result.accesses.values()) {
+            final Type type = variable.type.getSort() == Type.ARRAY ? variable.type.getElementType() : variable.type;
+            if (type.getSort() == Type.OBJECT && names.capture(type.getInternalName()) != null)
+                return LocalNames.of(method, null, reserved);
+        }
+        // A parameter must keep the name and type of its declaration.
+        int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1, argument = 0;
+        for (final Type type : Type.getArgumentTypes(method.desc)) {
+            final LocalNames.Variable variable = result.parameters.get(slot);
+            if (variable != null && (parameterNames.size() <= argument ||
+                !variable.name.equals(parameterNames.get(argument)) || !variable.type.equals(type)))
+                return LocalNames.of(method, null, reserved);
+            argument++;
+            slot += type.getSize();
+        }
+        return result;
     }
 
     private static boolean written(final MethodNode method, final int slot) {
@@ -220,6 +261,7 @@ final class ILReader {
             function.body = new ExceptionRegionStructurer(function.blocks, names).structure(
                 graph.blockBoundary(handler.start), graph.blockBoundary(handler.end), target, slot);
         }
+        LocalDeclarations.sink(function);
         return function;
     }
 
@@ -468,6 +510,11 @@ final class ILReader {
                 op == IFNULL || op == IF_ACMPEQ ? "==" : "!=", right);
         }
         final boolean pair = op >= IF_ICMPEQ;
+        if ((op == IFEQ || op == IFNE) && !stack.isEmpty() && Type.BOOLEAN_TYPE.equals(stack.peek().type())) {
+            final ILFunction.Expression flag = pop();
+            return op == IFNE ? flag :
+                new ILFunction.Value(Type.BOOLEAN_TYPE, "(!(" + flag.render() + "))");
+        }
         final ILFunction.Expression right = pair ? convert(pop(), Type.INT_TYPE) : new ILFunction.Value(Type.INT_TYPE, "0");
         final ILFunction.Expression left = convert(pop(), Type.INT_TYPE);
         final String comparison = new String[] {"==", "!=", "<", ">=", ">", "<="}[op - (pair ? IF_ICMPEQ : IFEQ)];
@@ -480,6 +527,11 @@ final class ILReader {
         // On ALOAD the analyzer's incoming descriptor determines the exact
         // reference view. Cast from the Object carrier only at the actual load,
         // never on an untaken edge or at a store.
+        if (localNames.accesses.containsKey(instruction)) {
+            // The declared type already satisfies every verified use.
+            stack.push(named(localNames.accesses.get(instruction)));
+            return;
+        }
         final ILFunction.Expression variable = local(instruction.var, type);
         // An anonymous class cannot be named: view a stored instance as its
         // supertype. Any use of its own members then fails to convert.
@@ -491,18 +543,40 @@ final class ILReader {
     private void store(final VarInsnNode instruction) {
         final ILFunction.Expression value = pop();
         final int opcode = instruction.getOpcode() - (ISTORE - ILOAD);
-        final Type type = opcode == ALOAD ? value.type() : opcodeType(opcode);
-        final ILFunction.Expression local = local(instruction.var, type);
+        final LocalNames.Variable source = localNames.accesses.get(instruction);
+        final ILFunction.Expression local = source != null ? named(source) :
+            local(instruction.var, opcode == ALOAD ? value.type() : opcodeType(opcode));
         if ("this".equals(local.render())) throw unsupported("assignment to this");
         spillStack();
-        block.statements.add(new ILFunction.Assignment(local, convert(value, local.type())));
+        block.statements.add(new ILFunction.Assignment(local, source != null &&
+            StackType.of(local.type()) == StackType.OBJ && names.widens(value.type(), local.type()) ?
+            value : convert(value, local.type())));
+    }
+
+    private ILFunction.Expression named(final LocalNames.Variable source) {
+        ILFunction.Expression variable = variables.get(source);
+        if (variable == null) {
+            variable = new ILFunction.Value(source.type, freshName(source.name));
+            variables.put(source, variable);
+            declare(variable, initialValue(source.type));
+        }
+        return variable;
+    }
+
+    private void declare(final ILFunction.Expression variable, final ILFunction.Expression initial) {
+        final ILFunction.Declaration declaration =
+            new ILFunction.Declaration(names.javaType(variable.type()), variable, initial);
+        declaration.placeholder = true;
+        function.locals.add(declaration);
     }
 
     private void increment(final IincInsnNode instruction) {
-        final ILFunction.Expression local = local(instruction.var, Type.INT_TYPE);
+        final LocalNames.Variable source = localNames.accesses.get(instruction);
+        final ILFunction.Expression local = source != null ? named(source) : local(instruction.var, Type.INT_TYPE);
         spillStack();
-        block.statements.add(new ILFunction.Assignment(local,
-            new ILFunction.Binary(local, "+", new ILFunction.Value(Type.INT_TYPE, Integer.toString(instruction.incr)))));
+        block.statements.add(new ILFunction.Assignment(local, convert(new ILFunction.Binary(Type.INT_TYPE,
+            convert(local, Type.INT_TYPE), "+",
+            new ILFunction.Value(Type.INT_TYPE, Integer.toString(instruction.incr))), local.type())));
     }
 
     private Type opcodeType(final int opcode) {
@@ -532,7 +606,7 @@ final class ILReader {
         final Type carrier = carrierType(type);
         final ILFunction.Expression variable = new ILFunction.Value(carrier, freshName(key));
         locals.put(key, variable);
-        function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, initialValue(carrier)));
+        declare(variable, initialValue(carrier));
         return variable;
     }
 
@@ -556,7 +630,7 @@ final class ILReader {
             final java.util.List<ILFunction.Expression> values = new java.util.ArrayList<>();
             for (final Type type : entries.get(b)) {
                 final ILFunction.Expression variable = new ILFunction.Value(type, freshName("s" + b + "_" + values.size()));
-                function.locals.add(new ILFunction.Declaration(names.javaType(variable.type()), variable, initialValue(type)));
+                declare(variable, initialValue(type));
                 values.add(variable);
             }
             entryStacks.add(values);
@@ -1133,7 +1207,8 @@ final class ILReader {
         final String methodName = names.methodName(instruction.owner, instruction.name, instruction.desc);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
-        for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
+        for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = argument(pop(), instruction, parameters, i);
+        ILFunction.Expression object = null;
         final String target;
         final boolean bridge = names.instanceBridge(instruction.owner, instruction.name, instruction.desc);
         final boolean staticized = names.staticizedInterfaceHelper(instruction.owner, instruction.name, instruction.desc);
@@ -1153,9 +1228,18 @@ final class ILReader {
                 target = "super";
             else throw unsupported("nonvirtual dispatch");
         }
-        else target = receiver(instruction.owner);
+        else {
+            object = convert(pop(), Type.getObjectType(instruction.owner));
+            target = Precedence.operand(object.render());
+        }
         final ILFunction.Call call = new ILFunction.Call(Type.getReturnType(instruction.desc), target, methodName,
                                                          callArguments);
+        call.receiver = object;
+        final ILFunction.Expression concatenation = concatenation(instruction, call);
+        if (concatenation != null) {
+            stack.push(concatenation);
+            return;
+        }
         if (Type.VOID_TYPE.equals(call.type())) {
             spillStack();
             block.statements.add(new ILFunction.ExpressionStatement(call));
@@ -1163,9 +1247,55 @@ final class ILReader {
         else stack.push(call);
     }
 
+    /** An argument without a cast to the parameter type, when the name and
+     * arity of the method leave only one candidate to bind. */
+    private ILFunction.Expression argument(final ILFunction.Expression value, final MethodInsnNode instruction,
+                                           final Type[] parameters, final int index) {
+        final Type parameter = parameters[index];
+        if (StackType.of(parameter) == StackType.OBJ && value.stackType() == StackType.OBJ &&
+            !(value instanceof CheckedEnclosing) && !(value instanceof ILFunction.Uninitialized) &&
+            !"null".equals(value.render()) && !value.render().contains("->") &&
+            names.widens(value.type(), parameter) &&
+            names.soleCandidate(instruction.owner, instruction.name, parameters.length))
+            return value;
+        return convert(value, parameter);
+    }
+
+    /** {@code new StringBuilder().append(a).append(b).toString()} as {@code a + b},
+     * where converting the operands later cannot be observed. */
+    private ILFunction.Expression concatenation(final MethodInsnNode instruction, final ILFunction.Call call) {
+        final String builder = "java/lang/StringBuilder";
+        if (!builder.equals(instruction.owner) || !"toString".equals(instruction.name) ||
+            !"()Ljava/lang/String;".equals(instruction.desc)) return null;
+        final java.util.LinkedList<ILFunction.Expression> operands = new java.util.LinkedList<>();
+        ILFunction.Expression current = call.receiver;
+        while (current instanceof ILFunction.Call) {
+            final ILFunction.Call append = (ILFunction.Call) current;
+            if (!"append".equals(append.name) || append.arguments.size() != 1) return null;
+            final Type type = append.arguments.get(0).type();
+            if (type.getSort() == Type.ARRAY || type.getSort() == Type.OBJECT &&
+                !"java/lang/String".equals(type.getInternalName())) return null;
+            operands.addFirst(append.arguments.get(0));
+            current = append.receiver;
+        }
+        if (!(current instanceof ILFunction.NewObject) || !((ILFunction.NewObject) current).arguments.isEmpty() ||
+            !builder.equals(current.type().getInternalName()) || operands.size() < 2) return null;
+        // Constants alone would fold into one shared instance.
+        if (operands.stream().allMatch(o -> o.render().matches("(?s)\".*\"|'.*'|-?[0-9].*|true|false"))) return null;
+        final Type string = Type.getObjectType("java/lang/String");
+        final StringBuilder source = new StringBuilder("(");
+        if (!string.equals(operands.get(0).type()) && !string.equals(operands.get(1).type()))
+            source.append("\"\" + ");
+        for (int i = 0; i < operands.size(); i++) {
+            if (i != 0) source.append(" + ");
+            source.append(operands.get(i).render());
+        }
+        return new ILFunction.Value(string, source.append(')').toString());
+    }
+
     private String receiver(final String declaringType) {
         final ILFunction.Expression value = convert(pop(), Type.getObjectType(declaringType));
-        return "this".equals(value.render()) ? "this" : "(" + value.render() + ")";
+        return Precedence.operand(value.render());
     }
 
     private ILFunction.Expression convert(final ILFunction.Expression expression, final Type type) {
@@ -1174,6 +1304,8 @@ final class ILReader {
         if (type.equals(expression.type()) &&
             !(StackType.of(type) == StackType.OBJ && "null".equals(expression.render()))) return expression;
         if (StackType.of(type) == StackType.I4 && expression.stackType() == StackType.I4) {
+            if (Type.BOOLEAN_TYPE.equals(type) && ("0".equals(expression.render()) || "1".equals(expression.render())))
+                return new ILFunction.Value(type, "1".equals(expression.render()) ? "true" : "false");
             final String value = Type.BOOLEAN_TYPE.equals(expression.type()) ?
                 "(" + expression.render() + " ? 1 : 0)" : expression.render();
             if (Type.BOOLEAN_TYPE.equals(type))

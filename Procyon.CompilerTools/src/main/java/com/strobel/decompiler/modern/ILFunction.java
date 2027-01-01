@@ -65,11 +65,11 @@ final class ILFunction {
         public Type type() { return type; }
         public String render() {
             final StringBuilder out = new StringBuilder();
-            if (qualifier != null) out.append("(").append(qualifier.render()).append(").");
+            if (qualifier != null) out.append(Precedence.operand(qualifier.render())).append('.');
             out.append("new ").append(sourceType).append('(');
             for (int i = 0; i < arguments.size(); i++) {
                 if (i != 0) out.append(", ");
-                out.append(arguments.get(i).render());
+                out.append(Precedence.bare(arguments.get(i).render()));
             }
             return out.append(')').toString();
         }
@@ -115,6 +115,8 @@ final class ILFunction {
         final Type type;
         final String target, name;
         final List<Expression> arguments;
+        /** The object of an instance invocation, when it is an expression. */
+        Expression receiver;
 
         Call(final Type type, final String target, final String name, final List<Expression> arguments) {
             this.type = type;
@@ -128,7 +130,7 @@ final class ILFunction {
             final StringBuilder out = new StringBuilder(target).append('.').append(name).append('(');
             for (int i = 0; i < arguments.size(); i++) {
                 if (i != 0) out.append(", ");
-                out.append(arguments.get(i).render());
+                out.append(Precedence.bare(arguments.get(i).render()));
             }
             return out.append(')').toString();
         }
@@ -149,13 +151,15 @@ final class ILFunction {
         }
 
         public void emit(final StringBuilder out, final String indent) {
-            out.append(indent).append(target.render()).append(" = ").append(value.render()).append(";\n");
+            out.append(indent).append(target.render()).append(" = ").append(Precedence.bare(value.render())).append(";\n");
         }
     }
 
     static final class Declaration implements Statement {
         final Expression variable, initial;
         final String sourceType;
+        /** The initial value only satisfies definite assignment. */
+        boolean placeholder;
 
         Declaration(final String sourceType, final Expression variable, final Expression initial) {
             this.sourceType = sourceType;
@@ -165,7 +169,7 @@ final class ILFunction {
 
         public void emit(final StringBuilder out, final String indent) {
             out.append(indent).append(sourceType).append(' ').append(variable.render())
-               .append(" = ").append(initial.render()).append(";\n");
+               .append(" = ").append(Precedence.bare(initial.render())).append(";\n");
         }
     }
 
@@ -176,7 +180,7 @@ final class ILFunction {
 
         public void emit(final StringBuilder out, final String indent) {
             out.append(indent).append("return");
-            if (value != null) out.append(' ').append(value.render());
+            if (value != null) out.append(' ').append(Precedence.bare(value.render()));
             out.append(";\n");
         }
     }
@@ -185,7 +189,7 @@ final class ILFunction {
         final Expression value;
         Throw(final Expression value) { this.value = value; }
         public void emit(final StringBuilder out, final String indent) {
-            out.append(indent).append("throw ").append(value.render()).append(";\n");
+            out.append(indent).append("throw ").append(Precedence.bare(value.render())).append(";\n");
         }
     }
 
@@ -265,7 +269,7 @@ final class ILFunction {
                 return;
             }
             out.append(indent).append("try (").append(sourceType).append(' ').append(resourceName)
-               .append(" = ").append(resource.render()).append(") {\n");
+               .append(" = ").append(Precedence.bare(resource.render())).append(") {\n");
             emitAll(body, out, indent + "    ");
             out.append(indent).append("}\n");
         }
@@ -305,7 +309,7 @@ final class ILFunction {
         }
 
         public void emit(final StringBuilder out, final String indent) {
-            out.append(indent).append("if (").append(condition.render()).append(") {\n");
+            out.append(indent).append("if (").append(Precedence.bare(condition.render())).append(") {\n");
             emitAll(taken, out, indent + "    ");
             out.append(indent).append('}');
             if (!notTaken.isEmpty()) {
@@ -333,7 +337,7 @@ final class ILFunction {
         }
 
         public void emit(final StringBuilder out, final String indent) {
-            out.append(indent).append("switch (").append(selector.render()).append(") {\n");
+            out.append(indent).append("switch (").append(Precedence.bare(selector.render())).append(") {\n");
             for (final Section section : sections) {
                 for (final int key : section.keys) out.append(indent).append("    case ").append(key).append(":\n");
                 if (section.defaultLabel) out.append(indent).append("    default:\n");
@@ -385,12 +389,12 @@ final class ILFunction {
         public void emit(final StringBuilder out, final String indent) {
             if (label != null) out.append(indent).append(label).append(":\n");
             if (header.isEmpty()) {
-                out.append(indent).append("while (").append(condition.render()).append(") {\n");
+                out.append(indent).append("while (").append(Precedence.bare(condition.render())).append(") {\n");
             }
             else {
                 out.append(indent).append("while (true) {\n");
                 emitAll(header, out, indent + "    ");
-                out.append(indent).append("    if (!(").append(condition.render()).append(")) break;\n");
+                out.append(indent).append("    if (!(").append(Precedence.bare(condition.render())).append(")) break;\n");
             }
             emitAll(body, out, indent + "    ");
             out.append(indent).append("}\n");

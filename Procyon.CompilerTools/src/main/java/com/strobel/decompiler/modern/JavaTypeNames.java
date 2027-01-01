@@ -223,6 +223,46 @@ final class JavaTypeNames {
         return true;
     }
 
+    /** Whether the source language converts between these references implicitly. */
+    boolean widens(final Type from, final Type to) {
+        if (to.equals(from) || "java/lang/Object".equals(to.getInternalName())) return true;
+        return from.getSort() == Type.OBJECT && to.getSort() == Type.OBJECT &&
+            extendsType(from.getInternalName(), to.getInternalName(), new HashSet<>());
+    }
+
+    /** Whether only one method of the type or its supertypes has this name and arity. */
+    boolean soleCandidate(final String owner, final String name, final int arity) {
+        final Set<String> descriptors = new HashSet<>();
+        return !"<init>".equals(name) && candidates(owner, name, arity, new HashSet<>(), descriptors) &&
+            descriptors.size() == 1;
+    }
+
+    private boolean candidates(final String type, final String name, final int arity, final Set<String> visited,
+                               final Set<String> descriptors) {
+        if (type == null || !visited.add(type)) return true;
+        final ClassNode node = load(type);
+        if (node == null) return false;
+        for (final org.objectweb.asm.tree.MethodNode method : node.methods) {
+            final int count = Type.getArgumentTypes(method.desc).length;
+            if (method.name.equals(name) && (method.access & org.objectweb.asm.Opcodes.ACC_SYNTHETIC) == 0 &&
+                (count == arity || (method.access & org.objectweb.asm.Opcodes.ACC_VARARGS) != 0))
+                descriptors.add(method.desc.substring(0, method.desc.indexOf(')')));
+        }
+        for (final String iface : node.interfaces)
+            if (!candidates(iface, name, arity, visited, descriptors)) return false;
+        return candidates(node.superName, name, arity, visited, descriptors);
+    }
+
+    private boolean extendsType(final String name, final String target, final Set<String> visited) {
+        if (target.equals(name)) return true;
+        if (name == null || !visited.add(name)) return false;
+        final ClassNode node = load(name);
+        if (node == null) return false;
+        for (final String iface : node.interfaces)
+            if (extendsType(iface, target, visited)) return true;
+        return extendsType(node.superName, target, visited);
+    }
+
     /** Class metadata from the unit, the resolver or the JDK, or null. */
     private ClassNode load(final String name) {
         final ClassNode known = classes.get(name);

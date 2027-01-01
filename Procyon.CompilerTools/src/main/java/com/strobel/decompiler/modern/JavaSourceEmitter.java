@@ -36,6 +36,7 @@ final class JavaSourceEmitter {
 
     private final JavaTypeNames typeNames = new JavaTypeNames();
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
+    private final Map<MethodNode, java.util.List<LocalNames.Range>> localTables = new java.util.IdentityHashMap<>();
     private final Map<String, java.util.List<ClassNode>> localTypes = new LinkedHashMap<>();
     private final Map<String, JavacEnumSwitchMap> javacSwitchMaps = new LinkedHashMap<>();
     private final Map<String, java.util.List<ClassNode>> anonymousTypes = new LinkedHashMap<>();
@@ -50,6 +51,7 @@ final class JavaSourceEmitter {
     }
 
     String emit(final MetadataFile metadata, final ModernDecompiler.ClassBytes resolver) throws IOException {
+        localTables.putAll(metadata.locals);
         final ClassNode root = metadata.type;
         typeNames.resolver(resolver);
         collect(root, resolver);
@@ -106,7 +108,7 @@ final class JavaSourceEmitter {
                 identifier(inner.innerName);
                 final byte[] bytes = resolver.load(inner.name);
                 if (bytes == null) throw unsupported("missing member class", inner.name);
-                final ClassNode child = new MetadataFile(bytes).type;
+                final ClassNode child = read(bytes);
                 if (!inner.name.equals(child.name))
                     throw unsupported("member class name mismatch", child.name);
                 boolean declared = false;
@@ -122,7 +124,7 @@ final class JavaSourceEmitter {
                 if (inner.innerName == null) {
                     final byte[] bytes = resolver.load(inner.name);
                     if (bytes == null) throw unsupported("missing anonymous type", inner.name);
-                    final ClassNode child = new MetadataFile(bytes).type;
+                    final ClassNode child = read(bytes);
                     if (!inner.name.equals(child.name)) throw unsupported("anonymous type name", inner.name);
                     if ((type.access & ACC_ENUM) != 0 && type.name.equals(child.superName) &&
                         type.name.equals(child.outerClass) && child.outerMethod == null &&
@@ -168,7 +170,7 @@ final class JavaSourceEmitter {
                 identifier(inner.innerName);
                 final byte[] bytes = resolver.load(inner.name);
                 if (bytes == null) throw unsupported("missing local type", inner.name);
-                final ClassNode child = new MetadataFile(bytes).type;
+                final ClassNode child = read(bytes);
                 if (!inner.name.equals(child.name) || (child.access & (ACC_RECORD | ACC_ENUM | ACC_INTERFACE)) == 0 ||
                     !type.name.equals(child.outerClass) || child.outerMethod == null || child.outerMethodDesc == null ||
                     child.innerClasses.stream().noneMatch(entry -> entry.name.equals(inner.name) &&
@@ -215,7 +217,7 @@ final class JavaSourceEmitter {
                                  final ModernDecompiler.ClassBytes resolver) throws IOException {
         final byte[] bytes = resolver.load(inner.name);
         if (bytes == null) throw unsupported("missing local or anonymous type", inner.name);
-        final ClassNode child = new MetadataFile(bytes).type;
+        final ClassNode child = read(bytes);
         if (!inner.name.equals(child.name) || !type.name.equals(child.outerClass) ||
             child.outerMethod == null || child.outerMethodDesc == null ||
             child.innerClasses.stream().noneMatch(entry -> entry.name.equals(inner.name) &&
@@ -578,7 +580,8 @@ final class JavaSourceEmitter {
                 typeNames.anonymousBody(anonymousType.name, body.toString().trim());
             }
             final ILFunction function = abstractMethod ? null :
-                new ILReader(type.name, type.superName, method, typeNames, parameterNames)
+                new ILReader(type.name, type.superName, method, typeNames, parameterNames,
+                    localTables.get(method), reservedNames())
                     .returning(declared != null && declared.genericReturn ? declared.returnType : null).read();
             if (isRecord && function != null && function.constructor && method != record.canonical &&
                 (function.constructorInvocation == null || !function.constructorInvocation.startsWith("this(")))
@@ -810,12 +813,14 @@ final class JavaSourceEmitter {
 
     /** Source parameter names from the debug information, or nothing when any
      * could obscure a name which the emitted body relies on. */
-    private java.util.List<String> debugParameterNames(final MethodNode method) {
-        final java.util.List<String> result = new java.util.ArrayList<>();
-        // Rewritten lambda helpers gain a receiver which has no debug name.
-        if (method.parameters == null || method.parameters.size() != Type.getArgumentTypes(method.desc).length)
-            return result;
-        // A package or class name at the start of a qualification.
+    private org.objectweb.asm.tree.ClassNode read(final byte[] bytes) {
+        final MetadataFile file = new MetadataFile(bytes);
+        localTables.putAll(file.locals);
+        return file.type;
+    }
+
+    /** Names which would obscure a package or class at the start of a qualification. */
+    private Set<String> reservedNames() {
         final Set<String> reserved = new HashSet<>();
         for (final String name : types.keySet()) {
             final String[] segments = name.split("[/$]");
@@ -823,6 +828,15 @@ final class JavaSourceEmitter {
             reserved.add(segments[segments.length - 1]);
         }
         java.util.Collections.addAll(reserved, "java", "javax", "jdk", "com", "org", "net");
+        return reserved;
+    }
+
+    private java.util.List<String> debugParameterNames(final MethodNode method) {
+        final java.util.List<String> result = new java.util.ArrayList<>();
+        // Rewritten lambda helpers gain a receiver which has no debug name.
+        if (method.parameters == null || method.parameters.size() != Type.getArgumentTypes(method.desc).length)
+            return result;
+        final Set<String> reserved = reservedNames();
         for (final org.objectweb.asm.tree.ParameterNode parameter : method.parameters) {
             final String name = parameter.name;
             if (name == null || reserved.contains(name) || result.contains(name) ||

@@ -14,11 +14,15 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** JVM implementation of the modern pipeline's metadata-file boundary. */
 final class MetadataFile {
     final ClassNode type;
+    /** The local variable tables of the methods of {@link #type}. */
+    final Map<MethodNode, List<LocalNames.Range>> locals = new IdentityHashMap<>();
 
     MetadataFile(final byte[] bytes) {
         type = new ClassNode();
@@ -35,8 +39,25 @@ final class MetadataFile {
             method.parameters = null;
             for (final MethodNode source : debug.methods)
                 if (method.name.equals(source.name) && method.desc.equals(source.desc))
+                {
                     method.parameters = parameterNames(source);
+                    if (source.localVariables != null) locals.put(method, ranges(source));
+                }
         }
+    }
+
+    private static List<LocalNames.Range> ranges(final MethodNode method) {
+        final Map<AbstractInsnNode, Integer> ordinals = new IdentityHashMap<>();
+        int ordinal = 0;
+        for (final AbstractInsnNode node : method.instructions) {
+            ordinals.put(node, ordinal);
+            if (node.getOpcode() >= 0) ordinal++;
+        }
+        final List<LocalNames.Range> result = new ArrayList<>();
+        for (final LocalVariableNode local : method.localVariables)
+            result.add(new LocalNames.Range(local.index, local.name, local.desc,
+                ordinals.get(local.start), ordinals.get(local.end)));
+        return result;
     }
 
     private static List<ParameterNode> parameterNames(final MethodNode method) {
