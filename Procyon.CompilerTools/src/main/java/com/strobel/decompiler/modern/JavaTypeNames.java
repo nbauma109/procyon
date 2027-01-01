@@ -274,6 +274,12 @@ final class JavaTypeNames {
         return declaration.recordComponents.get(argument).signature != null;
     }
 
+    boolean finalInstanceField(final String owner, final String name, final String descriptor) {
+        final ClassNode declaration = classes.get(owner);
+        return declaration != null && declaration.fields.stream().anyMatch(f -> f.name.equals(name) &&
+            f.desc.equals(descriptor) && (f.access & (ACC_STATIC | ACC_FINAL)) == ACC_FINAL);
+    }
+
     boolean blankStaticFinal(final String owner, final String name) {
         final ClassNode declaration = classes.get(owner);
         return declaration != null && declaration.fields.stream().anyMatch(f -> f.name.equals(name) &&

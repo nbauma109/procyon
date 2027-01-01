@@ -235,6 +235,8 @@ final class JavaSourceEmitter {
             }
         }
         final Set<MethodNode> switchTableMethods = new HashSet<>();
+        final Set<String> instanceFinals = new HashSet<>();
+        final Map<String, String> constructorDelegations = new LinkedHashMap<>();
         for (final FieldNode field : type.fields) {
             if (field.name.startsWith("$SWITCH_TABLE$") && (field.access & ACC_SYNTHETIC) != 0) {
                 final EnumSwitchTable table = new EnumSwitchTable(type, field);
@@ -247,11 +249,13 @@ final class JavaSourceEmitter {
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
                 !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
                 (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_FINAL | ACC_VOLATILE | ACC_TRANSIENT)) != 0 ||
-                ((field.access & ACC_FINAL) != 0 && (field.access & ACC_STATIC) == 0 &&
-                    !(isEnum && enumType.assignedInstanceField(field))) ||
+                ((field.access & (ACC_FINAL | ACC_STATIC)) == ACC_FINAL &&
+                    isEnum && !enumType.assignedInstanceField(field)) ||
                 ((field.access & (ACC_STATIC | ACC_FINAL)) == (ACC_STATIC | ACC_FINAL) && field.value == null &&
                     !hasStaticInitializerAssignment(type, field)))
                 throw unsupported("field declaration", field.name);
+            if ((field.access & (ACC_FINAL | ACC_STATIC)) == ACC_FINAL && !isEnum)
+                instanceFinals.add(field.name);
             identifier(field.name);
             out.append("    ");
             modifiers(out, field.access);
@@ -322,6 +326,10 @@ final class JavaSourceEmitter {
             }
             if (function != null && function.constructor) {
                 constructor = true;
+                if (!instanceFinals.isEmpty()) {
+                    FinalFieldInitialization.validate(function, instanceFinals);
+                    constructorDelegations.put(method.desc, function.delegatedConstructorDescriptor);
+                }
                 // The compiler supplies exactly this constructor if it is the sole
                 // constructor, has the class visibility and no declared throws.
                 if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == 0 &&
@@ -378,6 +386,7 @@ final class JavaSourceEmitter {
             ILFunction.emitAll(function.body.subList(0, implicitReturn ? size - 1 : size), out, "        ");
             out.append("    }\n");
         }
+        if (!instanceFinals.isEmpty()) FinalFieldInitialization.validateDelegation(constructorDelegations);
         if (!constructor && !isInterface) throw unsupported("missing constructor", type.name);
         // javac writes record member declarations in reverse order. Retain
         // that order for record owners; ordinary classes retain the stable

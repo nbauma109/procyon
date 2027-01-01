@@ -129,10 +129,16 @@ final class ILFunction {
 
     static final class Assignment implements Statement {
         final Expression target, value;
+        final String initializedField;
 
         Assignment(final Expression target, final Expression value) {
+            this(target, value, null);
+        }
+
+        Assignment(final Expression target, final Expression value, final String initializedField) {
             this.target = target;
             this.value = value;
+            this.initializedField = initializedField;
         }
 
         public void emit(final StringBuilder out, final String indent) {
@@ -382,5 +388,5 @@ final class ILFunction {
     final List<Block> blocks = new ArrayList<>();
     List<Statement> body = new ArrayList<>();
     boolean constructor;
-    String constructorInvocation;
+    String constructorInvocation, delegatedConstructorDescriptor;
 }

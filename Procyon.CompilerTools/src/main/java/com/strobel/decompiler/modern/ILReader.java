@@ -308,6 +308,7 @@ final class ILReader {
                 for (int j = parameters.length - 1; j >= 0; j--) args.add(0, convert(pop(), parameters[j]));
                 final boolean self = owner.equals(call.owner);
                 if (self && method.desc.equals(call.desc)) throw unsupported("recursive constructor delegation");
+                if (self) function.delegatedConstructorDescriptor = call.desc;
                 if (self || parameters.length != 0) {
                     final StringBuilder invocation = new StringBuilder(self ? "this(" : "super(");
                     for (int j = 0; j < args.size(); j++) {
@@ -715,14 +716,24 @@ final class ILReader {
         final int opcode = instruction.getOpcode();
         final boolean write = opcode == PUTFIELD || opcode == PUTSTATIC;
         final ILFunction.Expression value = write ? convert(pop(), type) : null;
-        final String target = opcode == GETSTATIC || opcode == PUTSTATIC ?
+        String target = opcode == GETSTATIC || opcode == PUTSTATIC ?
             names.staticFieldOwner(instruction) : receiver(instruction.owner);
+        final boolean finalInstance = (opcode == GETFIELD || opcode == PUTFIELD) &&
+            names.finalInstanceField(instruction.owner, instruction.name, instruction.desc);
+        if (finalInstance && write &&
+            (!function.constructor || !owner.equals(instruction.owner) || !"this".equals(target)))
+            throw unsupported("final instance field write " + instruction.name);
+        // JVM bytecode may read a blank final's default value via an aliased
+        // receiver. A cast of this preserves that behavior without imposing
+        // Java's simple-this definite-assignment rule on the read.
+        if (finalInstance && !write && function.constructor && "this".equals(target))
+            target = "((" + names.javaType(Type.getObjectType(owner)) + ") this)";
         final ILFunction.Expression field = opcode == PUTSTATIC && owner.equals(instruction.owner) &&
             "<clinit>".equals(method.name) && names.blankStaticFinal(owner, instruction.name) ?
             new ILFunction.Value(type, instruction.name) : new ILFunction.Field(type, target, instruction.name);
         if (write) {
             spillStack();
-            block.statements.add(new ILFunction.Assignment(field, value));
+            block.statements.add(new ILFunction.Assignment(field, value, finalInstance ? instruction.name : null));
         }
         else if (names.genericField(instruction.owner, instruction.name, instruction.desc))
             stack.push(erasedView(field, type));
