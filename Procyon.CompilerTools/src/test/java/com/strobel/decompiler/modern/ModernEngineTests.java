@@ -354,7 +354,7 @@ public class ModernEngineTests {
 
     @Test
     public void unsupportedBytecodeDoesNotFallBackOrEmitPartialClass() throws Exception {
-        final File original = compile("public class Fixture { static int count; public static int run(int a) { try { return 100 / a; } finally { if (a > 0) count++; } } }");
+        final File original = compile("public class Fixture { static int count; public static int run(int a) { try { return 100 / a; } finally { if (a > 0) return count++; } } }");
         final String path = new File(original, "Fixture.class").getPath();
         final PlainTextOutput output = new PlainTextOutput();
         try {

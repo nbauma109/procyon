@@ -96,7 +96,8 @@ final class ExceptionRegionStructurer {
 
         final List<ILFunction.Statement> result = slice(0, start, start);
         final List<ILFunction.Statement> body = slice(start, end, cleanup);
-        final List<ILFunction.Statement> cleanupBody = slice(cleanup, cleanupEnd, cleanupEnd);
+        final List<ILFunction.Statement> cleanupBody = slice(cleanup, cleanupEnd, cleanupEnd,
+            region.jumpsToContinuation ? handlerEnd : -1);
         result.add(new ILFunction.TryFinally(body, cleanupBody));
 
         if (end < handler) {
@@ -213,6 +214,10 @@ final class ExceptionRegionStructurer {
      * a fall-through continuation from a return or throw.
      */
     private List<ILFunction.Statement> slice(final int from, final int to, final int continuation) {
+        return slice(from, to, continuation, -1);
+    }
+
+    private List<ILFunction.Statement> slice(final int from, final int to, final int continuation, final int alias) {
         if (from == to) return new ArrayList<>();
         final int size = to - from;
         final List<ILFunction.Block> region = new ArrayList<>();
@@ -223,12 +228,12 @@ final class ExceptionRegionStructurer {
             copy.statements.addAll(source.statements);
             copy.condition = source.condition;
             copy.switchValue = source.switchValue;
-            copy.taken = map(source.taken, from, to, continuation);
-            copy.notTaken = map(source.notTaken, from, to, continuation);
+            copy.taken = map(source.taken, from, to, continuation, alias);
+            copy.notTaken = map(source.notTaken, from, to, continuation, alias);
             if (source.switchValue != null) {
                 for (final Map.Entry<Integer, Integer> entry : source.cases.entrySet())
-                    copy.cases.put(entry.getKey(), map(entry.getValue(), from, to, continuation));
-                copy.defaultTarget = map(source.defaultTarget, from, to, continuation);
+                    copy.cases.put(entry.getKey(), map(entry.getValue(), from, to, continuation, alias));
+                copy.defaultTarget = map(source.defaultTarget, from, to, continuation, alias);
             }
             for (final int target : copy.successors(size + 1))
                 if (target == size) hasContinuation = true;
@@ -238,10 +243,10 @@ final class ExceptionRegionStructurer {
         return new ControlFlowStructurer(region).structure();
     }
 
-    private static int map(final int target, final int from, final int to, final int continuation) {
+    private static int map(final int target, final int from, final int to, final int continuation, final int alias) {
         if (target < 0) return target;
         if (target >= from && target < to) return target - from;
-        if (target == continuation) return to - from;
+        if (target == continuation || target == alias) return to - from;
         throw unsupported("nonlocal exception region edge");
     }
 

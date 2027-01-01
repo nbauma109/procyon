@@ -267,10 +267,14 @@ Nonmatching holder bodies fail explicitly. Switches may still be emitted as
 integer switches rather than idiomatic enum switches. Isolated typed catch regions
 inside structured switches and loops retain their normal continuation; ranges
 with a shared typed handler can be coalesced across nonthrowing return instructions.
-Single catch-all regions with instruction-for-instruction equivalent straight-line cleanup on both
+Single catch-all regions with equivalent cleanup instructions and control flow on
 normal and exceptional paths can be emitted as source-level try/finally. Both
 javac and ECJ cleanup placement are recognized; return snapshots are retained.
-Conditional cleanup, multiple or nested protected regions and try-with-resources
+Structured conditions, integer switches and loops are supported when their edges
+match, including the compiler's separate slots for primitive scratch variables
+that have no value at cleanup entry. Conditional explicit throws in cleanup
+are preserved, including replacement of a pending return or body exception.
+Multiple or nested protected regions, returns from finally and try-with-resources
 remain incomplete.
 Sealed declarations and non-sealed direct
 subtypes are reconstructed when the complete permitted hierarchy is in the
