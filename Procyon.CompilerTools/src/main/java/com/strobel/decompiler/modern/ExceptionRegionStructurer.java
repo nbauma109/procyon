@@ -26,6 +26,12 @@ final class ExceptionRegionStructurer {
         if (start >= end || end > handler || handler >= exit)
             throw unsupported("noncontiguous exception region");
 
+        // A protected range can be a single-entry region nested inside a
+        // switch section or loop. Contract it before structuring the outer
+        // CFG rather than assuming it partitions the entire method.
+        final List<ILFunction.Statement> contracted = contract(start, end, handler, catchSlot);
+        if (contracted != null) return contracted;
+
         // javac/ECJ normally jump over the handler on normal completion.
         // Consume only an effect-free, exclusively visited corridor.
         int join = -1;
@@ -58,6 +64,105 @@ final class ExceptionRegionStructurer {
             // protected range. The catch must terminate independently.
             result.addAll(slice(end, handler, -1));
         return result;
+    }
+
+    private List<ILFunction.Statement> contract(final int start, final int end, final int handler,
+                                                 final ILFunction.Expression catchSlot) {
+        if (end >= handler) return null;
+        // A direct normal corridor jumps over the catch to a common join.
+        // Its statements are outside the protected range and must stay there.
+        int node = end;
+        final java.util.BitSet corridor = new java.util.BitSet(exit);
+        while (node >= end && node < handler && !corridor.get(node)) {
+            final ILFunction.Block b = blocks.get(node);
+            if (b.condition != null || b.switchValue != null || b.taken < 0) return null;
+            corridor.set(node);
+            node = b.taken;
+        }
+        final int join = node;
+        if (join <= handler || join >= exit || corridor.cardinality() != handler - end) return null;
+        // Other switch cases may appear between the catch and its join.
+        // Discover the actual contiguous handler interval without swallowing
+        // those independently reachable cases.
+        final java.util.BitSet handlerMembers = new java.util.BitSet(exit);
+        final java.util.ArrayDeque<Integer> pending = new java.util.ArrayDeque<>();
+        pending.add(handler);
+        while (!pending.isEmpty()) {
+            final int h = pending.removeFirst();
+            if (h == join || h == exit || handlerMembers.get(h)) continue;
+            if (h < handler || h >= join) return null;
+            handlerMembers.set(h);
+            for (final int target : blocks.get(h).successors(exit)) pending.add(target);
+        }
+        final int handlerEnd = handlerMembers.length();
+        if (handlerMembers.cardinality() != handlerEnd - handler) return null;
+        // Require an isolated single-entry region. Other cases may still fit
+        // the older top-level exception structurer.
+        for (final ILFunction.Block b : blocks) {
+            for (final int target : b.successors(exit)) {
+                if (b.index < start || b.index >= handlerEnd) {
+                    if (target > start && target < handlerEnd) return null;
+                }
+                else if (target < start || (target >= handlerEnd && target != join && target != exit)) return null;
+            }
+        }
+        final List<ILFunction.Statement> protectedBody;
+        final List<ILFunction.Statement> normalBody;
+        final List<ILFunction.Statement> catchBody = new ArrayList<>();
+        final ILFunction.Expression exception = new ILFunction.Value(catchSlot.type(), "caught" + handler);
+        catchBody.add(new ILFunction.Assignment(catchSlot, exception));
+        try {
+            protectedBody = slice(start, end, end);
+            normalBody = slice(end, handler, join);
+            catchBody.addAll(slice(handler, handlerEnd, join));
+        }
+        catch (UnsupportedOperationException unsupported) { return null; }
+
+        final List<ILFunction.Statement> replacement = new ArrayList<>();
+        if (normalBody.isEmpty()) {
+            replacement.add(new ILFunction.TryCatch(protectedBody, catchBody, exception, names.javaType(exception.type())));
+        }
+        else {
+            // The corridor is unprotected; execute it only on successful
+            // completion. A flag assignment itself cannot throw.
+            final ILFunction.Expression normal = new ILFunction.Value(org.objectweb.asm.Type.BOOLEAN_TYPE, "procyonTryNormal" + start);
+            replacement.add(new ILFunction.Declaration("boolean", normal,
+                new ILFunction.Value(org.objectweb.asm.Type.BOOLEAN_TYPE, "true")));
+            catchBody.add(1, new ILFunction.Assignment(normal,
+                new ILFunction.Value(org.objectweb.asm.Type.BOOLEAN_TYPE, "false")));
+            replacement.add(new ILFunction.TryCatch(protectedBody, catchBody, exception, names.javaType(exception.type())));
+            replacement.add(new ILFunction.If(normal, normalBody, new ArrayList<>()));
+        }
+        final List<ILFunction.Block> outer = new ArrayList<>();
+        for (final ILFunction.Block source : blocks) {
+            if (source.index > start && source.index < handlerEnd) continue;
+            final ILFunction.Block copy = new ILFunction.Block(contractIndex(source.index, start, handlerEnd));
+            if (source.index == start) {
+                copy.statements.addAll(replacement);
+                copy.taken = contractIndex(join, start, handlerEnd);
+            }
+            else {
+                copy.statements.addAll(source.statements);
+                copy.condition = source.condition;
+                copy.switchValue = source.switchValue;
+                copy.taken = contractIndex(source.taken, start, handlerEnd);
+                copy.notTaken = contractIndex(source.notTaken, start, handlerEnd);
+                if (source.switchValue != null) {
+                    for (final Map.Entry<Integer, Integer> entry : source.cases.entrySet())
+                        copy.cases.put(entry.getKey(), contractIndex(entry.getValue(), start, handlerEnd));
+                    copy.defaultTarget = contractIndex(source.defaultTarget, start, handlerEnd);
+                }
+            }
+            outer.add(copy);
+        }
+        try { return new ControlFlowStructurer(outer).structure(); }
+        catch (UnsupportedOperationException unsupported) { return null; }
+    }
+
+    private static int contractIndex(final int index, final int start, final int join) {
+        if (index <= start) return index;
+        if (index >= join) return index - (join - start - 1);
+        throw unsupported("entry into contracted exception region");
     }
 
     /**

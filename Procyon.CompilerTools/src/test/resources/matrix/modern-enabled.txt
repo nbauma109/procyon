@@ -9,3 +9,5 @@ Lambdas
 PatternInstanceof
 Records
 SealedTypes
+EnumSwitches
+SwitchExpressions

@@ -210,6 +210,44 @@ public class ModernEngineTests {
     }
 
     @Test
+    public void enumConstructorParametersAndConstantBodiesRoundTrip() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "enum Kind { FIRST(\"a\", 2, 9L, 3.5), SECOND(\"b\", 7, 11L, 2.5) { " +
+            "String label() { return super.label() + \"!\"; } }; " +
+            "private final String text; private final int number; private final long wide; private final double fraction; " +
+            "Kind(String text, int number, long wide, double fraction) { " +
+            "this.text = text; this.number = number; this.wide = wide; this.fraction = fraction; } " +
+            "String label() { return text + number + \":\" + wide + \":\" + fraction; } } " +
+            "public static String run() { return Kind.FIRST.label() + Kind.SECOND.label() + " +
+            "Kind.valueOf(\"SECOND\").ordinal() + Kind.SECOND.getClass().getName(); } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("private Kind(java.lang.String p0, int p1, long p2, double p3)"));
+        assertTrue(source, source.contains("super.label()"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals(a.loadClass("Fixture").getMethod("run").invoke(null),
+                         b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void typedCatchInsideSwitchAndLoopKeepsItsNormalContinuation() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "public static int run(int n) { int total = 0; " +
+            "for (int i = 0; i < 4; i++) { switch(i) { case 1: " +
+            "try { total += 100 / n; } catch (ArithmeticException ex) { total -= 5; } " +
+            "break; case 2: total += 7; break; default: total += i; } total += 10; } return total; } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("catch (java.lang.ArithmeticException"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            for (int n : new int[]{0, 1, -3, 10})
+                assertEquals(a.loadClass("Fixture").getMethod("run", int.class).invoke(null, n),
+                             b.loadClass("Fixture").getMethod("run", int.class).invoke(null, n));
+        }
+    }
+
+    @Test
     public void simpleEnumsKeepOrdinalsValuesIsolationAndUserMethods() throws Exception {
         final File original = compile("public class Fixture { " +
             "interface Named { String label(); } " +

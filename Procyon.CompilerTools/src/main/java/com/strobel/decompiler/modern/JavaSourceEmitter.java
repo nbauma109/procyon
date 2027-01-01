@@ -26,6 +26,7 @@ final class JavaSourceEmitter {
     private final JavaTypeNames typeNames = new JavaTypeNames();
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
     private final Map<String, java.util.List<ClassNode>> localRecords = new LinkedHashMap<>();
+    private final Set<String> enumSentinels = new HashSet<>(), usedEnumSentinels = new HashSet<>();
 
     private static String methodKey(final String owner, final MethodNode method) {
         return owner + "." + method.name + method.desc;
@@ -44,6 +45,8 @@ final class JavaSourceEmitter {
         if (names.length > 1)
             out.append("package ").append(root.name.substring(0, root.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
         emitType(root, out, "");
+        if (!enumSentinels.equals(usedEnumSentinels))
+            throw unsupported("unverified synthetic constructor sentinel", root.name);
         return out.toString();
     }
 
@@ -51,7 +54,9 @@ final class JavaSourceEmitter {
         if (types.putIfAbsent(type.name, type) != null)
             throw unsupported("duplicate or cyclic member type", type.name);
         typeNames.add(type);
-        for (final InnerClassNode inner : type.innerClasses) {
+        final java.util.List<InnerClassNode> ordered = new java.util.ArrayList<>(type.innerClasses);
+        ordered.sort(java.util.Comparator.comparing(i -> !type.name.equals(i.outerName)));
+        for (final InnerClassNode inner : ordered) {
             if (type.name.equals(inner.outerName)) {
                 if (inner.innerName == null || (inner.access & ACC_STATIC) == 0)
                     throw unsupported("non-static or anonymous member type", inner.name);
@@ -71,6 +76,31 @@ final class JavaSourceEmitter {
                 collect(child, resolver);
             }
             else if (inner.outerName == null && inner.name.startsWith(type.name + "$")) {
+                if (types.containsKey(inner.name)) continue;
+                if (inner.innerName == null) {
+                    final byte[] bytes = resolver.load(inner.name);
+                    if (bytes == null) throw unsupported("missing anonymous type", inner.name);
+                    final ClassNode child = new MetadataFile(bytes).type;
+                    if (!inner.name.equals(child.name)) throw unsupported("anonymous type name", inner.name);
+                    if ((type.access & ACC_ENUM) != 0 && type.name.equals(child.superName) &&
+                        type.name.equals(child.outerClass) && child.outerMethod == null &&
+                        (child.access & ACC_ENUM) != 0) {
+                        types.put(child.name, child);
+                        typeNames.add(child);
+                        continue;
+                    }
+                    // javac's empty access-constructor sentinel on pre-nestmate targets.
+                    if (child.access == (ACC_SYNTHETIC | ACC_SUPER) && child.fields.isEmpty() &&
+                        child.methods.isEmpty() && child.interfaces.isEmpty() && type.name.equals(child.outerClass) &&
+                        child.outerMethod == null && "java/lang/Object".equals(child.superName) &&
+                        empty(child.visibleAnnotations) && empty(child.invisibleAnnotations) &&
+                        empty(child.visibleTypeAnnotations) && empty(child.invisibleTypeAnnotations) && empty(child.attrs)) {
+                        enumSentinels.add(child.name);
+                        types.put(child.name, child);
+                        typeNames.add(child);
+                        continue;
+                    }
+                }
                 // A local record is implicitly static and cannot capture a live
                 // enclosing instance or local. Only restore the unambiguous
                 // binary naming shape and a verified EnclosingMethod owner.
@@ -112,7 +142,7 @@ final class JavaSourceEmitter {
         final int access = member == null ? type.access : member.access;
         if (type.superName == null || (!isRecord && !isEnum && type.signature != null) || (!isLocal && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
-            (isEnum && !empty(type.permittedSubclasses)) || (!isRecord && !empty(type.recordComponents)) ||
+            (!isRecord && !empty(type.recordComponents)) ||
             !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
             !empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
             (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
@@ -122,15 +152,18 @@ final class JavaSourceEmitter {
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
-        final EnumLowering enumType = isEnum ? new EnumLowering(type) : null;
-        if (isEnum) enumType.verifyReferences(types.values(), type);
+        final EnumLowering enumType = isEnum ? new EnumLowering(type, types, typeNames) : null;
+        if (isEnum) {
+            enumType.verifyReferences(types.values(), type);
+            usedEnumSentinels.addAll(enumType.constructorSentinels);
+        }
         final RecordLowering record = isRecord ? new RecordLowering(type, access, typeNames) : null;
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
         identifier(simpleName);
         final StringBuilder out = new StringBuilder();
         modifiers(out, access & ~(ACC_SUPER | (isInterface ? ACC_ABSTRACT : 0) |
-            (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC : 0)));
-        if (!empty(type.permittedSubclasses)) out.append("sealed ");
+            (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
+        if (!isEnum && !empty(type.permittedSubclasses)) out.append("sealed ");
         else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
             out.append("non-sealed ");
         out.append(isRecord ? "record " : isEnum ? "enum " : isInterface ? "interface " : "class ").append(simpleName);
@@ -155,7 +188,7 @@ final class JavaSourceEmitter {
                 out.append(isRecord ? record.signature.interfaces.get(i) : typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
             }
         }
-        if (!empty(type.permittedSubclasses)) {
+        if (!isEnum && !empty(type.permittedSubclasses)) {
             out.append(" permits ");
             for (int i = 0; i < type.permittedSubclasses.size(); i++) {
                 if (i != 0) out.append(", ");
@@ -165,16 +198,35 @@ final class JavaSourceEmitter {
         out.append(" {\n");
         if (isEnum) {
             if (enumType.constants.isEmpty()) out.append("    ;\n");
-            for (int i = 0; i < enumType.constants.size(); i++)
-                out.append("    ").append(enumType.constants.get(i)).append(i + 1 == enumType.constants.size() ? ";\n" : ",\n");
+            for (int i = 0; i < enumType.constants.size(); i++) {
+                final String constant = enumType.constants.get(i);
+                out.append("    ").append(constant);
+                final java.util.List<String> arguments = enumType.constantArguments.get(constant);
+                if (!arguments.isEmpty()) out.append('(').append(String.join(", ", arguments)).append(')');
+                final ClassNode body = enumType.constantBodies.get(constant);
+                if (body != null) {
+                    out.append(" {\n");
+                    enumType.emitBody(body, out, typeNames);
+                    out.append("    }");
+                }
+                out.append(i + 1 == enumType.constants.size() ? ";\n" : ",\n");
+            }
         }
+        final Set<MethodNode> switchTableMethods = new HashSet<>();
         for (final FieldNode field : type.fields) {
+            if (field.name.startsWith("$SWITCH_TABLE$") && (field.access & ACC_SYNTHETIC) != 0) {
+                final EnumSwitchTable table = new EnumSwitchTable(type, field);
+                table.emit(out, typeNames);
+                switchTableMethods.add(table.method);
+                continue;
+            }
             if ((isRecord && record.implicit(field)) || (isEnum && enumType.implicit(field))) continue;
             if (field.signature != null || !empty(field.visibleAnnotations) ||
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
                 !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
                 (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_FINAL | ACC_VOLATILE | ACC_TRANSIENT)) != 0 ||
-                ((field.access & ACC_FINAL) != 0 && (field.access & ACC_STATIC) == 0) ||
+                ((field.access & ACC_FINAL) != 0 && (field.access & ACC_STATIC) == 0 &&
+                    !(isEnum && enumType.assignedInstanceField(field))) ||
                 ((field.access & (ACC_STATIC | ACC_FINAL)) == (ACC_STATIC | ACC_FINAL) && field.value == null &&
                     !hasStaticInitializerAssignment(type, field)))
                 throw unsupported("field declaration", field.name);
@@ -198,10 +250,11 @@ final class JavaSourceEmitter {
             }
             out.append(";\n");
         }
+        if (isEnum) enumType.emitConstructor(out, simpleName, typeNames);
         boolean constructor = isRecord || isEnum;
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
-            if ((isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
+            if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
@@ -326,7 +379,7 @@ final class JavaSourceEmitter {
     private void validateSealedHierarchy() {
         for (final ClassNode type : types.values()) {
             if (empty(type.permittedSubclasses)) continue;
-            if ((type.access & (ACC_FINAL | ACC_ENUM | ACC_RECORD)) != 0 ||
+            if ((type.access & (ACC_FINAL | ACC_RECORD)) != 0 ||
                 new HashSet<>(type.permittedSubclasses).size() != type.permittedSubclasses.size())
                 throw unsupported("sealed declaration", type.name);
             for (final String permitted : type.permittedSubclasses) {

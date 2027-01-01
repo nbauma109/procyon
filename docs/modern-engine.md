@@ -213,7 +213,7 @@ constructor regressions, the wiki CLI JAR regression and thirteen
 `GenericRecompilationTest` cases and two unchanged
 `LambdaIntersectionRoundTripTest` overload regressions on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches`,
-`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, `Records`, and `SealedTypes`
+`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, `Records`, `SealedTypes`, `EnumSwitches`, and `SwitchExpressions`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes (where the
 fixture minimum source release allows it). Named records and a single
 noncapturing local record per method are reconstructed from record metadata,
@@ -226,10 +226,19 @@ record annotations and nontrivial generic bridges remain unsupported. Erased
 casts may be emitted for generic expressions. All three shared RecordTests
 methods, including both pre-migration regressions, run in the modern CI job.
 Pattern-instanceof bytecode currently lowers to ordinary instanceof tests and
-explicit casts. Simple enums without source constructor arguments or constant-specific
-subclasses regenerate the verified javac and ECJ initialization/values/valueOf
-patterns (including ECJ's arraycopy implementation), preserve ordinal order
-and retain ordinary methods. Sealed declarations and non-sealed direct
+explicit casts. Enums regenerate verified javac and ECJ initialization/values/valueOf
+patterns (including ECJ's arraycopy implementation), preserve ordinal order,
+and retain ordinary methods. Literal constructor arguments, direct parameter-to-field
+assignments and constant-specific method overrides are supported, including
+verified synthetic constructor bridges within the source unit. Arbitrary enum
+constructor expressions, custom static initialization, constant-specific fields
+or initializers, and bridge sentinel types outside the source unit remain unsupported.
+ECJ lazy enum switch tables are reconstructed with their NoSuchFieldError guards;
+switches may still be emitted as integer switches, and older javac synthetic
+switch-map holder classes are not yet supported. Isolated typed catch regions
+inside structured switches and loops retain their normal continuation; multiple
+or nested protected regions and finally lowering remain incomplete.
+Sealed declarations and non-sealed direct
 subtypes are reconstructed when the complete permitted hierarchy is in the
 same source unit; missing or inconsistent permitted types fail explicitly.
 The unchanged EnumTests.testSimpleEnum regression also runs in modern CI.
