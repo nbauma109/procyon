@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2027 Nicolas Baumann (@nbauma109) assisted by GPT 6.2 Sol
+ */
+
 public class BasicControlFlow {
     private int total;
     private static int calls;

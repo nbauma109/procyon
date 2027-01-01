@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2027 Nicolas Baumann (@nbauma109) assisted by GPT 6.2 Sol
+ */
+
 package com.strobel.decompiler;
 
 import java.util.Arrays;

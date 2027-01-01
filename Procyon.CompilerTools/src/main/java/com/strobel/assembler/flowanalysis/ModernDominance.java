@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2014 Daniel Grunwald
+ * Modifications: Copyright (C) 2027 Nicolas Baumann (@nbauma109) assisted by GPT 6.2 Sol
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this
  * software and associated documentation files (the "Software"), to deal in the Software
