@@ -81,18 +81,20 @@ final class ILReader {
         final java.util.List<EcjResourceRegion> ecjResources =
             EcjResourceRegion.recognize(method, graph, frames, names, candidateFinally);
         final java.util.List<ResourceRegion> resourceRegions = ResourceRegion.recognize(method, graph, frames, names);
+        final SplitExceptionRegions splitRegions = SplitExceptionRegions.recognize(method, graph, frames, names);
         final MixedExceptionRegions.TerminalFinally terminalFinally =
             resourceRegions.isEmpty() && ecjResources.isEmpty() ? null : candidateFinally;
-        if (ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
+        if (splitRegions == null && ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
             method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
             throw unsupported("overlapping exception handlers");
         final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
-        if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty())
+        if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty() && splitRegions == null)
             throw unsupported("unrecognized finally exception handler");
         final java.util.List<Integer> leaders = new java.util.ArrayList<>();
         if (finallyRegion != null) leaders.add(finallyRegion.cleanupEnd);
         else for (final ResourceRegion region : resourceRegions) leaders.add(region.closeEnd);
         if (terminalFinally != null) leaders.addAll(terminalFinally.leaders());
+        if (splitRegions != null) leaders.addAll(splitRegions.leaders());
         final Map<Integer, AllocationExpression.Diamond> diamonds = new HashMap<>();
         final java.util.Set<Integer> folded = new java.util.HashSet<>();
         // Constructor delegation has its own strict straight-line importer.
@@ -137,6 +139,9 @@ final class ILReader {
         }
         if (method.tryCatchBlocks.isEmpty())
             function.body = new ControlFlowStructurer(function.blocks).structure();
+        else if (splitRegions != null)
+            function.body = splitRegions.structure(function.blocks, graph, entryStacks, names, function.locals,
+                r -> convert(local(r.slot, r.type), r.type), this::freshName);
         else if (finallyRegion != null)
             function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
         else if (!resourceRegions.isEmpty() || !ecjResources.isEmpty())

@@ -18,13 +18,19 @@ import java.util.*;
 final class ControlFlowStructurer {
     private final List<ILFunction.Block> blocks;
     private final int exit;
+    private final String labelPrefix;
     private final List<List<Integer>> predecessors = new ArrayList<>();
     private final DominanceTree dominators, postdominators;
     private final Map<Integer, BitSet> loops = new HashMap<>();
     private final BitSet emitted = new BitSet();
 
     ControlFlowStructurer(final List<ILFunction.Block> blocks) {
+        this(blocks, "");
+    }
+
+    ControlFlowStructurer(final List<ILFunction.Block> blocks, final String labelPrefix) {
         this.blocks = blocks;
+        this.labelPrefix = labelPrefix;
         exit = blocks.size();
         for (int i = 0; i <= exit; i++) predecessors.add(new ArrayList<>());
         for (final ILFunction.Block block : blocks)
@@ -51,7 +57,7 @@ final class ControlFlowStructurer {
             // The same forward-region algorithm used inside complex loops can
             // structure an entirely acyclic function (e.g. ECJ hash switches).
             // No dispatch variable or duplicated effects are needed.
-            if (!loops.isEmpty()) return new ReducibleRegionStructurer(blocks, loops).structure();
+            if (!loops.isEmpty()) return new ReducibleRegionStructurer(blocks, loops, labelPrefix).structure();
             emitted.clear();
             final BitSet members = new BitSet(exit);
             members.set(0, exit);
@@ -363,7 +369,7 @@ final class ControlFlowStructurer {
         return targets;
     }
 
-    private static void forwardJump(final List<ILFunction.Statement> statements, final int target,
+    private void forwardJump(final List<ILFunction.Statement> statements, final int target,
                                     final int next, final int header, final int after, final BitSet labels) {
         if (target == next) return;
         if (target == header) statements.add(new ILFunction.Jump("continue", loopLabel(header)));
@@ -372,8 +378,8 @@ final class ControlFlowStructurer {
         else throw unsupported("unstructured complex loop edge");
     }
 
-    private static String loopLabel(final int header) { return "loop_" + header; }
-    private static String blockLabel(final int node) { return "block_" + node; }
+    private String loopLabel(final int header) { return labelPrefix + "loop_" + header; }
+    private String blockLabel(final int node) { return labelPrefix + "block_" + node; }
 
     private int immediatePostdominator(final int node) {
         final int join = postdominators.immediateDominator(node);

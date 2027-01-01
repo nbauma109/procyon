@@ -246,7 +246,7 @@ final class EcjResourceRegion {
         return true;
     }
 
-    private static boolean isolatedEntry(final BlockBuilder graph, final int init, final int limit) {
+    static boolean isolatedEntry(final BlockBuilder graph, final int init, final int limit) {
         for (int i = 0; i < graph.code.size(); i++) {
             final AbstractInsnNode insn = graph.code.get(i);
             final List<LabelNode> targets = new ArrayList<>();
@@ -270,7 +270,7 @@ final class EcjResourceRegion {
         return true;
     }
 
-    private static boolean merge(final BlockBuilder g, final int h, final int p, final int s) {
+    static boolean merge(final BlockBuilder g, final int h, final int p, final int s) {
         final List<AbstractInsnNode> c = g.code;
         if (h + 12 > c.size() || variable(c, h + 1, ALOAD) != p || !jump(g, h + 2, IFNONNULL, h + 6) ||
             variable(c, h + 3, ALOAD) != s || variable(c, h + 4, ASTORE) != p ||

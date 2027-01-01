@@ -202,7 +202,7 @@ final class ResourceRegion {
     /** Unguarded close is equivalent only if a fresh, non-null allocation
      * dominates the protected body. Accept the isolated NEW/DUP form
      * with simple or proven conditional arguments. */
-    private static boolean freshAllocation(final MethodNode method, final BlockBuilder graph,
+    static boolean freshAllocation(final MethodNode method, final BlockBuilder graph,
                                            final Frame<BasicValue>[] frames, final int start,
                                            final int resource, final String owner) {
         final List<AbstractInsnNode> code = graph.code;
@@ -248,35 +248,35 @@ final class ResourceRegion {
         return b == graph.starts.size() ? graph.code.size() : graph.starts.get(b);
     }
 
-    private static int variable(final List<AbstractInsnNode> code, final int index, final int opcode) {
+    static int variable(final List<AbstractInsnNode> code, final int index, final int opcode) {
         if (index < 0 || index >= code.size() || code.get(index).getOpcode() != opcode) return -1;
         return ((VarInsnNode) code.get(index)).var;
     }
 
-    private static boolean jumpTo(final BlockBuilder graph, final int index, final int opcode, final int target) {
+    static boolean jumpTo(final BlockBuilder graph, final int index, final int opcode, final int target) {
         return index >= 0 && index < graph.code.size() && graph.code.get(index).getOpcode() == opcode &&
             boundary(graph, ((JumpInsnNode) graph.code.get(index)).label) == target;
     }
 
-    private static MethodInsnNode closeCall(final List<AbstractInsnNode> code, final int i) {
+    static MethodInsnNode closeCall(final List<AbstractInsnNode> code, final int i) {
         if (i < 0 || i >= code.size() || !(code.get(i) instanceof MethodInsnNode)) return null;
         final MethodInsnNode call = (MethodInsnNode) code.get(i);
         return (call.getOpcode() == INVOKEVIRTUAL || call.getOpcode() == INVOKEINTERFACE) &&
             "close".equals(call.name) && "()V".equals(call.desc) ? call : null;
     }
 
-    private static boolean sameClose(final MethodInsnNode a, final MethodInsnNode b) {
+    static boolean sameClose(final MethodInsnNode a, final MethodInsnNode b) {
         return b != null && a.getOpcode() == b.getOpcode() && a.owner.equals(b.owner) && a.itf == b.itf;
     }
 
-    private static boolean suppresses(final AbstractInsnNode instruction) {
+    static boolean suppresses(final AbstractInsnNode instruction) {
         if (!(instruction instanceof MethodInsnNode)) return false;
         final MethodInsnNode call = (MethodInsnNode) instruction;
         return call.getOpcode() == INVOKEVIRTUAL && "java/lang/Throwable".equals(call.owner) &&
             "addSuppressed".equals(call.name) && "(Ljava/lang/Throwable;)V".equals(call.desc) && !call.itf;
     }
 
-    private static Frame<BasicValue> frame(final MethodNode method, final BlockBuilder graph,
+    static Frame<BasicValue> frame(final MethodNode method, final BlockBuilder graph,
                                            final Frame<BasicValue>[] frames, final int index) {
         return frames[method.instructions.indexOf(graph.code.get(index))];
     }

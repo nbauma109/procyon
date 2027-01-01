@@ -14,3 +14,4 @@ SwitchExpressions
 PatternSwitches
 RecordPatterns
 ExistingResources
+TryWithResources

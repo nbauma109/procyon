@@ -22,6 +22,7 @@ import org.objectweb.asm.Type;
 final class ReducibleRegionStructurer {
     private final List<ILFunction.Block> blocks;
     private final int exit;
+    private final String labelPrefix;
     private final Scope root;
     private final Map<Integer, Scope> loops = new HashMap<>();
     private final Scope[] owners;
@@ -38,8 +39,10 @@ final class ReducibleRegionStructurer {
         }
     }
 
-    ReducibleRegionStructurer(final List<ILFunction.Block> blocks, final Map<Integer, BitSet> naturalLoops) {
+    ReducibleRegionStructurer(final List<ILFunction.Block> blocks, final Map<Integer, BitSet> naturalLoops,
+                             final String labelPrefix) {
         this.blocks = blocks;
+        this.labelPrefix = labelPrefix;
         exit = blocks.size();
         final BitSet all = new BitSet(exit);
         all.set(0, exit);
@@ -176,8 +179,8 @@ final class ReducibleRegionStructurer {
         throw unsupported("unowned loop edge");
     }
 
-    private static String loopLabel(final int node) { return "loop_" + node; }
-    private static String blockLabel(final int node) { return "block_" + node; }
+    private String loopLabel(final int node) { return labelPrefix + "loop_" + node; }
+    private String blockLabel(final int node) { return labelPrefix + "block_" + node; }
     private static UnsupportedOperationException unsupported(final String feature) {
         return new UnsupportedOperationException("Modern engine: " + feature);
     }

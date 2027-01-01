@@ -201,6 +201,65 @@ public class ResourceRegionTests {
         }
     }
 
+    private static final String SPLIT =
+        "public class Fixture { public static long effects; " +
+        "public static class Resource implements AutoCloseable { " +
+        "int id; boolean fail; public Resource(int id, boolean fail) { this.id=id; this.fail=fail; " +
+        "effects=effects*10+id+3; } public void close() { effects=effects*10+id; " +
+        "if(fail) throw new IllegalStateException(\"close\"); } } " +
+        "public static int run(int limit, int skip, int fail, boolean outerFail) { int total=0; " +
+        "for(int i=0;i<limit;i++) { try(Resource outer=new Resource(1,outerFail)) { " +
+        "try(Resource inner=new Resource(2,i==fail)) { if(i==skip) continue; total+=10; } " +
+        "catch(IllegalStateException e) { total+=1000; break; } total+=outer.id; } } return total; } }";
+
+    @Test
+    public void splitResourceExitsCloseBothResourcesExactlyOnce() throws Exception {
+        final File original = compile(SPLIT);
+        final String source = decompile(original);
+        assertTrue(source, source.contains("try (Fixture.Resource "));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            final Class<?>[] params = {int.class, int.class, int.class, boolean.class};
+            for (int limit = 0; limit <= 5; limit++)
+                for (int skip = -1; skip <= limit; skip++)
+                    for (int fail = -1; fail <= limit; fail++)
+                        for (final boolean outerFail : new boolean[]{false, true}) {
+                            left.getField("effects").setLong(null, 0);
+                            right.getField("effects").setLong(null, 0);
+                            assertEquals(outcome(left, "run", params, limit, skip, fail, outerFail),
+                                outcome(right, "run", params, limit, skip, fail, outerFail));
+                            assertEquals(left.getField("effects").get(null), right.getField("effects").get(null));
+                        }
+        }
+    }
+
+    @Test
+    public void refusesToEraseAnUnmatchedEarlyClose() throws Exception {
+        final File original = compile(SPLIT);
+        final ClassNode node = new ClassNode();
+        new ClassReader(bytes(original, "Fixture")).accept(node, 0);
+        final MethodNode method = node.methods.stream().filter(m -> m.name.equals("run")).findFirst().get();
+        boolean changed = false;
+        for (AbstractInsnNode insn = method.tryCatchBlocks.get(0).end; insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode && "close".equals(((MethodInsnNode) insn).name)) {
+                ((MethodInsnNode) insn).name = "differentClose";
+                changed = true;
+                break;
+            }
+        }
+        assertTrue(changed);
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        try {
+            ModernDecompiler.decompile(writer.toByteArray(), name -> bytes(original, name));
+            fail("An unmatched early cleanup must not be erased");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("exception handlers"));
+        }
+    }
+
     @Test
     public void rejectsMissingOuterProtectionOfInnerRethrow() throws Exception {
         final File original = compile(MULTIPLE);

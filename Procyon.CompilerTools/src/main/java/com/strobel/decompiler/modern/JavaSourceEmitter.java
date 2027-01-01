@@ -282,12 +282,13 @@ final class JavaSourceEmitter {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
+            final boolean fieldAccessor = syntheticFieldGetter(type, method);
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
                 !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
                 method.invisibleParameterAnnotations != null || !empty(method.attrs) ||
                 (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
-                                   ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT | ACC_VARARGS | (lambdaHelper ? ACC_SYNTHETIC : 0))) != 0)
+                                   ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT | ACC_VARARGS | (lambdaHelper || fieldAccessor ? ACC_SYNTHETIC : 0))) != 0)
                 throw unsupported("method declaration", method.name);
             if (isInterface && lambdaHelper && (method.access & ACC_PRIVATE) != 0 && type.version < V9)
                 throw unsupported("Java 8 private interface lambda helper", method.name);
@@ -445,6 +446,28 @@ final class JavaSourceEmitter {
             }
         }
         return writes == 1;
+    }
+
+    /** Preserve pre-nestmate javac/ECJ private-field accessors as ordinary
+     * source methods. Do not silently drop synthetic methods or bridges. */
+    private static boolean syntheticFieldGetter(final ClassNode owner, final MethodNode method) {
+        if (method.access != (ACC_STATIC | ACC_SYNTHETIC) || !method.name.matches("access\\$[0-9]+") ||
+            !method.tryCatchBlocks.isEmpty()) return false;
+        final BlockBuilder graph = new BlockBuilder(method);
+        if (graph.code.size() != 3 || !(graph.code.get(0) instanceof org.objectweb.asm.tree.VarInsnNode) ||
+            graph.code.get(0).getOpcode() != ALOAD ||
+            ((org.objectweb.asm.tree.VarInsnNode) graph.code.get(0)).var != 0 ||
+            !(graph.code.get(1) instanceof org.objectweb.asm.tree.FieldInsnNode) ||
+            graph.code.get(1).getOpcode() != GETFIELD) return false;
+        final org.objectweb.asm.tree.FieldInsnNode field = (org.objectweb.asm.tree.FieldInsnNode) graph.code.get(1);
+        final Type fieldType = Type.getType(field.desc);
+        if (!owner.name.equals(field.owner) ||
+            !method.desc.equals(Type.getMethodDescriptor(fieldType, Type.getObjectType(owner.name))) ||
+            graph.code.get(2).getOpcode() != fieldType.getOpcode(IRETURN)) return false;
+        for (final FieldNode declaration : owner.fields)
+            if (declaration.name.equals(field.name) && declaration.desc.equals(field.desc) &&
+                (declaration.access & (ACC_PRIVATE | ACC_STATIC)) == ACC_PRIVATE) return true;
+        return false;
     }
 
     private static boolean empty(final java.util.Collection<?> values) {
