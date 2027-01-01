@@ -36,6 +36,7 @@ final class JavaSourceEmitter {
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
     private final Map<String, java.util.List<ClassNode>> localTypes = new LinkedHashMap<>();
     private final Map<String, JavacEnumSwitchMap> javacSwitchMaps = new LinkedHashMap<>();
+    private final Map<String, ClassNode> anonymousTypes = new LinkedHashMap<>();
     private final Map<FieldNode, EnumSwitchTable> enumSwitchTables = new LinkedHashMap<>();
     private final Map<MethodNode, java.util.List<ScopedSwitchTable>> scopedSwitchTables = new LinkedHashMap<>();
     private final Map<MethodNode, java.util.List<JavacEnumSwitchMap>> scopedJavacMaps = new LinkedHashMap<>();
@@ -50,6 +51,7 @@ final class JavaSourceEmitter {
         final ClassNode root = metadata.type;
         typeNames.resolver(resolver);
         collect(root, resolver);
+        typeNames.verifyCaptureNames();
         prepareScopedSwitchTables();
         typeNames.prepareLambdaHelpers();
         validateSealedHierarchy();
@@ -129,6 +131,10 @@ final class JavaSourceEmitter {
                         continue;
                     }
                 }
+                if (inner.innerName == null || (inner.access & ACC_STATIC) == 0) {
+                    collectCaptured(type, inner, resolver);
+                    continue;
+                }
                 // Local records, enums and interfaces are implicitly static.
                 // Restore only the unambiguous binary naming shape and a
                 // verified EnclosingMethod owner.
@@ -160,6 +166,42 @@ final class JavaSourceEmitter {
                 collect(child, resolver);
             }
         }
+    }
+
+    private void collectCaptured(final ClassNode type, final InnerClassNode inner,
+                                 final ModernDecompiler.ClassBytes resolver) throws IOException {
+        final byte[] bytes = resolver.load(inner.name);
+        if (bytes == null) throw unsupported("missing local or anonymous type", inner.name);
+        final ClassNode child = new MetadataFile(bytes).type;
+        if (!inner.name.equals(child.name) || !type.name.equals(child.outerClass) ||
+            child.outerMethod == null || child.outerMethodDesc == null ||
+            child.innerClasses.stream().noneMatch(entry -> entry.name.equals(inner.name) &&
+                entry.outerName == null && java.util.Objects.equals(inner.innerName, entry.innerName) &&
+                entry.access == inner.access))
+            throw unsupported("local or anonymous type metadata", inner.name);
+        final MethodNode method = type.methods.stream().filter(m -> m.name.equals(child.outerMethod) &&
+            m.desc.equals(child.outerMethodDesc)).findFirst().orElseThrow(() -> unsupported("local type owner", inner.name));
+        if (inner.innerName == null) {
+            // A single lexical anonymous class, emitted at its sole allocation.
+            // Retain the binary name on javac and ECJ rather than renumbering.
+            if (!inner.name.equals(type.name + "$1") ||
+                anonymousTypes.values().stream().anyMatch(c -> type.name.equals(c.outerClass)))
+                throw unsupported("anonymous type numbering", inner.name);
+            anonymousTypes.put(methodKey(type.name, method), child);
+        }
+        else {
+            identifier(inner.innerName);
+            if (!inner.name.equals(type.name + "$1" + inner.innerName))
+                throw unsupported("local type numbering", inner.name);
+            final java.util.List<ClassNode> siblings = localTypes.computeIfAbsent(methodKey(type.name, method),
+                key -> new java.util.ArrayList<>());
+            if (siblings.stream().anyMatch(t -> inner.innerName.equals(typeNames.member(t.name).innerName)))
+                throw unsupported("duplicate local type name", inner.name);
+            siblings.add(child);
+            typeNames.addLocalType(child.name, inner.innerName);
+        }
+        typeNames.addCapture(new CapturedLocalType(child, inner, type, method));
+        collect(child, resolver);
     }
 
     /** Local enum switch tables cannot name their enum from the enclosing
@@ -285,6 +327,8 @@ final class JavaSourceEmitter {
     private void emitType(final ClassNode type, final StringBuilder output, final String indent) {
         final InnerClassNode member = typeNames.member(type.name);
         final EnclosingInstance enclosing = typeNames.enclosingInstance(type.name);
+        final CapturedLocalType capture = typeNames.capture(type.name);
+        final boolean anonymous = capture != null && capture.anonymous;
         final boolean isLocal = typeNames.isLocalType(type.name);
         final Set<String> previousScope = typeNames.localScope(isLocal ?
             java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
@@ -292,7 +336,7 @@ final class JavaSourceEmitter {
         final boolean isRecord = (type.access & ACC_RECORD) != 0;
         final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
         final int access = member == null ? type.access : member.access;
-        if (type.superName == null || (!isRecord && !isEnum && type.signature != null) || (!isLocal && type.outerClass != null) ||
+        if (type.superName == null || (!isRecord && !isEnum && type.signature != null) || (!isLocal && !anonymous && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
             (!isRecord && !empty(type.recordComponents)) ||
             !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
@@ -300,7 +344,8 @@ final class JavaSourceEmitter {
             (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
             (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                         ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
-            (member != null && ((!isLocal && member.outerName == null) || member.innerName == null || ((access & ACC_STATIC) == 0 && enclosing == null))) ||
+            (member != null && ((!isLocal && !anonymous && member.outerName == null) ||
+                (!anonymous && member.innerName == null) || ((access & ACC_STATIC) == 0 && enclosing == null && capture == null))) ||
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
@@ -311,43 +356,45 @@ final class JavaSourceEmitter {
         }
         final RecordLowering record = isRecord ? new RecordLowering(type, access, typeNames) : null;
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
-        identifier(simpleName);
+        if (!anonymous) identifier(simpleName);
         final StringBuilder out = new StringBuilder();
-        modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) | (isInterface ? ACC_ABSTRACT : 0) |
-            (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
-        if (!isEnum && !empty(type.permittedSubclasses)) out.append("sealed ");
-        else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
-            out.append("non-sealed ");
-        out.append(isRecord ? "record " : isEnum ? "enum " : isInterface ? "interface " : "class ").append(simpleName);
-        if (isRecord) {
-            out.append(record.signature.formals).append('(');
-            for (int i = 0; i < record.components.size(); i++) {
-                if (i != 0) out.append(", ");
-                final org.objectweb.asm.tree.RecordComponentNode component = record.components.get(i);
-                String componentType = record.componentTypes.get(i);
-                if (record.varargs && i == record.components.size() - 1)
-                    componentType = componentType.substring(0, componentType.length() - 2) + "...";
-                out.append(componentType).append(' ').append(component.name);
+        if (!anonymous) {
+            modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) | (isInterface ? ACC_ABSTRACT : 0) |
+                (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
+            if (!isEnum && !empty(type.permittedSubclasses)) out.append("sealed ");
+            else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
+                out.append("non-sealed ");
+            out.append(isRecord ? "record " : isEnum ? "enum " : isInterface ? "interface " : "class ").append(simpleName);
+            if (isRecord) {
+                out.append(record.signature.formals).append('(');
+                for (int i = 0; i < record.components.size(); i++) {
+                    if (i != 0) out.append(", ");
+                    final org.objectweb.asm.tree.RecordComponentNode component = record.components.get(i);
+                    String componentType = record.componentTypes.get(i);
+                    if (record.varargs && i == record.components.size() - 1)
+                        componentType = componentType.substring(0, componentType.length() - 2) + "...";
+                    out.append(componentType).append(' ').append(component.name);
+                }
+                out.append(')');
             }
-            out.append(')');
-        }
-        if (!isRecord && !isEnum && !isInterface && !"java/lang/Object".equals(type.superName))
-            out.append(" extends ").append(typeNames.javaType(Type.getObjectType(type.superName)));
-        if (!type.interfaces.isEmpty()) {
-            out.append(isInterface ? " extends " : " implements ");
-            for (int i = 0; i < type.interfaces.size(); i++) {
-                if (i != 0) out.append(", ");
-                out.append(isRecord ? record.signature.interfaces.get(i) : typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
+            if (!isRecord && !isEnum && !isInterface && !"java/lang/Object".equals(type.superName))
+                out.append(" extends ").append(typeNames.javaType(Type.getObjectType(type.superName)));
+            if (!type.interfaces.isEmpty()) {
+                out.append(isInterface ? " extends " : " implements ");
+                for (int i = 0; i < type.interfaces.size(); i++) {
+                    if (i != 0) out.append(", ");
+                    out.append(isRecord ? record.signature.interfaces.get(i) : typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
+                }
+            }
+            if (!isEnum && !empty(type.permittedSubclasses)) {
+                out.append(" permits ");
+                for (int i = 0; i < type.permittedSubclasses.size(); i++) {
+                    if (i != 0) out.append(", ");
+                    out.append(typeNames.javaType(Type.getObjectType(type.permittedSubclasses.get(i))));
+                }
             }
         }
-        if (!isEnum && !empty(type.permittedSubclasses)) {
-            out.append(" permits ");
-            for (int i = 0; i < type.permittedSubclasses.size(); i++) {
-                if (i != 0) out.append(", ");
-                out.append(typeNames.javaType(Type.getObjectType(type.permittedSubclasses.get(i))));
-            }
-        }
-        out.append(" {\n");
+        out.append(anonymous ? "{\n" : " {\n");
         if (isEnum) {
             if (enumType.constants.isEmpty()) out.append("    ;\n");
             for (int i = 0; i < enumType.constants.size(); i++) {
@@ -374,8 +421,9 @@ final class JavaSourceEmitter {
                 switchTableMethods.add(table.method);
                 continue;
             }
+            if (capture != null && capture.capture(field.name, field.desc) != null) continue;
             if (enclosing != null && field == enclosing.field) continue;
-            if (enclosing != null && type.version < V16 && (field.access & ACC_STATIC) != 0 &&
+            if ((enclosing != null || capture != null) && type.version < V16 && (field.access & ACC_STATIC) != 0 &&
                 ((field.access & ACC_FINAL) == 0 || field.value == null))
                 throw unsupported("pre-Java 16 static inner member field", field.name);
             if ((isRecord && record.implicit(field)) || (isEnum && enumType.implicit(field))) continue;
@@ -415,15 +463,16 @@ final class JavaSourceEmitter {
                 .append(' ').append(enclosing.helper).append("() { return ")
                 .append(enclosing.outerSimpleName).append(".this; }\n");
         if (isEnum) enumType.emitConstructor(out, simpleName, typeNames);
-        boolean constructor = isRecord || isEnum;
+        boolean constructor = isRecord || isEnum || capture != null;
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
+            if (capture != null && method == capture.constructor) continue;
             if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
-            if (enclosing != null && type.version < V16 && (method.access & ACC_STATIC) != 0)
+            if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0)
                 throw unsupported("pre-Java 16 static inner member method", method.name);
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
-            final boolean fieldAccessor = syntheticFieldGetter(type, method);
+            final boolean fieldAccessor = syntheticFieldAccessor(type, method);
             final int hiddenParameters = enclosing != null && "<init>".equals(method.name) ? 1 : 0;
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
@@ -445,13 +494,19 @@ final class JavaSourceEmitter {
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
             final java.util.List<String> parameterNames = isRecord && method == record.canonical ?
                 record.components.stream().map(c -> c.name).collect(java.util.stream.Collectors.toList()) :
-                java.util.Collections.emptyList();
+                typeNames.captureParameterNames(type.name, method);
             final java.util.List<ClassNode> methodLocals = localTypes.getOrDefault(methodKey(type.name, method),
                 java.util.Collections.emptyList());
             final Set<String> scope = new HashSet<>();
             if (isLocal) scope.add(type.name);
             for (final ClassNode local : methodLocals) scope.add(local.name);
             typeNames.localScope(scope);
+            final ClassNode anonymousType = anonymousTypes.get(methodKey(type.name, method));
+            if (anonymousType != null) {
+                final StringBuilder body = new StringBuilder();
+                emitType(anonymousType, body, "");
+                typeNames.anonymousBody(anonymousType.name, body.toString().trim());
+            }
             final ILFunction function = abstractMethod ? null :
                 new ILReader(type.name, type.superName, method, typeNames, parameterNames).read();
             if (isRecord && function != null && function.constructor && method != record.canonical &&
@@ -597,25 +652,59 @@ final class JavaSourceEmitter {
         return writes == 1;
     }
 
-    /** Preserve pre-nestmate javac/ECJ private-field accessors as ordinary
+    /** Preserve exact pre-nestmate javac/ECJ private-field accessors as ordinary
      * source methods. Do not silently drop synthetic methods or bridges. */
-    private static boolean syntheticFieldGetter(final ClassNode owner, final MethodNode method) {
+    private static boolean syntheticFieldAccessor(final ClassNode owner, final MethodNode method) {
         if (method.access != (ACC_STATIC | ACC_SYNTHETIC) || !method.name.matches("access\\$[0-9]+") ||
-            !method.tryCatchBlocks.isEmpty()) return false;
-        final BlockBuilder graph = new BlockBuilder(method);
-        if (graph.code.size() != 3 || !(graph.code.get(0) instanceof org.objectweb.asm.tree.VarInsnNode) ||
-            graph.code.get(0).getOpcode() != ALOAD ||
-            ((org.objectweb.asm.tree.VarInsnNode) graph.code.get(0)).var != 0 ||
-            !(graph.code.get(1) instanceof org.objectweb.asm.tree.FieldInsnNode) ||
-            graph.code.get(1).getOpcode() != GETFIELD) return false;
-        final org.objectweb.asm.tree.FieldInsnNode field = (org.objectweb.asm.tree.FieldInsnNode) graph.code.get(1);
-        final Type fieldType = Type.getType(field.desc);
-        if (!owner.name.equals(field.owner) ||
-            !method.desc.equals(Type.getMethodDescriptor(fieldType, Type.getObjectType(owner.name))) ||
-            graph.code.get(2).getOpcode() != fieldType.getOpcode(IRETURN)) return false;
+            !method.tryCatchBlocks.isEmpty() || method.signature != null) return false;
+        final java.util.List<org.objectweb.asm.tree.AbstractInsnNode> code = new BlockBuilder(method).code;
+        if (code.isEmpty() || !accessorLoad(code.get(0), ALOAD, 0)) return false;
+        final Type receiver = Type.getObjectType(owner.name);
+        if (code.size() == 3 && code.get(1) instanceof org.objectweb.asm.tree.FieldInsnNode) {
+            final org.objectweb.asm.tree.FieldInsnNode field = (org.objectweb.asm.tree.FieldInsnNode) code.get(1);
+            final Type fieldType = Type.getType(field.desc);
+            return field.getOpcode() == GETFIELD && privateAccessorField(owner, field, false) &&
+                method.desc.equals(Type.getMethodDescriptor(fieldType, receiver)) &&
+                code.get(2).getOpcode() == fieldType.getOpcode(IRETURN);
+        }
+        // ECJ uses a separate void setter for ++ and compound assignments.
+        if (code.size() == 4 && code.get(2) instanceof org.objectweb.asm.tree.FieldInsnNode) {
+            final org.objectweb.asm.tree.FieldInsnNode field = (org.objectweb.asm.tree.FieldInsnNode) code.get(2);
+            final Type fieldType = Type.getType(field.desc);
+            return field.getOpcode() == PUTFIELD && privateAccessorField(owner, field, true) &&
+                method.desc.equals(Type.getMethodDescriptor(Type.VOID_TYPE, receiver, fieldType)) &&
+                accessorLoad(code.get(1), fieldType.getOpcode(ILOAD), 1) && code.get(3).getOpcode() == RETURN;
+        }
+        // javac's exact integer prefix/postfix increment or decrement helper.
+        if (code.size() == 8 && code.get(1).getOpcode() == DUP &&
+            code.get(2) instanceof org.objectweb.asm.tree.FieldInsnNode &&
+            code.get(6) instanceof org.objectweb.asm.tree.FieldInsnNode && code.get(7).getOpcode() == IRETURN) {
+            final org.objectweb.asm.tree.FieldInsnNode get = (org.objectweb.asm.tree.FieldInsnNode) code.get(2);
+            final org.objectweb.asm.tree.FieldInsnNode put = (org.objectweb.asm.tree.FieldInsnNode) code.get(6);
+            final boolean postfix = code.get(3).getOpcode() == DUP_X1;
+            final int one = code.get(postfix ? 4 : 3).getOpcode(), op = code.get(postfix ? 5 : 4).getOpcode();
+            return get.getOpcode() == GETFIELD && put.getOpcode() == PUTFIELD &&
+                get.owner.equals(put.owner) && get.name.equals(put.name) && get.desc.equals(put.desc) &&
+                "I".equals(get.desc) && privateAccessorField(owner, get, true) &&
+                method.desc.equals(Type.getMethodDescriptor(Type.INT_TYPE, receiver)) &&
+                one == ICONST_1 && (op == IADD || op == ISUB) && (postfix || code.get(5).getOpcode() == DUP_X1);
+        }
+        return false;
+    }
+
+    private static boolean accessorLoad(final org.objectweb.asm.tree.AbstractInsnNode instruction, final int opcode,
+                                        final int slot) {
+        return instruction instanceof org.objectweb.asm.tree.VarInsnNode && instruction.getOpcode() == opcode &&
+            ((org.objectweb.asm.tree.VarInsnNode) instruction).var == slot;
+    }
+
+    private static boolean privateAccessorField(final ClassNode owner, final org.objectweb.asm.tree.FieldInsnNode field,
+                                                final boolean write) {
+        if (!owner.name.equals(field.owner)) return false;
         for (final FieldNode declaration : owner.fields)
             if (declaration.name.equals(field.name) && declaration.desc.equals(field.desc) &&
-                (declaration.access & (ACC_PRIVATE | ACC_STATIC)) == ACC_PRIVATE) return true;
+                (declaration.access & (ACC_PRIVATE | ACC_STATIC)) == ACC_PRIVATE &&
+                (!write || (declaration.access & ACC_FINAL) == 0)) return true;
         return false;
     }
 

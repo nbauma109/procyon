@@ -29,6 +29,85 @@ import static org.objectweb.asm.Opcodes.*;
 final class JavaTypeNames {
     private final Map<String, InnerClassNode> members = new HashMap<>();
     private final Map<String, EnclosingInstance> enclosingInstances = new HashMap<>();
+    private final Map<String, CapturedLocalType> captures = new HashMap<>();
+    private final Map<String, String> anonymousBodies = new HashMap<>();
+
+    void addCapture(final CapturedLocalType capture) { captures.put(capture.type.name, capture); }
+    CapturedLocalType capture(final String owner) { return captures.get(owner); }
+    /** An inherited interface field can hide an enclosing parameter in an
+     * anonymous body, even if the class itself declares no such field. Pick
+     * names jointly for all capturing declarations of the enclosing method. */
+    void verifyCaptureNames() {
+        final Map<HandleKey, java.util.List<CapturedLocalType>> groups = new HashMap<>();
+        for (final CapturedLocalType capture : captures.values()) {
+            final HandleKey key = new HandleKey(capture.type.outerClass, capture.enclosing.name, capture.enclosing.desc);
+            groups.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(capture);
+        }
+        for (final java.util.List<CapturedLocalType> group : groups.values()) {
+            if (group.stream().noneMatch(CapturedLocalType::hasCaptures)) continue;
+            final Set<String> occupied = new HashSet<>(), visited = new HashSet<>();
+            for (final CapturedLocalType capture : group) {
+                for (final org.objectweb.asm.tree.FieldNode field : capture.type.fields) occupied.add(field.name);
+                for (final String iface : capture.type.interfaces) collectCaptureInterfaceFields(iface, visited, occupied);
+            }
+            final Type[] parameters = Type.getArgumentTypes(group.get(0).enclosing.desc);
+            for (int i = 0; i < parameters.length; i++) {
+                final int index = i;
+                if (group.stream().noneMatch(c -> c.capturesParameter(index))) continue;
+                String name = "procyonCapturedParameter" + i;
+                while (!occupied.add(name)) name += "$";
+                for (final CapturedLocalType capture : group) capture.parameterName(i, name);
+            }
+        }
+    }
+
+    private void collectCaptureInterfaceFields(final String name, final Set<String> visited, final Set<String> occupied) {
+        if (!visited.add(name)) return;
+        ClassNode declaration = classes.get(name);
+        if (declaration == null) {
+            try {
+                byte[] bytes = resolver == null ? null : resolver.load(name);
+                if (bytes == null && (name.startsWith("java/") || name.startsWith("javax/"))) {
+                    try (java.io.InputStream input = Object.class.getResourceAsStream("/" + name + ".class")) {
+                        if (input != null) bytes = ModernDecompiler.read(input);
+                    }
+                }
+                if (bytes == null) throw unsupported("unresolved capture interface", name);
+                declaration = new ClassNode();
+                new org.objectweb.asm.ClassReader(bytes).accept(declaration,
+                    org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_DEBUG |
+                    org.objectweb.asm.ClassReader.SKIP_FRAMES);
+            }
+            catch (java.io.IOException | IllegalArgumentException e) {
+                throw unsupported("unresolved capture interface", name);
+            }
+        }
+        if (!name.equals(declaration.name) || (declaration.access & ACC_INTERFACE) == 0)
+            throw unsupported("capture interface metadata", name);
+        for (final org.objectweb.asm.tree.FieldNode field : declaration.fields) occupied.add(field.name);
+        for (final String iface : declaration.interfaces) collectCaptureInterfaceFields(iface, visited, occupied);
+    }
+
+    void anonymousBody(final String name, final String body) { anonymousBodies.put(name, body); }
+    String anonymousBody(final String name) {
+        final String body = anonymousBodies.get(name);
+        if (body == null) throw unsupported("anonymous body outside enclosing method", name);
+        return body;
+    }
+    java.util.List<String> captureParameterNames(final String owner, final MethodNode method) {
+        final java.util.List<String> result = new java.util.ArrayList<>();
+        boolean any = false;
+        final Type[] parameters = Type.getArgumentTypes(method.desc);
+        for (int i = 0; i < parameters.length; i++) {
+            final int index = i;
+            final CapturedLocalType captured = captures.values().stream()
+                .filter(c -> c.owns(owner, method) && c.capturesParameter(index)).findFirst().orElse(null);
+            any |= captured != null;
+            result.add(captured == null ? "p" + i : captured.parameterName(i));
+        }
+        return any ? result : java.util.Collections.emptyList();
+    }
+
     private final Map<String, ClassNode> classes = new HashMap<>();
     private final Map<String, JavacEnumSwitchMap> switchMaps = new HashMap<>();
 
@@ -216,6 +295,7 @@ final class JavaTypeNames {
         if (value instanceof Handle) {
             final Handle h = (Handle) value;
             rejectDeserializationReference(h.getOwner(), h.getName(), h.getDesc());
+            if (capture(h.getOwner()) != null) throw unsupported("handle to captured local type", h.getName());
             final EnclosingInstance member = enclosingInstance(h.getOwner());
             if (member != null && member.accessor(h.getName(), h.getDesc()))
                 throw unsupported("handle to enclosing instance accessor", h.getName());

@@ -787,6 +787,15 @@ final class ILReader {
     }
 
     private void field(final FieldInsnNode instruction) {
+        final CapturedLocalType capture = names.capture(instruction.owner);
+        final Integer parameter = capture == null ? null : capture.capture(instruction.name, instruction.desc);
+        if (parameter != null) {
+            if (instruction.getOpcode() != GETFIELD || !owner.equals(instruction.owner) ||
+                !"this".equals(receiver(instruction.owner)))
+                throw unsupported("capture field access");
+            stack.push(new ILFunction.Value(Type.getType(instruction.desc), capture.parameterName(parameter)));
+            return;
+        }
         final EnclosingInstance member = names.enclosingInstance(instruction.owner);
         if (member != null && member.matches(instruction)) {
             if (instruction.getOpcode() != GETFIELD) throw unsupported("enclosing field write");
@@ -845,7 +854,17 @@ final class ILReader {
             throw unsupported("constructor receiver");
         final EnclosingInstance member = names.enclosingInstance(instruction.owner);
         final ILFunction.Expression result;
-        if (member != null) {
+        final CapturedLocalType capture = names.capture(instruction.owner);
+        if (capture != null) {
+            if (!capture.owns(owner, method) || !capture.constructor.desc.equals(instruction.desc))
+                throw unsupported("capture allocation outside enclosing method");
+            // Captured arguments were verified as pure, unmodified parameter
+            // loads at every allocation in the lexical enclosing method.
+            if (capture.anonymous) result = new ILFunction.Value(instance.type(),
+                "new " + names.javaType(Type.getObjectType(capture.sourceBase)) + "() " + names.anonymousBody(instruction.owner));
+            else result = new ILFunction.NewObject(names.javaType(instance.type()), instance.type(), java.util.Collections.emptyList());
+        }
+        else if (member != null) {
             if (!member.constructor(instruction.desc) || arguments.length == 0)
                 throw unsupported("unverified member constructor");
             final ILFunction.Expression outer = arguments[0];
