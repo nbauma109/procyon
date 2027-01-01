@@ -55,8 +55,8 @@ public class TypedExceptionRegionTests {
             "public static int returnedMultiple(int n){effects=0; try{return fail(n);}" +
             "catch(IllegalArgumentException e){return -1;}catch(RuntimeException e){return -2;}} }");
         final String source = ModernDecompiler.decompile(bytes(original), name -> null).source;
-        assertTrue(source, source.contains("} catch (java.lang.IllegalArgumentException"));
-        assertTrue(source, source.contains("} catch (java.lang.RuntimeException"));
+        assertTrue(source, source.contains("} catch (IllegalArgumentException"));
+        assertTrue(source, source.contains("} catch (RuntimeException"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");

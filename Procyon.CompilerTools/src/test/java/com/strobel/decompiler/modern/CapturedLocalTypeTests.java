@@ -46,7 +46,7 @@ public class CapturedLocalTypeTests {
         final File original = compile(FIXTURE);
         final String source = decompile(original);
         assertTrue(source, source.contains("class Local"));
-        assertTrue(source, source.contains("new java.lang.Runnable() {"));
+        assertTrue(source, source.contains("new Runnable() {"));
         assertTrue(source, source.contains("procyonCapturedParameter"));
         assertFalse(source, source.contains("val$"));
         final File rebuilt = compile(source);
@@ -82,7 +82,7 @@ public class CapturedLocalTypeTests {
             write(original, node);
         }
         final String source = decompile(original);
-        assertTrue(source, source.contains("new java.lang.Object() {"));
+        assertTrue(source, source.contains("new Object() {"));
         compile(source);
     }
 
@@ -101,7 +101,7 @@ public class CapturedLocalTypeTests {
         final String source = decompile(original);
         assertTrue(source, source.contains("Fixture.this"));
         assertTrue(source, source.contains("final int count;"));
-        assertTrue(source, source.contains("final java.lang.String text;"));
+        assertTrue(source, source.contains("final String text;"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             assertEquals("p103a33", a.loadClass("Fixture").getMethod("run").invoke(null));
@@ -214,9 +214,9 @@ public class CapturedLocalTypeTests {
     public void preservesNestedGenericAnonymousClassesAndTheirBridges() throws Exception {
         final File original = compile(GENERIC);
         final String source = decompile(original);
-        assertTrue(source, source.contains("new java.lang.Iterable<java.lang.Integer>() {"));
-        assertTrue(source, source.contains("new java.util.Iterator<java.lang.Integer>() {"));
-        assertTrue(source, source.contains("new java.util.Comparator<java.lang.String>() {"));
+        assertTrue(source, source.contains("new Iterable<Integer>() {"));
+        assertTrue(source, source.contains("new Iterator<Integer>() {"));
+        assertTrue(source, source.contains("new Comparator<String>() {"));
         assertFalse(source, source.contains("val$"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {

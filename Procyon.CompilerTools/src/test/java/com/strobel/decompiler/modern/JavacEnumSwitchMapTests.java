@@ -29,6 +29,12 @@ import static org.objectweb.asm.Opcodes.*;
 public class JavacEnumSwitchMapTests {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
+    /** A resolver answers null for classes it does not have. */
+    private static byte[] sibling(final String name) throws IOException {
+        return JavacEnumSwitchMapTests.class.getResource("/modern/samples/EnumSwitches/" + name + ".class") == null ?
+            null : sample(name);
+    }
+
     private static byte[] sample(final String name) throws IOException {
         try (InputStream input = JavacEnumSwitchMapTests.class.getResourceAsStream(
                 "/modern/samples/EnumSwitches/" + name + ".class")) {
@@ -39,7 +45,7 @@ public class JavacEnumSwitchMapTests {
 
     @Test
     public void reconstructsCheckedInJavac11SwitchMap() throws Exception {
-        final String source = ModernDecompiler.decompile(sample("EnumSwitches"), JavacEnumSwitchMapTests::sample).source;
+        final String source = ModernDecompiler.decompile(sample("EnumSwitches"), JavacEnumSwitchMapTests::sibling).source;
         assertTrue(source, source.contains("catch (java.lang.NoSuchFieldError ignored)"));
         assertTrue(source, source.contains("EnumSwitches.Color.BLUE.ordinal()] = 1"));
         assertTrue(source, source.contains("EnumSwitches.Color.RED.ordinal()] = 2"));

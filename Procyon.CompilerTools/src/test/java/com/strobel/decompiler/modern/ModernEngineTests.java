@@ -78,7 +78,7 @@ public class ModernEngineTests {
             "try { Supplier<Integer> r = s::length; effects++; return -1; } catch (NullPointerException e) { return effects; } } }");
         final String source = decompile(original);
         assertTrue(source, source.contains("->"));
-        assertTrue(source, source.contains("Supplier<? extends java.lang.Number>"));
+        assertTrue(source, source.contains("Supplier<? extends Number>"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
@@ -98,7 +98,7 @@ public class ModernEngineTests {
             "public static Function<String,Integer> reference() { return (Function<String,Integer> & Serializable) String::length; } " +
             "public static Runnable marker() { return (Runnable & Marker) () -> {}; } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("java.io.Serializable"));
+        assertTrue(source, source.contains("Serializable"));
         assertTrue(source, source.contains("Fixture.Marker"));
         assertFalse(source, source.contains("$deserializeLambda$"));
         final File rebuilt = compile(source);
@@ -230,7 +230,7 @@ public class ModernEngineTests {
             "public static String run() { return Kind.FIRST.label() + Kind.SECOND.label() + " +
             "Kind.valueOf(\"SECOND\").ordinal() + Kind.SECOND.getClass().getName(); } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("private Kind(java.lang.String p0, int p1, long p2, double p3)"));
+        assertTrue(source, source.contains("private Kind(String p0, int p1, long p2, double p3)"));
         assertTrue(source, source.contains("super.label()"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
@@ -247,7 +247,7 @@ public class ModernEngineTests {
             "try { total += 100 / n; } catch (ArithmeticException ex) { total -= 5; } " +
             "break; case 2: total += 7; break; default: total += i; } total += 10; } return total; } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("catch (java.lang.ArithmeticException"));
+        assertTrue(source, source.contains("catch (ArithmeticException"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             for (int n : new int[]{0, 1, -3, 10})
@@ -382,7 +382,7 @@ public class ModernEngineTests {
             "catch (ArithmeticException e) { effects += 10; if (mode == 2) throw e; result = -1; } " +
             "fail(mode == 3 ? 0 : 1); return result; } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("catch (java.lang.ArithmeticException"));
+        assertTrue(source, source.contains("catch (ArithmeticException"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");

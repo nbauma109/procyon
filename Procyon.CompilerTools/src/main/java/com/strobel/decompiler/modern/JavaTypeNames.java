@@ -184,6 +184,65 @@ final class JavaTypeNames {
 
     void resolver(final ModernDecompiler.ClassBytes resolver) { this.resolver = resolver; }
 
+    private final Map<String, String> externalNames = new java.util.TreeMap<>();
+
+    /** Write imports for the external names which can safely be shortened. */
+    String shortenNames(final String source, final String unit) {
+        final Set<String> hidden = new HashSet<>(), visited = new HashSet<>();
+        // A member type inherited from a supertype would shadow an import, so
+        // every supertype must be known.
+        for (final ClassNode type : classes.values()) {
+            if (!collectMemberTypes(type.superName, visited, hidden)) return source;
+            for (final String iface : type.interfaces)
+                if (!collectMemberTypes(iface, visited, hidden)) return source;
+        }
+        final String packagePrefix = unit.substring(0, unit.lastIndexOf('/') + 1);
+        final Set<String> implicit = new HashSet<>();
+        for (final Map.Entry<String, String> name : externalNames.entrySet()) {
+            final String internal = name.getValue();
+            final String owner = internal.substring(0, internal.lastIndexOf('/') + 1);
+            final String simple = internal.substring(owner.length());
+            // A sibling class of the same name would otherwise take precedence.
+            if (owner.equals(packagePrefix) || "java/lang/".equals(owner) && load(packagePrefix + simple) == null)
+                implicit.add(name.getKey());
+        }
+        return ImportShortener.shorten(source, externalNames.keySet(), hidden, implicit);
+    }
+
+    private boolean collectMemberTypes(final String name, final Set<String> visited, final Set<String> found) {
+        if (name == null || "java/lang/Object".equals(name) || !visited.add(name)) return true;
+        final ClassNode node = load(name);
+        if (node == null) return false;
+        for (final InnerClassNode inner : node.innerClasses)
+            if (name.equals(inner.outerName) && inner.innerName != null) found.add(inner.innerName);
+        if (!collectMemberTypes(node.superName, visited, found)) return false;
+        for (final String iface : node.interfaces)
+            if (!collectMemberTypes(iface, visited, found)) return false;
+        return true;
+    }
+
+    /** Class metadata from the unit, the resolver or the JDK, or null. */
+    private ClassNode load(final String name) {
+        final ClassNode known = classes.get(name);
+        if (known != null) return known;
+        try {
+            byte[] bytes = null;
+            // Platform classes cannot be replaced by application classes.
+            if (name.startsWith("java/") || name.startsWith("javax/")) {
+                try (java.io.InputStream input = Object.class.getResourceAsStream("/" + name + ".class")) {
+                    if (input != null) bytes = ModernDecompiler.read(input);
+                }
+            }
+            if (bytes == null && resolver != null) bytes = resolver.load(name);
+            if (bytes == null) return null;
+            final ClassNode node = new ClassNode();
+            new org.objectweb.asm.ClassReader(bytes).accept(node, org.objectweb.asm.ClassReader.SKIP_CODE |
+                org.objectweb.asm.ClassReader.SKIP_DEBUG | org.objectweb.asm.ClassReader.SKIP_FRAMES);
+            return name.equals(node.name) ? node : null;
+        }
+        catch (java.io.IOException | IllegalArgumentException unavailable) { return null; }
+    }
+
     /** Establish the source-level resource contract without loading classes
      * or executing their initializers. Missing metadata is not evidence. */
     boolean isAutoCloseable(final String name) {
@@ -193,24 +252,8 @@ final class JavaTypeNames {
     private boolean isAutoCloseable(final String name, final Set<String> visited) {
         if ("java/lang/AutoCloseable".equals(name) || "java/io/Closeable".equals(name)) return true;
         if (name == null || !visited.add(name)) return false;
-        ClassNode node = classes.get(name);
-        if (node == null) {
-            try {
-                byte[] bytes = resolver == null ? null : resolver.load(name);
-                if (bytes == null && (name.startsWith("java/") || name.startsWith("javax/"))) {
-                    try (java.io.InputStream input = Object.class.getResourceAsStream("/" + name + ".class")) {
-                        if (input != null) bytes = ModernDecompiler.read(input);
-                    }
-                }
-                if (bytes == null) return false;
-                node = new ClassNode();
-                new org.objectweb.asm.ClassReader(bytes).accept(node,
-                    org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_DEBUG |
-                    org.objectweb.asm.ClassReader.SKIP_FRAMES);
-                if (!name.equals(node.name)) return false;
-            }
-            catch (java.io.IOException | IllegalArgumentException unavailable) { return false; }
-        }
+        final ClassNode node = load(name);
+        if (node == null) return false;
         for (final String iface : node.interfaces)
             if (isAutoCloseable(iface, visited)) return true;
         return isAutoCloseable(node.superName, visited);
@@ -561,7 +604,12 @@ final class JavaTypeNames {
             return localTypes.get(name);
         }
         final InnerClassNode member = members.get(name);
-        if (member == null) return JavaSourceEmitter.javaType(Type.getObjectType(name));
+        if (member == null) {
+            final String qualified = JavaSourceEmitter.javaType(Type.getObjectType(name));
+            if (name.indexOf('/') >= 0 && name.indexOf('$') < 0 && !classes.containsKey(name))
+                externalNames.put(qualified, name);
+            return qualified;
+        }
         if (member.outerName == null || member.innerName == null)
             throw unsupported("local or anonymous type reference", name);
         JavaSourceEmitter.identifier(member.innerName);

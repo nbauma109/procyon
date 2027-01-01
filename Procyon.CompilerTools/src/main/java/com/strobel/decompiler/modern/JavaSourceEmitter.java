@@ -68,7 +68,7 @@ final class JavaSourceEmitter {
         out.insert(out.lastIndexOf("}"), hoisted);
         if (!usedEnumSentinels.containsAll(enumSentinels))
             throw unsupported("unverified synthetic constructor sentinel", root.name);
-        return out.toString();
+        return typeNames.shortenNames(out.toString(), root.name);
     }
 
     private final StringBuilder hoisted = new StringBuilder();

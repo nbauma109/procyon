@@ -159,7 +159,7 @@ public class ModernJava21Tests {
         final File original = compile(ToolProvider.getSystemJavaCompiler(), source, "-g");
         final PlainTextOutput output = new PlainTextOutput();
         Decompiler.decompile(new File(original, "Fixture.class").getAbsolutePath(), output);
-        assertTrue(output.toString(), output.toString().contains("try (java.lang.AutoCloseable "));
+        assertTrue(output.toString(), output.toString().contains("try (AutoCloseable "));
         final File rebuilt = compile(ToolProvider.getSystemJavaCompiler(), output.toString(), "-g");
         try (URLClassLoader a = new URLClassLoader(new URL[]{original.toURI().toURL()}, null);
              URLClassLoader b = new URLClassLoader(new URL[]{rebuilt.toURI().toURL()}, null)) {

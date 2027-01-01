@@ -28,7 +28,7 @@ public class RecordLoweringTests {
     @Test
     public void regeneratesWideComponentsAndVarargsButKeepsAnExplicitAccessor() {
         final String source = ModernDecompiler.decompile(record(false)).source;
-        assertTrue(source, source.contains("public record Sample(long wide, double fraction, java.lang.String... values)"));
+        assertTrue(source, source.contains("public record Sample(long wide, double fraction, String... values)"));
         assertTrue(source, source.contains("public long wide()"));
         assertFalse(source, source.contains("public double fraction()"));
         assertFalse(source, source.contains("hashCode()"));
@@ -50,9 +50,9 @@ public class RecordLoweringTests {
         final ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         final String source = ModernDecompiler.decompile(writer.toByteArray()).source;
-        assertTrue(source, source.contains("java.lang.System.gc()"));
+        assertTrue(source, source.contains("System.gc()"));
         assertTrue(source, source.contains("this.wide = wide"));
-        assertTrue(source, source.contains("public Sample(long wide, double fraction, java.lang.String... values)"));
+        assertTrue(source, source.contains("public Sample(long wide, double fraction, String... values)"));
     }
 
     @Test
