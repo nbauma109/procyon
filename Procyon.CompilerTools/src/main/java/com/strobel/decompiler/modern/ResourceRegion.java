@@ -194,8 +194,8 @@ final class ResourceRegion {
     }
 
     /** Unguarded close is equivalent only if a fresh, non-null allocation
-     * dominates the protected body. Accept the straight-line NEW/DUP form
-     * with simple arguments and no alternate control-flow entries. */
+     * dominates the protected body. Accept the isolated NEW/DUP form
+     * with simple or proven conditional arguments. */
     private static boolean freshAllocation(final MethodNode method, final BlockBuilder graph,
                                            final Frame<BasicValue>[] frames, final int start,
                                            final int resource, final String owner) {
@@ -205,20 +205,12 @@ final class ResourceRegion {
         final MethodInsnNode constructor = (MethodInsnNode) code.get(start - 2);
         if (constructor.getOpcode() != INVOKESPECIAL || !"<init>".equals(constructor.name) ||
             !owner.equals(constructor.owner)) return false;
-        final int arguments = Type.getArgumentTypes(constructor.desc).length;
-        final int allocation = start - 4 - arguments;
-        if (allocation < 0 || code.get(allocation).getOpcode() != NEW ||
-            !owner.equals(((TypeInsnNode) code.get(allocation)).desc) || code.get(allocation + 1).getOpcode() != DUP)
-            return false;
-        final Frame<BasicValue> before = frame(method, graph, frames, allocation);
-        if (before == null || before.getStackSize() != 0) return false;
-        for (int i = allocation + 2; i < start - 2; i++) {
-            final int op = code.get(i).getOpcode();
-            if (!(op >= ACONST_NULL && op <= DCONST_1 || op == BIPUSH || op == SIPUSH ||
-                op >= ILOAD && op <= ALOAD || op == LDC)) return false;
-        }
-        for (final int leader : graph.starts)
-            if (leader > allocation && leader < start) return false;
+        AllocationExpression allocation = null;
+        for (final AllocationExpression candidate : AllocationExpression.recognize(method, graph))
+            if (candidate.constructor == start - 2) { allocation = candidate; break; }
+        if (allocation == null) return false;
+        final Frame<BasicValue> before = frame(method, graph, frames, allocation.start);
+        if (before == null || before.getStackSize() != 0 || graph.starts.contains(start - 1)) return false;
         for (final AbstractInsnNode instruction : code) {
             if (instruction instanceof JumpInsnNode &&
                 boundary(graph, ((JumpInsnNode) instruction).label) == start) return false;

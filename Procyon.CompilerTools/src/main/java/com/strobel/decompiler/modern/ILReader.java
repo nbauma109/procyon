@@ -83,12 +83,23 @@ final class ILReader {
         final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
         if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty())
             throw unsupported("unrecognized finally exception handler");
-        if (finallyRegion != null) graph = new BlockBuilder(method, finallyRegion.cleanupEnd);
-        else if (!resourceRegions.isEmpty()) {
-            final java.util.List<Integer> leaders = new java.util.ArrayList<>();
-            for (final ResourceRegion region : resourceRegions) leaders.add(region.closeEnd);
-            graph = new BlockBuilder(method, leaders);
+        final java.util.List<Integer> leaders = new java.util.ArrayList<>();
+        if (finallyRegion != null) leaders.add(finallyRegion.cleanupEnd);
+        else for (final ResourceRegion region : resourceRegions) leaders.add(region.closeEnd);
+        final Map<Integer, AllocationExpression.Diamond> diamonds = new HashMap<>();
+        final java.util.Set<Integer> folded = new java.util.HashSet<>();
+        // Constructor delegation has its own strict straight-line importer.
+        if (!function.constructor) {
+            for (final AllocationExpression allocation : AllocationExpression.recognize(method, graph)) {
+                for (final AllocationExpression.Diamond diamond : allocation.diamonds.values()) {
+                    if (leaders.stream().anyMatch(leader -> leader > diamond.index && leader <= diamond.index + 4))
+                        continue;
+                    diamonds.put(diamond.index, diamond);
+                    for (int k = 1; k <= 4; k++) folded.add(diamond.index + k);
+                }
+            }
         }
+        if (!leaders.isEmpty() || !folded.isEmpty()) graph = new BlockBuilder(method, leaders, folded);
         final int firstInstruction = function.constructor ? importConstructorPrefix(graph) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
@@ -97,6 +108,14 @@ final class ILReader {
             for (final ILFunction.Expression value : entryStacks.get(i)) stack.push(value);
             final int start = i == 0 ? firstInstruction : graph.starts.get(i);
             for (int index = start; index < graph.end(i); index++) {
+                final AllocationExpression.Diamond diamond = diamonds.get(index);
+                if (diamond != null) {
+                    final ILFunction.Expression condition = comparison((JumpInsnNode) graph.code.get(index));
+                    stack.push(new ILFunction.Value(Type.INT_TYPE, "(" + condition.render() +
+                        " ? " + diamond.taken + " : " + diamond.notTaken + ")"));
+                    index += 3;
+                    continue;
+                }
                 final int lastInitializer = tryImportArrayInitializer(graph, index, graph.end(i));
                 if (lastInitializer > index) index = lastInitializer;
                 else importInstruction(graph, graph.code.get(index));
@@ -349,25 +368,27 @@ final class ILReader {
     }
 
     private void conditional(final BlockBuilder graph, final JumpInsnNode jump) {
+        block.condition = comparison(jump);
+        block.taken = graph.blockTarget(jump);
+        block.notTaken = block.index + 1;
+        if (block.notTaken >= graph.starts.size()) throw unsupported("conditional fallthrough");
+    }
+
+    private ILFunction.Expression comparison(final JumpInsnNode jump) {
         final int op = jump.getOpcode();
         if (op == IFNULL || op == IFNONNULL || op == IF_ACMPEQ || op == IF_ACMPNE) {
             final Type object = Type.getObjectType("java/lang/Object");
             final ILFunction.Expression right = op == IF_ACMPEQ || op == IF_ACMPNE ?
                 convert(pop(), object) : new ILFunction.Value(object, "null");
             final ILFunction.Expression left = convert(pop(), object);
-            block.condition = new ILFunction.Binary(Type.BOOLEAN_TYPE, left,
+            return new ILFunction.Binary(Type.BOOLEAN_TYPE, left,
                 op == IFNULL || op == IF_ACMPEQ ? "==" : "!=", right);
         }
-        else {
-            final boolean pair = op >= IF_ICMPEQ;
-            final ILFunction.Expression right = pair ? convert(pop(), Type.INT_TYPE) : new ILFunction.Value(Type.INT_TYPE, "0");
-            final ILFunction.Expression left = convert(pop(), Type.INT_TYPE);
-            final String comparison = new String[] {"==", "!=", "<", ">=", ">", "<="}[op - (pair ? IF_ICMPEQ : IFEQ)];
-            block.condition = new ILFunction.Binary(Type.BOOLEAN_TYPE, left, comparison, right);
-        }
-        block.taken = graph.blockTarget(jump);
-        block.notTaken = block.index + 1;
-        if (block.notTaken >= graph.starts.size()) throw unsupported("conditional fallthrough");
+        final boolean pair = op >= IF_ICMPEQ;
+        final ILFunction.Expression right = pair ? convert(pop(), Type.INT_TYPE) : new ILFunction.Value(Type.INT_TYPE, "0");
+        final ILFunction.Expression left = convert(pop(), Type.INT_TYPE);
+        final String comparison = new String[] {"==", "!=", "<", ">=", ">", "<="}[op - (pair ? IF_ICMPEQ : IFEQ)];
+        return new ILFunction.Binary(Type.BOOLEAN_TYPE, left, comparison, right);
     }
 
     private void load(final VarInsnNode instruction) {
@@ -819,8 +840,21 @@ final class ILReader {
         for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
         // JVM evaluates every argument before the bootstrap's string conversion. Snapshot
         // them in source order so an object's toString cannot move before another argument.
-        spillStack();
-        for (int i = 0; i < arguments.length; i++) arguments[i] = temporary(arguments[i]);
+        // Inside an allocation expression a statement would move evaluation before NEW.
+        // Inline only when every nonfinal operand has a side-effect-free conversion.
+        final boolean pendingAllocation = stack.stream().anyMatch(v -> v instanceof ILFunction.Uninitialized);
+        if (pendingAllocation) {
+            for (int i = 0; i + 1 < parameters.length; i++) {
+                final Type parameter = parameters[i];
+                if (StackType.of(parameter) == StackType.OBJ &&
+                    !Type.getObjectType("java/lang/String").equals(parameter))
+                    throw unsupported("effectful concatenation inside allocation");
+            }
+        }
+        else {
+            spillStack();
+            for (int i = 0; i < arguments.length; i++) arguments[i] = temporary(arguments[i]);
+        }
         final String recipe;
         int constantIndex;
         if ("makeConcat".equals(bootstrap.getName()) && instruction.bsmArgs.length == 0) {

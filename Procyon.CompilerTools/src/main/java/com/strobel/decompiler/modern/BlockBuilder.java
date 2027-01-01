@@ -29,6 +29,11 @@ final class BlockBuilder {
     }
 
     BlockBuilder(final MethodNode method, final Collection<Integer> additionalLeaders) {
+        this(method, additionalLeaders, Collections.emptySet());
+    }
+
+    BlockBuilder(final MethodNode method, final Collection<Integer> additionalLeaders,
+                 final Set<Integer> foldedLeaders) {
         for (final AbstractInsnNode instruction : method.instructions) {
             if (instruction instanceof LabelNode) labels.put((LabelNode) instruction, code.size());
             if (instruction.getOpcode() >= 0) code.add(instruction);
@@ -64,6 +69,7 @@ final class BlockBuilder {
         }
         for (final int additionalLeader : additionalLeaders)
             if (additionalLeader >= 0 && additionalLeader < code.size()) leaders.add(additionalLeader);
+        leaders.removeAll(foldedLeaders);
         starts = new ArrayList<>(leaders);
         for (int i = 0; i < starts.size(); i++) blocks.put(starts.get(i), i);
     }
@@ -84,6 +90,8 @@ final class BlockBuilder {
         final int index = boundary(label);
         return index == code.size() ? starts.size() : blocks.get(index);
     }
+
+    int instructionBoundary(final LabelNode label) { return boundary(label); }
 
     private int boundary(final LabelNode label) {
         final Integer index = labels.get(label);
