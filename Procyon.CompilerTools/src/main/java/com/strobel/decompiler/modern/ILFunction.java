@@ -195,7 +195,8 @@ final class ILFunction {
 
     static final class CatchClause {
         final List<Statement> handler;
-        final Expression exception;
+        /** The catch parameter. */
+        Expression exception;
         final String sourceType;
         CatchClause(final List<Statement> handler, final Expression exception, final String sourceType) {
             this.handler = handler;

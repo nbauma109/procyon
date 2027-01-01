@@ -61,7 +61,7 @@ final class LocalDeclarations {
         return false;
     }
 
-    private static int count(final ILFunction.Statement statement, final Pattern name) {
+    static int count(final ILFunction.Statement statement, final Pattern name) {
         final StringBuilder out = new StringBuilder();
         statement.emit(out, "");
         final Matcher matcher = name.matcher(out);
@@ -70,7 +70,7 @@ final class LocalDeclarations {
         return count;
     }
 
-    private static List<List<ILFunction.Statement>> children(final ILFunction.Statement statement) {
+    static List<List<ILFunction.Statement>> children(final ILFunction.Statement statement) {
         final List<List<ILFunction.Statement>> result = new ArrayList<>();
         if (statement instanceof ILFunction.If) {
             result.add(((ILFunction.If) statement).taken);

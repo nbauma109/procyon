@@ -63,7 +63,8 @@ final class ILReader {
         final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
         this.method = pattern == null ? ExceptionRanges.coalesceReturns(LegacyResourceShape.normalize(method)) : pattern.method;
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
-        this.localNames = localNames(ranges, reserved);
+        // The tables address instructions by position.
+        this.localNames = localNames(sameCode(method, this.method) ? ranges : null, reserved);
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
@@ -118,6 +119,15 @@ final class ILReader {
             }
             slot += type.getSize();
         }
+    }
+
+    private static boolean sameCode(final MethodNode first, final MethodNode second) {
+        return first == second || java.util.Arrays.equals(opcodes(first), opcodes(second));
+    }
+
+    private static int[] opcodes(final MethodNode method) {
+        return java.util.Arrays.stream(method.instructions.toArray()).mapToInt(AbstractInsnNode::getOpcode)
+            .filter(opcode -> opcode >= 0).toArray();
     }
 
     /** Debug names apply only where the source types are the erased ones. */
@@ -202,6 +212,7 @@ final class ILReader {
             (captureConstructor != null ? (captureConstructor.delegating(method.desc) ? importConstructorPrefix(graph) :
                 captureConstructor.prefix(method.desc)) :
                 enclosing == null || enclosing.delegating(method.desc) ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
+        final BlockBuilder blocks = graph;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
@@ -237,14 +248,14 @@ final class ILReader {
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (splitRegions != null)
             function.body = splitRegions.structure(function.blocks, graph, entryStacks, names, function.locals,
-                r -> convert(local(r.slot, r.type), r.type), this::freshName);
+                r -> resourceValue(blocks, r.start, r.slot, r.type), this::freshName);
         else if (finallyRegion != null)
             function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
         else if (!resourceRegions.isEmpty() || !ecjResources.isEmpty())
             function.body = MixedExceptionRegions.structure(function.blocks, graph, method, resourceRegions, ecjResources,
-                entryStacks, names, terminalFinally, region -> convert(local(region.resource, region.resourceType), region.resourceType),
+                entryStacks, names, terminalFinally, region -> resourceValue(blocks, region.start, region.resource, region.resourceType),
                 region -> freshName("procyonResource" + region.start),
-                region -> convert(local(region.resource, region.resourceType), region.resourceType),
+                region -> resourceValue(blocks, region.start, region.resource, region.resourceType),
                 region -> freshName("procyonResource" + region.handler));
         else if (method.tryCatchBlocks.size() > 1)
             function.body = new TypedExceptionStructurer(function.blocks, method, graph, entryStacks, names).structure();
@@ -261,6 +272,7 @@ final class ILReader {
             function.body = new ExceptionRegionStructurer(function.blocks, names).structure(
                 graph.blockBoundary(handler.start), graph.blockBoundary(handler.end), target, slot);
         }
+        Cleanup.apply(function);
         LocalDeclarations.sink(function);
         return function;
     }
@@ -551,6 +563,21 @@ final class ILReader {
         block.statements.add(new ILFunction.Assignment(local, source != null &&
             StackType.of(local.type()) == StackType.OBJ && names.widens(value.type(), local.type()) ?
             value : convert(value, local.type())));
+    }
+
+    /** The variable last stored in the slot before the resource region. */
+    private ILFunction.Expression resourceValue(final BlockBuilder graph, final int start, final int slot,
+                                                final Type type) {
+        for (int i = start - 1; i >= 0; i--) {
+            final AbstractInsnNode instruction = graph.code.get(i);
+            if (instruction.getOpcode() == ASTORE && ((VarInsnNode) instruction).var == slot) {
+                final LocalNames.Variable source = localNames.accesses.get(instruction);
+                if (source == null) break;
+                final ILFunction.Expression variable = named(source);
+                return names.widens(variable.type(), type) ? variable : convert(variable, type);
+            }
+        }
+        return convert(local(slot, type), type);
     }
 
     private ILFunction.Expression named(final LocalNames.Variable source) {

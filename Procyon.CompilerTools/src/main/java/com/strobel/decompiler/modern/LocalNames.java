@@ -51,7 +51,7 @@ final class LocalNames {
 
     static LocalNames of(final MethodNode method, final List<Range> ranges, final Set<String> reserved) {
         final LocalNames result = new LocalNames();
-        if (ranges == null || !method.tryCatchBlocks.isEmpty() || !result.resolve(method, ranges, reserved)) {
+        if (ranges == null || !result.resolve(method, ranges, reserved)) {
             result.accesses.clear();
             result.parameters.clear();
         }
@@ -150,11 +150,17 @@ final class LocalNames {
             for (final LabelNode target : targets) successors.add(method.instructions.indexOf(target));
             if (opcode != GOTO && opcode != TABLESWITCH && opcode != LOOKUPSWITCH && opcode != ATHROW &&
                 !(opcode >= IRETURN && opcode <= RETURN) && at + 1 < code.length) successors.add(at + 1);
+            for (final TryCatchBlockNode block : method.tryCatchBlocks)
+                if (at >= method.instructions.indexOf(block.start) && at < method.instructions.indexOf(block.end))
+                    successors.add(method.instructions.indexOf(block.handler));
             for (final int next : successors) {
                 Map<Integer, Set<Object>> merged = states.get(next);
                 boolean changed = merged == null;
                 merged = merged == null ? new HashMap<>() : new HashMap<>(merged);
-                for (final Map.Entry<Integer, Set<Object>> value : state.entrySet()) {
+                // A handler sees the values from before the instruction.
+                final boolean handler = method.tryCatchBlocks.stream()
+                    .anyMatch(block -> method.instructions.indexOf(block.handler) == next);
+                for (final Map.Entry<Integer, Set<Object>> value : (handler ? states.get(at) : state).entrySet()) {
                     final Set<Object> union = new HashSet<>(merged.getOrDefault(value.getKey(), Collections.emptySet()));
                     if (union.addAll(value.getValue())) {
                         merged.put(value.getKey(), union);
