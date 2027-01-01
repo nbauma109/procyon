@@ -952,7 +952,7 @@ final class ILReader {
             target = names.javaType(Type.getObjectType(instruction.owner));
         }
         else if (bridge) target = "(" + arguments[0].render() + ")";
-        else if (instruction.getOpcode() == INVOKESTATIC) target = names.javaType(Type.getObjectType(instruction.owner));
+        else if (instruction.getOpcode() == INVOKESTATIC) target = names.staticMethodOwner(instruction);
         else if (instruction.getOpcode() == INVOKESPECIAL) {
             if (owner.equals(instruction.owner) && names.privateMethod(owner, instruction.name, instruction.desc))
                 target = receiver(instruction.owner);

@@ -116,6 +116,8 @@ if (project.hasProperty('modernJavaExecutable')) {
         classpath = sourceSets.test.runtimeClasspath
         executable = project.property('modernJavaExecutable')
         include 'com/strobel/decompiler/modern/ModernJava21Tests.class'
+        // The local-enum holder regression requires Java 16+ source syntax.
+        include 'com/strobel/decompiler/modern/JavacEnumSwitchMapTests.class'
         jacoco.enabled = false
         finalizedBy = []
     }

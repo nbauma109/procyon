@@ -83,6 +83,8 @@ final class EnumSwitchTable {
         require(index == graph.code.size() && used.size() == method.tryCatchBlocks.size());
     }
 
+    String enumOwner() { return enumOwner; }
+
     void emit(final StringBuilder out, final JavaTypeNames names) {
         final String enumType = names.javaType(Type.getObjectType(enumOwner));
         out.append("    private static volatile int[] ").append(field.name).append(";\n");

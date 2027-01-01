@@ -34,8 +34,12 @@ final class JavaSourceEmitter {
 
     private final JavaTypeNames typeNames = new JavaTypeNames();
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
-    private final Map<String, java.util.List<ClassNode>> localRecords = new LinkedHashMap<>();
+    private final Map<String, java.util.List<ClassNode>> localTypes = new LinkedHashMap<>();
     private final Map<String, JavacEnumSwitchMap> javacSwitchMaps = new LinkedHashMap<>();
+    private final Map<FieldNode, EnumSwitchTable> enumSwitchTables = new LinkedHashMap<>();
+    private final Map<MethodNode, java.util.List<ScopedSwitchTable>> scopedSwitchTables = new LinkedHashMap<>();
+    private final Map<MethodNode, java.util.List<JavacEnumSwitchMap>> scopedJavacMaps = new LinkedHashMap<>();
+    private final Set<MethodNode> relocatedSwitchMethods = new HashSet<>();
     private final Set<String> enumSentinels = new HashSet<>(), usedEnumSentinels = new HashSet<>();
 
     private static String methodKey(final String owner, final MethodNode method) {
@@ -46,6 +50,7 @@ final class JavaSourceEmitter {
         final ClassNode root = metadata.type;
         typeNames.resolver(resolver);
         collect(root, resolver);
+        prepareScopedSwitchTables();
         typeNames.prepareLambdaHelpers();
         validateSealedHierarchy();
         if (!empty(root.nestMembers) && !types.keySet().containsAll(root.nestMembers))
@@ -123,39 +128,162 @@ final class JavaSourceEmitter {
                         continue;
                     }
                 }
-                // A local record is implicitly static and cannot capture a live
-                // enclosing instance or local. Only restore the unambiguous
-                // binary naming shape and a verified EnclosingMethod owner.
+                // Local records, enums and interfaces are implicitly static.
+                // Restore only the unambiguous binary naming shape and a
+                // verified EnclosingMethod owner.
                 if (inner.innerName == null || !inner.name.equals(type.name + "$1" + inner.innerName) ||
-                    (inner.access & (ACC_STATIC | ACC_FINAL)) != (ACC_STATIC | ACC_FINAL))
+                    (inner.access & ACC_STATIC) == 0 ||
+                    (inner.access & (ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED)) != 0)
                     throw unsupported("local or anonymous type", inner.name);
                 identifier(inner.innerName);
                 final byte[] bytes = resolver.load(inner.name);
-                if (bytes == null) throw unsupported("missing local record", inner.name);
+                if (bytes == null) throw unsupported("missing local type", inner.name);
                 final ClassNode child = new MetadataFile(bytes).type;
-                if (!inner.name.equals(child.name) || (child.access & ACC_RECORD) == 0 ||
+                if (!inner.name.equals(child.name) || (child.access & (ACC_RECORD | ACC_ENUM | ACC_INTERFACE)) == 0 ||
                     !type.name.equals(child.outerClass) || child.outerMethod == null || child.outerMethodDesc == null ||
                     child.innerClasses.stream().noneMatch(entry -> entry.name.equals(inner.name) &&
                         entry.outerName == null && inner.innerName.equals(entry.innerName) && entry.access == inner.access))
-                    throw unsupported("local record metadata", inner.name);
+                    throw unsupported("local type metadata", inner.name);
                 final MethodNode method = type.methods.stream().filter(m -> m.name.equals(child.outerMethod) &&
-                    m.desc.equals(child.outerMethodDesc)).findFirst().orElseThrow(() -> unsupported("local record owner", inner.name));
-                if (method.name.startsWith("<")) throw unsupported("local record in initializer", inner.name);
-                final java.util.List<ClassNode> siblings = localRecords.computeIfAbsent(methodKey(type.name, method),
+                    m.desc.equals(child.outerMethodDesc)).findFirst().orElseThrow(() -> unsupported("local type owner", inner.name));
+                if (method.name.startsWith("<")) throw unsupported("local type in initializer", inner.name);
+                final java.util.List<ClassNode> siblings = localTypes.computeIfAbsent(methodKey(type.name, method),
                     key -> new java.util.ArrayList<>());
-                // Restrict to one local record per method for now: no lexical
-                // ordering or interdependent local type declarations to recover.
-                if (!siblings.isEmpty()) throw unsupported("multiple local records", inner.name);
+                // Distinct names can be hoisted to the method prologue.
+                // Each declaration is still emitted with only its own type
+                // in scope, so interdependent siblings fail closed.
+                if (siblings.stream().anyMatch(t -> inner.innerName.equals(typeNames.member(t.name).innerName)))
+                    throw unsupported("duplicate local type name", inner.name);
                 siblings.add(child);
-                typeNames.addLocalRecord(child.name, inner.innerName);
+                typeNames.addLocalType(child.name, inner.innerName);
                 collect(child, resolver);
             }
         }
     }
 
+    /** Local enum switch tables cannot name their enum from the enclosing
+     * class. Move the verified compiler helper into the declaring method,
+     * keeping its own static initialization and (for ECJ) volatile cache. */
+    private static final class ScopedSwitchTable {
+        final EnumSwitchTable table;
+        final String simpleName;
+        ScopedSwitchTable(final EnumSwitchTable table, final String simpleName) {
+            this.table = table;
+            this.simpleName = simpleName;
+        }
+    }
+
+    private MethodNode localOwner(final String enumOwner, final String expectedClass) {
+        final ClassNode local = types.get(enumOwner);
+        if (local == null || !expectedClass.equals(local.outerClass) || (local.access & ACC_ENUM) == 0)
+            throw unsupported("local enum switch owner", enumOwner);
+        return types.get(expectedClass).methods.stream().filter(m -> m.name.equals(local.outerMethod) &&
+            m.desc.equals(local.outerMethodDesc)).findFirst().orElseThrow(() -> unsupported("local enum owner method", enumOwner));
+    }
+
+    private void prepareScopedSwitchTables() {
+        final Set<String> occupied = new HashSet<>();
+        for (final ClassNode type : types.values()) {
+            occupied.add(type.name.substring(type.name.lastIndexOf('/') + 1));
+            for (final InnerClassNode inner : type.innerClasses)
+                if (inner.innerName != null) occupied.add(inner.innerName);
+            for (final FieldNode field : type.fields) occupied.add(field.name);
+        }
+        for (final JavacEnumSwitchMap map : javacSwitchMaps.values()) occupied.add(map.simpleName);
+        int suffix = 0;
+        for (final ClassNode type : types.values()) {
+            for (final FieldNode field : type.fields) {
+                if (!field.name.startsWith("$SWITCH_TABLE$") || (field.access & ACC_SYNTHETIC) == 0) continue;
+                final EnumSwitchTable table = new EnumSwitchTable(type, field);
+                enumSwitchTables.put(field, table);
+                if (!typeNames.isLocalType(table.enumOwner())) continue;
+                final MethodNode method = localOwner(table.enumOwner(), type.name);
+                verifyScopedReferences(type.name, field.name, table.method, method, false);
+                String simpleName;
+                do { simpleName = "ProcyonLocalEnumSwitch" + ++suffix; } while (!occupied.add(simpleName));
+                scopedSwitchTables.computeIfAbsent(method, key -> new java.util.ArrayList<>())
+                    .add(new ScopedSwitchTable(table, simpleName));
+                relocatedSwitchMethods.add(table.method);
+                typeNames.addLocalSwitchMethod(type.name, table, simpleName);
+            }
+        }
+        for (final JavacEnumSwitchMap map : javacSwitchMaps.values()) {
+            MethodNode method = null;
+            String scopedEnum = null;
+            for (final String enumOwner : map.enumOwners()) {
+                if (!typeNames.isLocalType(enumOwner)) continue;
+                final MethodNode owner = localOwner(enumOwner, map.enclosing);
+                if (method != null && method != owner) throw unsupported("shared local enum switch holder", map.owner);
+                method = owner;
+                scopedEnum = enumOwner;
+            }
+            if (method == null) continue;
+            verifyScopedReferences(map.owner, null, types.get(map.owner).methods.get(0), method, true);
+            map.localScope(scopedEnum);
+            scopedJavacMaps.computeIfAbsent(method, key -> new java.util.ArrayList<>()).add(map);
+        }
+    }
+
+    private void verifyScopedReferences(final String owner, final String field, final MethodNode helper,
+                                        final MethodNode lexicalOwner, final boolean holder) {
+        for (final ClassNode type : types.values()) for (final MethodNode method : type.methods) {
+            if (method == helper) continue;
+            for (final org.objectweb.asm.tree.AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof org.objectweb.asm.tree.FieldInsnNode) {
+                    final org.objectweb.asm.tree.FieldInsnNode f = (org.objectweb.asm.tree.FieldInsnNode) instruction;
+                    if (owner.equals(f.owner) && (holder || field.equals(f.name)) &&
+                        (!holder || method != lexicalOwner || f.getOpcode() != GETSTATIC))
+                        throw unsupported("out-of-scope switch field", f.name);
+                }
+                else if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode) {
+                    final org.objectweb.asm.tree.MethodInsnNode call = (org.objectweb.asm.tree.MethodInsnNode) instruction;
+                    if (owner.equals(call.owner) && (holder || helper.name.equals(call.name)) &&
+                        (holder || method != lexicalOwner || call.getOpcode() != INVOKESTATIC || !helper.desc.equals(call.desc)))
+                        throw unsupported("out-of-scope switch helper", call.name);
+                }
+                else if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode)
+                    checkSwitchHandle(((org.objectweb.asm.tree.LdcInsnNode) instruction).cst, owner, field, holder);
+                else if (instruction instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode) {
+                    final org.objectweb.asm.tree.InvokeDynamicInsnNode call = (org.objectweb.asm.tree.InvokeDynamicInsnNode) instruction;
+                    checkSwitchHandle(call.bsm, owner, field, holder);
+                    for (final Object argument : call.bsmArgs) checkSwitchHandle(argument, owner, field, holder);
+                }
+            }
+        }
+    }
+
+    private static void checkSwitchHandle(final Object constant, final String owner, final String field, final boolean holder) {
+        if (constant instanceof org.objectweb.asm.Handle) {
+            final org.objectweb.asm.Handle handle = (org.objectweb.asm.Handle) constant;
+            if (owner.equals(handle.getOwner()) && (holder || field.equals(handle.getName())))
+                throw unsupported("switch helper handle", handle.getName());
+        }
+        else if (constant instanceof org.objectweb.asm.ConstantDynamic) {
+            final org.objectweb.asm.ConstantDynamic dynamic = (org.objectweb.asm.ConstantDynamic) constant;
+            checkSwitchHandle(dynamic.getBootstrapMethod(), owner, field, holder);
+            for (int i = 0; i < dynamic.getBootstrapMethodArgumentCount(); i++)
+                checkSwitchHandle(dynamic.getBootstrapMethodArgument(i), owner, field, holder);
+        }
+    }
+
+    private void emitScopedSwitchTables(final MethodNode method, final StringBuilder out) {
+        for (final ScopedSwitchTable scoped : scopedSwitchTables.getOrDefault(method, java.util.Collections.emptyList())) {
+            out.append("        final class ").append(scoped.simpleName).append(" {\n");
+            final StringBuilder helper = new StringBuilder();
+            scoped.table.emit(helper, typeNames);
+            for (final String line : helper.toString().split("\n")) out.append("        ").append(line).append('\n');
+            out.append("        }\n");
+        }
+        for (final JavacEnumSwitchMap map : scopedJavacMaps.getOrDefault(method, java.util.Collections.emptyList())) {
+            final StringBuilder helper = new StringBuilder();
+            map.emit(helper, typeNames);
+            for (final String line : helper.toString().split("\n")) out.append("    ").append(line).append('\n');
+        }
+    }
+
     private void emitType(final ClassNode type, final StringBuilder output, final String indent) {
         final InnerClassNode member = typeNames.member(type.name);
-        final boolean isLocal = typeNames.isLocalRecord(type.name);
+        final boolean isLocal = typeNames.isLocalType(type.name);
         final Set<String> previousScope = typeNames.localScope(isLocal ?
             java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
         final boolean isEnum = (type.access & ACC_ENUM) != 0;
@@ -183,7 +311,7 @@ final class JavaSourceEmitter {
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
         identifier(simpleName);
         final StringBuilder out = new StringBuilder();
-        modifiers(out, access & ~(ACC_SUPER | (isInterface ? ACC_ABSTRACT : 0) |
+        modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) | (isInterface ? ACC_ABSTRACT : 0) |
             (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
         if (!isEnum && !empty(type.permittedSubclasses)) out.append("sealed ");
         else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
@@ -239,8 +367,8 @@ final class JavaSourceEmitter {
         final Map<String, String> constructorDelegations = new LinkedHashMap<>();
         for (final FieldNode field : type.fields) {
             if (field.name.startsWith("$SWITCH_TABLE$") && (field.access & ACC_SYNTHETIC) != 0) {
-                final EnumSwitchTable table = new EnumSwitchTable(type, field);
-                table.emit(out, typeNames);
+                final EnumSwitchTable table = enumSwitchTables.get(field);
+                if (!relocatedSwitchMethods.contains(table.method)) table.emit(out, typeNames);
                 switchTableMethods.add(table.method);
                 continue;
             }
@@ -292,13 +420,19 @@ final class JavaSourceEmitter {
                 throw unsupported("method declaration", method.name);
             if (isInterface && lambdaHelper && (method.access & ACC_PRIVATE) != 0 && type.version < V9)
                 throw unsupported("Java 8 private interface lambda helper", method.name);
+            // Local declarations belong to the body, not the method's
+            // signature. Validate erased types before adding body scope.
+            typeNames.validateLocalScope(Type.getReturnType(method.desc));
+            for (final Type parameter : Type.getArgumentTypes(method.desc)) typeNames.validateLocalScope(parameter);
+            if (!empty(method.exceptions)) for (final String exception : method.exceptions)
+                typeNames.validateLocalScope(Type.getObjectType(exception));
             final MethodSignature signature = method.signature == null ? null :
                 MethodSignature.parse(method, typeNames, isRecord ? record.signature.variables : java.util.Collections.emptyMap());
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
             final java.util.List<String> parameterNames = isRecord && method == record.canonical ?
                 record.components.stream().map(c -> c.name).collect(java.util.stream.Collectors.toList()) :
                 java.util.Collections.emptyList();
-            final java.util.List<ClassNode> methodLocals = localRecords.getOrDefault(methodKey(type.name, method),
+            final java.util.List<ClassNode> methodLocals = localTypes.getOrDefault(methodKey(type.name, method),
                 java.util.Collections.emptyList());
             final Set<String> scope = new HashSet<>();
             if (isLocal) scope.add(type.name);
@@ -380,6 +514,7 @@ final class JavaSourceEmitter {
                 out.append("        ").append(function.constructorInvocation).append('\n');
             if (typeNames.interfaceReceiverHelper(method)) out.append("        java.util.Objects.requireNonNull(p0);\n");
             for (final ClassNode local : methodLocals) emitType(local, out, "        ");
+            emitScopedSwitchTables(method, out);
             ILFunction.emitAll(function.locals, out, "        ");
             final int size = function.body.size();
             final boolean implicitReturn = function.constructor && size > 0 &&
@@ -398,7 +533,7 @@ final class JavaSourceEmitter {
         else children.sort(java.util.Comparator.comparing(inner -> inner.innerName));
         for (final InnerClassNode inner : children) emitType(types.get(inner.name), out, "    ");
         for (final JavacEnumSwitchMap map : javacSwitchMaps.values())
-            if (type.name.equals(map.enclosing)) map.emit(out, typeNames);
+            if (type.name.equals(map.enclosing) && !map.isLocal()) map.emit(out, typeNames);
         out.append("}\n");
         if (isRecord && member != null && out.toString().endsWith(" {\n}\n"))
             output.append(indent).append(out.substring(0, out.length() - 3)).append("}\n");

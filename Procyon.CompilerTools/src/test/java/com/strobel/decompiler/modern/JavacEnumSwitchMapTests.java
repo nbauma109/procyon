@@ -126,6 +126,91 @@ public class JavacEnumSwitchMapTests {
         }
     }
 
+    @Test
+    public void relocatesLocalEnumHolderWithoutChangingItsMapping() throws Exception {
+        final String version = System.getProperty("java.specification.version");
+        org.junit.Assume.assumeTrue(Integer.parseInt(version.startsWith("1.") ? version.substring(2) : version) >= 16);
+        final File original = folder.newFolder();
+        final Path java = new File(original, "Fixture.java").toPath();
+        Files.write(java, ("public class Fixture { public static int run(int n) { " +
+            "enum Kind { A, B, C } return Kind.values()[n].ordinal(); } }").getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-source", "16", "-target", "16", "-g", "-d", original.getPath(), java.toString()));
+
+        final Path rootFile = new File(original, "Fixture.class").toPath();
+        final ClassNode root = read(Files.readAllBytes(rootFile));
+        final String holder = "Fixture$1", local = "Fixture$1Kind", field = "$SwitchMap$Fixture$1Kind";
+        root.visitInnerClass(holder, null, null, ACC_STATIC | ACC_SYNTHETIC);
+        final ClassWriter map = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        map.visit(V16, ACC_SUPER | ACC_SYNTHETIC, holder, null, "java/lang/Object", null);
+        map.visitOuterClass("Fixture", null, null);
+        map.visitInnerClass(holder, null, null, ACC_STATIC | ACC_SYNTHETIC);
+        map.visitField(ACC_STATIC | ACC_FINAL | ACC_SYNTHETIC, field, "[I", null, null).visitEnd();
+        final MethodVisitor initialize = map.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
+        initialize.visitCode();
+        initialize.visitMethodInsn(INVOKESTATIC, local, "values", "()[L" + local + ";", false);
+        initialize.visitInsn(ARRAYLENGTH);
+        initialize.visitIntInsn(NEWARRAY, T_INT);
+        initialize.visitFieldInsn(PUTSTATIC, holder, field, "[I");
+        addMapping(initialize, holder, field, local, "A", 9);
+        addMapping(initialize, holder, field, local, "B", -2);
+        initialize.visitInsn(RETURN);
+        initialize.visitMaxs(0, 0);
+        initialize.visitEnd();
+        map.visitEnd();
+        Files.write(new File(original, holder + ".class").toPath(), map.toByteArray());
+
+        final MethodNode run = root.methods.stream().filter(m -> m.name.equals("run")).findFirst().get();
+        run.instructions.clear();
+        run.tryCatchBlocks.clear();
+        run.localVariables = null;
+        run.visitFieldInsn(GETSTATIC, holder, field, "[I");
+        run.visitMethodInsn(INVOKESTATIC, local, "values", "()[L" + local + ";", false);
+        run.visitVarInsn(ILOAD, 0);
+        run.visitInsn(AALOAD);
+        run.visitMethodInsn(INVOKEVIRTUAL, local, "ordinal", "()I", false);
+        run.visitInsn(IALOAD);
+        run.visitInsn(IRETURN);
+        run.visitMaxs(3, 1);
+        Files.write(rootFile, bytes(root));
+        final ModernDecompiler.ClassBytes resolver = name -> {
+            final Path path = new File(original, name + ".class").toPath();
+            return Files.isRegularFile(path) ? Files.readAllBytes(path) : null;
+        };
+        final String source = ModernDecompiler.decompile(Files.readAllBytes(rootFile), resolver).source;
+        assertTrue(source, source.contains("enum Kind"));
+        assertTrue(source, source.contains("final class ProcyonEnumSwitchMap"));
+        assertTrue(source, source.contains("Kind.A.ordinal()] = 9"));
+        final File rebuilt = folder.newFolder();
+        final Path rebuiltSource = new File(rebuilt, "Fixture.java").toPath();
+        Files.write(rebuiltSource, source.getBytes(StandardCharsets.UTF_8));
+        assertEquals(source, 0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-source", "16", "-target", "16", "-d", rebuilt.getPath(), rebuiltSource.toString()));
+        for (final File dir : new File[] { original, rebuilt }) try (URLClassLoader loader = loader(dir)) {
+            final java.lang.reflect.Method method = loader.loadClass("Fixture").getMethod("run", int.class);
+            assertEquals(9, method.invoke(null, 0));
+            assertEquals(-2, method.invoke(null, 1));
+            assertEquals(0, method.invoke(null, 2));
+        }
+
+        // A second method could not name the relocated holder. Reject this
+        // bytecode instead of silently moving a shared cache out of scope.
+        final MethodVisitor outside = root.visitMethod(ACC_PUBLIC | ACC_STATIC, "outside", "()I", null, null);
+        outside.visitCode();
+        outside.visitFieldInsn(GETSTATIC, holder, field, "[I");
+        outside.visitInsn(ARRAYLENGTH);
+        outside.visitInsn(IRETURN);
+        outside.visitMaxs(1, 0);
+        outside.visitEnd();
+        try {
+            ModernDecompiler.decompile(bytes(root), resolver);
+            fail("Out-of-scope use of local enum switch holder");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("out-of-scope switch field"));
+        }
+    }
+
     private static void addTable(final ClassWriter map, final MethodVisitor initialization, final ClassNode root,
                                  final String holder, final String name, final String first, final String second,
                                  final int a, final int b) {

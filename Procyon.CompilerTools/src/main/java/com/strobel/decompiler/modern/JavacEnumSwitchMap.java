@@ -26,6 +26,7 @@ final class JavacEnumSwitchMap {
     private final MethodNode initializer;
     private final Set<TryCatchBlockNode> guards = new HashSet<>();
     private int index;
+    private String localEnum;
 
     private static final class Table {
         final String enumOwner;
@@ -127,13 +128,26 @@ final class JavacEnumSwitchMap {
         require(guards.add(guard) && empty(guard.visibleTypeAnnotations) && empty(guard.invisibleTypeAnnotations));
     }
 
+    Set<String> enumOwners() {
+        final Set<String> result = new LinkedHashSet<>();
+        for (final Table table : tables.values()) result.add(table.enumOwner);
+        return result;
+    }
+
+    void localScope(final String enumOwner) { localEnum = enumOwner; }
+    boolean isLocal() { return localEnum != null; }
+
     String target(final FieldInsnNode field, final JavaTypeNames names) {
         require(field.getOpcode() == GETSTATIC && "[I".equals(field.desc) && tables.containsKey(field.name));
+        if (isLocal()) {
+            names.javaType(Type.getObjectType(localEnum)); // verify lexical scope
+            return simpleName;
+        }
         return names.javaType(Type.getObjectType(enclosing)) + "." + simpleName;
     }
 
     void emit(final StringBuilder out, final JavaTypeNames names) {
-        out.append("    private static final class ").append(simpleName).append(" {\n");
+        out.append(isLocal() ? "    final class " : "    private static final class ").append(simpleName).append(" {\n");
         for (final String field : tables.keySet())
             out.append("        static final int[] ").append(field).append(";\n");
         out.append("        static {\n");

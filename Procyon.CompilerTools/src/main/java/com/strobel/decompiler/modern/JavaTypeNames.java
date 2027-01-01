@@ -73,11 +73,39 @@ final class JavaTypeNames {
         return map == null ? javaType(Type.getObjectType(field.owner)) : map.target(field, this);
     }
 
-    private final Map<String, String> localRecords = new HashMap<>();
+    private static final class ScopedSwitch {
+        final String enumOwner, simpleName;
+        ScopedSwitch(final String enumOwner, final String simpleName) {
+            this.enumOwner = enumOwner; this.simpleName = simpleName;
+        }
+    }
+
+    private final Map<HandleKey, ScopedSwitch> localSwitchMethods = new HashMap<>();
+
+    void addLocalSwitchMethod(final String owner, final EnumSwitchTable table, final String simpleName) {
+        localSwitchMethods.put(new HandleKey(owner, table.method.name, table.method.desc),
+            new ScopedSwitch(table.enumOwner(), simpleName));
+    }
+
+    String staticMethodOwner(final MethodInsnNode method) {
+        final ScopedSwitch table = localSwitchMethods.get(new HandleKey(method.owner, method.name, method.desc));
+        if (table == null) return javaType(Type.getObjectType(method.owner));
+        javaType(Type.getObjectType(table.enumOwner)); // verify lexical scope
+        return table.simpleName;
+    }
+
+    private final Map<String, String> localTypes = new HashMap<>();
     private Set<String> localScope = java.util.Collections.emptySet();
 
-    void addLocalRecord(final String name, final String simpleName) { localRecords.put(name, simpleName); }
-    boolean isLocalRecord(final String name) { return localRecords.containsKey(name); }
+    void addLocalType(final String name, final String simpleName) { localTypes.put(name, simpleName); }
+    boolean isLocalType(final String name) { return localTypes.containsKey(name); }
+
+    void validateLocalScope(final Type type) {
+        final Type element = type.getSort() == Type.ARRAY ? type.getElementType() : type;
+        if (element.getSort() == Type.OBJECT && isLocalType(element.getInternalName()) &&
+            !localScope.contains(element.getInternalName()))
+            throw unsupported("out-of-scope local type", element.getInternalName());
+    }
     Set<String> localScope(final Set<String> scope) {
         final Set<String> previous = localScope;
         localScope = scope;
@@ -322,9 +350,9 @@ final class JavaTypeNames {
 
     private String objectName(final String name, final Set<String> seen) {
         if (!seen.add(name)) throw unsupported("cyclic inner class metadata", name);
-        if (localRecords.containsKey(name)) {
-            if (!localScope.contains(name)) throw unsupported("out-of-scope local record", name);
-            return localRecords.get(name);
+        if (localTypes.containsKey(name)) {
+            if (!localScope.contains(name)) throw unsupported("out-of-scope local type", name);
+            return localTypes.get(name);
         }
         final InnerClassNode member = members.get(name);
         if (member == null) return JavaSourceEmitter.javaType(Type.getObjectType(name));
