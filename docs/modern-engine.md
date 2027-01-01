@@ -123,7 +123,7 @@ subclasses, sealed hierarchies spanning multiple source units, annotation recons
 bridge signatures, general
 uninitialized-reference tracking, constructor delegation with control flow or
 statement-producing arguments, general static initialization (including multiple
-blank final field assignments), multiple/overlapping/nested exception regions, general finally lowering, handler
+blank final field assignments), arbitrary overlapping exception regions, general finally lowering, handler
 re-entry, hierarchy-aware throw typing, nested or conditional switch cases outside the
 supported acyclic region lowering, source-level string switch reconstruction,
 hierarchy-sensitive stack merges, arbitrary nonlocal jumps, irreducible loops
@@ -158,7 +158,7 @@ engine; the original Java metadata implementation remains available in legacy mo
 | Metadata/MetadataFile.cs | modern.MetadataFile | Corresponding JVM boundary using ASM instead of System.Reflection.Metadata; not a line-by-line port |
 | IL/ILReader.cs | modern.ILReader | JVM-specific importer with mutable locals, calls/fields and typed stack transfers; category-specific local carriers and frame-driven reference loads; richer reference merges and lifetime reconstruction pending |
 | IL/Instructions and ILFunction | modern.ILFunction | Typed expressions, assignments, declarations, blocks, branches, loops and switches; not the full upstream instruction model |
-| IL/BlockBuilder.cs, BlockContainer, ControlFlow transforms | modern.BlockBuilder, modern.ControlFlowStructurer, modern.ExceptionRegionStructurer | JVM-specific block construction, dominance-based natural loops, short-circuit conditions and postdominator joins, labeled lowering of acyclic regions and a contiguous typed catch; general control flow and exception regions pending |
+| IL/BlockBuilder.cs, BlockContainer, ControlFlow transforms | modern.BlockBuilder, modern.ControlFlowStructurer, modern.ExceptionRegionStructurer, modern.TypedExceptionStructurer | JVM-specific block construction, dominance-based natural loops, short-circuit conditions and postdominator joins, labeled lowering of acyclic regions and isolated typed exception regions; general control flow and overlapping exception regions pending |
 | TypeSystem, metadata modules, overload resolution | — | Next: semantic JVM type model, linkage, generics |
 | CSharp reconstruction | modern.JavaSourceEmitter | JVM-specific initial source lowering; full Java reconstruction planned |
 
@@ -274,8 +274,12 @@ Structured conditions, integer switches and loops are supported when their edges
 match, including the compiler's separate slots for primitive scratch variables
 that have no value at cleanup entry. Conditional explicit throws in cleanup
 are preserved, including replacement of a pending return or body exception.
-Multiple or nested protected regions, returns from finally and try-with-resources
-remain incomplete.
+Isolated nested and sequential typed exception regions and multiple distinct
+catch clauses are contracted inside out while preserving the original exception
+table priority and uniform enclosing protection. Shared typed handler ranges
+can be joined across nonthrowing return instructions and operand preparation.
+Arbitrary overlapping regions, shared multi-catch handlers, nested catch-all
+regions, returns from finally and try-with-resources remain incomplete.
 Sealed declarations and non-sealed direct
 subtypes are reconstructed when the complete permitted hierarchy is in the
 same source unit; missing or inconsistent permitted types fail explicitly.

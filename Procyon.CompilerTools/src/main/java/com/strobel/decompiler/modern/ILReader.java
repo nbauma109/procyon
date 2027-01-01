@@ -75,7 +75,7 @@ final class ILReader {
         if (graph.starts.isEmpty()) throw unsupported("empty method");
         function.constructor = "<init>".equals(method.name);
         if (function.constructor && !method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
-        if (method.tryCatchBlocks.size() > 1)
+        if (method.tryCatchBlocks.size() > 1 && method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
             throw unsupported("overlapping exception handlers");
         frames = StackFrames.analyze(owner, method);
         final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
@@ -106,6 +106,8 @@ final class ILReader {
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (finallyRegion != null)
             function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
+        else if (method.tryCatchBlocks.size() > 1)
+            function.body = new TypedExceptionStructurer(function.blocks, method, graph, entryStacks, names).structure();
         else {
             final TryCatchBlockNode handler = method.tryCatchBlocks.get(0);
             final int target = graph.blockTarget(handler.handler);

@@ -176,22 +176,35 @@ final class ILFunction {
         }
     }
 
-    static final class TryCatch implements Statement {
-        final List<Statement> body, handler;
+    static final class CatchClause {
+        final List<Statement> handler;
         final Expression exception;
         final String sourceType;
-        TryCatch(final List<Statement> body, final List<Statement> handler, final Expression exception, final String sourceType) {
-            this.sourceType = sourceType;
-            this.body = body;
+        CatchClause(final List<Statement> handler, final Expression exception, final String sourceType) {
             this.handler = handler;
             this.exception = exception;
+            this.sourceType = sourceType;
+        }
+    }
+
+    static final class TryCatch implements Statement {
+        final List<Statement> body;
+        final List<CatchClause> catches;
+        TryCatch(final List<Statement> body, final List<Statement> handler, final Expression exception, final String sourceType) {
+            this(body, java.util.Collections.singletonList(new CatchClause(handler, exception, sourceType)));
+        }
+        TryCatch(final List<Statement> body, final List<CatchClause> catches) {
+            this.body = body;
+            this.catches = catches;
         }
         public void emit(final StringBuilder out, final String indent) {
             out.append(indent).append("try {\n");
             emitAll(body, out, indent + "    ");
-            out.append(indent).append("} catch (").append(sourceType)
-               .append(' ').append(exception.render()).append(") {\n");
-            emitAll(handler, out, indent + "    ");
+            for (final CatchClause clause : catches) {
+                out.append(indent).append("} catch (").append(clause.sourceType)
+                   .append(' ').append(clause.exception.render()).append(") {\n");
+                emitAll(clause.handler, out, indent + "    ");
+            }
             out.append(indent).append("}\n");
         }
     }

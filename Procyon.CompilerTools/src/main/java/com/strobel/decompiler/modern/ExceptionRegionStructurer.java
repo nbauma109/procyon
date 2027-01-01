@@ -17,7 +17,8 @@ import java.util.Map;
  * Structures one contiguous typed JVM exception region. The normal CFG is
  * partitioned at the exact exception-table boundaries before dominance-based
  * structuring, so no expression outside a protected range is moved into it.
- * Multiple, overlapping or re-entered regions require a later general pass.
+ * Multiple typed regions are handled by TypedExceptionStructurer; arbitrary
+ * overlapping or re-entered regions still require a general pass.
  */
 final class ExceptionRegionStructurer {
     private final List<ILFunction.Block> blocks;
