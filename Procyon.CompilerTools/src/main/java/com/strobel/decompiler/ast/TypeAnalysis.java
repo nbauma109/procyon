@@ -2898,6 +2898,9 @@ public final class TypeAnalysis {
                         new AddMappingsForArgumentVisitor(tp.get(i).getParameterType()).visit(fp.get(i).getParameterType(), inferredMappings);
                     }
                 }
+                else if (arguments.isEmpty()) {
+                    inferUnboundReferenceParameters(callSite, targetHandle, tp, fp, inferredMappings);
+                }
 
                 for (final TypeReference key : expectedMappings.keySet()) {
                     final TypeReference expectedMapping = expectedMappings.get(key);
@@ -2969,6 +2972,40 @@ public final class TypeAnalysis {
         }
 
         return result;
+    }
+
+    /**
+     * An unbound instance method reference receives its receiver as the first SAM argument.
+     * The implementation method's parameter list omits the receiver, so use the instantiated
+     * SAM descriptor, which also records any adaptation of the other arguments.
+     */
+    private static void inferUnboundReferenceParameters(
+        final DynamicCallSite callSite,
+        final MethodHandle targetHandle,
+        final List<ParameterDefinition> targetParameters,
+        final List<ParameterDefinition> functionParameters,
+        final Map<TypeReference, TypeReference> mappings) {
+
+        final MethodHandleType handleType = targetHandle.getHandleType();
+        if (targetParameters.size() + 1 != functionParameters.size() ||
+            handleType != MethodHandleType.InvokeVirtual &&
+            handleType != MethodHandleType.InvokeInterface &&
+            handleType != MethodHandleType.InvokeSpecial) {
+            return;
+        }
+
+        final Object signature = callSite.getBootstrapArguments().get(2);
+        if (!(signature instanceof IMethodSignature)) {
+            return;
+        }
+
+        final List<ParameterDefinition> instantiated = ((IMethodSignature) signature).getParameters();
+        if (instantiated.size() == functionParameters.size()) {
+            for (int i = 0; i < instantiated.size(); i++) {
+                new AddMappingsForArgumentVisitor(instantiated.get(i).getParameterType())
+                    .visit(functionParameters.get(i).getParameterType(), mappings);
+            }
+        }
     }
 
     @SuppressWarnings("ConstantConditions")
