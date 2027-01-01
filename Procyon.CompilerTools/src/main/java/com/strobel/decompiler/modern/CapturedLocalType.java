@@ -15,23 +15,32 @@ import org.objectweb.asm.tree.analysis.*;
 import java.util.*;
 import static org.objectweb.asm.Opcodes.*;
 
-/** Local/anonymous classes whose only constructor arguments are the enclosing
- * instance and captured, unmodified enclosing parameters. Prove capture
- * identity from operand sources, not from compiler-generated field names. */
+/** Local/anonymous classes which capture the enclosing instance and unmodified
+ * enclosing parameters through hidden constructor arguments: a leading enclosing
+ * instance and a trailing run of captures, around any arguments written in the
+ * source. Prove capture identity from operand sources, not from
+ * compiler-generated field names. */
 final class CapturedLocalType {
     final ClassNode type;
     final MethodNode enclosing;
     final String sourceBase;
-    final MethodNode constructor;
     final boolean anonymous;
-    final int prefix;
     private static final int OUTER = -1;
     /** Origins at or below this index a capture field of the enclosing capturing class. */
     private static final int INHERITED = -2;
+    /** Origins from this value copy an enclosing local variable at the allocation. */
+    private static final int LOCAL = Integer.MIN_VALUE;
     final CapturedLocalType parentCapture;
     private final List<String> inherited = new ArrayList<>();
     private final String outerSimpleName;
-    private final Map<Integer, Integer> origins;
+    private final boolean instance;
+    private final List<MethodNode> constructors = new ArrayList<>();
+    /** Per initializing constructor, the instructions which only bind hidden arguments. */
+    private final Map<String, Integer> prefixes = new HashMap<>();
+    private final Set<String> delegating = new HashSet<>();
+    /** Number of trailing constructor arguments which carry captures. */
+    private int trailing;
+    private Map<Integer, Integer> origins;
     private final Map<String, Integer> captures = new HashMap<>();
     private final Map<Integer, String> sourceNames = new HashMap<>();
 
@@ -41,7 +50,7 @@ final class CapturedLocalType {
         this.parentCapture = parentCapture;
         this.enclosing = enclosing;
         anonymous = entry.innerName == null;
-        final boolean instance = (enclosing.access & ACC_STATIC) == 0;
+        instance = (enclosing.access & ACC_STATIC) == 0;
         // JDK 8 javac marks anonymous types declared in static methods as
         // ACC_STATIC in InnerClasses; later javac and ECJ use zero.
         final int entryFlags = ACC_FINAL | (anonymous && !instance ? ACC_STATIC : 0);
@@ -61,27 +70,158 @@ final class CapturedLocalType {
                     (!anonymous || i.innerName != null))))
             throw unsupported("class shape");
         sourceBase = type.interfaces.isEmpty() ? "java/lang/Object" : type.interfaces.get(0);
-        final List<MethodNode> constructors = new ArrayList<>();
         for (final MethodNode method : type.methods) if ("<init>".equals(method.name)) constructors.add(method);
-        if (constructors.size() != 1) throw unsupported("constructor count");
-        constructor = constructors.get(0);
-        if (constructor.access != 0 || (constructor.signature != null && !"()V".equals(constructor.signature)) ||
-            !constructor.tryCatchBlocks.isEmpty() || !empty(constructor.exceptions) ||
+        if (constructors.isEmpty() || anonymous && constructors.size() != 1) throw unsupported("constructor count");
+        int most = Integer.MAX_VALUE;
+        for (final MethodNode constructor : constructors) {
+            validateConstructor(constructor);
+            most = Math.min(most, Type.getArgumentTypes(constructor.desc).length - lead());
+        }
+        while (most > 0 && !sharedSuffix(most)) most--;
+        // Anonymous constructors take nothing from the source. A named class
+        // may, so find the longest suffix proven to carry captures only.
+        UnsupportedOperationException failure = null;
+        for (int count = most; count >= 0; count--) {
+            try {
+                bind(parent, count);
+                failure = null;
+                break;
+            }
+            catch (final UnsupportedOperationException e) {
+                if (failure == null) failure = e;
+                if (anonymous) break;
+            }
+        }
+        if (failure != null) throw failure;
+        for (final FieldNode field : type.fields) {
+            if (capture(field.name, field.desc) != null) {
+                if ((field.access & ~(ACC_PRIVATE | ACC_SYNTHETIC | ACC_FINAL)) != 0 ||
+                    (field.access & (ACC_SYNTHETIC | ACC_FINAL)) != (ACC_SYNTHETIC | ACC_FINAL) ||
+                    field.signature != null || field.value != null || !empty(field.visibleAnnotations) ||
+                    !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
+                    !empty(field.invisibleTypeAnnotations) || !empty(field.attrs))
+                    throw unsupported("capture field metadata");
+            }
+            else if ((field.access & ACC_SYNTHETIC) != 0) throw unsupported("unrecognized synthetic field");
+
+        }
+        if (type.fields.stream().filter(f -> capture(f.name, f.desc) != null).count() != captures.size())
+            throw unsupported("missing capture field");
+    }
+
+    private int lead() { return instance ? 1 : 0; }
+
+    private boolean sharedSuffix(final int count) {
+        final Type[] first = Type.getArgumentTypes(constructors.get(0).desc);
+        for (final MethodNode constructor : constructors) {
+            final Type[] parameters = Type.getArgumentTypes(constructor.desc);
+            for (int i = 1; i <= count; i++)
+                if (!parameters[parameters.length - i].equals(first[first.length - i])) return false;
+        }
+        return true;
+    }
+
+    private void validateConstructor(final MethodNode constructor) {
+        if (constructor.access != 0 || !constructor.tryCatchBlocks.isEmpty() || !empty(constructor.exceptions) ||
             !empty(constructor.visibleAnnotations) || !empty(constructor.invisibleAnnotations) ||
             !empty(constructor.visibleTypeAnnotations) || !empty(constructor.invisibleTypeAnnotations) ||
             constructor.visibleParameterAnnotations != null || constructor.invisibleParameterAnnotations != null ||
             !empty(constructor.attrs))
             throw unsupported("constructor metadata");
         final Type[] parameters = Type.getArgumentTypes(constructor.desc);
-        if (instance && (parameters.length == 0 || !parameters[0].equals(Type.getObjectType(parent.name))))
+        if (instance && (parameters.length == 0 ||
+            !parameters[0].equals(Type.getObjectType(enclosingName()))))
             throw unsupported("missing enclosing instance argument");
-        origins = allocationParameters(parent, enclosing, parameters);
-        final Map<Integer, Integer> constructorSlots = new HashMap<>();
+    }
+
+    private String enclosingName() { return type.outerClass; }
+
+    /** Prove that exactly the last <code>count</code> arguments are captures. */
+    private void bind(final ClassNode parent, final int count) {
+        trailing = count;
+        captures.clear();
+        prefixes.clear();
+        delegating.clear();
+        inherited.clear();
+        for (final MethodNode constructor : constructors) {
+            final Type[] parameters = Type.getArgumentTypes(constructor.desc);
+            // Recent javac records the source arguments as the signature.
+            if (constructor.signature != null) {
+                final StringBuilder source = new StringBuilder("(");
+                for (int i = lead(); i < parameters.length - count; i++) source.append(parameters[i].getDescriptor());
+                if (!constructor.signature.equals(source.append(")V").toString()))
+                    throw unsupported("constructor metadata");
+            }
+        }
+        origins = allocationParameters(parent, enclosing);
+        boolean initializes = false;
+        for (final MethodNode constructor : constructors) {
+            if (bindDelegation(constructor)) continue;
+            bindInitializer(constructor);
+            initializes = true;
+        }
+        if (!initializes) throw unsupported("constructor delegation");
+    }
+
+    /** The hidden position of an argument: OUTER, a capture ordinal, or null. */
+    private Integer hidden(final Type[] parameters, final int argument) {
+        if (instance && argument == 0) return OUTER;
+        final int ordinal = argument - (parameters.length - trailing);
+        return ordinal >= 0 ? ordinal : null;
+    }
+
+    private static Map<Integer, Integer> slots(final Type[] parameters) {
+        final Map<Integer, Integer> result = new LinkedHashMap<>();
         int slot = 1;
         for (int i = 0; i < parameters.length; i++) {
-            constructorSlots.put(slot, i);
+            result.put(slot, i);
             slot += parameters[i].getSize();
         }
+        return result;
+    }
+
+    /** this(...) must forward the hidden arguments unchanged. */
+    private boolean bindDelegation(final MethodNode constructor) {
+        MethodInsnNode target = null;
+        for (final AbstractInsnNode instruction : constructor.instructions) {
+            if (!(instruction instanceof MethodInsnNode)) continue;
+            final MethodInsnNode call = (MethodInsnNode) instruction;
+            if (call.getOpcode() == INVOKESPECIAL && type.name.equals(call.owner) && "<init>".equals(call.name)) {
+                if (target != null) return false;
+                target = call;
+            }
+        }
+        if (target == null) return false;
+        final MethodInsnNode call = target;
+        if (constructors.stream().noneMatch(c -> c.desc.equals(call.desc))) throw unsupported("constructor delegation");
+        final Frame<SourceValue> frame;
+        try { frame = new Analyzer<>(new SourceInterpreter()).analyze(type.name, constructor)
+            [constructor.instructions.indexOf(call)]; }
+        catch (final AnalyzerException e) { throw unsupported("delegation dataflow"); }
+        final Type[] parameters = Type.getArgumentTypes(constructor.desc);
+        final Type[] forwarded = Type.getArgumentTypes(call.desc);
+        if (frame == null || frame.getStackSize() != forwarded.length + 1) throw unsupported("delegation stack");
+        final Map<Integer, Integer> own = slots(parameters);
+        for (int i = 0; i < forwarded.length; i++) {
+            final Integer position = hidden(forwarded, i);
+            if (position == null) continue;
+            final SourceValue value = frame.getStack(1 + i);
+            final AbstractInsnNode source = value.insns.size() == 1 ? value.insns.iterator().next() : null;
+            if (!(source instanceof VarInsnNode) || source.getOpcode() != forwarded[i].getOpcode(ILOAD))
+                throw unsupported("delegated capture");
+            final int local = ((VarInsnNode) source).var;
+            final Integer argument = own.get(local);
+            if (argument == null || !position.equals(hidden(parameters, argument)) ||
+                modified(constructor, local, forwarded[i].getSize()))
+                throw unsupported("delegated capture");
+        }
+        delegating.add(constructor.desc);
+        return true;
+    }
+
+    private void bindInitializer(final MethodNode constructor) {
+        final Type[] parameters = Type.getArgumentTypes(constructor.desc);
+        final Map<Integer, Integer> constructorSlots = slots(parameters);
         final BlockBuilder graph = new BlockBuilder(constructor);
         if (graph.starts.isEmpty()) throw unsupported("empty constructor");
         final List<AbstractInsnNode> code = graph.code;
@@ -119,19 +259,25 @@ final class CapturedLocalType {
                     (f.access & ACC_SYNTHETIC) != 0)) break;
             if (!(second instanceof VarInsnNode)) throw unsupported("capture store");
             final Integer argument = constructorSlots.get(((VarInsnNode) second).var);
-            if (argument == null || check != 0 && argument != 0 || !used.add(argument) || second.getOpcode() != parameters[argument].getOpcode(ILOAD) ||
-                !parameters[argument].getDescriptor().equals(store.desc) ||
-                captures.putIfAbsent(store.name + store.desc, origins.get(argument)) != null)
+            final Integer position = argument == null ? null : hidden(parameters, argument);
+            if (position == null || check != 0 && argument != 0 || !used.add(argument) ||
+                second.getOpcode() != parameters[argument].getOpcode(ILOAD) ||
+                !parameters[argument].getDescriptor().equals(store.desc))
                 throw unsupported("capture store");
+            final Integer origin = origins.get(position);
+            final Integer previous = captures.putIfAbsent(store.name + store.desc, origin);
+            if (previous != null && !previous.equals(origin)) throw unsupported("capture store");
             checked |= check != 0;
             i += 3 + check;
         }
         // Recent javac may omit the unused enclosing field. ECJ also omits
         // capture fields for values consumed only during initialization.
         if (!superCall || i >= end) throw unsupported("constructor capture store");
-        prefix = i;
+        prefixes.put(constructor.desc, i);
+        final int first = i;
         for (final Map.Entry<Integer, Integer> argument : constructorSlots.entrySet()) {
             final int local = argument.getKey(), ordinal = argument.getValue();
+            if (hidden(parameters, ordinal) == null) continue;
             if (modified(constructor, local, parameters[ordinal].getSize()))
                 throw unsupported("mutable hidden constructor argument");
             if (used.contains(ordinal) || instance && ordinal == 0) continue;
@@ -139,27 +285,12 @@ final class CapturedLocalType {
             // is an invariant enclosing parameter and it is read in the
             // remaining initializer. Never discard arbitrary arguments.
             final int opcode = parameters[ordinal].getOpcode(ILOAD);
-            if (code.subList(prefix, code.size()).stream().noneMatch(insn -> load(insn, opcode, local)))
+            if (code.subList(first, code.size()).stream().noneMatch(insn -> load(insn, opcode, local)))
                 throw unsupported("constructor capture store");
         }
-        for (final FieldNode field : type.fields) {
-            if (capture(field.name, field.desc) != null) {
-                if ((field.access & ~(ACC_PRIVATE | ACC_SYNTHETIC | ACC_FINAL)) != 0 ||
-                    (field.access & (ACC_SYNTHETIC | ACC_FINAL)) != (ACC_SYNTHETIC | ACC_FINAL) ||
-                    field.signature != null || field.value != null || !empty(field.visibleAnnotations) ||
-                    !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
-                    !empty(field.invisibleTypeAnnotations) || !empty(field.attrs))
-                    throw unsupported("capture field metadata");
-            }
-            else if ((field.access & ACC_SYNTHETIC) != 0) throw unsupported("unrecognized synthetic field");
-
-        }
-        if (type.fields.stream().filter(f -> capture(f.name, f.desc) != null).count() != captures.size())
-            throw unsupported("missing capture field");
     }
 
-    private Map<Integer, Integer> allocationParameters(final ClassNode parent, final MethodNode method,
-                                                        final Type[] parameters) {
+    private Map<Integer, Integer> allocationParameters(final ClassNode parent, final MethodNode method) {
         final Type[] enclosingTypes = Type.getArgumentTypes(method.desc);
         final Map<Integer, Integer> enclosingSlots = new HashMap<>();
         final boolean instance = (method.access & ACC_STATIC) == 0;
@@ -177,20 +308,23 @@ final class CapturedLocalType {
             if (!(instruction instanceof MethodInsnNode)) continue;
             final MethodInsnNode call = (MethodInsnNode) instruction;
             if (!type.name.equals(call.owner) || !"<init>".equals(call.name)) continue;
-            if (call.getOpcode() != INVOKESPECIAL || call.itf || !constructor.desc.equals(call.desc))
+            if (call.getOpcode() != INVOKESPECIAL || call.itf || !constructor(call.desc))
                 throw unsupported("allocation descriptor");
+            final Type[] parameters = Type.getArgumentTypes(call.desc);
             allocations++;
             final Frame<SourceValue> frame = frames[method.instructions.indexOf(call)];
             if (frame == null || frame.getStackSize() <= parameters.length) throw unsupported("allocation stack");
             for (int i = 0; i < parameters.length; i++) {
+                final Integer position = hidden(parameters, i);
+                if (position == null) continue;
                 final SourceValue value = frame.getStack(frame.getStackSize() - parameters.length + i);
                 if (value.insns.size() != 1) throw unsupported("ambiguous capture argument");
                 final AbstractInsnNode source = value.insns.iterator().next();
                 if (source.getOpcode() == GETFIELD && !(instance && i == 0)) {
-                    final Integer previous = mapping.get(i);
+                    final Integer previous = mapping.get(position);
                     final int origin = inheritedCapture(parent, method, frames, (FieldInsnNode) source, parameters[i]);
                     if (previous != null && previous != origin) throw unsupported("inconsistent capture sites");
-                    mapping.put(i, origin);
+                    mapping.put(position, origin);
                     continue;
                 }
                 if (!(source instanceof VarInsnNode) || source.getOpcode() != parameters[i].getOpcode(ILOAD))
@@ -202,13 +336,18 @@ final class CapturedLocalType {
                         throw unsupported("invalid enclosing receiver");
                     argument = OUTER;
                 }
+                else if (anonymous && !enclosingSlots.containsKey(index) && index >= (instance ? 1 : 0)) {
+                    // The sole allocation passes the local's current value, so
+                    // a final copy made there is exactly what the class sees.
+                    argument = LOCAL + position;
+                }
                 else {
                     argument = enclosingSlots.get(index);
                     if (argument == null || !parameters[i].equals(enclosingTypes[argument]) ||
                         modified(method, index, parameters[i].getSize()))
                         throw unsupported("mutable or incompatible capture");
                 }
-                final Integer previous = mapping.putIfAbsent(i, argument);
+                final Integer previous = mapping.putIfAbsent(position, argument);
                 if (previous != null && !previous.equals(argument)) throw unsupported("inconsistent capture sites");
             }
         }
@@ -248,6 +387,19 @@ final class CapturedLocalType {
         return false;
     }
 
+    boolean constructor(final String descriptor) {
+        return constructors.stream().anyMatch(c -> c.desc.equals(descriptor));
+    }
+
+    /** Whether a constructor chains to another one with this(...). */
+    boolean delegating(final String descriptor) { return delegating.contains(descriptor); }
+    int prefix(final String descriptor) { return prefixes.get(descriptor); }
+    int leadingArguments() { return lead(); }
+    int trailingArguments() { return trailing; }
+    boolean hiddenArgument(final String descriptor, final int index) {
+        return hidden(Type.getArgumentTypes(descriptor), index) != null;
+    }
+
     boolean owns(final String owner, final MethodNode method) {
         return owner.equals(type.outerClass) && method.name.equals(enclosing.name) && method.desc.equals(enclosing.desc);
     }
@@ -255,12 +407,29 @@ final class CapturedLocalType {
     Integer capture(final String name, final String descriptor) { return captures.get(name + descriptor); }
     boolean capturesParameter(final int index) { return origins.containsValue(index); }
     boolean hasCaptures() { return origins.values().stream().anyMatch(i -> i >= 0); }
-    String constructorArgument(final int index) { return sourceReference(origins.get(index)); }
+    String constructorArgument(final String descriptor, final int index) {
+        return sourceReference(origins.get(hidden(Type.getArgumentTypes(descriptor), index)));
+    }
     boolean unnameableOrigin(final int origin) {
         return origin == OUTER && outerSimpleName == null && parentCapture != null;
     }
-    boolean unnameable(final int index) { return unnameableOrigin(origins.get(index)); }
+    boolean unnameable(final String descriptor, final int index) {
+        return unnameableOrigin(origins.get(hidden(Type.getArgumentTypes(descriptor), index)));
+    }
+    /** The name of the copy to declare before allocation, if this argument needs one. */
+    String localCopy(final String descriptor, final int index) {
+        final Integer position = hidden(Type.getArgumentTypes(descriptor), index);
+        final Integer origin = position == null ? null : origins.get(position);
+        return origin == null || !copiesLocal(origin) ? null : sourceReference(origin);
+    }
+    private static boolean copiesLocal(final int origin) { return origin < LOCAL + 256; }
     String sourceReference(final int index) {
+        if (copiesLocal(index)) {
+            final String name = "procyonCapturedLocal" + type.name.substring(type.name.lastIndexOf('$') + 1) +
+                "_" + (index - LOCAL);
+            if (type.fields.stream().anyMatch(f -> f.name.equals(name))) throw unsupported("capture name");
+            return name;
+        }
         if (index <= INHERITED)
             return parentCapture.sourceReference(parentCapture.captures.get(inherited.get(INHERITED - index)));
         if (index != OUTER) return parameterName(index);

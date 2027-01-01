@@ -61,13 +61,16 @@ final class ILReader {
         for (final Type type : Type.getArgumentTypes(method.desc)) {
             // The receiver of an anonymous enclosing class has no source name.
             // Leave it unbound, so that any use of it fails.
-            if (captureConstructor != null && captureConstructor.unnameable(argument)) {
+            final boolean capturedArgument = captureConstructor != null &&
+                captureConstructor.hiddenArgument(method.desc, argument);
+            if (capturedArgument && captureConstructor.unnameable(method.desc, argument)) {
                 argument++;
                 slot += type.getSize();
                 continue;
             }
-            if (captureConstructor != null) {
-                final ILFunction.Expression value = new ILFunction.Value(type, captureConstructor.constructorArgument(argument++));
+            if (capturedArgument) {
+                final ILFunction.Expression value = new ILFunction.Value(type,
+                    captureConstructor.constructorArgument(method.desc, argument++));
                 locals.put(localKey(slot, StackType.of(type)), value);
                 directParameters.put(localKey(slot, StackType.of(type)), value);
                 slot += type.getSize();
@@ -94,6 +97,13 @@ final class ILReader {
             }
             slot += type.getSize();
         }
+    }
+
+    private String genericReturn;
+
+    ILReader returning(final String sourceType) {
+        genericReturn = sourceType;
+        return this;
     }
 
     ILFunction read() {
@@ -136,7 +146,8 @@ final class ILReader {
         }
         if (!leaders.isEmpty() || !folded.isEmpty()) graph = new BlockBuilder(method, leaders, folded);
         final int firstInstruction = function.constructor ?
-            (captureConstructor != null ? captureConstructor.prefix :
+            (captureConstructor != null ? (captureConstructor.delegating(method.desc) ? importConstructorPrefix(graph) :
+                captureConstructor.prefix(method.desc)) :
                 enclosing == null || enclosing.delegating(method.desc) ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
@@ -269,7 +280,14 @@ final class ILReader {
                 final ILFunction.Expression value = pop();
                 if (loadOpcode(result) + (IRETURN - ILOAD) != op)
                     throw unsupported("return opcode");
-                block.statements.add(new ILFunction.Return(convert(value, result)));
+                ILFunction.Expression returned = convert(value, result);
+                if (genericReturn != null && !"null".equals(value.render())) {
+                    // The declared type is narrower than the erasure used here.
+                    returned = new ILFunction.Value(result,
+                        "((" + genericReturn + ") (java.lang.Object) " + returned.render() + ")");
+                }
+                else if (genericReturn != null) returned = value;
+                block.statements.add(new ILFunction.Return(returned));
                 break;
             case RETURN:
                 if (!Type.VOID_TYPE.equals(Type.getReturnType(method.desc))) throw unsupported("void return");
@@ -354,7 +372,8 @@ final class ILReader {
             graph.code.get(0).getOpcode() != ALOAD || ((VarInsnNode) graph.code.get(0)).var != 0)
             throw unsupported("constructor delegation");
         final boolean memberDelegation = enclosing != null && enclosing.delegating(method.desc);
-        final int hidden = memberDelegation ? 1 : 0;
+        final boolean captureDelegation = captureConstructor != null;
+        final int hidden = memberDelegation ? 1 : captureDelegation ? captureConstructor.leadingArguments() : 0;
         final Map<String, ILFunction.Expression> saved = new HashMap<>(locals);
         locals.putAll(directParameters);
         final int localCount = function.locals.size();
@@ -379,6 +398,10 @@ final class ILReader {
                 final java.util.List<ILFunction.Expression> args = new java.util.ArrayList<>();
                 for (int j = parameters.length - 1; j >= hidden; j--) args.add(0, convert(pop(), parameters[j]));
                 final boolean self = owner.equals(call.owner);
+                // Forwarded captures were verified and are not written in source.
+                if (captureDelegation) {
+                    for (int j = captureConstructor.trailingArguments(); j > 0; j--) args.remove(args.size() - 1);
+                }
                 if (self && method.desc.equals(call.desc)) throw unsupported("recursive constructor delegation");
                 if (self) function.delegatedConstructorDescriptor = call.desc;
                 if (self || parameters.length != 0) {
@@ -893,7 +916,12 @@ final class ILReader {
         if (!"<init>".equals(instruction.name)) {
             throw unsupported("nonvirtual dispatch");
         }
-        final Type[] parameters = Type.getArgumentTypes(instruction.desc);
+        Type[] parameters = Type.getArgumentTypes(instruction.desc);
+        final String accessed = names.constructorAccessor(instruction.owner, instruction.desc);
+        if (accessed != null) {
+            if (!"null".equals(pop().render())) throw unsupported("constructor accessor tag");
+            parameters = Type.getArgumentTypes(accessed);
+        }
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
         for (int i = parameters.length - 1; i >= 0; i--) {
             arguments[i] = convert(pop(), parameters[i]);
@@ -908,13 +936,25 @@ final class ILReader {
         final ILFunction.Expression result;
         final CapturedLocalType capture = names.capture(instruction.owner);
         if (capture != null) {
-            if (!capture.owns(owner, method) || !capture.constructor.desc.equals(instruction.desc))
+            if (!capture.owns(owner, method) || !capture.constructor(instruction.desc))
                 throw unsupported("capture allocation outside enclosing method");
             // Captured arguments were verified as pure, unmodified parameter
             // loads at every allocation in the lexical enclosing method.
-            if (capture.anonymous) result = new ILFunction.Value(instance.type(),
-                "new " + names.anonymousBase(capture) + "() " + names.anonymousBody(instruction.owner));
-            else result = new ILFunction.NewObject(names.javaType(instance.type()), instance.type(), java.util.Collections.emptyList());
+            if (capture.anonymous) {
+                for (int i = 0; i < arguments.length; i++) {
+                    final String copy = capture.localCopy(instruction.desc, i);
+                    if (copy == null) continue;
+                    // Pending expressions cannot assign a local, so copying it
+                    // ahead of their evaluation reads the same value.
+                    block.statements.add(new ILFunction.Declaration("final " + names.javaType(parameters[i]),
+                        new ILFunction.Value(parameters[i], copy), convert(arguments[i], parameters[i])));
+                }
+                result = new ILFunction.Value(instance.type(),
+                    "new " + names.anonymousBase(capture) + "() " + names.anonymousBody(instruction.owner));
+            }
+            else result = new ILFunction.NewObject(names.javaType(instance.type()), instance.type(),
+                java.util.Arrays.asList(arguments).subList(capture.leadingArguments(),
+                    arguments.length - capture.trailingArguments()));
         }
         else if (member != null) {
             if (!member.constructor(instruction.desc) || arguments.length == 0)

@@ -16,3 +16,5 @@ RecordPatterns
 ExistingResources
 TryWithResources
 LocalTypes
+TypeAnnotations
+InnerClasses

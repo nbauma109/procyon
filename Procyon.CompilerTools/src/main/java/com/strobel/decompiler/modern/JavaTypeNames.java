@@ -10,6 +10,7 @@
 package com.strobel.decompiler.modern;
 
 import org.objectweb.asm.Type;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -235,7 +236,18 @@ final class JavaTypeNames {
             new ScopedSwitch(table.enumOwner(), simpleName));
     }
 
+    private final Map<HandleKey, String> hoistedAccessors = new HashMap<>();
+
+    void hoistAccessor(final String owner, final String name, final String descriptor, final String host) {
+        hoistedAccessors.put(new HandleKey(owner, name, descriptor), host);
+    }
+    boolean hoistedAccessor(final String owner, final String name, final String descriptor) {
+        return hoistedAccessors.containsKey(new HandleKey(owner, name, descriptor));
+    }
+
     String staticMethodOwner(final MethodInsnNode method) {
+        final String host = hoistedAccessors.get(new HandleKey(method.owner, method.name, method.desc));
+        if (host != null) return javaType(Type.getObjectType(host));
         final ScopedSwitch table = localSwitchMethods.get(new HandleKey(method.owner, method.name, method.desc));
         if (table == null) return javaType(Type.getObjectType(method.owner));
         javaType(Type.getObjectType(table.enumOwner)); // verify lexical scope
@@ -487,6 +499,42 @@ final class JavaTypeNames {
 
     void addEnclosingInstance(final ClassNode type, final InnerClassNode member) {
         enclosingInstances.put(type.name, new EnclosingInstance(type, member, this));
+    }
+
+    /** For the synthetic constructor by which other classes reach a private one
+     * before nestmates, the descriptor of that private constructor. Its last,
+     * extra argument only distinguishes the two and is always null. */
+    String constructorAccessor(final String owner, final String descriptor) {
+        final ClassNode declaration = classes.get(owner);
+        if (declaration == null || enclosingInstances.containsKey(owner) || captures.containsKey(owner)) return null;
+        final Type[] parameters = Type.getArgumentTypes(descriptor);
+        if (parameters.length == 0 || parameters[parameters.length - 1].getSort() != Type.OBJECT) return null;
+        final String target = Type.getMethodDescriptor(Type.VOID_TYPE,
+            java.util.Arrays.copyOf(parameters, parameters.length - 1));
+        MethodNode bridge = null;
+        boolean privateTarget = false;
+        for (final MethodNode method : declaration.methods) {
+            if (!"<init>".equals(method.name)) continue;
+            if (method.desc.equals(descriptor) && method.access == Opcodes.ACC_SYNTHETIC) bridge = method;
+            if (method.desc.equals(target) && (method.access & Opcodes.ACC_PRIVATE) != 0) privateTarget = true;
+        }
+        if (bridge == null || !privateTarget || !bridge.tryCatchBlocks.isEmpty()) return null;
+        final java.util.List<AbstractInsnNode> code = new BlockBuilder(bridge).code;
+        if (code.size() != parameters.length + 2) return null;
+        int slot = 0;
+        for (int i = 0; i < parameters.length; i++) {
+            final AbstractInsnNode load = code.get(i);
+            final int opcode = i == 0 ? Opcodes.ALOAD : parameters[i - 1].getOpcode(Opcodes.ILOAD);
+            if (!(load instanceof VarInsnNode) || load.getOpcode() != opcode || ((VarInsnNode) load).var != slot)
+                return null;
+            slot += i == 0 ? 1 : parameters[i - 1].getSize();
+        }
+        final AbstractInsnNode call = code.get(parameters.length);
+        if (!(call instanceof MethodInsnNode) || call.getOpcode() != Opcodes.INVOKESPECIAL ||
+            !owner.equals(((MethodInsnNode) call).owner) || !"<init>".equals(((MethodInsnNode) call).name) ||
+            !target.equals(((MethodInsnNode) call).desc) ||
+            code.get(parameters.length + 1).getOpcode() != Opcodes.RETURN) return null;
+        return target;
     }
 
     EnclosingInstance enclosingInstance(final String name) { return enclosingInstances.get(name); }

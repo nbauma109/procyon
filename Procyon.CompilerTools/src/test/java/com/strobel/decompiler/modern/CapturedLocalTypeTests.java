@@ -319,6 +319,49 @@ public class CapturedLocalTypeTests {
         }
     }
 
+    @Test
+    public void preservesDelegatingLocalConstructorsAndCapturedLocalVariable() throws Exception {
+        assertRoundTrip("public class Fixture { private int secret = 5; private static int shared = 1; " +
+            "class Member { private int own = 2; class Deeper { int reach() { secret++; shared += 2; " +
+            "return secret + shared + own++; } } } " +
+            "String locals(final int offset) { class Counter { int count = offset; Counter() { } " +
+            "Counter(int start) { this(); count += start; } int next() { return count++ + secret; } } " +
+            "return new Counter(3).next() + \",\" + new Counter().next(); } " +
+            "public static String run() { final Fixture outer = new Fixture(); " +
+            "Member member = outer.new Member(); int reached = member.new Deeper().reach(); " +
+            "int hidden = new Object() { int value = outer.secret + 1; }.value; " +
+            "return reached - 1 + \",\" + outer.locals(hidden - 5) + hidden; } }", null);
+    }
+
+    @Test
+    public void preservesGenericAndTypeAnnotatedDeclarations() throws Exception {
+        final String source = assertRoundTrip("import java.lang.annotation.*; import java.util.*; " +
+            "public class Fixture { @Retention(RetentionPolicy.RUNTIME) @Target(ElementType.TYPE_USE) " +
+            "@interface Mark { String value() default \"d\"; } " +
+            "static class Box<T extends @Mark(\"bound\") Number> { " +
+            "Map<String, ? extends @Mark(\"wildcard\") Object> map; @Mark String @Mark(\"second\") [] names; " +
+            "T first(List<? super T> into) { return null; } } " +
+            "public static String run() throws Exception { Class<?> box = Box.class; " +
+            "return box.getTypeParameters()[0].getAnnotatedBounds()[0].getAnnotations().length + \":\" + " +
+            "box.getDeclaredField(\"map\").getAnnotatedType().getType() + " +
+            "box.getDeclaredField(\"names\").getAnnotatedType().getAnnotations().length + " +
+            "box.getDeclaredMethod(\"first\", List.class).getGenericReturnType(); } }", null);
+        assertTrue(source, source.contains("? extends java.lang.@Fixture.Mark(value = \"wildcard\") Object"));
+    }
+
+    /** Both the original and the rebuilt class must produce the same result. */
+    private String assertRoundTrip(final String fixture, final String expected) throws Exception {
+        final File original = compile(fixture);
+        final String source = decompile(original);
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Object result = a.loadClass("Fixture").getMethod("run").invoke(null);
+            if (expected != null) assertEquals(expected, result);
+            assertEquals(source, result, b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+        return source;
+    }
+
     private File compile(final String source) throws Exception {
         final File dir = folder.newFolder();
         final File java = new File(dir, "Fixture.java");

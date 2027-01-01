@@ -10,6 +10,7 @@
 package com.strobel.decompiler.modern;
 
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -55,6 +56,7 @@ final class JavaSourceEmitter {
         prepareScopedSwitchTables();
         typeNames.prepareLambdaHelpers();
         validateSealedHierarchy();
+        prepareHoistedAccessors(root);
         if (!empty(root.nestMembers) && !types.keySet().containsAll(root.nestMembers))
             throw unsupported("unreconstructed nest members", root.name);
         final StringBuilder out = new StringBuilder();
@@ -63,9 +65,29 @@ final class JavaSourceEmitter {
         if (names.length > 1)
             out.append("package ").append(root.name.substring(0, root.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
         emitType(root, out, "");
+        out.insert(out.lastIndexOf("}"), hoisted);
         if (!usedEnumSentinels.containsAll(enumSentinels))
             throw unsupported("unverified synthetic constructor sentinel", root.name);
         return out.toString();
+    }
+
+    private final StringBuilder hoisted = new StringBuilder();
+
+    /** Before Java 16 an inner class cannot declare the static bridge to its
+     * private members, but the top level class has the same access to them. */
+    private void prepareHoistedAccessors(final ClassNode root) {
+        final Set<String> declared = new HashSet<>();
+        for (final MethodNode method : root.methods)
+            declared.add(method.name + method.desc.substring(0, method.desc.indexOf(')') + 1));
+        for (final ClassNode type : types.values()) {
+            if (type == root || type.version >= V16 || typeNames.enclosingInstance(type.name) == null) continue;
+            for (final MethodNode method : type.methods) {
+                if (!syntheticAccessor(type, method)) continue;
+                if (!declared.add(method.name + method.desc.substring(0, method.desc.indexOf(')') + 1)))
+                    throw unsupported("ambiguous inner class accessor", method.name);
+                typeNames.hoistAccessor(type.name, method.name, method.desc, root.name);
+            }
+        }
     }
 
     private void collect(final ClassNode type, final ModernDecompiler.ClassBytes resolver) throws IOException {
@@ -353,14 +375,18 @@ final class JavaSourceEmitter {
         final boolean isRecord = (type.access & ACC_RECORD) != 0;
         final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
         final int access = member == null ? type.access : member.access;
-        if (type.superName == null || (!isRecord && !isEnum && !anonymous && type.signature != null) || (!isLocal && !anonymous && type.outerClass != null) ||
+        final boolean isAnnotation = (type.access & ACC_ANNOTATION) != 0;
+        // Records, enums and anonymous classes keep their own, stricter shapes.
+        final boolean declaredTypes = !isRecord && !isEnum && !anonymous;
+        if (type.superName == null || (!isLocal && !anonymous && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
             (!isRecord && !empty(type.recordComponents)) ||
-            !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
-            !empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
-            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
+            (!isAnnotation && (!empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations))) ||
+            (!declaredTypes && (!empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations))) ||
+            !empty(type.attrs) ||
+            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM | ACC_ANNOTATION)) != 0 ||
             (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
-                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
+                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM | ACC_ANNOTATION)) != 0 ||
             (member != null && ((!isLocal && !anonymous && member.outerName == null) ||
                 (!anonymous && member.innerName == null) || ((access & ACC_STATIC) == 0 && enclosing == null && capture == null))) ||
             (isInterface && !"java/lang/Object".equals(type.superName)))
@@ -372,16 +398,23 @@ final class JavaSourceEmitter {
             usedEnumSentinels.addAll(enumType.constructorSentinels);
         }
         final RecordLowering record = isRecord ? new RecordLowering(type, access, typeNames) : null;
+        final DeclaredTypes.ClassDeclaration declaration = declaredTypes ? DeclaredTypes.declaration(type, typeNames) : null;
+        final java.util.Map<String, Type> classVariables = declaration != null ? declaration.variables :
+            isRecord ? record.signature.variables : java.util.Collections.emptyMap();
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
         if (!anonymous) identifier(simpleName);
         final StringBuilder out = new StringBuilder();
         if (!anonymous) {
+            for (final AnnotationNode annotation : declarationAnnotations(type))
+                out.append(DeclaredTypes.annotation(annotation, typeNames)).append('\n');
             modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) | (isInterface ? ACC_ABSTRACT : 0) |
                 (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
             if (!isEnum && !empty(type.permittedSubclasses)) out.append("sealed ");
             else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
                 out.append("non-sealed ");
-            out.append(isRecord ? "record " : isEnum ? "enum " : isInterface ? "interface " : "class ").append(simpleName);
+            out.append(isRecord ? "record " : isEnum ? "enum " : isAnnotation ? "@interface " :
+                isInterface ? "interface " : "class ").append(simpleName);
+            if (declaration != null) out.append(declaration.formals);
             if (isRecord) {
                 out.append(record.signature.formals).append('(');
                 for (int i = 0; i < record.components.size(); i++) {
@@ -395,12 +428,13 @@ final class JavaSourceEmitter {
                 out.append(')');
             }
             if (!isRecord && !isEnum && !isInterface && !"java/lang/Object".equals(type.superName))
-                out.append(" extends ").append(typeNames.javaType(Type.getObjectType(type.superName)));
-            if (!type.interfaces.isEmpty()) {
+                out.append(" extends ").append(declaration.superclass);
+            if (!type.interfaces.isEmpty() && !isAnnotation) {
                 out.append(isInterface ? " extends " : " implements ");
                 for (int i = 0; i < type.interfaces.size(); i++) {
                     if (i != 0) out.append(", ");
-                    out.append(isRecord ? record.signature.interfaces.get(i) : typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
+                    out.append(isRecord ? record.signature.interfaces.get(i) : declaration != null ? declaration.interfaces.get(i) :
+                        typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
                 }
             }
             if (!isEnum && !empty(type.permittedSubclasses)) {
@@ -444,9 +478,9 @@ final class JavaSourceEmitter {
                 ((field.access & ACC_FINAL) == 0 || field.value == null))
                 throw unsupported("pre-Java 16 static inner member field", field.name);
             if ((isRecord && record.implicit(field)) || (isEnum && enumType.implicit(field))) continue;
-            if (field.signature != null || !empty(field.visibleAnnotations) ||
-                !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
-                !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
+            if (!declaredTypes && (field.signature != null || !empty(field.visibleTypeAnnotations) ||
+                    !empty(field.invisibleTypeAnnotations)) ||
+                !empty(field.visibleAnnotations) || !empty(field.invisibleAnnotations) || !empty(field.attrs) ||
                 (field.access & ~(ACC_PUBLIC | ACC_PRIVATE | ACC_PROTECTED | ACC_STATIC | ACC_FINAL | ACC_VOLATILE | ACC_TRANSIENT)) != 0 ||
                 ((field.access & (ACC_FINAL | ACC_STATIC)) == ACC_FINAL &&
                     isEnum && !enumType.assignedInstanceField(field)) ||
@@ -461,7 +495,9 @@ final class JavaSourceEmitter {
             if ((field.access & ACC_VOLATILE) != 0) out.append("volatile ");
             if ((field.access & ACC_TRANSIENT) != 0) out.append("transient ");
             final Type fieldType = Type.getType(field.desc);
-            out.append(typeNames.javaType(fieldType)).append(' ').append(field.name);
+            out.append(declaredTypes ? DeclaredTypes.field(field, typeNames,
+                (field.access & ACC_STATIC) != 0 ? java.util.Collections.emptyMap() : classVariables) :
+                typeNames.javaType(fieldType)).append(' ').append(field.name);
             if (field.value != null) {
                 if ((field.access & (ACC_STATIC | ACC_FINAL)) != (ACC_STATIC | ACC_FINAL))
                     throw unsupported("constant field flags", field.name);
@@ -484,19 +520,24 @@ final class JavaSourceEmitter {
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
-            final boolean capturedConstructor = capture != null && method == capture.constructor;
+            final boolean capturedConstructor = capture != null && "<init>".equals(method.name);
             // javac regenerates these from the parameterized supertype.
             if (anonymous && typeNames.regeneratedBridge(type, method)) continue;
             if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
-            if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0)
+            // javac regenerates private constructor bridges for the calls.
+            if (typeNames.constructorAccessor(type.name, method.desc) != null) continue;
+            final boolean hoistedAccessor = typeNames.hoistedAccessor(type.name, method.name, method.desc);
+            if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0 &&
+                !hoistedAccessor)
                 throw unsupported("pre-Java 16 static inner member method", method.name);
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
-            final boolean fieldAccessor = syntheticFieldAccessor(type, method);
-            final int hiddenParameters = capturedConstructor ? Type.getArgumentTypes(method.desc).length :
+            final boolean fieldAccessor = syntheticAccessor(type, method);
+            final int hiddenParameters = capturedConstructor ? capture.leadingArguments() :
                 enclosing != null && "<init>".equals(method.name) ? 1 : 0;
-            if (!empty(method.visibleAnnotations) ||
-                !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
-                !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
+            final int trailingCaptures = capturedConstructor ? capture.trailingArguments() : 0;
+            if (!empty(method.visibleAnnotations) || !empty(method.invisibleAnnotations) ||
+                (!declaredTypes && (!empty(method.visibleTypeAnnotations) || !empty(method.invisibleTypeAnnotations))) ||
+                method.visibleParameterAnnotations != null ||
                 method.invisibleParameterAnnotations != null || !empty(method.attrs) ||
                 (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                                    ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT | ACC_VARARGS | (lambdaHelper || fieldAccessor ? ACC_SYNTHETIC : 0))) != 0)
@@ -509,8 +550,15 @@ final class JavaSourceEmitter {
             for (final Type parameter : Type.getArgumentTypes(method.desc)) typeNames.validateLocalScope(parameter);
             if (!empty(method.exceptions)) for (final String exception : method.exceptions)
                 typeNames.validateLocalScope(Type.getObjectType(exception));
-            final MethodSignature signature = method.signature == null || capturedConstructor ? null :
-                MethodSignature.parse(method, typeNames, isRecord ? record.signature.variables : java.util.Collections.emptyMap());
+            final MethodSignature signature = declaredTypes || method.signature == null || capturedConstructor ? null :
+                MethodSignature.parse(method, typeNames, classVariables);
+            // Hidden parameters would shift the positions of a declaration.
+            final DeclaredTypes.MethodDeclaration declared = declaredTypes && !capturedConstructor &&
+                hiddenParameters == 0 && !"<clinit>".equals(method.name) ? DeclaredTypes.method(method, typeNames,
+                (method.access & ACC_STATIC) != 0 ? java.util.Collections.emptyMap() : classVariables) : null;
+            if (declared == null && declaredTypes && !capturedConstructor && (method.signature != null ||
+                    !empty(method.visibleTypeAnnotations) || !empty(method.invisibleTypeAnnotations)))
+                throw unsupported("generic or annotated hidden parameter", method.name);
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
             final java.util.List<String> parameterNames = isRecord && method == record.canonical ?
                 record.components.stream().map(c -> c.name).collect(java.util.stream.Collectors.toList()) :
@@ -528,7 +576,8 @@ final class JavaSourceEmitter {
                 typeNames.anonymousBody(anonymousType.name, body.toString().trim());
             }
             final ILFunction function = abstractMethod ? null :
-                new ILReader(type.name, type.superName, method, typeNames, parameterNames).read();
+                new ILReader(type.name, type.superName, method, typeNames, parameterNames)
+                    .returning(declared != null && declared.genericReturn ? declared.returnType : null).read();
             if (isRecord && function != null && function.constructor && method != record.canonical &&
                 (function.constructorInvocation == null || !function.constructorInvocation.startsWith("this(")))
                 throw unsupported("noncanonical record constructor", type.name);
@@ -556,7 +605,7 @@ final class JavaSourceEmitter {
                 }
                 // The compiler supplies exactly this constructor if it is the sole
                 // constructor, has the class visibility and no declared throws.
-                if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == hiddenParameters &&
+                if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == hiddenParameters + trailingCaptures &&
                     empty(method.exceptions) && method.access == (access & (ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE)) &&
                     type.methods.stream().filter(m -> "<init>".equals(m.name)).count() == 1 &&
                     function.locals.isEmpty() && function.body.size() == 1 &&
@@ -575,7 +624,10 @@ final class JavaSourceEmitter {
                 out.append("    }\n");
                 continue;
             }
+            final int methodStart = out.length();
             out.append("    ");
+            if (function != null && codeTypeAnnotations(method))
+                out.append("// Type annotations inside this method body are not reconstructed.\n    ");
             modifiers(out, method.access & ~(isInterface ? ACC_ABSTRACT : 0));
             if (isInterface && !abstractMethod && (method.access & (ACC_STATIC | ACC_PRIVATE)) == 0) out.append("default ");
             if (function != null && function.constructor) {
@@ -583,14 +635,17 @@ final class JavaSourceEmitter {
                 out.append(simpleName);
             }
             else {
-                out.append(signature == null ? typeNames.javaType(Type.getReturnType(method.desc)) : signature.returnType)
+                if (declared != null && !declared.formals.isEmpty()) out.append(declared.formals).append(' ');
+                out.append(declared != null ? declared.returnType :
+                    signature == null ? typeNames.javaType(Type.getReturnType(method.desc)) : signature.returnType)
                     .append(' ').append(typeNames.methodName(type.name, method.name, method.desc));
             }
             out.append('(');
             final Type[] parameters = Type.getArgumentTypes(method.desc);
-            for (int i = hiddenParameters; i < parameters.length; i++) {
+            for (int i = hiddenParameters; i < parameters.length - trailingCaptures; i++) {
                 if (i != hiddenParameters) out.append(", ");
-                String parameterType = signature == null ? typeNames.javaType(parameters[i]) : signature.parameters.get(i);
+                String parameterType = declared != null ? declared.parameters.get(i) :
+                    signature == null ? typeNames.javaType(parameters[i]) : signature.parameters.get(i);
                 if ((method.access & ACC_VARARGS) != 0 && i == parameters.length - 1) {
                     if (!parameterType.endsWith("[]")) throw unsupported("varargs parameter", method.name);
                     parameterType = parameterType.substring(0, parameterType.length() - 2) + "...";
@@ -602,9 +657,12 @@ final class JavaSourceEmitter {
                 out.append(" throws ");
                 for (int i = 0; i < method.exceptions.size(); i++) {
                     if (i != 0) out.append(", ");
-                    out.append(typeNames.javaType(Type.getObjectType(method.exceptions.get(i))));
+                    out.append(declared != null ? declared.exceptions.get(i) :
+                        typeNames.javaType(Type.getObjectType(method.exceptions.get(i))));
                 }
             }
+            if (isAnnotation && method.annotationDefault != null)
+                out.append(" default ").append(DeclaredTypes.value(method.annotationDefault, typeNames));
             if (abstractMethod) {
                 if (method.instructions.size() != 0) throw unsupported("abstract method body", method.name);
                 out.append(";\n");
@@ -622,6 +680,10 @@ final class JavaSourceEmitter {
                 function.body.get(size - 1) instanceof ILFunction.Return;
             ILFunction.emitAll(function.body.subList(0, implicitReturn ? size - 1 : size), out, "        ");
             out.append("    }\n");
+            if (hoistedAccessor) {
+                hoisted.append(out.substring(methodStart));
+                out.setLength(methodStart);
+            }
         }
         if (!instanceFinals.isEmpty()) FinalFieldInitialization.validateDelegation(constructorDelegations);
         if (!constructor && !isInterface) throw unsupported("missing constructor", type.name);
@@ -686,57 +748,69 @@ final class JavaSourceEmitter {
 
     /** Preserve exact pre-nestmate javac/ECJ private-field accessors as ordinary
      * source methods. Do not silently drop synthetic methods or bridges. */
-    private static boolean syntheticFieldAccessor(final ClassNode owner, final MethodNode method) {
+    /** The pre-nestmate bridge to a private member: straight-line code which
+     * touches only private members of its own class. It is emitted in full, as
+     * the inner classes keep calling it. */
+    private static boolean syntheticAccessor(final ClassNode owner, final MethodNode method) {
         if (method.access != (ACC_STATIC | ACC_SYNTHETIC) || !method.name.matches("access\\$[0-9]+") ||
             !method.tryCatchBlocks.isEmpty() || method.signature != null) return false;
-        final java.util.List<org.objectweb.asm.tree.AbstractInsnNode> code = new BlockBuilder(method).code;
-        if (code.isEmpty() || !accessorLoad(code.get(0), ALOAD, 0)) return false;
-        final Type receiver = Type.getObjectType(owner.name);
-        if (code.size() == 3 && code.get(1) instanceof org.objectweb.asm.tree.FieldInsnNode) {
-            final org.objectweb.asm.tree.FieldInsnNode field = (org.objectweb.asm.tree.FieldInsnNode) code.get(1);
-            final Type fieldType = Type.getType(field.desc);
-            return field.getOpcode() == GETFIELD && privateAccessorField(owner, field, false) &&
-                method.desc.equals(Type.getMethodDescriptor(fieldType, receiver)) &&
-                code.get(2).getOpcode() == fieldType.getOpcode(IRETURN);
+        final BlockBuilder graph = new BlockBuilder(method);
+        if (graph.starts.size() != 1) return false;
+        boolean member = false;
+        for (final org.objectweb.asm.tree.AbstractInsnNode instruction : graph.code) {
+            final int opcode = instruction.getOpcode();
+            if (instruction instanceof org.objectweb.asm.tree.FieldInsnNode) {
+                if (!privateAccessorField(owner, (org.objectweb.asm.tree.FieldInsnNode) instruction)) return false;
+                member = true;
+            }
+            else if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode) {
+                if (!privateAccessorMethod(owner, (org.objectweb.asm.tree.MethodInsnNode) instruction)) return false;
+                member = true;
+            }
+            else if (!(opcode >= ILOAD && opcode <= ALOAD || opcode >= ACONST_NULL && opcode <= LDC ||
+                       opcode >= DUP && opcode <= DUP2_X2 || opcode >= IADD && opcode <= LXOR ||
+                       opcode >= I2L && opcode <= I2S || opcode >= IRETURN && opcode <= RETURN)) return false;
         }
-        // ECJ uses a separate void setter for ++ and compound assignments.
-        if (code.size() == 4 && code.get(2) instanceof org.objectweb.asm.tree.FieldInsnNode) {
-            final org.objectweb.asm.tree.FieldInsnNode field = (org.objectweb.asm.tree.FieldInsnNode) code.get(2);
-            final Type fieldType = Type.getType(field.desc);
-            return field.getOpcode() == PUTFIELD && privateAccessorField(owner, field, true) &&
-                method.desc.equals(Type.getMethodDescriptor(Type.VOID_TYPE, receiver, fieldType)) &&
-                accessorLoad(code.get(1), fieldType.getOpcode(ILOAD), 1) && code.get(3).getOpcode() == RETURN;
-        }
-        // javac's exact integer prefix/postfix increment or decrement helper.
-        if (code.size() == 8 && code.get(1).getOpcode() == DUP &&
-            code.get(2) instanceof org.objectweb.asm.tree.FieldInsnNode &&
-            code.get(6) instanceof org.objectweb.asm.tree.FieldInsnNode && code.get(7).getOpcode() == IRETURN) {
-            final org.objectweb.asm.tree.FieldInsnNode get = (org.objectweb.asm.tree.FieldInsnNode) code.get(2);
-            final org.objectweb.asm.tree.FieldInsnNode put = (org.objectweb.asm.tree.FieldInsnNode) code.get(6);
-            final boolean postfix = code.get(3).getOpcode() == DUP_X1;
-            final int one = code.get(postfix ? 4 : 3).getOpcode(), op = code.get(postfix ? 5 : 4).getOpcode();
-            return get.getOpcode() == GETFIELD && put.getOpcode() == PUTFIELD &&
-                get.owner.equals(put.owner) && get.name.equals(put.name) && get.desc.equals(put.desc) &&
-                "I".equals(get.desc) && privateAccessorField(owner, get, true) &&
-                method.desc.equals(Type.getMethodDescriptor(Type.INT_TYPE, receiver)) &&
-                one == ICONST_1 && (op == IADD || op == ISUB) && (postfix || code.get(5).getOpcode() == DUP_X1);
-        }
+        return member;
+    }
+
+    private static boolean privateAccessorMethod(final ClassNode owner,
+                                                 final org.objectweb.asm.tree.MethodInsnNode call) {
+        if (!owner.name.equals(call.owner) || call.name.startsWith("<")) return false;
+        for (final MethodNode declaration : owner.methods)
+            if (declaration.name.equals(call.name) && declaration.desc.equals(call.desc))
+                return (declaration.access & ACC_PRIVATE) != 0 &&
+                    ((declaration.access & ACC_STATIC) != 0) == (call.getOpcode() == INVOKESTATIC);
         return false;
     }
 
-    private static boolean accessorLoad(final org.objectweb.asm.tree.AbstractInsnNode instruction, final int opcode,
-                                        final int slot) {
-        return instruction instanceof org.objectweb.asm.tree.VarInsnNode && instruction.getOpcode() == opcode &&
-            ((org.objectweb.asm.tree.VarInsnNode) instruction).var == slot;
+    private static boolean privateAccessorField(final ClassNode owner, final org.objectweb.asm.tree.FieldInsnNode field) {
+        if (!owner.name.equals(field.owner)) return false;
+        final boolean isStatic = field.getOpcode() == GETSTATIC || field.getOpcode() == PUTSTATIC;
+        final boolean write = field.getOpcode() == PUTFIELD || field.getOpcode() == PUTSTATIC;
+        for (final FieldNode declaration : owner.fields)
+            if (declaration.name.equals(field.name) && declaration.desc.equals(field.desc))
+                return (declaration.access & ACC_PRIVATE) != 0 &&
+                    ((declaration.access & ACC_STATIC) != 0) == isStatic &&
+                    (!write || (declaration.access & ACC_FINAL) == 0);
+        return false;
     }
 
-    private static boolean privateAccessorField(final ClassNode owner, final org.objectweb.asm.tree.FieldInsnNode field,
-                                                final boolean write) {
-        if (!owner.name.equals(field.owner)) return false;
-        for (final FieldNode declaration : owner.fields)
-            if (declaration.name.equals(field.name) && declaration.desc.equals(field.desc) &&
-                (declaration.access & (ACC_PRIVATE | ACC_STATIC)) == ACC_PRIVATE &&
-                (!write || (declaration.access & ACC_FINAL) == 0)) return true;
+    /** Only an annotation declaration keeps its annotations: its meta-annotations
+     * decide where it may be written and what reflection can see. */
+    private static java.util.List<AnnotationNode> declarationAnnotations(final ClassNode type) {
+        final java.util.List<AnnotationNode> result = new java.util.ArrayList<>();
+        if ((type.access & ACC_ANNOTATION) == 0) return result;
+        if (type.visibleAnnotations != null) result.addAll(type.visibleAnnotations);
+        if (type.invisibleAnnotations != null) result.addAll(type.invisibleAnnotations);
+        return result;
+    }
+
+    private static boolean codeTypeAnnotations(final MethodNode method) {
+        if (!empty(method.visibleLocalVariableAnnotations) || !empty(method.invisibleLocalVariableAnnotations))
+            return true;
+        for (final org.objectweb.asm.tree.AbstractInsnNode instruction : method.instructions)
+            if (!empty(instruction.visibleTypeAnnotations) || !empty(instruction.invisibleTypeAnnotations)) return true;
         return false;
     }
 
