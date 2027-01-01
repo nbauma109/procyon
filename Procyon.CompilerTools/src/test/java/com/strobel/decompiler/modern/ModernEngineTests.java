@@ -341,14 +341,15 @@ public class ModernEngineTests {
     }
 
     @Test
-    public void capturedMemberTypesStillFailExplicitly() throws Exception {
-        final File original = compile("public class Fixture { int n; class Member { int get() { return n; } } }");
-        try {
-            decompile(original);
-            fail("Captured enclosing instances require a separate lowering pass");
-        }
-        catch (UnsupportedOperationException expected) {
-            assertTrue(expected.getMessage(), expected.getMessage().contains("non-static"));
+    public void capturedMemberTypesRecoverEnclosingInstance() throws Exception {
+        final File original = compile("public class Fixture { int n; class Member { int get() { return n; } } " +
+            "public static int run() { Fixture f = new Fixture(); f.n = 42; return f.new Member().get(); } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("Fixture.this"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals(42, a.loadClass("Fixture").getMethod("run").invoke(null));
+            assertEquals(42, b.loadClass("Fixture").getMethod("run").invoke(null));
         }
     }
 

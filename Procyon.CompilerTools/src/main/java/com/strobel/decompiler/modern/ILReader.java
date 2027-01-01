@@ -31,6 +31,7 @@ final class ILReader {
     private final java.util.Set<MethodInsnNode> protectedAccessors;
     private final String owner, superName;
     private final JavaTypeNames names;
+    private final EnclosingInstance enclosing;
     private final ILFunction function = new ILFunction();
     private int temporary;
     private final java.util.List<String> parameterNames;
@@ -48,6 +49,7 @@ final class ILReader {
         this.owner = owner;
         this.superName = superName;
         this.names = names;
+        this.enclosing = "<init>".equals(method.name) ? names.enclosingInstance(owner) : null;
         final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
         this.method = pattern == null ? ExceptionRanges.coalesceReturns(method) : pattern.method;
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
@@ -55,6 +57,11 @@ final class ILReader {
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
         for (final Type type : Type.getArgumentTypes(method.desc)) {
+            if (enclosing != null && argument == 0) {
+                argument++;
+                slot += type.getSize();
+                continue;
+            }
             final String parameterName = parameterNames.isEmpty() ? "p" + argument : parameterNames.get(argument);
             argument++;
             final ILFunction.Expression parameter = new ILFunction.Value(type, parameterName);
@@ -109,7 +116,7 @@ final class ILReader {
             }
         }
         if (!leaders.isEmpty() || !folded.isEmpty()) graph = new BlockBuilder(method, leaders, folded);
-        final int firstInstruction = function.constructor ? importConstructorPrefix(graph) : 0;
+        final int firstInstruction = function.constructor ? (enclosing == null ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
@@ -123,6 +130,10 @@ final class ILReader {
                     stack.push(new ILFunction.Value(Type.INT_TYPE, "(" + condition.render() +
                         " ? " + diamond.taken + " : " + diamond.notTaken + ")"));
                     index += 3;
+                    continue;
+                }
+                if (tryEnclosingNullCheck(graph, index, graph.end(i))) {
+                    index += 2;
                     continue;
                 }
                 final int lastInitializer = tryImportArrayInitializer(graph, index, graph.end(i));
@@ -746,7 +757,44 @@ final class ILReader {
         stack.push(new ILFunction.Binary(type, value, operator, distance));
     }
 
+    /** The compiler checks a qualified enclosing instance before evaluating
+     * the visible arguments. Fold only the complete check on the pending
+     * allocation's first argument; the marker cannot escape as a value. */
+    private static final class CheckedEnclosing implements ILFunction.Expression {
+        final ILFunction.Expression value;
+        CheckedEnclosing(final ILFunction.Expression value) { this.value = value; }
+        public Type type() { return value.type(); }
+        public String render() { throw new UnsupportedOperationException("Modern engine: enclosing check escaped allocation"); }
+    }
+
+    private boolean tryEnclosingNullCheck(final BlockBuilder graph, final int index, final int end) {
+        if (index + 2 >= end || graph.code.get(index).getOpcode() != DUP ||
+            !(graph.code.get(index + 1) instanceof MethodInsnNode) || graph.code.get(index + 2).getOpcode() != POP ||
+            stack.size() < 2) return false;
+        final java.util.Iterator<ILFunction.Expression> values = stack.iterator();
+        final ILFunction.Expression outer = values.next(), allocation = values.next();
+        if (!(allocation instanceof ILFunction.Uninitialized)) return false;
+        final EnclosingInstance member = names.enclosingInstance(allocation.type().getInternalName());
+        if (member == null || !Type.getObjectType(member.outer).equals(outer.type())) return false;
+        final MethodInsnNode check = (MethodInsnNode) graph.code.get(index + 1);
+        if (check.itf || !((check.getOpcode() == INVOKESTATIC && "java/util/Objects".equals(check.owner) &&
+            "requireNonNull".equals(check.name) && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(check.desc)) ||
+            (check.getOpcode() == INVOKEVIRTUAL && "java/lang/Object".equals(check.owner) &&
+            "getClass".equals(check.name) && "()Ljava/lang/Class;".equals(check.desc)))) return false;
+        stack.pop();
+        stack.push(new CheckedEnclosing(outer));
+        return true;
+    }
+
     private void field(final FieldInsnNode instruction) {
+        final EnclosingInstance member = names.enclosingInstance(instruction.owner);
+        if (member != null && member.matches(instruction)) {
+            if (instruction.getOpcode() != GETFIELD) throw unsupported("enclosing field write");
+            final String target = receiver(instruction.owner);
+            stack.push(new ILFunction.Value(Type.getType(instruction.desc), "this".equals(target) ?
+                member.outerSimpleName + ".this" : target + "." + member.helper + "()"));
+            return;
+        }
         JavaSourceEmitter.identifier(instruction.name);
         final Type type = Type.getType(instruction.desc);
         final int opcode = instruction.getOpcode();
@@ -795,7 +843,21 @@ final class ILReader {
         if (!(instance instanceof ILFunction.Uninitialized) ||
             !Type.getObjectType(instruction.owner).equals(instance.type()))
             throw unsupported("constructor receiver");
-        final ILFunction.Expression result = new ILFunction.NewObject(names.constructionType(instance.type()), instance.type(), java.util.Arrays.asList(arguments));
+        final EnclosingInstance member = names.enclosingInstance(instruction.owner);
+        final ILFunction.Expression result;
+        if (member != null) {
+            if (!member.constructor(instruction.desc) || arguments.length == 0)
+                throw unsupported("unverified member constructor");
+            final ILFunction.Expression outer = arguments[0];
+            final ILFunction.Expression qualifier;
+            if (outer instanceof CheckedEnclosing) qualifier = ((CheckedEnclosing) outer).value;
+            else if ("this".equals(outer.render()) || outer.render().equals(member.outerSimpleName + ".this"))
+                qualifier = outer;
+            else throw unsupported("unchecked enclosing instance");
+            result = new ILFunction.NewObject(member.simpleName, instance.type(),
+                java.util.Arrays.asList(arguments).subList(1, arguments.length), qualifier);
+        }
+        else result = new ILFunction.NewObject(names.constructionType(instance.type()), instance.type(), java.util.Arrays.asList(arguments));
         if (stack.peek() == instance) {
             stack.pop();
             if (stack.contains(instance)) throw unsupported("multiple constructor aliases");
@@ -937,6 +999,14 @@ final class ILReader {
     }
 
     private void invoke(final MethodInsnNode instruction) {
+        final EnclosingInstance member = names.enclosingInstance(instruction.owner);
+        if (member != null && member.accessor(instruction.name, instruction.desc)) {
+            if (instruction.getOpcode() != INVOKESTATIC || instruction.itf) throw unsupported("enclosing accessor dispatch");
+            final String target = receiver(instruction.owner);
+            stack.push(new ILFunction.Value(Type.getObjectType(member.outer),
+                target + "." + member.helper + "()"));
+            return;
+        }
         final String methodName = names.methodName(instruction.owner, instruction.name, instruction.desc);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
@@ -976,6 +1046,7 @@ final class ILReader {
     }
 
     private ILFunction.Expression convert(final ILFunction.Expression expression, final Type type) {
+        if (expression instanceof CheckedEnclosing && type.equals(expression.type())) return expression;
         if (expression instanceof ILFunction.Uninitialized) throw unsupported("uninitialized reference use");
         if (type.equals(expression.type()) &&
             !(StackType.of(type) == StackType.OBJ && "null".equals(expression.render()))) return expression;

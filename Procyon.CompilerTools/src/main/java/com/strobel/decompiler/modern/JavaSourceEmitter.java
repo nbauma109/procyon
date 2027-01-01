@@ -74,8 +74,8 @@ final class JavaSourceEmitter {
         ordered.sort(java.util.Comparator.comparing(i -> !type.name.equals(i.outerName)));
         for (final InnerClassNode inner : ordered) {
             if (type.name.equals(inner.outerName)) {
-                if (inner.innerName == null || (inner.access & ACC_STATIC) == 0)
-                    throw unsupported("non-static or anonymous member type", inner.name);
+                if (inner.innerName == null)
+                    throw unsupported("anonymous member type", inner.name);
                 if (!inner.name.equals(type.name + "$" + inner.innerName))
                     throw unsupported("member binary name", inner.name);
                 identifier(inner.innerName);
@@ -89,6 +89,7 @@ final class JavaSourceEmitter {
                     if (entry.name.equals(inner.name) && type.name.equals(entry.outerName) &&
                         inner.innerName.equals(entry.innerName) && entry.access == inner.access) declared = true;
                 if (!declared) throw unsupported("missing member declaration metadata", child.name);
+                if ((inner.access & ACC_STATIC) == 0) typeNames.addEnclosingInstance(child, inner);
                 collect(child, resolver);
             }
             else if (inner.outerName == null && inner.name.startsWith(type.name + "$")) {
@@ -283,6 +284,7 @@ final class JavaSourceEmitter {
 
     private void emitType(final ClassNode type, final StringBuilder output, final String indent) {
         final InnerClassNode member = typeNames.member(type.name);
+        final EnclosingInstance enclosing = typeNames.enclosingInstance(type.name);
         final boolean isLocal = typeNames.isLocalType(type.name);
         final Set<String> previousScope = typeNames.localScope(isLocal ?
             java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
@@ -298,7 +300,7 @@ final class JavaSourceEmitter {
             (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
             (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                         ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
-            (member != null && ((!isLocal && member.outerName == null) || member.innerName == null || (access & ACC_STATIC) == 0)) ||
+            (member != null && ((!isLocal && member.outerName == null) || member.innerName == null || ((access & ACC_STATIC) == 0 && enclosing == null))) ||
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
@@ -372,6 +374,10 @@ final class JavaSourceEmitter {
                 switchTableMethods.add(table.method);
                 continue;
             }
+            if (enclosing != null && field == enclosing.field) continue;
+            if (enclosing != null && type.version < V16 && (field.access & ACC_STATIC) != 0 &&
+                ((field.access & ACC_FINAL) == 0 || field.value == null))
+                throw unsupported("pre-Java 16 static inner member field", field.name);
             if ((isRecord && record.implicit(field)) || (isEnum && enumType.implicit(field))) continue;
             if (field.signature != null || !empty(field.visibleAnnotations) ||
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
@@ -404,13 +410,21 @@ final class JavaSourceEmitter {
             }
             out.append(";\n");
         }
+        if (enclosing != null && enclosing.field != null)
+            out.append("    private ").append(typeNames.javaType(Type.getObjectType(enclosing.outer)))
+                .append(' ').append(enclosing.helper).append("() { return ")
+                .append(enclosing.outerSimpleName).append(".this; }\n");
         if (isEnum) enumType.emitConstructor(out, simpleName, typeNames);
         boolean constructor = isRecord || isEnum;
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
+            if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
+            if (enclosing != null && type.version < V16 && (method.access & ACC_STATIC) != 0)
+                throw unsupported("pre-Java 16 static inner member method", method.name);
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             final boolean fieldAccessor = syntheticFieldGetter(type, method);
+            final int hiddenParameters = enclosing != null && "<init>".equals(method.name) ? 1 : 0;
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
                 !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
@@ -467,7 +481,7 @@ final class JavaSourceEmitter {
                 }
                 // The compiler supplies exactly this constructor if it is the sole
                 // constructor, has the class visibility and no declared throws.
-                if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == 0 &&
+                if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == hiddenParameters &&
                     empty(method.exceptions) && method.access == (access & (ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE)) &&
                     type.methods.stream().filter(m -> "<init>".equals(m.name)).count() == 1 &&
                     function.locals.isEmpty() && function.body.size() == 1 &&
@@ -487,8 +501,8 @@ final class JavaSourceEmitter {
             }
             out.append('(');
             final Type[] parameters = Type.getArgumentTypes(method.desc);
-            for (int i = 0; i < parameters.length; i++) {
-                if (i != 0) out.append(", ");
+            for (int i = hiddenParameters; i < parameters.length; i++) {
+                if (i != hiddenParameters) out.append(", ");
                 String parameterType = signature == null ? typeNames.javaType(parameters[i]) : signature.parameters.get(i);
                 if ((method.access & ACC_VARARGS) != 0 && i == parameters.length - 1) {
                     if (!parameterType.endsWith("[]")) throw unsupported("varargs parameter", method.name);

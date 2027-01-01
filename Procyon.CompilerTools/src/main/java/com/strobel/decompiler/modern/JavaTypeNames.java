@@ -28,6 +28,7 @@ import static org.objectweb.asm.Opcodes.*;
 /** Source names are recovered from InnerClasses, never by splitting binary names on '$'. */
 final class JavaTypeNames {
     private final Map<String, InnerClassNode> members = new HashMap<>();
+    private final Map<String, EnclosingInstance> enclosingInstances = new HashMap<>();
     private final Map<String, ClassNode> classes = new HashMap<>();
     private final Map<String, JavacEnumSwitchMap> switchMaps = new HashMap<>();
 
@@ -215,6 +216,9 @@ final class JavaTypeNames {
         if (value instanceof Handle) {
             final Handle h = (Handle) value;
             rejectDeserializationReference(h.getOwner(), h.getName(), h.getDesc());
+            final EnclosingInstance member = enclosingInstance(h.getOwner());
+            if (member != null && member.accessor(h.getName(), h.getDesc()))
+                throw unsupported("handle to enclosing instance accessor", h.getName());
         }
         else if (value instanceof org.objectweb.asm.ConstantDynamic) {
             final org.objectweb.asm.ConstantDynamic constant = (org.objectweb.asm.ConstantDynamic) value;
@@ -332,6 +336,12 @@ final class JavaTypeNames {
                 throw unsupported("inconsistent inner class metadata", inner.name);
         }
     }
+
+    void addEnclosingInstance(final ClassNode type, final InnerClassNode member) {
+        enclosingInstances.put(type.name, new EnclosingInstance(type, member, this));
+    }
+
+    EnclosingInstance enclosingInstance(final String name) { return enclosingInstances.get(name); }
 
     InnerClassNode member(final String name) { return members.get(name); }
 

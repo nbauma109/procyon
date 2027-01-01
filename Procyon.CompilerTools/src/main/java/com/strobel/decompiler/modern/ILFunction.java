@@ -52,14 +52,21 @@ final class ILFunction {
         final Type type;
         final List<Expression> arguments;
         final String sourceType;
+        final Expression qualifier;
         NewObject(final String sourceType, final Type type, final List<Expression> arguments) {
+            this(sourceType, type, arguments, null);
+        }
+        NewObject(final String sourceType, final Type type, final List<Expression> arguments, final Expression qualifier) {
+            this.qualifier = qualifier;
             this.sourceType = sourceType;
             this.type = type;
             this.arguments = arguments;
         }
         public Type type() { return type; }
         public String render() {
-            final StringBuilder out = new StringBuilder("new ").append(sourceType).append('(');
+            final StringBuilder out = new StringBuilder();
+            if (qualifier != null) out.append("(").append(qualifier.render()).append(").");
+            out.append("new ").append(sourceType).append('(');
             for (int i = 0; i < arguments.size(); i++) {
                 if (i != 0) out.append(", ");
                 out.append(arguments.get(i).render());
