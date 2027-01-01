@@ -71,14 +71,17 @@ final class ILReader {
     }
 
     ILFunction read() {
-        final BlockBuilder graph = new BlockBuilder(method);
+        BlockBuilder graph = new BlockBuilder(method);
         if (graph.starts.isEmpty()) throw unsupported("empty method");
         function.constructor = "<init>".equals(method.name);
         if (function.constructor && !method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
-        if (method.tryCatchBlocks.size() > 1 ||
-            (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null))
-            throw unsupported("overlapping or finally exception handlers");
+        if (method.tryCatchBlocks.size() > 1)
+            throw unsupported("overlapping exception handlers");
         frames = StackFrames.analyze(owner, method);
+        final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
+        if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null)
+            throw unsupported("unrecognized finally exception handler");
+        if (finallyRegion != null) graph = new BlockBuilder(method, finallyRegion.cleanupEnd);
         final int firstInstruction = function.constructor ? importConstructorPrefix(graph) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
@@ -101,6 +104,8 @@ final class ILReader {
         }
         if (method.tryCatchBlocks.isEmpty())
             function.body = new ControlFlowStructurer(function.blocks).structure();
+        else if (finallyRegion != null)
+            function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
         else {
             final TryCatchBlockNode handler = method.tryCatchBlocks.get(0);
             final int target = graph.blockTarget(handler.handler);

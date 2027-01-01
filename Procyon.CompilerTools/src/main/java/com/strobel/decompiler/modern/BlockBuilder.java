@@ -21,6 +21,10 @@ final class BlockBuilder {
     private final Map<Integer, Integer> blocks = new HashMap<>();
 
     BlockBuilder(final MethodNode method) {
+        this(method, -1);
+    }
+
+    BlockBuilder(final MethodNode method, final int additionalLeader) {
         for (final AbstractInsnNode instruction : method.instructions) {
             if (instruction instanceof LabelNode) labels.put((LabelNode) instruction, code.size());
             if (instruction.getOpcode() >= 0) code.add(instruction);
@@ -54,6 +58,7 @@ final class BlockBuilder {
             if (end < code.size()) leaders.add(end);
             leaders.add(target(handler.handler));
         }
+        if (additionalLeader >= 0 && additionalLeader < code.size()) leaders.add(additionalLeader);
         starts = new ArrayList<>(leaders);
         for (int i = 0; i < starts.size(); i++) blocks.put(starts.get(i), i);
     }

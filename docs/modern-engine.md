@@ -123,7 +123,7 @@ subclasses, sealed hierarchies spanning multiple source units, annotation recons
 bridge signatures, general
 uninitialized-reference tracking, constructor delegation with control flow or
 statement-producing arguments, general static initialization (including multiple
-blank final field assignments), multiple/overlapping/nested exception regions, finally, handler
+blank final field assignments), multiple/overlapping/nested exception regions, general finally lowering, handler
 re-entry, hierarchy-aware throw typing, nested or conditional switch cases outside the
 supported acyclic region lowering, source-level string switch reconstruction,
 hierarchy-sensitive stack merges, arbitrary nonlocal jumps, irreducible loops
@@ -267,7 +267,11 @@ Nonmatching holder bodies fail explicitly. Switches may still be emitted as
 integer switches rather than idiomatic enum switches. Isolated typed catch regions
 inside structured switches and loops retain their normal continuation; ranges
 with a shared typed handler can be coalesced across nonthrowing return instructions.
-General multiple or nested protected regions and finally lowering remain incomplete.
+Single catch-all regions with instruction-for-instruction equivalent straight-line cleanup on both
+normal and exceptional paths can be emitted as source-level try/finally. Both
+javac and ECJ cleanup placement are recognized; return snapshots are retained.
+Conditional cleanup, multiple or nested protected regions and try-with-resources
+remain incomplete.
 Sealed declarations and non-sealed direct
 subtypes are reconstructed when the complete permitted hierarchy is in the
 same source unit; missing or inconsistent permitted types fail explicitly.

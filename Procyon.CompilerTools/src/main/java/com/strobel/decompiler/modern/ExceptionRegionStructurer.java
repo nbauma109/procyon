@@ -75,6 +75,38 @@ final class ExceptionRegionStructurer {
         return result;
     }
 
+    List<ILFunction.Statement> structureFinally(final BlockBuilder graph, final FinallyRegion region) {
+        final int start = graph.starts.indexOf(region.start);
+        final int end = graph.starts.indexOf(region.end);
+        final int handler = graph.starts.indexOf(region.handler);
+        final int handlerEnd = region.handlerEnd == graph.code.size() ? exit : graph.starts.indexOf(region.handlerEnd);
+        final int cleanup = graph.starts.indexOf(region.cleanup);
+        final int cleanupEnd = graph.starts.indexOf(region.cleanupEnd);
+        if (start < 0 || end < 0 || handler < 0 || handlerEnd < 0 || cleanup < 0 || cleanupEnd < 0)
+            throw unsupported("finally boundaries");
+
+        // No normal edge may enter the discarded handler, including an
+        // otherwise identical cleanup with a hidden alternate entry.
+        for (final ILFunction.Block b : blocks) {
+            if (b.index >= handler && b.index < handlerEnd) continue;
+            for (final int target : b.successors(exit))
+                if (target >= handler && target < handlerEnd)
+                    throw unsupported("normal entry into finally handler");
+        }
+
+        final List<ILFunction.Statement> result = slice(0, start, start);
+        final List<ILFunction.Statement> body = slice(start, end, cleanup);
+        final List<ILFunction.Statement> cleanupBody = slice(cleanup, cleanupEnd, cleanupEnd);
+        result.add(new ILFunction.TryFinally(body, cleanupBody));
+
+        if (end < handler) {
+            result.addAll(slice(cleanupEnd, handler, handlerEnd == exit ? -1 : handlerEnd));
+            result.addAll(slice(handlerEnd, exit, -1));
+        }
+        else result.addAll(slice(cleanupEnd, exit, -1));
+        return result;
+    }
+
     private List<ILFunction.Statement> contract(final int start, final int end, final int handler,
                                                  final ILFunction.Expression catchSlot) {
         if (end >= handler) return null;

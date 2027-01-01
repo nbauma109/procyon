@@ -196,6 +196,21 @@ final class ILFunction {
         }
     }
 
+    static final class TryFinally implements Statement {
+        final List<Statement> body, cleanup;
+        TryFinally(final List<Statement> body, final List<Statement> cleanup) {
+            this.body = body;
+            this.cleanup = cleanup;
+        }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("try {\n");
+            emitAll(body, out, indent + "    ");
+            out.append(indent).append("} finally {\n");
+            emitAll(cleanup, out, indent + "    ");
+            out.append(indent).append("}\n");
+        }
+    }
+
     static final class ExpressionStatement implements Statement {
         final Expression expression;
         ExpressionStatement(final Expression expression) { this.expression = expression; }
