@@ -219,13 +219,44 @@ final class ILFunction {
         final List<Statement> body;
         final String sourceType, resourceName;
         final Expression resource;
+        final boolean ecj;
         TryResource(final List<Statement> body, final String sourceType, final String resourceName, final Expression resource) {
+            this(body, sourceType, resourceName, resource, false);
+        }
+        TryResource(final List<Statement> body, final String sourceType, final String resourceName,
+                    final Expression resource, final boolean ecj) {
             this.body = body;
             this.sourceType = sourceType;
             this.resourceName = resourceName;
             this.resource = resource;
+            this.ecj = ecj;
         }
         public void emit(final StringBuilder out, final String indent) {
+            if (ecj) {
+                // ECJ explicitly skips self-suppression. Preserve this even
+                // when the emitted source is subsequently compiled by javac.
+                final String primary = resourceName + "Primary", secondary = resourceName + "Secondary";
+                out.append(indent).append("{\n");
+                final String inner = indent + "    ";
+                out.append(inner).append(sourceType).append(' ').append(resourceName).append(" = ")
+                   .append(resource.render()).append(";\n");
+                out.append(inner).append("try {\n");
+                emitAll(body, out, inner + "    ");
+                out.append(inner).append("} catch (java.lang.Throwable ").append(primary).append(") {\n");
+                out.append(inner).append("    try {\n");
+                out.append(inner).append("        if (").append(resourceName).append(" != null) ")
+                   .append(resourceName).append(".close();\n");
+                out.append(inner).append("    } catch (java.lang.Throwable ").append(secondary).append(") {\n");
+                out.append(inner).append("        if (").append(primary).append(" != ").append(secondary).append(") ")
+                   .append(primary).append(".addSuppressed(").append(secondary).append(");\n");
+                out.append(inner).append("    }\n");
+                out.append(inner).append("    throw ").append(primary).append(";\n");
+                out.append(inner).append("}\n");
+                out.append(inner).append("if (").append(resourceName).append(" != null) ")
+                   .append(resourceName).append(".close();\n");
+                out.append(indent).append("}\n");
+                return;
+            }
             out.append(indent).append("try (").append(sourceType).append(' ').append(resourceName)
                .append(" = ").append(resource.render()).append(") {\n");
             emitAll(body, out, indent + "    ");

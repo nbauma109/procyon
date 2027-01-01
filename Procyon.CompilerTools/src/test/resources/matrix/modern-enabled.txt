@@ -13,3 +13,4 @@ EnumSwitches
 SwitchExpressions
 PatternSwitches
 RecordPatterns
+ExistingResources
