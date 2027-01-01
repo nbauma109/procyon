@@ -41,7 +41,7 @@ public class EngineOptionTests {
         DecompilerDriver.main("--suppress-banner", "-o", classOutput.getPath(), classFile.getPath());
         DecompilerDriver.main("--suppress-banner", "-o", jarOutput.getPath(), "-jar", jar.getPath());
         final String result = new String(Files.readAllBytes(new File(classOutput, "Example.java").toPath()), StandardCharsets.UTF_8);
-        assertTrue(result, result.contains("return (p0 * 2);"));
+        assertTrue(result, result.contains("return p0 * 2;"));
         assertArrayEquals(Files.readAllBytes(new File(classOutput, "Example.java").toPath()),
                           Files.readAllBytes(new File(jarOutput, "Example.java").toPath()));
     }
