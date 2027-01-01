@@ -76,16 +76,23 @@ final class ILReader {
         function.constructor = "<init>".equals(method.name);
         if (function.constructor && !method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
         frames = StackFrames.analyze(owner, method);
-        final java.util.List<EcjResourceRegion> ecjResources = EcjResourceRegion.recognize(method, graph, frames, names);
-        if (ecjResources.isEmpty() && method.tryCatchBlocks.size() > 1 && method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
-            throw unsupported("overlapping exception handlers");
+        final MixedExceptionRegions.TerminalFinally candidateFinally =
+            MixedExceptionRegions.TerminalFinally.recognize(method, graph, frames);
+        final java.util.List<EcjResourceRegion> ecjResources =
+            EcjResourceRegion.recognize(method, graph, frames, names, candidateFinally);
         final java.util.List<ResourceRegion> resourceRegions = ResourceRegion.recognize(method, graph, frames, names);
+        final MixedExceptionRegions.TerminalFinally terminalFinally =
+            resourceRegions.isEmpty() && ecjResources.isEmpty() ? null : candidateFinally;
+        if (ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
+            method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
+            throw unsupported("overlapping exception handlers");
         final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
         if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty())
             throw unsupported("unrecognized finally exception handler");
         final java.util.List<Integer> leaders = new java.util.ArrayList<>();
         if (finallyRegion != null) leaders.add(finallyRegion.cleanupEnd);
         else for (final ResourceRegion region : resourceRegions) leaders.add(region.closeEnd);
+        if (terminalFinally != null) leaders.addAll(terminalFinally.leaders());
         final Map<Integer, AllocationExpression.Diamond> diamonds = new HashMap<>();
         final java.util.Set<Integer> folded = new java.util.HashSet<>();
         // Constructor delegation has its own strict straight-line importer.
@@ -132,14 +139,12 @@ final class ILReader {
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (finallyRegion != null)
             function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
-        else if (!ecjResources.isEmpty())
-            function.body = EcjResourceRegion.structure(function.blocks, graph, method, ecjResources, entryStacks, names,
+        else if (!resourceRegions.isEmpty() || !ecjResources.isEmpty())
+            function.body = MixedExceptionRegions.structure(function.blocks, graph, method, resourceRegions, ecjResources,
+                entryStacks, names, terminalFinally, region -> convert(local(region.resource, region.resourceType), region.resourceType),
+                region -> freshName("procyonResource" + region.start),
                 region -> convert(local(region.resource, region.resourceType), region.resourceType),
                 region -> freshName("procyonResource" + region.handler));
-        else if (!resourceRegions.isEmpty())
-            function.body = new ResourceRegionStructurer(function.blocks, graph, names).structure(resourceRegions,
-                region -> convert(local(region.resource, region.resourceType), region.resourceType),
-                region -> freshName("procyonResource" + region.start));
         else if (method.tryCatchBlocks.size() > 1)
             function.body = new TypedExceptionStructurer(function.blocks, method, graph, entryStacks, names).structure();
         else {

@@ -45,8 +45,9 @@ final class ResourceRegion {
     }
 
     /**
-     * All table entries must be accounted for. A split primary handler may
-     * additionally cover the physically separated inner rethrow handlers.
+     * Recognize resource handler pairs; the mixed-region coordinator must
+     * account for every remaining entry. A split primary handler may also
+     * cover physically separated inner rethrow handlers.
      */
     static List<ResourceRegion> recognize(final MethodNode method, final BlockBuilder graph,
                                           final Frame<BasicValue>[] frames, final JavaTypeNames names) {
@@ -54,7 +55,7 @@ final class ResourceRegion {
         final Map<Integer, Protection> groups = new LinkedHashMap<>();
         for (int i = 0; i < method.tryCatchBlocks.size(); i++) {
             final TryCatchBlockNode entry = method.tryCatchBlocks.get(i);
-            if (!throwable(entry)) return Collections.emptyList();
+            if (!throwable(entry)) continue;
             final int handler = boundary(graph, entry.handler);
             Protection protection = groups.get(handler);
             if (protection == null) {
@@ -77,7 +78,7 @@ final class ResourceRegion {
                     candidate = matched;
                 }
             }
-            if (candidate == null) return Collections.emptyList();
+            if (candidate == null) continue;
             result.add(candidate);
             used.add(body);
             used.add(candidate.suppress);
@@ -142,8 +143,8 @@ final class ResourceRegion {
         final Frame<BasicValue> after = frame(method, graph, frames, continuation);
         if (entry == null || normal == null || after == null || entry.getStackSize() != 0 ||
             normal.getStackSize() != 0 || after.getStackSize() != 0 ||
-            !type.equals(entry.getLocal(resource).getType()) ||
-            !type.equals(normal.getLocal(resource).getType())) return null;
+            !resourceType(entry.getLocal(resource).getType(), type, guarded) ||
+            !resourceType(normal.getLocal(resource).getType(), type, guarded)) return null;
         if (!names.isAutoCloseable(close.owner) ||
             !guarded && !freshAllocation(method, graph, frames, start, resource, close.owner)) return null;
 
@@ -162,6 +163,11 @@ final class ResourceRegion {
             }
         }
         return new ResourceRegion(start, end, handler, handlerEnd, closeEnd, normalEnd, continuation, resource, type, body, suppress);
+    }
+
+    private static boolean resourceType(final Type actual, final Type expected, final boolean guarded) {
+        return expected.equals(actual) || guarded &&
+            org.objectweb.asm.tree.analysis.BasicInterpreter.NULL_TYPE.equals(actual);
     }
 
     static final class Range {

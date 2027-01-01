@@ -18,27 +18,29 @@ import java.util.function.Function;
  * separated by code belonging to enclosing resources or a shared return.
  */
 final class ResourceRegionStructurer {
-    private final NavigableMap<Integer, ILFunction.Block> blocks = new TreeMap<>();
+    private final NavigableMap<Integer, ILFunction.Block> blocks;
     private final int exit;
     private final BlockBuilder graph;
     private final JavaTypeNames names;
 
-    ResourceRegionStructurer(final List<ILFunction.Block> original, final BlockBuilder graph, final JavaTypeNames names) {
-        exit = original.size();
+    ResourceRegionStructurer(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit,
+                             final BlockBuilder graph, final JavaTypeNames names) {
+        this.blocks = blocks;
+        this.exit = exit;
         this.graph = graph;
         this.names = names;
-        for (final ILFunction.Block block : original) blocks.put(block.index, block);
     }
 
-    List<ILFunction.Statement> structure(final List<ResourceRegion> recognized,
-                                         final Function<ResourceRegion, ILFunction.Expression> resource,
-                                         final Function<ResourceRegion, String> resourceName) {
+    void contractAll(final List<ResourceRegion> recognized,
+                     final Function<ResourceRegion, ILFunction.Expression> resource,
+                     final Function<ResourceRegion, String> resourceName,
+                     final List<MixedExceptionRegions.Protection> external) {
         final List<ResourceRegion> remaining = new ArrayList<>(recognized);
         while (!remaining.isEmpty()) {
             boolean changed = false;
             for (final Iterator<ResourceRegion> iterator = remaining.iterator(); iterator.hasNext();) {
                 final ResourceRegion region = iterator.next();
-                if (contract(region, remaining, resource, resourceName)) {
+                if (contract(region, remaining, resource, resourceName, external)) {
                     iterator.remove();
                     changed = true;
                     break;
@@ -46,12 +48,12 @@ final class ResourceRegionStructurer {
             }
             if (!changed) throw unsupported("no isolated resource region with compatible protection");
         }
-        return TypedExceptionStructurer.slice(blocks, 0, exit, -1, -1);
     }
 
     private boolean contract(final ResourceRegion region, final List<ResourceRegion> remaining,
                              final Function<ResourceRegion, ILFunction.Expression> resource,
-                             final Function<ResourceRegion, String> resourceName) {
+                             final Function<ResourceRegion, String> resourceName,
+                             final List<MixedExceptionRegions.Protection> external) {
         final int start = block(region.start), end = block(region.end),
             normalEnd = block(region.normalEnd), handler = block(region.handler),
             handlerEnd = block(region.handlerEnd), continuation = block(region.continuation);
@@ -88,6 +90,12 @@ final class ResourceRegionStructurer {
             if (other == region) continue;
             if (contains(region, other.body.handler) || contains(region, other.suppress.handler)) return false;
             if (!compatible(region, other.body) || !compatible(region, other.suppress)) return false;
+        }
+
+        for (final MixedExceptionRegions.Protection protection : external) {
+            if (contains(region, protection.handler) ||
+                !protection.compatible(region.start, region.normalEnd, region.handler, region.handlerEnd,
+                    Math.max(region.body.lastOrder, region.suppress.lastOrder))) return false;
         }
 
         final List<ILFunction.Statement> body;

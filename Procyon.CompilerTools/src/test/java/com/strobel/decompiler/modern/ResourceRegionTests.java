@@ -136,6 +136,71 @@ public class ResourceRegionTests {
         }
     }
 
+    private static final String MIXED =
+        "public class Fixture { public static long effects; " +
+        "public static class Resource implements AutoCloseable { " +
+        "int id, mode; public Resource(int id, int mode) { this.id=id; this.mode=mode; " +
+        "effects=effects*10+id+3; if(mode==2) throw new IllegalArgumentException(\"init\"); } " +
+        "public void close() { effects=effects*10+id; if(mode==1) throw new IllegalStateException(\"close\"); } } " +
+        "static void cleanup() { effects=effects*10+9; if(effects==459) throw new ArithmeticException(\"finally\"); } " +
+        "public static int mixed(int n, int a, int b) { " +
+        "try(Resource x=new Resource(1,a); Resource y=new Resource(2,b)) { return 100/n; } " +
+        "catch(IllegalStateException e) { effects=effects*10+7; return e.getMessage().length(); } " +
+        "finally { cleanup(); } } " +
+        "public static int nullable() { try(Resource r=null) { return r==null ? 1 : 2; } } }";
+
+    @Test
+    public void enclosesResourceInitializationBodyAndCloseInCatchAndFinally() throws Exception {
+        final File original = compile(MIXED);
+        final String source = decompile(original);
+        assertTrue(source, source.contains("try (Fixture.Resource "));
+        assertTrue(source, source.contains("catch ("));
+        assertTrue(source, source.contains("finally"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (final int n : new int[]{0, 1, -3})
+                for (int first = 0; first <= 2; first++)
+                    for (int second = 0; second <= 2; second++) {
+                        left.getField("effects").setLong(null, 0);
+                        right.getField("effects").setLong(null, 0);
+                        final Class<?>[] params = {int.class, int.class, int.class};
+                        assertEquals(outcome(left, "mixed", params, n, first, second),
+                            outcome(right, "mixed", params, n, first, second));
+                        assertEquals(left.getField("effects").get(null), right.getField("effects").get(null));
+                    }
+            assertEquals(outcome(left, "nullable", new Class<?>[0]), outcome(right, "nullable", new Class<?>[0]));
+        }
+    }
+
+    @Test
+    public void rejectsDifferentFinallyCopyAroundResources() throws Exception {
+        final File original = compile(MIXED);
+        final ClassNode node = new ClassNode();
+        new ClassReader(bytes(original, "Fixture")).accept(node, 0);
+        final MethodNode method = node.methods.stream().filter(m -> m.name.equals("mixed")).findFirst().get();
+        final TryCatchBlockNode last = method.tryCatchBlocks.get(method.tryCatchBlocks.size() - 1);
+        assertNull(last.type);
+        boolean changed = false;
+        for (AbstractInsnNode instruction = last.handler; instruction != null; instruction = instruction.getNext()) {
+            if (instruction instanceof MethodInsnNode && "cleanup".equals(((MethodInsnNode) instruction).name)) {
+                ((MethodInsnNode) instruction).name = "differentCleanup";
+                changed = true;
+                break;
+            }
+        }
+        assertTrue(changed);
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        try {
+            ModernDecompiler.decompile(writer.toByteArray(), name -> bytes(original, name));
+            fail("A different finally copy must not be erased");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("exception handlers"));
+        }
+    }
+
     @Test
     public void rejectsMissingOuterProtectionOfInnerRethrow() throws Exception {
         final File original = compile(MULTIPLE);

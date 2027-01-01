@@ -25,7 +25,8 @@ import static org.objectweb.asm.Opcodes.*;
  * which exceptions are intercepted.
  */
 final class TypedExceptionStructurer {
-    private final NavigableMap<Integer, ILFunction.Block> blocks = new TreeMap<>();
+    private final NavigableMap<Integer, ILFunction.Block> blocks;
+    private final Set<Integer> erasedCleanup;
     private final List<Region> regions = new ArrayList<>();
     private final int exit;
     private final JavaTypeNames names;
@@ -34,13 +35,22 @@ final class TypedExceptionStructurer {
     TypedExceptionStructurer(final List<ILFunction.Block> original, final MethodNode method,
                               final BlockBuilder graph, final List<List<ILFunction.Expression>> stacks,
                               final JavaTypeNames names) {
-        this.exit = original.size();
+        this(MixedExceptionRegions.activeBlocks(original), original.size(), method.tryCatchBlocks,
+            graph, stacks, names, Collections.emptySet());
+    }
+
+    TypedExceptionStructurer(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit,
+                              final List<TryCatchBlockNode> entries, final BlockBuilder graph,
+                              final List<List<ILFunction.Expression>> stacks, final JavaTypeNames names,
+                              final Set<Integer> erasedCleanup) {
+        this.blocks = blocks;
+        this.exit = exit;
         this.names = names;
         this.graph = graph;
-        for (final ILFunction.Block b : original) blocks.put(b.index, b);
+        this.erasedCleanup = erasedCleanup;
         final Map<Integer, List<Range>> handlers = new LinkedHashMap<>();
-        for (int order = 0; order < method.tryCatchBlocks.size(); order++) {
-            final TryCatchBlockNode entry = method.tryCatchBlocks.get(order);
+        for (int order = 0; order < entries.size(); order++) {
+            final TryCatchBlockNode entry = entries.get(order);
             final int start = graph.blockBoundary(entry.start), end = graph.blockBoundary(entry.end);
             final int target = graph.blockTarget(entry.handler);
             if (entry.type == null || start >= end || end > target ||
@@ -96,7 +106,8 @@ final class TypedExceptionStructurer {
     }
 
     private boolean nonthrowingReturnGap(final int from, final int to) {
-        for (int b = from; b < to; b++)
+        for (int b = from; b < to; b++) {
+            if (!blocks.containsKey(b) || erasedCleanup.contains(b)) continue;
             for (int i = graph.starts.get(b); i < graph.end(b); i++) {
                 final int opcode = graph.code.get(i).getOpcode();
                 if (!(opcode >= ACONST_NULL && opcode <= DCONST_1 ||
@@ -104,6 +115,7 @@ final class TypedExceptionStructurer {
                       opcode >= ILOAD && opcode <= ALOAD ||
                       opcode >= IRETURN && opcode <= RETURN)) return false;
             }
+        }
         return true;
     }
 

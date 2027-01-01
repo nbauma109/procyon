@@ -50,10 +50,12 @@ final class EcjResourceRegion {
 
     private static final class Protection {
         final int handler, order;
+        int lastOrder;
         final List<Range> ranges = new ArrayList<>();
         Protection(final int handler, final int order) {
             this.handler = handler;
             this.order = order;
+            this.lastOrder = order;
         }
         boolean covers(final int instruction) {
             for (final Range r : ranges)
@@ -71,8 +73,10 @@ final class EcjResourceRegion {
     private static List<Protection> protections(final MethodNode method, final BlockBuilder graph) {
         final List<Protection> groups = new ArrayList<>();
         final Set<Integer> seen = new HashSet<>();
-        for (final TryCatchBlockNode entry : method.tryCatchBlocks) {
-            if (entry.type != null || entry.visibleTypeAnnotations != null && !entry.visibleTypeAnnotations.isEmpty() ||
+        for (int order = 0; order < method.tryCatchBlocks.size(); order++) {
+            final TryCatchBlockNode entry = method.tryCatchBlocks.get(order);
+            if (entry.type != null) break;
+            if (entry.visibleTypeAnnotations != null && !entry.visibleTypeAnnotations.isEmpty() ||
                 entry.invisibleTypeAnnotations != null && !entry.invisibleTypeAnnotations.isEmpty())
                 return Collections.emptyList();
             final int handler = boundary(graph, entry.handler);
@@ -81,18 +85,20 @@ final class EcjResourceRegion {
             Protection group = groups.isEmpty() ? null : groups.get(groups.size() - 1);
             if (group == null || group.handler != handler) {
                 if (!seen.add(handler)) return Collections.emptyList();
-                groups.add(group = new Protection(handler, groups.size()));
+                groups.add(group = new Protection(handler, order));
             }
             if (group.ranges.size() >= 2 || !group.ranges.isEmpty() &&
                 group.ranges.get(group.ranges.size() - 1).end > range.start)
                 return Collections.emptyList();
+            group.lastOrder = order;
             group.ranges.add(range);
         }
         return groups;
     }
 
     static List<EcjResourceRegion> recognize(final MethodNode method, final BlockBuilder graph,
-                                            final Frame<BasicValue>[] frames, final JavaTypeNames names) {
+                                            final Frame<BasicValue>[] frames, final JavaTypeNames names,
+                                            final MixedExceptionRegions.TerminalFinally cleanup) {
         final List<Protection> table = protections(method, graph);
         if (table.size() < 2) return Collections.emptyList();
         final List<EcjResourceRegion> regions = new ArrayList<>();
@@ -154,7 +160,8 @@ final class EcjResourceRegion {
                     !jump(graph, end + 1, IFNULL, continuation) ||
                     jumps && !jump(graph, closeEnd, GOTO, continuation)) return Collections.emptyList();
                 if (!jumps && last && (closeEnd + 1 != firstHandler ||
-                    opcode(code, closeEnd) < IRETURN || opcode(code, closeEnd) > RETURN))
+                    opcode(code, closeEnd) < IRETURN || opcode(code, closeEnd) > RETURN) &&
+                    (cleanup == null || !cleanup.copies.contains(closeEnd)))
                     return Collections.emptyList();
 
                 final Type type = Type.getObjectType(close.owner);
@@ -196,7 +203,9 @@ final class EcjResourceRegion {
             final AbstractInsnNode insn = code.get(i);
             if (insn instanceof VarInsnNode) {
                 final Set<Integer> allowed = scratch.get(((VarInsnNode) insn).var);
-                if (allowed != null && !allowed.contains(i)) return Collections.emptyList();
+                if (allowed != null && !allowed.contains(i) &&
+                    !safeOutsideScratch(graph, lifetimes.get(((VarInsnNode)insn).var), i, ((VarInsnNode)insn).var))
+                    return Collections.emptyList();
                 final int op = insn.getOpcode(), slot = ((VarInsnNode) insn).var;
                 if ((op == LSTORE || op == DSTORE) && scratch.containsKey(slot + 1))
                     return Collections.emptyList();
@@ -205,6 +214,27 @@ final class EcjResourceRegion {
                 return Collections.emptyList();
         }
         return regions;
+    }
+
+    private static boolean safeOutsideScratch(final BlockBuilder graph, final List<int[]> lifetimes,
+                                              final int index, final int slot) {
+        for (final int[] lifetime : lifetimes)
+            if (index >= lifetime[0] && index < lifetime[1]) return false;
+        final int op = graph.code.get(index).getOpcode();
+        if (op == ASTORE) return true;
+        if (op != ALOAD) return false;
+        // A compiler may reuse the scratch slot in a later typed catch.
+        // Permit its reads only after a new store in the same basic block.
+        int start = index;
+        while (start > 0 && !graph.starts.contains(start)) start--;
+        for (int i = index - 1; i >= start; i--) {
+            if (variable(graph.code, i, ASTORE) == slot) {
+                for (final int[] lifetime : lifetimes)
+                    if (i >= lifetime[0] && i < lifetime[1]) return false;
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean registerLifetime(final Map<Integer, List<int[]>> lifetimes,
@@ -270,11 +300,20 @@ final class EcjResourceRegion {
         if (entry == null || before == null || after == null || entry.getStackSize() != 0 ||
             before.getStackSize() != after.getStackSize() ||
             before.getStackSize() > (jumps ? 0 : 1) ||
-            !type.equals(entry.getLocal(resource).getType()) ||
-            !type.equals(before.getLocal(resource).getType())) return false;
+            !resourceType(entry.getLocal(resource).getType(), type) ||
+            !resourceType(before.getLocal(resource).getType(), type)) return false;
         for (int i = 0; i < before.getStackSize(); i++)
             if (!before.getStack(i).equals(after.getStack(i))) return false;
         return true;
+    }
+
+    private static boolean resourceType(final Type actual, final Type expected) {
+        return expected.equals(actual) || org.objectweb.asm.tree.analysis.BasicInterpreter.NULL_TYPE.equals(actual);
+    }
+
+    void collectHandlers(final Set<Integer> handlers) {
+        handlers.add(body.handler);
+        handlers.add(suppress.handler);
     }
 
     private static int boundary(final BlockBuilder graph, final LabelNode label) {
@@ -305,14 +344,12 @@ final class EcjResourceRegion {
         return a.getOpcode() == b.getOpcode() && a.owner.equals(b.owner) && a.itf == b.itf;
     }
 
-    static List<ILFunction.Statement> structure(final List<ILFunction.Block> original, final BlockBuilder graph,
-                                                final MethodNode method, final List<EcjResourceRegion> regions,
-                                                final List<List<ILFunction.Expression>> stacks, final JavaTypeNames names,
-                                                final Function<EcjResourceRegion, ILFunction.Expression> resource,
-                                                final Function<EcjResourceRegion, String> resourceName) {
-        final int exit = original.size();
-        final NavigableMap<Integer, ILFunction.Block> blocks = new TreeMap<>();
-        for (final ILFunction.Block b : original) blocks.put(b.index, b);
+    static void contractAll(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit,
+                            final BlockBuilder graph, final MethodNode method, final List<EcjResourceRegion> regions,
+                            final List<List<ILFunction.Expression>> stacks, final JavaTypeNames names,
+                            final Function<EcjResourceRegion, ILFunction.Expression> resource,
+                            final Function<EcjResourceRegion, String> resourceName,
+                            final List<MixedExceptionRegions.Protection> external) {
         final List<Protection> protections = protections(method, graph);
         final Set<Integer> consumed = new HashSet<>();
         for (final EcjResourceRegion r : regions) {
@@ -352,6 +389,12 @@ final class EcjResourceRegion {
                     !other.uniformlyCovers(r.handler, r.exceptionalEnd, covered))
                     throw unsupported();
             }
+            for (final MixedExceptionRegions.Protection protection : external) {
+                if (protection.handler >= r.start && protection.handler < r.normalEnd ||
+                    protection.handler >= r.handler && protection.handler < r.exceptionalEnd ||
+                    !protection.compatible(r.start, r.normalEnd, r.handler, r.exceptionalEnd,
+                        r.suppress.lastOrder)) throw unsupported();
+            }
             final List<ILFunction.Statement> body = TypedExceptionStructurer.slice(blocks, start, end, end, -1);
             final ILFunction.Block replacement = new ILFunction.Block(start);
             replacement.statements.add(new ILFunction.TryResource(body, names.javaType(r.resourceType),
@@ -371,7 +414,6 @@ final class EcjResourceRegion {
             consumed.add(r.body.order);
             if (r.exceptionalEnd != r.handlerEnd) consumed.add(r.suppress.order);
         }
-        return TypedExceptionStructurer.slice(blocks, 0, exit, -1, -1);
     }
 
     private static int block(final BlockBuilder graph, final int index) {
