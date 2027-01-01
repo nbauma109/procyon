@@ -89,7 +89,12 @@ final class ILReader {
             final ILFunction.Expression parameter = new ILFunction.Value(type, parameterName);
             directParameters.put(localKey(slot, StackType.of(type)), parameter);
             final Type carrier = carrierType(type);
-            if (carrier.equals(type)) locals.put(localKey(slot, StackType.of(type)), parameter);
+            // A reference parameter which is never written needs no carrier.
+            // Generic methods keep it: the source type would narrow overloads
+            // and inference below the erasure which the bytecode was bound to.
+            if (carrier.equals(type) || StackType.of(type) == StackType.OBJ && method.signature == null &&
+                    !written(method, slot))
+                locals.put(localKey(slot, StackType.of(type)), parameter);
             else {
                 final ILFunction.Expression variable = new ILFunction.Value(carrier, freshName(localKey(slot, StackType.of(type))));
                 locals.put(localKey(slot, StackType.of(type)), variable);
@@ -97,6 +102,13 @@ final class ILReader {
             }
             slot += type.getSize();
         }
+    }
+
+    private static boolean written(final MethodNode method, final int slot) {
+        for (final AbstractInsnNode instruction : method.instructions)
+            if (instruction instanceof VarInsnNode && instruction.getOpcode() >= ISTORE &&
+                ((VarInsnNode) instruction).var == slot) return true;
+        return false;
     }
 
     private String genericReturn;

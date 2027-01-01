@@ -9,6 +9,7 @@
 
 package com.strobel.decompiler.modern;
 
+import javax.lang.model.SourceVersion;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -560,9 +561,10 @@ final class JavaSourceEmitter {
                     !empty(method.visibleTypeAnnotations) || !empty(method.invisibleTypeAnnotations)))
                 throw unsupported("generic or annotated hidden parameter", method.name);
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
-            final java.util.List<String> parameterNames = isRecord && method == record.canonical ?
+            java.util.List<String> parameterNames = isRecord && method == record.canonical ?
                 record.components.stream().map(c -> c.name).collect(java.util.stream.Collectors.toList()) :
                 typeNames.captureParameterNames(type.name, method);
+            if (parameterNames.isEmpty()) parameterNames = debugParameterNames(method);
             final java.util.List<ClassNode> methodLocals = localTypes.getOrDefault(methodKey(type.name, method),
                 java.util.Collections.emptyList());
             final Set<String> scope = new HashSet<>();
@@ -803,6 +805,31 @@ final class JavaSourceEmitter {
         if ((type.access & ACC_ANNOTATION) == 0) return result;
         if (type.visibleAnnotations != null) result.addAll(type.visibleAnnotations);
         if (type.invisibleAnnotations != null) result.addAll(type.invisibleAnnotations);
+        return result;
+    }
+
+    /** Source parameter names from the debug information, or nothing when any
+     * could obscure a name which the emitted body relies on. */
+    private java.util.List<String> debugParameterNames(final MethodNode method) {
+        final java.util.List<String> result = new java.util.ArrayList<>();
+        // Rewritten lambda helpers gain a receiver which has no debug name.
+        if (method.parameters == null || method.parameters.size() != Type.getArgumentTypes(method.desc).length)
+            return result;
+        // A package or class name at the start of a qualification.
+        final Set<String> reserved = new HashSet<>();
+        for (final String name : types.keySet()) {
+            final String[] segments = name.split("[/$]");
+            reserved.add(segments[0]);
+            reserved.add(segments[segments.length - 1]);
+        }
+        java.util.Collections.addAll(reserved, "java", "javax", "jdk", "com", "org", "net");
+        for (final org.objectweb.asm.tree.ParameterNode parameter : method.parameters) {
+            final String name = parameter.name;
+            if (name == null || reserved.contains(name) || result.contains(name) ||
+                !SourceVersion.isIdentifier(name) || SourceVersion.isKeyword(name))
+                return new java.util.ArrayList<>();
+            result.add(name);
+        }
         return result;
     }
 

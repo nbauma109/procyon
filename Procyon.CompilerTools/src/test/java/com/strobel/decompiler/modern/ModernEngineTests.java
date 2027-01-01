@@ -330,7 +330,7 @@ public class ModernEngineTests {
             "Child child = new Child(6); Words words = new Words(\"a\", null, \"b\"); " +
             "return before + \":\" + effects + \":\" + t0.n + \":\" + child.n + child.value + java.util.Arrays.toString(words.words); } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("this(p0,"));
+        assertTrue(source, source.contains("this(n,"));
         assertTrue(source, source.contains("super("));
         assertTrue(source, source.contains("static final Fixture.Child t0;"));
         final File rebuilt = compile(source);

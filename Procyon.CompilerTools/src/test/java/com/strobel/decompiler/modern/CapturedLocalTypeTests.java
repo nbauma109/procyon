@@ -365,6 +365,31 @@ public class CapturedLocalTypeTests {
         compile(source);
     }
 
+    @Test
+    public void usesSourceNamesAndImportsOnlyWhereUnambiguous() throws Exception {
+        final String fixture = "public class Fixture { " +
+            "static String join(String left, java.util.List<String> values) { return left + values.size(); } " +
+            "static String obscured(String java) { return java; } " +
+            "static String both(java.util.Date first, java.sql.Date second) { return \"\" + (first == second); } " +
+            "public static String run() { return join(\"a\", new java.util.ArrayList<String>()) + " +
+            "obscured(\"c\"); } }";
+        final File original = folder.newFolder();
+        final File file = new File(original, "Fixture.java");
+        Files.write(file.toPath(), fixture.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-g", "-source", "8", "-target", "8", "-d", original.getPath(), file.getPath()));
+        final String source = decompile(original);
+        assertTrue(source, source.contains("import java.util.List;"));
+        assertTrue(source, source.contains("join(String left, List<String> values)"));
+        // A parameter named like a package would obscure qualified names.
+        assertTrue(source, source.contains("obscured(String p0)"));
+        assertTrue(source, source.contains("both(java.util.Date first, java.sql.Date second)"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader loader = loader(rebuilt)) {
+            assertEquals("a0c", loader.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
     /** Both the original and the rebuilt class must produce the same result. */
     private String assertRoundTrip(final String fixture, final String expected) throws Exception {
         final File original = compile(fixture);
