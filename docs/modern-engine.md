@@ -1,8 +1,10 @@
-# Modern engine migration (draft; not release-ready)
+# Second engine migration (draft; not release-ready)
 
-The goal is a Java/JVM adaptation of modern ICSharpCode.Decompiler, not a
-dependency on its .NET binaries. The classic Procyon engine remains intact.
-The modern Java engine goes directly from independent class-file metadata to a
+Procyon's second decompiler engine is the successor to its 2013 legacy engine,
+a Java/JVM adaptation of ICSharpCode.Decompiler rather than a dependency on its
+.NET binaries. The legacy engine remains intact. The implementation uses the
+existing `MODERN` selector and `modern` package name.
+The second engine goes directly from independent class-file metadata to a
 typed intermediate representation and Java source. It never falls back to
 the classic decompiler when a class is unsupported.
 
@@ -18,7 +20,7 @@ Library entry point: `Decompiler.decompile(name, output)` defaults to
 modern; pass `DecompilerSettings.legacyDefaults()` for classic. Raw bytecode
 and bytecode-AST listing modes still use the existing diagnostic pipeline.
 APIs accepting the classic `TypeDefinition` or returning classic AST types
-are retained for compatibility, not part of the modern engine. Most classic
+are retained for compatibility, not part of the second engine. Most classic
 formatting and reconstruction options are not implemented in the modern
 emitter yet.
 
@@ -146,8 +148,8 @@ upstream decompiler has been fully ported. Its version comes from
 (10,365 commits after `d779383cb85003d6dabeb976f0845631e07bf463`, plus one).
 New Java sources and Java-source fixtures carry the copyright attribution and
 this full baseline in their headers; retain inherited copyright and license notices.
-ASM replaces the legacy Mono.Cecil-derived class-file reader on the modern
-path; the original Java metadata implementation remains available in legacy mode.
+ASM replaces the legacy Mono.Cecil-derived class-file reader in the second
+engine; the original Java metadata implementation remains available in legacy mode.
 
 | Upstream path under ICSharpCode.Decompiler | JVM implementation | Status |
 | --- | --- | --- |
