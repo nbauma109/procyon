@@ -209,6 +209,24 @@ final class ILFunction {
         }
     }
 
+    static final class TryResource implements Statement {
+        final List<Statement> body;
+        final String sourceType, resourceName;
+        final Expression resource;
+        TryResource(final List<Statement> body, final String sourceType, final String resourceName, final Expression resource) {
+            this.body = body;
+            this.sourceType = sourceType;
+            this.resourceName = resourceName;
+            this.resource = resource;
+        }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("try (").append(sourceType).append(' ').append(resourceName)
+               .append(" = ").append(resource.render()).append(") {\n");
+            emitAll(body, out, indent + "    ");
+            out.append(indent).append("}\n");
+        }
+    }
+
     static final class TryFinally implements Statement {
         final List<Statement> body, cleanup;
         TryFinally(final List<Statement> body, final List<Statement> cleanup) {

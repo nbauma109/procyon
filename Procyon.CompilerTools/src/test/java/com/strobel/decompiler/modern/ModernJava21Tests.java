@@ -152,6 +152,43 @@ public class ModernJava21Tests {
         }
     }
 
+    @Test
+    public void existingResourceSyntaxPreservesCheckedCloseAndSuppression() throws Exception {
+        final String source = "public class Fixture { public static int run(AutoCloseable resource, int n) throws Exception { " +
+            "try (resource) { return 100 / n; } } }";
+        final File original = compile(ToolProvider.getSystemJavaCompiler(), source, "-g");
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, "Fixture.class").getAbsolutePath(), output);
+        assertTrue(output.toString(), output.toString().contains("try (java.lang.AutoCloseable "));
+        final File rebuilt = compile(ToolProvider.getSystemJavaCompiler(), output.toString(), "-g");
+        try (URLClassLoader a = new URLClassLoader(new URL[]{original.toURI().toURL()}, null);
+             URLClassLoader b = new URLClassLoader(new URL[]{rebuilt.toURI().toURL()}, null)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            for (final int n : new int[]{0, 1, -3})
+                for (final boolean fail : new boolean[]{false, true}) {
+                    final int[] closes = {0, 0};
+                    final AutoCloseable l = () -> { closes[0]++; if (fail) throw new java.io.IOException("close"); };
+                    final AutoCloseable r = () -> { closes[1]++; if (fail) throw new java.io.IOException("close"); };
+                    assertEquals(resourceOutcome(left, l, n), resourceOutcome(right, r, n));
+                    assertArrayEquals(new int[]{1, 1}, closes);
+                    assertEquals(resourceOutcome(left, null, n), resourceOutcome(right, null, n));
+                }
+        }
+    }
+
+    private static String resourceOutcome(final Class<?> type, final AutoCloseable resource, final int n) throws Exception {
+        try {
+            return "return:" + type.getMethod("run", AutoCloseable.class, int.class).invoke(null, resource, n);
+        }
+        catch (java.lang.reflect.InvocationTargetException e) {
+            final Throwable error = e.getCause();
+            final StringBuilder result = new StringBuilder(error.getClass().getName()).append(':').append(error.getMessage());
+            for (final Throwable suppressed : error.getSuppressed())
+                result.append(" suppressed:").append(suppressed.getClass().getName()).append(':').append(suppressed.getMessage());
+            return result.toString();
+        }
+    }
+
     private static Object select(final Class<?> type, final Object value, final int restart) throws Exception {
         try {
             return type.getMethod("select", Object.class, int.class).invoke(null, value, restart);

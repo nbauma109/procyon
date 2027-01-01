@@ -31,6 +31,42 @@ final class JavaTypeNames {
     private final Map<String, ClassNode> classes = new HashMap<>();
     private final Map<String, JavacEnumSwitchMap> switchMaps = new HashMap<>();
 
+    private ModernDecompiler.ClassBytes resolver;
+
+    void resolver(final ModernDecompiler.ClassBytes resolver) { this.resolver = resolver; }
+
+    /** Establish the source-level resource contract without loading classes
+     * or executing their initializers. Missing metadata is not evidence. */
+    boolean isAutoCloseable(final String name) {
+        return isAutoCloseable(name, new HashSet<String>());
+    }
+
+    private boolean isAutoCloseable(final String name, final Set<String> visited) {
+        if ("java/lang/AutoCloseable".equals(name) || "java/io/Closeable".equals(name)) return true;
+        if (name == null || !visited.add(name)) return false;
+        ClassNode node = classes.get(name);
+        if (node == null) {
+            try {
+                byte[] bytes = resolver == null ? null : resolver.load(name);
+                if (bytes == null && (name.startsWith("java/") || name.startsWith("javax/"))) {
+                    try (java.io.InputStream input = Object.class.getResourceAsStream("/" + name + ".class")) {
+                        if (input != null) bytes = ModernDecompiler.read(input);
+                    }
+                }
+                if (bytes == null) return false;
+                node = new ClassNode();
+                new org.objectweb.asm.ClassReader(bytes).accept(node,
+                    org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_DEBUG |
+                    org.objectweb.asm.ClassReader.SKIP_FRAMES);
+                if (!name.equals(node.name)) return false;
+            }
+            catch (java.io.IOException | IllegalArgumentException unavailable) { return false; }
+        }
+        for (final String iface : node.interfaces)
+            if (isAutoCloseable(iface, visited)) return true;
+        return isAutoCloseable(node.superName, visited);
+    }
+
     void addSwitchMap(final JavacEnumSwitchMap map) { switchMaps.put(map.owner, map); }
     String staticFieldOwner(final org.objectweb.asm.tree.FieldInsnNode field) {
         final JavacEnumSwitchMap map = switchMaps.get(field.owner);

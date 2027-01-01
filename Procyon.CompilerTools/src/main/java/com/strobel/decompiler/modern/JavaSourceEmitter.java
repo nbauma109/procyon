@@ -44,6 +44,7 @@ final class JavaSourceEmitter {
 
     String emit(final MetadataFile metadata, final ModernDecompiler.ClassBytes resolver) throws IOException {
         final ClassNode root = metadata.type;
+        typeNames.resolver(resolver);
         collect(root, resolver);
         typeNames.prepareLambdaHelpers();
         validateSealedHierarchy();
