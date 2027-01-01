@@ -57,13 +57,20 @@ jobs:
   modern-engine:
     if: github.head_ref == 'feature/modern-ilspy-engine'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: |
+            25
             21
+            17
+            11
             8
       - run: >-
           ./gradlew --no-daemon :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
@@ -114,6 +121,68 @@ jobs:
           -PcompilerMatrixEngine=MODERN
           -PcompilerMatrixIncludeUnpromoted=false
           '-PcompilerMatrixFilter= (javac-release-(8|17|21)|ecj-(8|17|21)) '
+
+      # Same runner, same compiler families and runtime as the master matrix.
+      # Keep the promoted slice above as a strict regression gate. The full
+      # scan measures migration progress without treating expected gaps as CI
+      # failures, while rejecting missing or unavailable combinations.
+      - name: Test compiler-matrix report
+        run: python3 -m unittest discover -s roundtrip -p 'test*matrix_report.py'
+      - name: Locate exact legacy baseline
+        id: legacy-baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow compiler-matrix.yml --branch "$BASE_REF" \
+            --status completed --limit 50 --json databaseId,headSha,conclusion)"
+          run="$(jq -er --arg sha "$BASE_SHA" '[.[] | select(.headSha == $sha and .conclusion == "success")][0].databaseId // empty' <<< "$runs")"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Download exact legacy baseline
+        uses: actions/download-artifact@v8
+        with:
+          name: compiler-matrix-outcomes
+          path: modern-matrix-baseline
+          run-id: ${{ steps.legacy-baseline.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Run full modern compiler matrix (JDK 25)
+        id: full-modern-matrix
+        run: |
+          rm -f build/Procyon.CompilerTools/compiler-matrix/modern-results.tsv
+          status=0
+          ./gradlew --no-daemon :Procyon.CompilerTools:compilerMatrixTest \
+            -PcompilerMatrixJava="$JAVA_HOME_25_X64/bin/java" \
+            -PcompilerMatrixEngine=MODERN -PcompilerMatrixIncludeUnpromoted=true || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Compare full modern matrix against master
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MATRIX_EXIT: ${{ steps.full-modern-matrix.outputs.status }}
+        run: |
+          status=0
+          python3 roundtrip/modern_matrix_report.py \
+            --base modern-matrix-baseline/results.tsv \
+            --head build/Procyon.CompilerTools/compiler-matrix/modern-results.tsv \
+            --base-commit "$BASE_SHA" --matrix-exit "$MATRIX_EXIT" \
+            --fixtures Procyon.CompilerTools/src/test/resources/matrix \
+            --markdown modern-matrix-parity.md --json modern-matrix-parity.json || status=$?
+          if [[ -f modern-matrix-parity.md ]]; then
+            cat modern-matrix-parity.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+      - name: Upload full modern outcomes and parity
+        if: always() && steps.full-modern-matrix.outputs.status != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: modern-compiler-matrix-outcomes
+          path: |
+            build/Procyon.CompilerTools/compiler-matrix/modern-results.tsv
+            build/Procyon.CompilerTools/test-results/compilerMatrixTest/
+            modern-matrix-parity.md
+            modern-matrix-parity.json
+          if-no-files-found: error
+          overwrite: true
 
   validation:
     uses: ./.github/workflows/gradle-wrapper-validation.yml

@@ -262,6 +262,22 @@ or its fixture name to `matrix/modern-enabled.txt`, not by copying or
 weakening assertions. In particular, the original regressions for closed
 issues #206, #207, #219, #220 and #221 remain mandatory for modern too.
 
+The migration's primary metric is now legacy matrix parity, not the number
+of promoted fixtures. The same modern CI runner also runs the unfiltered
+matrix using the master compiler configuration (JDK 25 runtime and javac
+--release 8..25, native javac 8/11/17/21, ECJ 8..25, both debug modes).
+The full scan is diagnostic: unsupported modern cases remain real test
+failures, but do not fail the CI job during migration. The existing promoted
+slice and shared regression gates remain strict. Missing outcomes, unavailable
+compilers, or an incompatible test execution do fail the measurement.
+The report downloads the exact PR base-commit's successful legacy matrix
+artifact, never a different base, and compares each combination independently.
+It publishes Markdown (including failures per fixture and compiler), JSON, raw
+TSV results and JUnit reports as the `modern-compiler-matrix-outcomes` artifact.
+For the current master baseline the target is 1,021 of 1,324 combinations;
+the two additional foundational fixtures on the migration branch add 160
+combinations but do not increase the legacy parity numerator.
+
 Before release, require equivalent or improved correctness across the full
 compiler matrix, real-world suites and relevant metadata/Java language tests,
 plus a review of unsupported CLI options and diagnostic compatibility.
