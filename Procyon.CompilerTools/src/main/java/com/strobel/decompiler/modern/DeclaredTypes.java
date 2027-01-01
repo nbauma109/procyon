@@ -253,7 +253,15 @@ final class DeclaredTypes {
         for (int i = 0; path != null && i < path.getLength(); i++) {
             switch (path.getStep(i)) {
                 case TypePath.ARRAY_ELEMENT: node = node.element; break;
-                case TypePath.WILDCARD_BOUND: node = node.bound; break;
+                case TypePath.WILDCARD_BOUND:
+                    // Recent ECJ writes "? extends @A Object" as unbounded in
+                    // the signature; the annotation still names the bound.
+                    if (node.wildcard == '*') {
+                        node.wildcard = '+';
+                        node.bound = erased(Type.getObjectType("java/lang/Object"));
+                    }
+                    node = node.bound;
+                    break;
                 case TypePath.TYPE_ARGUMENT: node = at(node.arguments, path.getStepArgument(i)); break;
                 default: throw unsupported();
             }

@@ -349,6 +349,22 @@ public class CapturedLocalTypeTests {
         assertTrue(source, source.contains("? extends java.lang.@Fixture.Mark(value = \"wildcard\") Object"));
     }
 
+    @Test
+    public void keepsAnnotatedObjectBoundWrittenAsUnbounded() throws Exception {
+        final File original = compile("import java.lang.annotation.*; import java.util.*; " +
+            "public class Fixture { @Target(ElementType.TYPE_USE) @interface Mark { } " +
+            "List<? extends @Mark Object> values; }");
+        final ClassNode node = read(original, "Fixture");
+        // The signature shape of recent ECJ releases.
+        node.fields.get(0).signature = "Ljava/util/List<*>;";
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        Files.write(new File(original, "Fixture.class").toPath(), writer.toByteArray());
+        final String source = decompile(original);
+        assertTrue(source, source.contains("? extends java.lang.@Fixture.Mark Object"));
+        compile(source);
+    }
+
     /** Both the original and the rebuilt class must produce the same result. */
     private String assertRoundTrip(final String fixture, final String expected) throws Exception {
         final File original = compile(fixture);
