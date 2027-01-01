@@ -53,7 +53,7 @@ final class ILReader {
         this.enclosing = "<init>".equals(method.name) ? names.enclosingInstance(owner) : null;
         this.captureConstructor = "<init>".equals(method.name) ? names.capture(owner) : null;
         final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
-        this.method = pattern == null ? ExceptionRanges.coalesceReturns(method) : pattern.method;
+        this.method = pattern == null ? ExceptionRanges.coalesceReturns(LegacyResourceShape.normalize(method)) : pattern.method;
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));

@@ -1,0 +1,32 @@
+public class LegacyTwr {
+    static final StringBuilder LOG = new StringBuilder();
+
+    static AutoCloseable open(final String name, final boolean fail) {
+        return new AutoCloseable() {
+            public void close() {
+                LOG.append(name);
+                if (fail) throw new IllegalStateException("close " + name);
+            }
+        };
+    }
+
+    static int use(int mode) throws Exception {
+        try (AutoCloseable a = open("a", mode == 1); AutoCloseable b = open("b", mode == 2)) {
+            if (mode == 3) throw new UnsupportedOperationException("body");
+            return mode;
+        }
+    }
+
+    public static String run() throws Exception {
+        String out = "";
+        for (int mode = 0; mode < 4; mode++) {
+            try {
+                out += use(mode);
+            }
+            catch (RuntimeException e) {
+                out += e.getMessage() + e.getSuppressed().length;
+            }
+        }
+        return out + LOG;
+    }
+}
