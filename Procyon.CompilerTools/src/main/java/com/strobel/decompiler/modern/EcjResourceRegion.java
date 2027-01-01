@@ -19,52 +19,101 @@ import java.util.function.Function;
 
 import static org.objectweb.asm.Opcodes.*;
 
-/** Recognizes ECJ's contiguous, empty-stack resource cleanup chains. */
+/** Recognizes ECJ's shared-exception resource cleanup chains, including
+ * return paths with a value carried across the normal close sequence. */
 final class EcjResourceRegion {
-    final int start, end, handler, handlerEnd, limit, resource;
+    final int start, end, normalEnd, handler, handlerEnd, exceptionalEnd, continuation, resource;
     final Type resourceType;
-    private final int order, lastOrder;
+    private final Protection body, suppress;
 
-    private EcjResourceRegion(final int start, final int end, final int handler, final int handlerEnd,
-                              final int limit, final int resource, final Type resourceType,
-                              final int order, final int lastOrder) {
+    private EcjResourceRegion(final int start, final int end, final int normalEnd, final int handler,
+                              final int handlerEnd, final int exceptionalEnd, final int continuation,
+                              final int resource, final Type resourceType, final Protection body,
+                              final Protection suppress) {
         this.start = start;
         this.end = end;
+        this.normalEnd = normalEnd;
         this.handler = handler;
         this.handlerEnd = handlerEnd;
-        this.limit = limit;
+        this.exceptionalEnd = exceptionalEnd;
+        this.continuation = continuation;
         this.resource = resource;
         this.resourceType = resourceType;
-        this.order = order;
-        this.lastOrder = lastOrder;
+        this.body = body;
+        this.suppress = suppress;
+    }
+
+    private static final class Range {
+        final int start, end;
+        Range(final int start, final int end) { this.start = start; this.end = end; }
+    }
+
+    private static final class Protection {
+        final int handler, order;
+        final List<Range> ranges = new ArrayList<>();
+        Protection(final int handler, final int order) {
+            this.handler = handler;
+            this.order = order;
+        }
+        boolean covers(final int instruction) {
+            for (final Range r : ranges)
+                if (r.start <= instruction && instruction < r.end) return true;
+            return false;
+        }
+        boolean uniformlyCovers(final int start, final int end, final boolean covered) {
+            int overlap = 0;
+            for (final Range r : ranges)
+                overlap += Math.max(0, Math.min(end, r.end) - Math.max(start, r.start));
+            return overlap == (covered ? end - start : 0);
+        }
+    }
+
+    private static List<Protection> protections(final MethodNode method, final BlockBuilder graph) {
+        final List<Protection> groups = new ArrayList<>();
+        final Set<Integer> seen = new HashSet<>();
+        for (final TryCatchBlockNode entry : method.tryCatchBlocks) {
+            if (entry.type != null || entry.visibleTypeAnnotations != null && !entry.visibleTypeAnnotations.isEmpty() ||
+                entry.invisibleTypeAnnotations != null && !entry.invisibleTypeAnnotations.isEmpty())
+                return Collections.emptyList();
+            final int handler = boundary(graph, entry.handler);
+            final Range range = new Range(boundary(graph, entry.start), boundary(graph, entry.end));
+            if (range.start >= range.end || range.end > handler) return Collections.emptyList();
+            Protection group = groups.isEmpty() ? null : groups.get(groups.size() - 1);
+            if (group == null || group.handler != handler) {
+                if (!seen.add(handler)) return Collections.emptyList();
+                groups.add(group = new Protection(handler, groups.size()));
+            }
+            if (group.ranges.size() >= 2 || !group.ranges.isEmpty() &&
+                group.ranges.get(group.ranges.size() - 1).end > range.start)
+                return Collections.emptyList();
+            group.ranges.add(range);
+        }
+        return groups;
     }
 
     static List<EcjResourceRegion> recognize(final MethodNode method, final BlockBuilder graph,
                                             final Frame<BasicValue>[] frames, final JavaTypeNames names) {
-        final List<TryCatchBlockNode> table = method.tryCatchBlocks;
+        final List<Protection> table = protections(method, graph);
         if (table.size() < 2) return Collections.emptyList();
-        for (final TryCatchBlockNode entry : table)
-            if (entry.type != null || entry.visibleTypeAnnotations != null && !entry.visibleTypeAnnotations.isEmpty() ||
-                entry.invisibleTypeAnnotations != null && !entry.invisibleTypeAnnotations.isEmpty())
-                return Collections.emptyList();
         final List<EcjResourceRegion> regions = new ArrayList<>();
         final Map<Integer, Set<Integer>> scratch = new HashMap<>();
         final Map<Integer, List<int[]>> lifetimes = new HashMap<>();
         final List<AbstractInsnNode> code = graph.code;
         for (int i = 0; i < table.size();) {
-            final int first = i;
-            final int primary = variable(code, boundary(graph, table.get(i).handler), ASTORE);
-            if (primary < 0) return Collections.emptyList();
+            final int first = i, firstHandler = table.get(i).handler;
+            final int primary = variable(code, firstHandler, ASTORE);
+            if (primary < 0 || table.get(i).ranges.size() != 1) return Collections.emptyList();
             int secondary = -1;
             final Set<Integer> chainScratch = new HashSet<>();
             for (;;) {
                 if (i + 1 >= table.size()) return Collections.emptyList();
-                final TryCatchBlockNode h = table.get(i), next = table.get(i + 1);
-                final int start = boundary(graph, h.start), end = boundary(graph, h.end),
-                    handler = boundary(graph, h.handler), nextHandler = boundary(graph, next.handler);
+                final Protection h = table.get(i), next = table.get(i + 1);
+                final int start = h.ranges.get(0).start, end = h.ranges.get(0).end,
+                    handler = h.handler, nextHandler = next.handler;
                 final int exceptionalClose = i == first ? handler + 1 : handler + 12;
-                final int handlerEnd = exceptionalClose + 6;
-                if (start >= end || end + 5 != handler || handlerEnd > code.size()) return Collections.emptyList();
+                final int handlerEnd = exceptionalClose + 6, closeEnd = end + 4;
+                final boolean jumps = closeEnd + 1 == handler && opcode(code, closeEnd) == GOTO;
+                if (start >= end || closeEnd >= handler || handlerEnd > code.size()) return Collections.emptyList();
                 final int resource = variable(code, end, ALOAD);
                 final MethodInsnNode close = close(code, end + 3);
                 final MethodInsnNode exceptional = close(code, exceptionalClose + 3);
@@ -81,39 +130,60 @@ final class EcjResourceRegion {
                     secondary >= 0 && secondary != candidateSecondary ||
                     !merge(graph, nextHandler, primary, candidateSecondary)) return Collections.emptyList();
                 secondary = candidateSecondary;
-                final int nextStart = boundary(graph, next.start), nextEnd = boundary(graph, next.end);
-                if (nextStart > start || nextEnd != handlerEnd || nextHandler < handlerEnd)
+                final int nextStart = next.ranges.get(0).start;
+                if (nextStart > start || nextHandler < handlerEnd) return Collections.emptyList();
+                // ECJ splits the enclosing range around the normal return
+                // corridor. Both copies of inner close must remain protected.
+                if (jumps) {
+                    if (next.ranges.size() != 1 || next.ranges.get(0).end != handlerEnd)
+                        return Collections.emptyList();
+                }
+                else {
+                    if (next.ranges.size() != 2 || next.ranges.get(0).end != closeEnd ||
+                        next.ranges.get(1).start != firstHandler || next.ranges.get(1).end != handlerEnd)
+                        return Collections.emptyList();
+                }
+                final boolean last = nextHandler == handlerEnd &&
+                    variable(code, nextHandler + 12, ALOAD) == primary &&
+                    opcode(code, nextHandler + 13) == ATHROW;
+                if (jumps && nextHandler == handlerEnd && !last) return Collections.emptyList();
+                final int exceptionalEnd = last ? nextHandler + 14 : handlerEnd;
+                final int normalEnd = jumps ? handler : closeEnd;
+                final int continuation = jumps ? exceptionalEnd : closeEnd;
+                if (exceptionalEnd > code.size() ||
+                    !jump(graph, end + 1, IFNULL, continuation) ||
+                    jumps && !jump(graph, closeEnd, GOTO, continuation)) return Collections.emptyList();
+                if (!jumps && last && (closeEnd + 1 != firstHandler ||
+                    opcode(code, closeEnd) < IRETURN || opcode(code, closeEnd) > RETURN))
                     return Collections.emptyList();
-                final boolean last = nextHandler == handlerEnd;
-                final int limit = last ? nextHandler + 14 : handlerEnd;
-                if (limit > code.size() || last && (variable(code, nextHandler + 12, ALOAD) != primary ||
-                    opcode(code, nextHandler + 13) != ATHROW) ||
-                    !jump(graph, end + 1, IFNULL, limit) || !jump(graph, end + 4, GOTO, limit))
-                    return Collections.emptyList();
+
                 final Type type = Type.getObjectType(close.owner);
-                if (!emptyStack(method, graph, frames, start, resource, type) ||
-                    !emptyStack(method, graph, frames, end, resource, type)) return Collections.emptyList();
-                for (int at = start; at < end; at++) {
-                    final AbstractInsnNode insn = code.get(at);
-                    final int op = insn.getOpcode();
-                    if (op >= IRETURN && op <= RETURN || writes(insn, resource)) return Collections.emptyList();
+                if (!validFrames(method, graph, frames, start, end, continuation, resource, type, jumps))
+                    return Collections.emptyList();
+                for (final Range range : h.ranges) {
+                    for (int at = range.start; at < range.end; at++) {
+                        final AbstractInsnNode insn = code.get(at);
+                        final int op = insn.getOpcode();
+                        if (op >= IRETURN && op <= RETURN || writes(insn, resource)) return Collections.emptyList();
+                    }
                 }
                 // The shared locals may occur only in this chain's synthetic
                 // handlers and initial null stores, never in the user body.
                 for (int at = handler; at < handlerEnd; at++) chainScratch.add(at);
-                regions.add(new EcjResourceRegion(start, end, handler, handlerEnd, limit, resource, type, i, i + 1));
+                regions.add(new EcjResourceRegion(start, end, normalEnd, handler, handlerEnd,
+                    exceptionalEnd, continuation, resource, type, h, next));
                 if (last) {
                     if (nextStart < 4 || opcode(code, nextStart - 4) != ACONST_NULL ||
                         variable(code, nextStart - 3, ASTORE) != primary ||
                         opcode(code, nextStart - 2) != ACONST_NULL ||
                         variable(code, nextStart - 1, ASTORE) != secondary) return Collections.emptyList();
                     final int init = nextStart - 4;
-                    if (!isolatedEntry(graph, init, limit) ||
-                        !registerLifetime(lifetimes, primary, init, limit) ||
-                        !registerLifetime(lifetimes, secondary, init, limit))
+                    if (!isolatedEntry(graph, init, exceptionalEnd) ||
+                        !registerLifetime(lifetimes, primary, init, exceptionalEnd) ||
+                        !registerLifetime(lifetimes, secondary, init, exceptionalEnd))
                         return Collections.emptyList();
                     for (int at = init; at < nextStart; at++) chainScratch.add(at);
-                    for (int at = nextHandler; at < limit; at++) chainScratch.add(at);
+                    for (int at = nextHandler; at < exceptionalEnd; at++) chainScratch.add(at);
                     scratch.computeIfAbsent(primary, k -> new HashSet<>()).addAll(chainScratch);
                     scratch.computeIfAbsent(secondary, k -> new HashSet<>()).addAll(chainScratch);
                     i += 2;
@@ -190,10 +260,21 @@ final class EcjResourceRegion {
         return op >= ISTORE && op <= ASTORE && (var == slot || (op == LSTORE || op == DSTORE) && var + 1 == slot);
     }
 
-    private static boolean emptyStack(final MethodNode method, final BlockBuilder graph,
-                                      final Frame<BasicValue>[] frames, final int index, final int resource, final Type type) {
-        final Frame<BasicValue> f = frames[method.instructions.indexOf(graph.code.get(index))];
-        return f != null && f.getStackSize() == 0 && type.equals(f.getLocal(resource).getType());
+    private static boolean validFrames(final MethodNode method, final BlockBuilder graph,
+                                       final Frame<BasicValue>[] frames, final int start, final int end,
+                                       final int continuation, final int resource, final Type type, final boolean jumps) {
+        if (continuation >= graph.code.size()) return false;
+        final Frame<BasicValue> entry = frames[method.instructions.indexOf(graph.code.get(start))];
+        final Frame<BasicValue> before = frames[method.instructions.indexOf(graph.code.get(end))];
+        final Frame<BasicValue> after = frames[method.instructions.indexOf(graph.code.get(continuation))];
+        if (entry == null || before == null || after == null || entry.getStackSize() != 0 ||
+            before.getStackSize() != after.getStackSize() ||
+            before.getStackSize() > (jumps ? 0 : 1) ||
+            !type.equals(entry.getLocal(resource).getType()) ||
+            !type.equals(before.getLocal(resource).getType())) return false;
+        for (int i = 0; i < before.getStackSize(); i++)
+            if (!before.getStack(i).equals(after.getStack(i))) return false;
+        return true;
     }
 
     private static int boundary(final BlockBuilder graph, final LabelNode label) {
@@ -226,44 +307,69 @@ final class EcjResourceRegion {
 
     static List<ILFunction.Statement> structure(final List<ILFunction.Block> original, final BlockBuilder graph,
                                                 final MethodNode method, final List<EcjResourceRegion> regions,
-                                                final JavaTypeNames names,
+                                                final List<List<ILFunction.Expression>> stacks, final JavaTypeNames names,
                                                 final Function<EcjResourceRegion, ILFunction.Expression> resource,
                                                 final Function<EcjResourceRegion, String> resourceName) {
         final int exit = original.size();
         final NavigableMap<Integer, ILFunction.Block> blocks = new TreeMap<>();
         for (final ILFunction.Block b : original) blocks.put(b.index, b);
+        final List<Protection> protections = protections(method, graph);
         final Set<Integer> consumed = new HashSet<>();
         for (final EcjResourceRegion r : regions) {
-            final int start = block(graph, r.start), end = block(graph, r.end), limit = block(graph, r.limit);
-            if (!blocks.containsKey(start) || !blocks.containsKey(end) || !blocks.containsKey(limit))
-                throw unsupported();
+            final int start = block(graph, r.start), end = block(graph, r.end),
+                normalEnd = block(graph, r.normalEnd), handler = block(graph, r.handler),
+                exceptionalEnd = block(graph, r.exceptionalEnd), continuation = block(graph, r.continuation);
+            if (!blocks.containsKey(start) || !blocks.containsKey(end) || !blocks.containsKey(handler) ||
+                !blocks.containsKey(continuation)) throw unsupported();
+            // The split handler corridor must already have been absorbed by
+            // preceding, higher-priority resource contractions.
+            for (int i = 1; i < r.body.ranges.size(); i++) {
+                final Range part = r.body.ranges.get(i);
+                if (!blocks.subMap(block(graph, part.start), true, block(graph, part.end), false).isEmpty())
+                    throw unsupported();
+            }
+            final NavigableMap<Integer, ILFunction.Block> normal = blocks.subMap(start, true, normalEnd, false);
+            final NavigableMap<Integer, ILFunction.Block> exceptional = blocks.subMap(handler, true, exceptionalEnd, false);
             for (final ILFunction.Block b : blocks.values()) {
-                final boolean inside = b.index >= start && b.index < limit;
+                final boolean inside = normal.containsKey(b.index) || exceptional.containsKey(b.index);
                 for (final int target : b.successors(exit)) {
-                    final boolean targetInside = target >= start && target < limit;
+                    final boolean targetInside = normal.containsKey(target) || exceptional.containsKey(target);
                     if (!inside && targetInside && target != start ||
-                        inside && !targetInside && target != limit && target != exit) throw unsupported();
+                        inside && !targetInside && target != continuation && target != exit ||
+                        normal.containsKey(b.index) && exceptional.containsKey(target)) throw unsupported();
                 }
             }
-            // All still-active exception regions must enclose the replacement
-            // uniformly, or be disjoint; no earlier handler may intercept it.
-            for (int i = 0; i < method.tryCatchBlocks.size(); i++) {
-                if (i == r.order || i == r.lastOrder || consumed.contains(i)) continue;
-                final TryCatchBlockNode h = method.tryCatchBlocks.get(i);
-                final int a = boundary(graph,h.start), z = boundary(graph,h.end), target = boundary(graph,h.handler);
-                if (target >= r.start && target < r.limit ||
-                    a < r.limit && z > r.start && (a > r.start || z < r.limit || i < r.order))
+            // All still-active exception regions must enclose both copies
+            // of cleanup uniformly, or be disjoint.
+            for (final Protection other : protections) {
+                if (other.order == r.body.order || other.order == r.suppress.order ||
+                    consumed.contains(other.order)) continue;
+                final boolean covered = other.covers(r.start);
+                if (other.handler >= r.start && other.handler < r.normalEnd ||
+                    other.handler >= r.handler && other.handler < r.exceptionalEnd ||
+                    covered && other.order < r.body.order ||
+                    !other.uniformlyCovers(r.start, r.normalEnd, covered) ||
+                    !other.uniformlyCovers(r.handler, r.exceptionalEnd, covered))
                     throw unsupported();
             }
             final List<ILFunction.Statement> body = TypedExceptionStructurer.slice(blocks, start, end, end, -1);
             final ILFunction.Block replacement = new ILFunction.Block(start);
             replacement.statements.add(new ILFunction.TryResource(body, names.javaType(r.resourceType),
                 resourceName.apply(r), resource.apply(r), true));
-            replacement.taken = limit;
-            blocks.subMap(start,true,limit,false).clear();
+            // The removed close sequence carried the already evaluated
+            // return value unchanged. Restore its edge copy only after close.
+            final List<ILFunction.Expression> from = stacks.get(end), to = stacks.get(continuation);
+            if (from.size() != to.size()) throw unsupported();
+            for (int i = 0; i < from.size(); i++) {
+                if (!from.get(i).type().equals(to.get(i).type())) throw unsupported();
+                replacement.statements.add(new ILFunction.Assignment(to.get(i), from.get(i)));
+            }
+            replacement.taken = continuation;
+            normal.clear();
+            exceptional.clear();
             blocks.put(start,replacement);
-            consumed.add(r.order);
-            if (r.limit != r.handlerEnd) consumed.add(r.lastOrder);
+            consumed.add(r.body.order);
+            if (r.exceptionalEnd != r.handlerEnd) consumed.add(r.suppress.order);
         }
         return TypedExceptionStructurer.slice(blocks, 0, exit, -1, -1);
     }

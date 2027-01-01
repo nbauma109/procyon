@@ -114,7 +114,7 @@ final class ILReader {
         else if (finallyRegion != null)
             function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
         else if (!ecjResources.isEmpty())
-            function.body = EcjResourceRegion.structure(function.blocks, graph, method, ecjResources, names,
+            function.body = EcjResourceRegion.structure(function.blocks, graph, method, ecjResources, entryStacks, names,
                 region -> convert(local(region.resource, region.resourceType), region.resourceType),
                 region -> freshName("procyonResource" + region.handler));
         else if (!resourceRegions.isEmpty())
