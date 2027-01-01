@@ -560,6 +560,12 @@ final class ILReader {
             local(instruction.var, opcode == ALOAD ? value.type() : opcodeType(opcode));
         if ("this".equals(local.render())) throw unsupported("assignment to this");
         spillStack();
+        // The variable gives a lambda its type.
+        if (source != null && value instanceof ILFunction.Lambda && value.type().equals(local.type())) {
+            block.statements.add(new ILFunction.Assignment(local,
+                new ILFunction.Value(local.type(), ((ILFunction.Lambda) value).lambda)));
+            return;
+        }
         block.statements.add(new ILFunction.Assignment(local, source != null &&
             StackType.of(local.type()) == StackType.OBJ && names.widens(value.type(), local.type()) ?
             value : convert(value, local.type())));
@@ -1095,12 +1101,16 @@ final class ILReader {
     }
 
     private void lambda(final InvokeDynamicInsnNode instruction) {
-        final LambdaLowering lowering = new LambdaLowering(names, owner);
+        final java.util.Set<String> scope = new java.util.HashSet<>(parameterNames);
+        for (final LocalNames.Variable variable : localNames.accesses.values()) scope.add(variable.name);
+        final LambdaLowering lowering = new LambdaLowering(names, owner, scope);
         final org.objectweb.asm.Handle handle = LambdaLowering.implementation(instruction);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] captures = new ILFunction.Expression[parameters.length];
         for (int i = parameters.length - 1; i >= 0; i--) captures[i] = convert(pop(), parameters[i]);
-        if (captures.length != 0) {
+        // "this" and parameters which are never written may be captured directly.
+        if (!java.util.Arrays.stream(captures).allMatch(this::unchanging) ||
+            LambdaLowering.instanceHandle(handle) && captures.length != 0 && !"this".equals(captures[0].render())) {
             spillStack();
             for (int i = 0; i < captures.length; i++) captures[i] = temporary(captures[i]);
             // A bound implementation receiver is required non-null when the
@@ -1113,6 +1123,14 @@ final class ILReader {
             }
         }
         stack.push(lowering.lower(instruction, captures));
+    }
+
+    private boolean unchanging(final ILFunction.Expression expression) {
+        for (final Map.Entry<String, ILFunction.Expression> parameter : directParameters.entrySet())
+            if (parameter.getValue() == expression)
+                return !written(method, Integer.parseInt(parameter.getKey().substring(1,
+                    parameter.getKey().indexOf('_'))));
+        return "this".equals(expression.render());
     }
 
     private void patternSwitch(final InvokeDynamicInsnNode instruction) {

@@ -11,6 +11,8 @@ package com.strobel.decompiler.modern;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.MethodNode;
+import javax.lang.model.SourceVersion;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,8 +34,11 @@ final class LambdaLowering {
     private static final Type SERIALIZABLE = Type.getObjectType("java/io/Serializable");
     private final JavaTypeNames names;
     private final String owner;
+    /** Names already in scope where the lambda is written. */
+    private final java.util.Set<String> enclosing;
 
-    LambdaLowering(final JavaTypeNames names, final String owner) {
+    LambdaLowering(final JavaTypeNames names, final String owner, final java.util.Set<String> enclosing) {
+        this.enclosing = enclosing;
         this.names = names;
         this.owner = owner;
     }
@@ -139,24 +144,27 @@ final class LambdaLowering {
         final List<ILFunction.Expression> inputs = new ArrayList<>();
         java.util.Collections.addAll(inputs, captures);
         final List<Type> markers = intersectionTypes(instruction);
-        final StringBuilder lambda = new StringBuilder("((").append(names.javaType(functional));
+        final StringBuilder targetType = new StringBuilder(names.javaType(functional));
         for (final Type marker : markers)
-            lambda.append(" & ").append(names.javaType(marker));
-        lambda.append(") ((");
+            targetType.append(" & ").append(names.javaType(marker));
+        final MethodNode helper = serializable(instruction) ? null : names.inlinableHelper(owner, handle);
+        final String[] parameterNames = lambdaNames(helper, captures, samArgs.length);
+        final StringBuilder lambda = new StringBuilder();
+        if (samArgs.length != 1) lambda.append('(');
         for (int i = 0; i < samArgs.length; i++) {
             if (i > 0) lambda.append(", ");
-            final String parameter = "lambdaArg" + i;
-            lambda.append(parameter);
-            inputs.add(adapt(new ILFunction.Value(samArgs[i], parameter), actualArgs[i]));
+            lambda.append(parameterNames[i]);
+            inputs.add(adapt(new ILFunction.Value(samArgs[i], parameterNames[i]), actualArgs[i]));
         }
-        lambda.append(") -> ");
+        if (samArgs.length != 1) lambda.append(')');
+        lambda.append(" -> ");
         final Type declaringType = Type.getObjectType(handle.getOwner());
         final String target;
         if (instance) {
             if (handle.getTag() == H_INVOKESPECIAL &&
                 (!owner.equals(handle.getOwner()) || !names.privateMethod(owner, handle.getName(), handle.getDesc())))
                 throw unsupported("non-private special implementation");
-            target = "(" + adapt(inputs.remove(0), declaringType).render() + ")";
+            target = Precedence.operand(adapt(inputs.remove(0), declaringType).render());
         }
         else target = names.javaType(declaringType);
 
@@ -173,20 +181,92 @@ final class LambdaLowering {
                 names.methodName(handle.getOwner(), handle.getName(), handle.getDesc()), args);
         }
 
-        if (Type.VOID_TYPE.equals(sam.getReturnType())) {
-            if (!Type.VOID_TYPE.equals(instantiated.getReturnType())) throw unsupported("instantiated void return");
-            lambda.append("{ ").append(call.render()).append("; }");
+        final boolean isVoid = Type.VOID_TYPE.equals(sam.getReturnType());
+        if (isVoid && !Type.VOID_TYPE.equals(instantiated.getReturnType()))
+            throw unsupported("instantiated void return");
+        // The compiler's own body, when it is one expression.
+        final String inlined = helper == null || instance && !"this".equals(target) ? null :
+            inline(helper, handle, args, inputs, isVoid, parameterNames);
+        if (isVoid) {
+            if (inlined != null) lambda.append(inlined);
+            else lambda.append("{ ").append(call.render()).append("; }");
         }
         else {
             if (Type.VOID_TYPE.equals(call.type()) || Type.VOID_TYPE.equals(instantiated.getReturnType()))
                 throw unsupported("missing lambda return value");
-            lambda.append(adapt(adapt(call, instantiated.getReturnType()), sam.getReturnType()).render());
+            final ILFunction.Expression body = inlined == null ? call :
+                new ILFunction.Value(call.type(), inlined);
+            // Any reference is already a result of an Object method.
+            lambda.append(Precedence.bare(reference(body.type()) &&
+                "java/lang/Object".equals(sam.getReturnType().getInternalName()) ? body.render() :
+                adapt(adapt(body, instantiated.getReturnType()), sam.getReturnType()).render()));
         }
-        final String expression = lambda.append("))").toString();
+        final ILFunction.Expression result = new ILFunction.Lambda(functional, targetType.toString(), lambda.toString());
         // The JVM operand type is the primary functional interface, not the
         // source intersection. Narrow to it before overload resolution.
-        return new ILFunction.Value(functional, markers.isEmpty() ? expression :
-            "((" + names.javaType(functional) + ") " + expression + ")");
+        return markers.isEmpty() ? result : new ILFunction.Value(functional,
+            "((" + names.javaType(functional) + ") " + result.render() + ")");
+    }
+
+    /** The source names of the lambda's parameters, if they cannot clash. */
+    private String[] lambdaNames(final MethodNode helper, final ILFunction.Expression[] captures, final int count) {
+        final String[] result = new String[count];
+        int next = 0;
+        for (int i = 0; i < count; i++) {
+            while (names.lambdaScope.contains("lambdaArg" + next)) next++;
+            result[i] = "lambdaArg" + next++;
+            if (helper == null || helper.parameters == null || helper.parameters.size() < count) continue;
+            final String name = helper.parameters.get(helper.parameters.size() - count + i).name;
+            if (SourceVersion.isIdentifier(name) && !SourceVersion.isKeyword(name) && !enclosing.contains(name) && !names.lambdaScope.contains(name) &&
+                java.util.Arrays.stream(captures).noneMatch(c -> name.equals(c.render())))
+                result[i] = name;
+        }
+        return result;
+    }
+
+    /** The helper's returned expression or only statement, with the lambda's
+     * values in place of its parameters. */
+    private String inline(final MethodNode helper, final Handle handle, final List<ILFunction.Expression> args,
+                          final List<ILFunction.Expression> inputs, final boolean isVoid,
+                          final String[] parameterNames) {
+        final List<String> values = new ArrayList<>();
+        for (final ILFunction.Expression arg : args) values.add(Precedence.operand(arg.render()));
+        if (Type.getArgumentTypes(helper.desc).length != values.size() || !names.beginInlining(helper)) return null;
+        final java.util.Set<String> added = new java.util.HashSet<>(enclosing);
+        java.util.Collections.addAll(added, parameterNames);
+        added.removeAll(names.lambdaScope);
+        names.lambdaScope.addAll(added);
+        try {
+            final ILFunction body = new ILReader(owner, names.superName(owner), helper, names, values).read();
+            if (!body.locals.isEmpty() || body.body.size() != (isVoid ? 2 : 1)) return null;
+            final ILFunction.Statement last = body.body.get(body.body.size() - 1);
+            if (!(last instanceof ILFunction.Return)) return null;
+            final ILFunction.Expression value;
+            if (isVoid) {
+                if (((ILFunction.Return) last).value != null ||
+                    !(body.body.get(0) instanceof ILFunction.ExpressionStatement)) return null;
+                value = ((ILFunction.ExpressionStatement) body.body.get(0)).expression;
+            }
+            else value = ((ILFunction.Return) last).value;
+            final String source = Precedence.bare(value.render());
+            // A conversion of an argument must still happen, and exactly once.
+            for (int i = 0; i < args.size(); i++) {
+                if (args.get(i) == inputs.get(i) ||
+                    args.get(i).render().equals(inputs.get(i).render())) continue;
+                final int first = source.indexOf(values.get(i));
+                if (first < 0 || source.indexOf(values.get(i), first + 1) >= 0 || source.contains(" ? ") ||
+                    source.contains("&&") || source.contains("||")) return null;
+            }
+            names.inlined(helper);
+            return source;
+        }
+        catch (UnsupportedOperationException kept) {
+            return null;
+        }
+        finally {
+            names.lambdaScope.removeAll(added);
+            names.endInlining(helper);
+        }
     }
 
     private ILFunction.Expression adapt(final ILFunction.Expression value, final Type to) {

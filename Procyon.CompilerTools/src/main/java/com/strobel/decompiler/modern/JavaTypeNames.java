@@ -182,6 +182,29 @@ final class JavaTypeNames {
 
     private ModernDecompiler.ClassBytes resolver;
 
+    private final Set<org.objectweb.asm.tree.MethodNode> inlining = new HashSet<>();
+    private final Set<String> inlined = new HashSet<>();
+    /** Names which the lambdas around an inlined body already declare. */
+    final Set<String> lambdaScope = new HashSet<>();
+
+    /** A compiler generated lambda body of the type itself, or null. */
+    org.objectweb.asm.tree.MethodNode inlinableHelper(final String owner, final org.objectweb.asm.Handle handle) {
+        final ClassNode type = classes.get(owner);
+        if (type == null || !owner.equals(handle.getOwner()) || !handle.getName().startsWith("lambda$")) return null;
+        for (final org.objectweb.asm.tree.MethodNode method : type.methods)
+            if (method.name.equals(handle.getName()) && method.desc.equals(handle.getDesc()) &&
+                (method.access & org.objectweb.asm.Opcodes.ACC_SYNTHETIC) != 0) return method;
+        return null;
+    }
+
+    String superName(final String owner) { return classes.get(owner).superName; }
+    boolean beginInlining(final org.objectweb.asm.tree.MethodNode helper) { return inlining.add(helper); }
+    void endInlining(final org.objectweb.asm.tree.MethodNode helper) { inlining.remove(helper); }
+    void inlined(final org.objectweb.asm.tree.MethodNode helper) { inlined.add(helper.name + helper.desc); }
+    boolean wasInlined(final org.objectweb.asm.tree.MethodNode helper) {
+        return inlined.contains(helper.name + helper.desc);
+    }
+
     void resolver(final ModernDecompiler.ClassBytes resolver) { this.resolver = resolver; }
 
     private final Map<String, String> externalNames = new java.util.TreeMap<>();

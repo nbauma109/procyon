@@ -38,6 +38,21 @@ final class ILFunction {
         public String render() { return source; }
     }
 
+    /** A lambda with the cast which gives it a target type. */
+    static final class Lambda implements Expression {
+        private final Type type;
+        private final String source;
+        /** The lambda itself, for positions which already have the type. */
+        final String lambda;
+        Lambda(final Type type, final String sourceType, final String lambda) {
+            this.type = type;
+            this.lambda = lambda;
+            this.source = "((" + sourceType + ") (" + lambda + "))";
+        }
+        public Type type() { return type; }
+        public String render() { return source; }
+    }
+
     /** JVM uninitialized reference: identity is the NEW instruction, not its type. */
     static final class Uninitialized implements Expression {
         private final Type type;

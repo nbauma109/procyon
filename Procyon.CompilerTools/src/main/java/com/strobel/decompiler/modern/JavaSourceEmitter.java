@@ -520,6 +520,7 @@ final class JavaSourceEmitter {
                 .append(enclosing.outerSimpleName).append(".this; }\n");
         if (isEnum) enumType.emitConstructor(out, simpleName, typeNames);
         boolean constructor = isRecord || isEnum || capture != null;
+        final Map<String, int[]> helpers = new LinkedHashMap<>();
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
@@ -630,6 +631,8 @@ final class JavaSourceEmitter {
                 continue;
             }
             final int methodStart = out.length();
+            if (lambdaHelper) helpers.put(typeNames.methodName(type.name, method.name, method.desc),
+                new int[] { methodStart, 0 });
             out.append("    ");
             if (function != null && codeTypeAnnotations(method))
                 out.append("// Type annotations inside this method body are not reconstructed.\n    ");
@@ -685,11 +688,14 @@ final class JavaSourceEmitter {
                 function.body.get(size - 1) instanceof ILFunction.Return;
             ILFunction.emitAll(function.body.subList(0, implicitReturn ? size - 1 : size), out, "        ");
             out.append("    }\n");
+            if (lambdaHelper && typeNames.wasInlined(method))
+                helpers.get(typeNames.methodName(type.name, method.name, method.desc))[1] = out.length();
             if (hoistedAccessor) {
                 hoisted.append(out.substring(methodStart));
                 out.setLength(methodStart);
             }
         }
+        removeInlined(out, helpers);
         if (!instanceFinals.isEmpty()) FinalFieldInitialization.validateDelegation(constructorDelegations);
         if (!constructor && !isInterface) throw unsupported("missing constructor", type.name);
         // javac writes record member declarations in reverse order. Retain
@@ -813,6 +819,33 @@ final class JavaSourceEmitter {
 
     /** Source parameter names from the debug information, or nothing when any
      * could obscure a name which the emitted body relies on. */
+    /** Drop helpers whose every use became the helper's own body. Each entry
+     * holds the start and, for an inlined helper, the end of its declaration. */
+    private static void removeInlined(final StringBuilder out, final Map<String, int[]> helpers) {
+        boolean removed = true;
+        while (removed) {
+            removed = false;
+            for (final java.util.Iterator<Map.Entry<String, int[]>> i = helpers.entrySet().iterator(); i.hasNext();) {
+                final Map.Entry<String, int[]> helper = i.next();
+                final int start = helper.getValue()[0], end = helper.getValue()[1];
+                if (end == 0) continue;
+                final java.util.regex.Matcher use = java.util.regex.Pattern.compile("(?<![\\w$])" +
+                    java.util.regex.Pattern.quote(helper.getKey()) + "(?![\\w$])")
+                    .matcher(out.substring(0, start) + out.substring(end));
+                if (use.find()) continue;
+                out.delete(start, end);
+                i.remove();
+                for (final int[] other : helpers.values())
+                    if (other[0] >= end) {
+                        other[0] -= end - start;
+                        if (other[1] != 0) other[1] -= end - start;
+                    }
+                removed = true;
+                break;
+            }
+        }
+    }
+
     private org.objectweb.asm.tree.ClassNode read(final byte[] bytes) {
         final MetadataFile file = new MetadataFile(bytes);
         localTables.putAll(file.locals);

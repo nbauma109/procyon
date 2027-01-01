@@ -366,6 +366,41 @@ public class CapturedLocalTypeTests {
     }
 
     @Test
+    public void restoresResourcesCatchParametersAndLambdaBodies() throws Exception {
+        final File original = compileWithNames("public class Fixture { " +
+            "static int first(String text) throws java.io.IOException { " +
+            "try (java.io.StringReader reader = new java.io.StringReader(text)) { return reader.read(); } } " +
+            "static String apply(String text, int times) { " +
+            "java.util.function.Supplier<String> supplier = () -> text + \"!\"; " +
+            "java.util.function.Function<String, String> twice = value -> value + value; " +
+            "times++; final int count = times; " +
+            "java.util.function.Supplier<String> counted = () -> text + count; " +
+            "return twice.apply(supplier.get()) + counted.get(); } " +
+            "public static String run() { try { return first(\"a\") + apply(\"b\", 1); } " +
+            "catch (java.io.IOException problem) { return problem.getMessage(); } } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("try (StringReader reader = new StringReader(text)) {"));
+        assertTrue(source, source.contains("return reader.read();"));
+        assertTrue(source, source.contains("catch (IOException problem)"));
+        assertTrue(source, source.contains("() -> text + \"!\";"));
+        assertTrue(source, source.contains("value -> ((String) value) + ((String) value);"));
+        assertFalse(source, source.contains("procyonLambdaBody"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader loader = loader(rebuilt)) {
+            assertEquals("97b!b!b2", loader.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    private File compileWithNames(final String source) throws Exception {
+        final File dir = folder.newFolder();
+        final File java = new File(dir, "Fixture.java");
+        Files.write(java.toPath(), source.getBytes(StandardCharsets.UTF_8));
+        assertEquals(source, 0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-g", "-source", "8", "-target", "8", "-d", dir.getPath(), java.getPath()));
+        return dir;
+    }
+
+    @Test
     public void usesSourceNamesAndImportsOnlyWhereUnambiguous() throws Exception {
         final String fixture = "public class Fixture { " +
             "static String join(String left, java.util.List<String> values) { return left + values.size(); } " +
