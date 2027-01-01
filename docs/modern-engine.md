@@ -2,7 +2,7 @@
 
 The goal is a Java/JVM adaptation of modern ICSharpCode.Decompiler, not a
 dependency on its .NET binaries. The classic Procyon engine remains intact.
-The new Java engine goes directly from independent class-file metadata to a
+The modern Java engine goes directly from independent class-file metadata to a
 typed intermediate representation and Java source. It never falls back to
 the classic decompiler when a class is unsupported.
 
@@ -18,7 +18,7 @@ Library entry point: `Decompiler.decompile(name, output)` defaults to
 modern; pass `DecompilerSettings.legacyDefaults()` for classic. Raw bytecode
 and bytecode-AST listing modes still use the existing diagnostic pipeline.
 APIs accepting the classic `TypeDefinition` or returning classic AST types
-are retained for compatibility, not part of the new engine. Most classic
+are retained for compatibility, not part of the modern engine. Most classic
 formatting and reconstruction options are not implemented in the modern
 emitter yet.
 
@@ -26,7 +26,7 @@ emitter yet.
 
 ```
 Class bytes (file, classpath, custom loader, JAR entry)
-  -> modern.MetadataFile (ASM ClassReader/ClassNode, version 9.11.1)
+  -> modern.MetadataFile (ASM ClassReader/ClassNode)
   -> modern.BlockBuilder -> modern.StackFrames -> modern.ILReader / ILFunction / StackType
   -> modern.DominanceTree / ControlFlowStructurer
   -> modern.JavaSourceEmitter
@@ -146,7 +146,7 @@ upstream decompiler has been fully ported. Its version comes from
 (10,365 commits after `d779383cb85003d6dabeb976f0845631e07bf463`, plus one).
 New Java sources and Java-source fixtures carry the copyright attribution and
 this full baseline in their headers; retain inherited copyright and license notices.
-ASM 9.11.1 replaces the old Mono.Cecil-derived class-file reader on the modern
+ASM replaces the legacy Mono.Cecil-derived class-file reader on the modern
 path; the original Java metadata implementation remains available in legacy mode.
 
 | Upstream path under ICSharpCode.Decompiler | JVM implementation | Status |
