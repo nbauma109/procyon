@@ -32,6 +32,7 @@ final class ILReader {
     private final String owner, superName;
     private final JavaTypeNames names;
     private final EnclosingInstance enclosing;
+    private final CapturedLocalType captureConstructor;
     private final ILFunction function = new ILFunction();
     private int temporary;
     private final java.util.List<String> parameterNames;
@@ -50,6 +51,7 @@ final class ILReader {
         this.superName = superName;
         this.names = names;
         this.enclosing = "<init>".equals(method.name) ? names.enclosingInstance(owner) : null;
+        this.captureConstructor = "<init>".equals(method.name) ? names.capture(owner) : null;
         final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
         this.method = pattern == null ? ExceptionRanges.coalesceReturns(method) : pattern.method;
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
@@ -57,6 +59,13 @@ final class ILReader {
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
         for (final Type type : Type.getArgumentTypes(method.desc)) {
+            if (captureConstructor != null) {
+                final ILFunction.Expression value = new ILFunction.Value(type, captureConstructor.constructorArgument(argument++));
+                locals.put(localKey(slot, StackType.of(type)), value);
+                directParameters.put(localKey(slot, StackType.of(type)), value);
+                slot += type.getSize();
+                continue;
+            }
             if (enclosing != null && argument == 0) {
                 argument++;
                 slot += type.getSize();
@@ -116,7 +125,9 @@ final class ILReader {
             }
         }
         if (!leaders.isEmpty() || !folded.isEmpty()) graph = new BlockBuilder(method, leaders, folded);
-        final int firstInstruction = function.constructor ? (enclosing == null ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
+        final int firstInstruction = function.constructor ?
+            (captureConstructor != null ? captureConstructor.prefix :
+                enclosing == null ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
@@ -562,7 +573,11 @@ final class ILReader {
             // moves stack values already snapshotted below the token.
             if (pendingAllocation && !source.matches("this|null|[tp][0-9]+|v[0-9]+_[a-z0-9]+"))
                 throw unsupported("effectful stack permutation across uninitialized object");
-            saved.add("null".equals(source) ? value : temporary(value));
+            // An anonymous class has no denotable type for a temporary.
+            // Its immutable receiver does not require a snapshot.
+            final CapturedLocalType captured = names.capture(owner);
+            saved.add("null".equals(source) || "this".equals(source) && captured != null && captured.anonymous ?
+                value : temporary(value));
         }
         for (final ILFunction.Expression expression : saved) stack.push(expression);
     }
@@ -793,7 +808,7 @@ final class ILReader {
             if (instruction.getOpcode() != GETFIELD || !owner.equals(instruction.owner) ||
                 !"this".equals(receiver(instruction.owner)))
                 throw unsupported("capture field access");
-            stack.push(new ILFunction.Value(Type.getType(instruction.desc), capture.parameterName(parameter)));
+            stack.push(new ILFunction.Value(Type.getType(instruction.desc), capture.sourceReference(parameter)));
             return;
         }
         final EnclosingInstance member = names.enclosingInstance(instruction.owner);

@@ -467,13 +467,14 @@ final class JavaSourceEmitter {
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
-            if (capture != null && method == capture.constructor) continue;
+            final boolean capturedConstructor = capture != null && method == capture.constructor;
             if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
             if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0)
                 throw unsupported("pre-Java 16 static inner member method", method.name);
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             final boolean fieldAccessor = syntheticFieldAccessor(type, method);
-            final int hiddenParameters = enclosing != null && "<init>".equals(method.name) ? 1 : 0;
+            final int hiddenParameters = capturedConstructor ? Type.getArgumentTypes(method.desc).length :
+                enclosing != null && "<init>".equals(method.name) ? 1 : 0;
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
                 !empty(method.invisibleTypeAnnotations) || method.visibleParameterAnnotations != null ||
@@ -489,7 +490,7 @@ final class JavaSourceEmitter {
             for (final Type parameter : Type.getArgumentTypes(method.desc)) typeNames.validateLocalScope(parameter);
             if (!empty(method.exceptions)) for (final String exception : method.exceptions)
                 typeNames.validateLocalScope(Type.getObjectType(exception));
-            final MethodSignature signature = method.signature == null ? null :
+            final MethodSignature signature = method.signature == null || capturedConstructor ? null :
                 MethodSignature.parse(method, typeNames, isRecord ? record.signature.variables : java.util.Collections.emptyMap());
             final boolean abstractMethod = (method.access & ACC_ABSTRACT) != 0;
             final java.util.List<String> parameterNames = isRecord && method == record.canonical ?
@@ -542,6 +543,18 @@ final class JavaSourceEmitter {
                     function.locals.isEmpty() && function.body.size() == 1 &&
                     function.body.get(0) instanceof ILFunction.Return)
                     continue;
+            }
+            if (capturedConstructor && anonymous) {
+                // Source anonymous classes have instance initializers, never
+                // named constructors. Preserve exactly the remaining body.
+                if (function.body.isEmpty() || !(function.body.get(function.body.size() - 1) instanceof ILFunction.Return) ||
+                    function.blocks.stream().filter(b -> b.statements.stream().anyMatch(st -> st instanceof ILFunction.Return)).count() != 1)
+                    throw unsupported("anonymous initializer exits", type.name);
+                out.append("    {\n");
+                ILFunction.emitAll(function.locals, out, "        ");
+                ILFunction.emitAll(function.body.subList(0, function.body.size() - 1), out, "        ");
+                out.append("    }\n");
+                continue;
             }
             out.append("    ");
             modifiers(out, method.access & ~(isInterface ? ACC_ABSTRACT : 0));

@@ -70,6 +70,78 @@ public class CapturedLocalTypeTests {
     }
 
     @Test
+    public void acceptsNativeJavac8StaticAnonymousMetadata() throws Exception {
+        final File original = compile("public class Fixture { static Object run(String text) { " +
+            "return new Object() { public String toString() { return text; } }; } }");
+        // Native javac 8 and modern javac targeting 8 differ in the
+        // InnerClasses access flags, not in the lexical enclosing method.
+        for (final String name : new String[]{"Fixture", "Fixture$1"}) {
+            final ClassNode node = read(original, name);
+            for (final InnerClassNode entry : node.innerClasses)
+                if ("Fixture$1".equals(entry.name)) entry.access |= ACC_STATIC;
+            write(original, node);
+        }
+        final String source = decompile(original);
+        assertTrue(source, source.contains("new java.lang.Object() {"));
+        compile(source);
+    }
+
+    @Test
+    public void preservesInstanceCapturesAndConstructorInitializers() throws Exception {
+        final String fixture = "public class Fixture { private int base; static String result; " +
+            "public Fixture(int x) { base=x; } " +
+            "public String local(String prefix,int start) { class Counter { " +
+            "final int count=start+base; String value(){ return prefix+count+base; } } " +
+            "return new Counter().value(); } " +
+            "public Runnable anonymous(String value) { return new Runnable() { " +
+            "final String text=value+base; public void run(){ Fixture.result=text+base; } }; } " +
+            "public static String run(){ Fixture f=new Fixture(3); f.anonymous(\"a\").run(); " +
+            "return f.local(\"p\",7)+result; } }";
+        final File original = compile(fixture);
+        final String source = decompile(original);
+        assertTrue(source, source.contains("Fixture.this"));
+        assertTrue(source, source.contains("final int count;"));
+        assertTrue(source, source.contains("final java.lang.String text;"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals("p103a33", a.loadClass("Fixture").getMethod("run").invoke(null));
+            assertEquals("p103a33", b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void rejectsWrongEnclosingReceiver() throws Exception {
+        final File original = compile("public class Fixture { int x; " +
+            "Object make(Fixture other) { return new Object() { public String toString() { return \"x\"+x; } }; } }");
+        final ClassNode root = read(original, "Fixture");
+        final MethodNode method = root.methods.stream().filter(m -> "make".equals(m.name)).findFirst().get();
+        for (final AbstractInsnNode instruction : method.instructions.toArray()) {
+            if (instruction.getOpcode() == ALOAD && ((VarInsnNode) instruction).var == 0) {
+                ((VarInsnNode) instruction).var = 1;
+                break;
+            }
+        }
+        write(original, root);
+        reject(original, "invalid enclosing receiver");
+    }
+
+    @Test
+    public void rejectsMutableHiddenConstructorSlot() throws Exception {
+        final File original = compile("public class Fixture { int x; " +
+            "Object make(int n) { return new Object() { public String toString() { return \"x\"+x+n; } }; } }");
+        final ClassNode child = read(original, "Fixture$1");
+        final MethodNode constructor = child.methods.stream().filter(m -> "<init>".equals(m.name)).findFirst().get();
+        for (final AbstractInsnNode instruction : constructor.instructions.toArray()) {
+            if (instruction.getOpcode() == RETURN) {
+                constructor.instructions.insertBefore(instruction, new IincInsnNode(2, 1));
+                break;
+            }
+        }
+        write(original, child);
+        reject(original, "mutable hidden constructor argument");
+    }
+
+    @Test
     public void avoidsCaptureNamesHiddenByInheritedInterfaceFields() throws Exception {
         final File original = compile("public class Fixture { interface Parent { " +
             "String procyonCapturedParameter0=\"wrong\"; } interface Named extends Parent { String value(); } " +
