@@ -47,6 +47,79 @@ public class EnclosingInstanceTests {
         roundTrip(compile(FIXTURE));
     }
 
+    private static final String DELEGATION =
+        "public class Fixture { int base=4; static int effects; " +
+        "static int mark(int n) { effects++; return n+2; } " +
+        "class Member { final int sum; Member(){ this(mark(1)); effects+=10; } " +
+        "Member(int n){ this(n,5); } Member(int n,int m){ sum=n+m+base; } } " +
+        "public static String run(){ Fixture f=new Fixture(); " +
+        "return f.new Member().sum+\":\"+f.new Member(7).sum+\":\"+effects; } }";
+
+    @Test
+    public void preservesMemberConstructorDelegationAndFinalInitialization() throws Exception {
+        final File original = compile(DELEGATION);
+        final String source = decompile(original);
+        assertTrue(source, source.contains("this(Fixture.mark(1));"));
+        assertTrue(source, source.contains("this(p1, 5);"));
+        assertTrue(source, source.contains("final int sum;"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals("12:16:11", a.loadClass("Fixture").getMethod("run").invoke(null));
+            assertEquals("12:16:11", b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void rejectsDelegationThatChangesTheHiddenEnclosingReceiver() throws Exception {
+        final File original = compile(DELEGATION);
+        final ClassNode member = read(original, "Fixture$Member");
+        final MethodNode constructor = member.methods.stream().filter(m -> "<init>".equals(m.name) &&
+            "(LFixture;)V".equals(m.desc)).findFirst().get();
+        for (final AbstractInsnNode instruction : constructor.instructions.toArray()) {
+            if (instruction.getOpcode() == ALOAD && ((VarInsnNode) instruction).var == 1) {
+                constructor.instructions.set(instruction, new InsnNode(ACONST_NULL));
+                break;
+            }
+        }
+        write(original, member);
+        reject(original, "enclosing instance constructor prefix");
+    }
+
+    @Test
+    public void rejectsMutatingTheHiddenReceiverAfterInitialization() throws Exception {
+        final File original = compile(DELEGATION);
+        final ClassNode member = read(original, "Fixture$Member");
+        final MethodNode constructor = member.methods.stream().filter(m -> "<init>".equals(m.name) &&
+            "(LFixture;II)V".equals(m.desc)).findFirst().get();
+        for (final AbstractInsnNode instruction : constructor.instructions.toArray()) {
+            if (instruction.getOpcode() == RETURN) {
+                final InsnList assignment = new InsnList();
+                assignment.add(new InsnNode(ACONST_NULL));
+                assignment.add(new VarInsnNode(ASTORE, 1));
+                constructor.instructions.insertBefore(instruction, assignment);
+                break;
+            }
+        }
+        write(original, member);
+        reject(original, "mutable enclosing parameter");
+    }
+
+    @Test
+    public void rejectsMemberConstructorDelegationCycle() throws Exception {
+        final File original = compile(DELEGATION);
+        final ClassNode member = read(original, "Fixture$Member");
+        final MethodNode constructor = member.methods.stream().filter(m -> "<init>".equals(m.name) &&
+            "(LFixture;I)V".equals(m.desc)).findFirst().get();
+        constructor.instructions.clear();
+        constructor.instructions.add(new VarInsnNode(ALOAD, 0));
+        constructor.instructions.add(new VarInsnNode(ALOAD, 1));
+        constructor.instructions.add(new MethodInsnNode(INVOKESPECIAL, member.name, "<init>", "(LFixture;)V", false));
+        constructor.instructions.add(new InsnNode(RETURN));
+        constructor.localVariables = null;
+        write(original, member);
+        reject(original, "invalid constructor delegation");
+    }
+
     @Test
     public void preservesEcjStyleNullCheckAndEnclosingAccessor() throws Exception {
         final File original = compile(FIXTURE);

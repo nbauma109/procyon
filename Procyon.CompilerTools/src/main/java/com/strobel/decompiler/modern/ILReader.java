@@ -67,6 +67,9 @@ final class ILReader {
                 continue;
             }
             if (enclosing != null && argument == 0) {
+                final ILFunction.Expression value = new ILFunction.Value(type, enclosing.outerSimpleName + ".this");
+                locals.put(localKey(slot, StackType.OBJ), value);
+                directParameters.put(localKey(slot, StackType.OBJ), value);
                 argument++;
                 slot += type.getSize();
                 continue;
@@ -127,7 +130,7 @@ final class ILReader {
         if (!leaders.isEmpty() || !folded.isEmpty()) graph = new BlockBuilder(method, leaders, folded);
         final int firstInstruction = function.constructor ?
             (captureConstructor != null ? captureConstructor.prefix :
-                enclosing == null ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
+                enclosing == null || enclosing.delegating(method.desc) ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
@@ -343,13 +346,15 @@ final class ILReader {
         if (graph.end(0) < 3 || !(graph.code.get(0) instanceof VarInsnNode) ||
             graph.code.get(0).getOpcode() != ALOAD || ((VarInsnNode) graph.code.get(0)).var != 0)
             throw unsupported("constructor delegation");
+        final boolean memberDelegation = enclosing != null && enclosing.delegating(method.desc);
+        final int hidden = memberDelegation ? 1 : 0;
         final Map<String, ILFunction.Expression> saved = new HashMap<>(locals);
         locals.putAll(directParameters);
         final int localCount = function.locals.size();
         block = new ILFunction.Block(0);
         // Keep the receiver separate: no subsequent instruction may access the
         // uninitialized this. Accepted arguments are ordinary parameter expressions.
-        for (int i = 1; i < graph.end(0); i++) {
+        for (int i = 1 + hidden; i < graph.end(0); i++) {
             final AbstractInsnNode instruction = graph.code.get(i);
             final int op = instruction.getOpcode();
             if (op == INVOKESPECIAL && instruction instanceof MethodInsnNode) {
@@ -358,10 +363,14 @@ final class ILReader {
                     !(owner.equals(call.owner) || superName.equals(call.owner)))
                     throw unsupported("constructor delegation");
                 final Type[] parameters = Type.getArgumentTypes(call.desc);
-                if (stack.size() != parameters.length || i + 1 >= graph.end(0))
+                if (memberDelegation && (!owner.equals(call.owner) || !enclosing.constructor(call.desc) ||
+                    parameters.length == 0 || !Type.getObjectType(enclosing.outer).equals(parameters[0]) ||
+                    enclosing.prefix(method.desc) != i + 1))
+                    throw unsupported("unverified member constructor delegation");
+                if (stack.size() != parameters.length - hidden || i + 1 >= graph.end(0))
                     throw unsupported("constructor argument stack");
                 final java.util.List<ILFunction.Expression> args = new java.util.ArrayList<>();
-                for (int j = parameters.length - 1; j >= 0; j--) args.add(0, convert(pop(), parameters[j]));
+                for (int j = parameters.length - 1; j >= hidden; j--) args.add(0, convert(pop(), parameters[j]));
                 final boolean self = owner.equals(call.owner);
                 if (self && method.desc.equals(call.desc)) throw unsupported("recursive constructor delegation");
                 if (self) function.delegatedConstructorDescriptor = call.desc;

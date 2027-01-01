@@ -21,6 +21,7 @@ final class EnclosingInstance {
     final String owner, outer, simpleName, outerSimpleName, helper;
     final FieldNode field;
     private final Map<String, Integer> prefixes = new HashMap<>();
+    private final Map<String, String> delegations = new HashMap<>();
     private final java.util.Set<String> accessors = new java.util.HashSet<>();
 
     EnclosingInstance(final ClassNode type, final InnerClassNode member, final JavaTypeNames names) {
@@ -62,12 +63,38 @@ final class EnclosingInstance {
                 method.signature != null || !method.tryCatchBlocks.isEmpty())
                 throw unsupported("constructor descriptor");
             final BlockBuilder graph = new BlockBuilder(method);
+            if (graph.starts.isEmpty()) throw unsupported("empty constructor");
             final int end = graph.end(0);
             final boolean before = field != null && storeAt(graph, 0, end);
+            // this(...) forwards the raw enclosing argument unchanged. Its
+            // visible arguments remain ordinary Java constructor expressions.
+            if (!before && end >= 4 && load(graph.code.get(0), 0) && load(graph.code.get(1), 1)) {
+                MethodInsnNode target = null;
+                int at = 2;
+                for (; at < end; at++) {
+                    final AbstractInsnNode instruction = graph.code.get(at);
+                    if (instruction.getOpcode() == INVOKESPECIAL && instruction instanceof MethodInsnNode) {
+                        target = (MethodInsnNode) instruction;
+                        break;
+                    }
+                    if (instruction instanceof VarInsnNode && ((VarInsnNode) instruction).var <= 1)
+                        throw unsupported("delegating constructor enclosing argument escapes");
+                }
+                if (target == null || target.itf || !owner.equals(target.owner) || !"<init>".equals(target.name) ||
+                    method.desc.equals(target.desc) || at + 1 >= end)
+                    throw unsupported("constructor delegation");
+                final Type[] forwarded = Type.getArgumentTypes(target.desc);
+                if (forwarded.length == 0 || !descriptor.equals(forwarded[0].getDescriptor()))
+                    throw unsupported("delegating constructor descriptor");
+                rejectEnclosingUses(graph, at + 1);
+                prefixes.put(method.desc, at + 1);
+                delegations.put(method.desc, target.desc);
+                continue;
+            }
             final int call = before ? 3 : 0;
             if (call + 2 >= end || !load(graph.code.get(call), 0) ||
                 !(graph.code.get(call + 1) instanceof MethodInsnNode))
-                throw unsupported("constructor prefix");
+                throw unsupported("constructor prefix " + describePrefix(type, graph));
             final MethodInsnNode init = (MethodInsnNode) graph.code.get(call + 1);
             if (init.getOpcode() != INVOKESPECIAL || init.itf || !"java/lang/Object".equals(init.owner) ||
                 !"<init>".equals(init.name) || !"()V".equals(init.desc))
@@ -76,15 +103,12 @@ final class EnclosingInstance {
             if (field != null && !before && !after) throw unsupported("missing enclosing field initialization");
             final int prefix = call + 2 + (after ? 3 : 0);
             if (prefix >= end) throw unsupported("constructor prefix boundary");
-            for (int i = prefix; i < graph.code.size(); i++) {
-                final AbstractInsnNode instruction = graph.code.get(i);
-                if (instruction instanceof VarInsnNode && ((VarInsnNode) instruction).var == 1 ||
-                    instruction instanceof IincInsnNode && ((IincInsnNode) instruction).var == 1)
-                    throw unsupported("enclosing parameter escapes");
-            }
+            rejectEnclosingUses(graph, prefix);
             prefixes.put(method.desc, prefix);
+            delegations.put(method.desc, null);
         }
         if (prefixes.isEmpty()) throw unsupported("missing constructor");
+        FinalFieldInitialization.validateDelegation(delegations);
         for (final MethodNode method : type.methods) {
             if (field == null || method.access != (ACC_STATIC | ACC_SYNTHETIC) ||
                 !method.name.matches("access\\$[0-9]+") || !method.tryCatchBlocks.isEmpty() ||
@@ -100,6 +124,48 @@ final class EnclosingInstance {
                 accessors.add(method.name + method.desc);
         }
     }
+
+    /** Report the actual short prefix when a compiler introduces a new
+     * lowering, rather than weakening the enclosing-instance proof. */
+    private static String describePrefix(final ClassNode type, final BlockBuilder graph) {
+        final StringBuilder result = new StringBuilder("[");
+        for (int i = 0; i < Math.min(8, graph.end(0)); i++) {
+            if (i != 0) result.append(", ");
+            final AbstractInsnNode instruction = graph.code.get(i);
+            result.append(instruction.getOpcode());
+            if (instruction instanceof VarInsnNode) result.append(" slot ").append(((VarInsnNode) instruction).var);
+            else if (instruction instanceof FieldInsnNode) {
+                final FieldInsnNode field = (FieldInsnNode) instruction;
+                result.append(' ').append(field.name).append(field.desc);
+                for (final FieldNode declaration : type.fields)
+                    if (declaration.name.equals(field.name) && declaration.desc.equals(field.desc))
+                        result.append(" flags=0x").append(Integer.toHexString(declaration.access));
+            }
+            else if (instruction instanceof MethodInsnNode) {
+                final MethodInsnNode method = (MethodInsnNode) instruction;
+                result.append(' ').append(method.owner).append('.').append(method.name).append(method.desc);
+            }
+        }
+        return result.append(']').toString();
+    }
+
+    private void rejectEnclosingUses(final BlockBuilder graph, final int prefix) {
+        for (int i = prefix; i < graph.code.size(); i++) {
+            final AbstractInsnNode instruction = graph.code.get(i);
+            if (instruction instanceof VarInsnNode) {
+                final int slot = ((VarInsnNode) instruction).var;
+                final int opcode = instruction.getOpcode();
+                // ECJ and javac may read the original enclosing receiver in
+                // initializer expressions rather than the synthetic field.
+                if (slot == 1 && opcode != ALOAD || slot == 0 && (opcode == LSTORE || opcode == DSTORE))
+                    throw unsupported("mutable enclosing parameter");
+            }
+            if (instruction instanceof IincInsnNode && ((IincInsnNode) instruction).var == 1)
+                throw unsupported("mutable enclosing parameter");
+        }
+    }
+
+    boolean delegating(final String descriptor) { return delegations.get(descriptor) != null; }
 
     private static boolean load(final AbstractInsnNode instruction, final int slot) {
         return instruction instanceof VarInsnNode && instruction.getOpcode() == ALOAD &&
