@@ -623,7 +623,8 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
             final MethodDefinition method = node.getUserData(Keys.METHOD_DEFINITION);
 
             if (method != null &&
-                method.isSynthetic() && method.isStatic() && (tryMatchAccessor(node) || tryMatchCallWrapper(node))) {
+                method.isSynthetic() && method.isStatic() &&
+                (tryMatchAccessor(node) || tryMatchVoidSetter(node, method) || tryMatchCallWrapper(node))) {
                 _accessMethodDeclarations.put(makeMethodKey(method), node);
             }
 
@@ -637,6 +638,47 @@ public class EliminateSyntheticAccessorsTransform extends ContextTrackingVisitor
                    SYNTHETIC_STATIC_GET_ACCESSOR.matches(node) ||
                    SYNTHETIC_STATIC_SET_ACCESSOR.matches(node) ||
                    SYNTHETIC_STATIC_SET_ACCESSOR_ALT.matches(node);
+        }
+
+        /** ECJ can generate a void accessor for a field write whose result is not used. */
+        private boolean tryMatchVoidSetter(final MethodDeclaration node, final MethodDefinition method) {
+            if (!method.getReturnType().isVoid() || !node.getBody().getStatements().hasSingleElement()) {
+                return false;
+            }
+
+            final Statement statement = node.getBody().getStatements().firstOrNullObject();
+            if (!(statement instanceof ExpressionStatement)) {
+                return false;
+            }
+
+            final Expression expression = ((ExpressionStatement) statement).getExpression();
+            if (!(expression instanceof AssignmentExpression)) {
+                return false;
+            }
+
+            final AssignmentExpression assignment = (AssignmentExpression) expression;
+            if (assignment.getOperator() != AssignmentOperatorType.ASSIGN ||
+                !(assignment.getLeft() instanceof MemberReferenceExpression)) {
+                return false;
+            }
+
+            final MemberReferenceExpression left = (MemberReferenceExpression) assignment.getLeft();
+            final MemberReference reference = left.getUserData(Keys.MEMBER_REFERENCE);
+            final FieldDefinition field = reference instanceof FieldReference ? ((FieldReference) reference).resolve() : null;
+
+            if (field == null || !MetadataResolver.areEquivalent(field.getDeclaringType(), method.getDeclaringType())) {
+                return false;
+            }
+
+            if (field.isStatic()) {
+                return method.getParameters().size() == 1 &&
+                       left.getTarget() instanceof TypeReferenceExpression &&
+                       new ParameterReferenceNode(0).matches(assignment.getRight());
+            }
+
+            return method.getParameters().size() == 2 &&
+                   new ParameterReferenceNode(0).matches(left.getTarget()) &&
+                   new ParameterReferenceNode(1).matches(assignment.getRight());
         }
 
         private boolean tryMatchCallWrapper(final MethodDeclaration node) {
