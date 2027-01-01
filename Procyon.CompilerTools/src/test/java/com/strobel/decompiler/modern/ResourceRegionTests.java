@@ -80,6 +80,85 @@ public class ResourceRegionTests {
         }
     }
 
+    private static final String MULTIPLE =
+        "public class Fixture { public static long effects; " +
+        "public static class Resource implements AutoCloseable { " +
+        "int id, mode; public Resource(int id, int mode) { this.id=id; this.mode=mode; " +
+        "effects=effects*10+id+3; if(mode==2) { String message=\"init \"+id; throw new IllegalArgumentException(message); } } " +
+        "public void close() { effects=effects*10+id; if(mode==1) { String message=\"close \"+id; throw new IllegalStateException(message); } } } " +
+        "public static int allocated(int n, int a, int b) { effects=0; " +
+        "try(Resource x=new Resource(1,a); Resource y=new Resource(2,b)) { return 100/n; } } " +
+        "public static int three(Resource a, Resource b, Resource c, int n) { effects=0; " +
+        "try(Resource x=a; Resource y=b; Resource z=c) { return 100/n; } } " +
+        "public static long normal(Resource a, Resource b, int n) { effects=0; " +
+        "try(Resource x=a; Resource y=b) { effects+=n; } return effects; } " +
+        "public static long nested(Resource a, Resource b, int n) { effects=0; " +
+        "try(Resource x=a) { effects++; try(Resource y=b) { effects+=n; } effects+=2; } return effects; } " +
+        "public static long sequential(Resource a, Resource b, int n) { effects=0; " +
+        "try(Resource x=a) { effects++; } try(Resource y=b) { effects+=n; } return effects; } }";
+
+    @Test
+    public void nestedAndSequentialResourcesRetainInitializationCloseAndSuppressionOrder() throws Exception {
+        final File original = compile(MULTIPLE);
+        final String source = decompile(original);
+        assertEquals(source, 12, source.split("try \\(Fixture.Resource ", -1).length);
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
+            final Class<?> lr = a.loadClass("Fixture$Resource"), rr = b.loadClass("Fixture$Resource");
+            for (final int n : new int[]{0, 1, -3})
+                for (int first = 0; first <= 2; first++)
+                    for (int second = 0; second <= 2; second++) {
+                        assertEquals(outcome(left, "allocated", new Class<?>[]{int.class, int.class, int.class}, n, first, second),
+                            outcome(right, "allocated", new Class<?>[]{int.class, int.class, int.class}, n, first, second));
+                        assertEquals(left.getField("effects").get(null), right.getField("effects").get(null));
+                    }
+            for (int mask = 0; mask < 27; mask++) {
+                final Object[] ls = new Object[3], rs = new Object[3];
+                int modes = mask;
+                for (int i = 0; i < 3; i++, modes /= 3) {
+                    final int mode = modes % 3;
+                    if (mode == 2) continue; // null resource
+                    ls[i] = lr.getConstructor(int.class, int.class).newInstance(i+1, mode);
+                    rs[i] = rr.getConstructor(int.class, int.class).newInstance(i+1, mode);
+                }
+                for (int n : new int[]{0, 3}) {
+                    assertEquals(outcome(left, "three", new Class<?>[]{lr, lr, lr, int.class}, ls[0], ls[1], ls[2], n),
+                        outcome(right, "three", new Class<?>[]{rr, rr, rr, int.class}, rs[0], rs[1], rs[2], n));
+                    assertEquals(left.getField("effects").get(null), right.getField("effects").get(null));
+                    for (final String method : new String[]{"normal", "nested", "sequential"}) {
+                        assertEquals(outcome(left, method, new Class<?>[]{lr, lr, int.class}, ls[0], ls[1], n),
+                            outcome(right, method, new Class<?>[]{rr, rr, int.class}, rs[0], rs[1], n));
+                        assertEquals(left.getField("effects").get(null), right.getField("effects").get(null));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void rejectsMissingOuterProtectionOfInnerRethrow() throws Exception {
+        final File original = compile(MULTIPLE);
+        final ClassNode node = new ClassNode();
+        new ClassReader(bytes(original, "Fixture")).accept(node, 0);
+        final MethodNode method = node.methods.stream().filter(m -> m.name.equals("allocated")).findFirst().get();
+        final java.util.List<TryCatchBlockNode> entries = method.tryCatchBlocks;
+        assertEquals(5, entries.size());
+        assertSame(entries.get(2).handler, entries.get(3).handler);
+        // Without this split range the exception from the inner resource's
+        // close suppression handler does not close the outer resource.
+        entries.remove(3);
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        node.accept(writer);
+        try {
+            ModernDecompiler.decompile(writer.toByteArray(), name -> bytes(original, name));
+            fail("Missing outer protection must not be hidden by nested resource declarations");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("exception handlers"));
+        }
+    }
+
     @Test
     public void rejectsReversedSuppressionOperands() throws Exception {
         final File original = compile(FIXTURE);

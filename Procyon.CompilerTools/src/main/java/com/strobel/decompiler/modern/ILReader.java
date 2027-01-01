@@ -78,12 +78,16 @@ final class ILReader {
         if (method.tryCatchBlocks.size() > 1 && method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
             throw unsupported("overlapping exception handlers");
         frames = StackFrames.analyze(owner, method);
-        final ResourceRegion resourceRegion = ResourceRegion.recognize(method, graph, frames, names);
+        final java.util.List<ResourceRegion> resourceRegions = ResourceRegion.recognize(method, graph, frames, names);
         final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
         if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null)
             throw unsupported("unrecognized finally exception handler");
         if (finallyRegion != null) graph = new BlockBuilder(method, finallyRegion.cleanupEnd);
-        else if (resourceRegion != null) graph = new BlockBuilder(method, resourceRegion.closeEnd);
+        else if (!resourceRegions.isEmpty()) {
+            final java.util.List<Integer> leaders = new java.util.ArrayList<>();
+            for (final ResourceRegion region : resourceRegions) leaders.add(region.closeEnd);
+            graph = new BlockBuilder(method, leaders);
+        }
         final int firstInstruction = function.constructor ? importConstructorPrefix(graph) : 0;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
@@ -108,10 +112,10 @@ final class ILReader {
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (finallyRegion != null)
             function.body = new ExceptionRegionStructurer(function.blocks, names).structureFinally(graph, finallyRegion);
-        else if (resourceRegion != null)
-            function.body = new ExceptionRegionStructurer(function.blocks, names).structureResource(graph, resourceRegion,
-                convert(local(resourceRegion.resource, resourceRegion.resourceType), resourceRegion.resourceType),
-                freshName("procyonResource" + resourceRegion.start));
+        else if (!resourceRegions.isEmpty())
+            function.body = new ResourceRegionStructurer(function.blocks, graph, names).structure(resourceRegions,
+                region -> convert(local(region.resource, region.resourceType), region.resourceType),
+                region -> freshName("procyonResource" + region.start));
         else if (method.tryCatchBlocks.size() > 1)
             function.body = new TypedExceptionStructurer(function.blocks, method, graph, entryStacks, names).structure();
         else {

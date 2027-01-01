@@ -279,12 +279,16 @@ catch clauses are contracted inside out while preserving the original exception
 table priority and uniform enclosing protection. Shared typed handler ranges
 can be joined across nonthrowing return instructions and operand preparation.
 Arbitrary overlapping regions, shared multi-catch handlers, nested catch-all
-regions and returns from finally remain incomplete. A single javac resource
-with the canonical two-Throwable suppression pattern is reconstructed as a
-source-level try-with-resources declaration. Close targets, resource identity,
-null guards, suppression operands and control-flow boundaries are verified;
-unguarded close requires a proven fresh allocation. ECJ resource lowering,
-multiple/nested resources and arbitrary mixed exception regions remain incomplete.
+regions and returns from finally remain incomplete. Canonical javac resources
+with the two-Throwable suppression pattern are reconstructed as source-level
+try-with-resources declarations. Multiple, sequential and nested resource
+regions are contracted inside out, preserving initialization order, reverse
+close order and suppression order, including split outer protected ranges around
+physically separated inner handlers. Close targets, resource identity, null
+guards, suppression operands and control-flow boundaries are verified;
+unguarded close requires a proven fresh allocation. ECJ and native javac 8
+resource lowering, mixed resource/ordinary exception regions and more complex
+resource control flow remain incomplete.
 Sealed declarations and non-sealed direct
 subtypes are reconstructed when the complete permitted hierarchy is in the
 same source unit; missing or inconsistent permitted types fail explicitly.

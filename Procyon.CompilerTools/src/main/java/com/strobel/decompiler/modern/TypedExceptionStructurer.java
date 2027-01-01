@@ -222,6 +222,11 @@ final class TypedExceptionStructurer {
 
     /** Renumber an isolated active interval and map its continuation to an empty sink. */
     private List<ILFunction.Statement> slice(final int start, final int end, final int join, final int alias) {
+        return slice(blocks, start, end, join, alias);
+    }
+
+    static List<ILFunction.Statement> slice(final NavigableMap<Integer, ILFunction.Block> blocks,
+                                             final int start, final int end, final int join, final int alias) {
         final NavigableMap<Integer, ILFunction.Block> members = blocks.subMap(start, true, end, false);
         final Map<Integer, Integer> indices = new HashMap<>();
         for (final int id : members.keySet()) indices.put(id, indices.size());

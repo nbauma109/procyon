@@ -14,38 +14,90 @@ import org.objectweb.asm.tree.*;
 import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.Frame;
 
-import java.util.List;
+import java.util.*;
 
 import static org.objectweb.asm.Opcodes.*;
 
 /**
- * A single javac try-with-resources region with the canonical pair of
+ * A javac try-with-resources region with the canonical pair of
  * Throwable handlers. Recognize suppression only when both the exact
  * resource and the original primary exception are preserved.
  */
 final class ResourceRegion {
-    final int start, end, handler, handlerEnd, closeEnd, resource;
+    final int start, end, handler, handlerEnd, closeEnd, normalEnd, continuation, resource;
     final Type resourceType;
+    final Protection body, suppress;
 
     private ResourceRegion(final int start, final int end, final int handler, final int handlerEnd,
-                           final int closeEnd, final int resource, final Type resourceType) {
+                           final int closeEnd, final int normalEnd, final int continuation, final int resource,
+                           final Type resourceType, final Protection body, final Protection suppress) {
         this.start = start;
         this.end = end;
         this.handler = handler;
         this.handlerEnd = handlerEnd;
         this.closeEnd = closeEnd;
+        this.normalEnd = normalEnd;
+        this.continuation = continuation;
         this.resource = resource;
         this.resourceType = resourceType;
+        this.body = body;
+        this.suppress = suppress;
     }
 
-    static ResourceRegion recognize(final MethodNode method, final BlockBuilder graph,
-                                    final Frame<BasicValue>[] frames, final JavaTypeNames names) {
-        if (method.tryCatchBlocks.size() != 2) return null;
-        final TryCatchBlockNode body = method.tryCatchBlocks.get(0), suppress = method.tryCatchBlocks.get(1);
-        if (!throwable(body) || !throwable(suppress)) return null;
-        final int start = boundary(graph, body.start), end = boundary(graph, body.end), handler = boundary(graph, body.handler);
-        final int closeStart = boundary(graph, suppress.start), exceptionalCloseEnd = boundary(graph, suppress.end);
-        final int suppression = boundary(graph, suppress.handler);
+    /**
+     * All table entries must be accounted for. A split primary handler may
+     * additionally cover the physically separated inner rethrow handlers.
+     */
+    static List<ResourceRegion> recognize(final MethodNode method, final BlockBuilder graph,
+                                          final Frame<BasicValue>[] frames, final JavaTypeNames names) {
+        if (method.tryCatchBlocks.size() < 2) return Collections.emptyList();
+        final Map<Integer, Protection> groups = new LinkedHashMap<>();
+        for (int i = 0; i < method.tryCatchBlocks.size(); i++) {
+            final TryCatchBlockNode entry = method.tryCatchBlocks.get(i);
+            if (!throwable(entry)) return Collections.emptyList();
+            final int handler = boundary(graph, entry.handler);
+            Protection protection = groups.get(handler);
+            if (protection == null) {
+                protection = new Protection(handler, i);
+                groups.put(handler, protection);
+            }
+            protection.lastOrder = i;
+            protection.ranges.add(new Range(boundary(graph, entry.start), boundary(graph, entry.end)));
+        }
+        final List<ResourceRegion> result = new ArrayList<>();
+        final Set<Protection> used = new HashSet<>();
+        for (final Protection body : groups.values()) {
+            if (used.contains(body)) continue;
+            ResourceRegion candidate = null;
+            for (final Protection suppress : groups.values()) {
+                if (body == suppress || used.contains(suppress) || body.lastOrder >= suppress.firstOrder) continue;
+                final ResourceRegion matched = recognizePair(method, graph, frames, names, body, suppress);
+                if (matched != null) {
+                    if (candidate != null) return Collections.emptyList();
+                    candidate = matched;
+                }
+            }
+            if (candidate == null) return Collections.emptyList();
+            result.add(candidate);
+            used.add(body);
+            used.add(candidate.suppress);
+        }
+        return result;
+    }
+
+    private static ResourceRegion recognizePair(final MethodNode method, final BlockBuilder graph,
+                                                final Frame<BasicValue>[] frames, final JavaTypeNames names,
+                                                final Protection body, final Protection suppress) {
+        if (body.ranges.size() > 2 || suppress.ranges.size() != 1) return null;
+        final Range protectedBody = body.ranges.get(0);
+        final int start = protectedBody.start, end = protectedBody.end, handler = body.handler;
+        if (body.ranges.size() == 2) {
+            final Range split = body.ranges.get(1);
+            if (split.start < end || split.start >= split.end || split.end != handler) return null;
+        }
+        final Range suppressedClose = suppress.ranges.get(0);
+        final int closeStart = suppressedClose.start, exceptionalCloseEnd = suppressedClose.end;
+        final int suppression = suppress.handler;
         final List<AbstractInsnNode> code = graph.code;
         if (start >= end || end >= handler || handler >= closeStart || closeStart + 2 != exceptionalCloseEnd ||
             exceptionalCloseEnd + 1 != suppression || suppression + 6 > code.size()) return null;
@@ -57,7 +109,6 @@ final class ResourceRegion {
         final MethodInsnNode close = closeCall(code, closeStart + 1);
         if (close == null) return null;
         final Type type = Type.getObjectType(close.owner);
-        if (!names.isAutoCloseable(close.owner)) return null;
 
         final int rethrow = suppression + 4, handlerEnd = rethrow + 2;
         if (variable(code, suppression + 1, ALOAD) != primary ||
@@ -74,45 +125,72 @@ final class ResourceRegion {
         final int normalClose = end + (guarded ? 2 : 0), closeEnd = normalClose + 2;
         if (closeEnd >= handler || variable(code, normalClose, ALOAD) != resource ||
             !sameClose(close, closeCall(code, normalClose + 1))) return null;
-
-        // A normal completion either jumps over both handlers or returns an
-        // already computed value. The null guard must land on that same path.
-        final int tail = code.get(handler - 1).getOpcode();
-        if (tail == GOTO) {
-            if (closeEnd != handler - 1 || handlerEnd == code.size() ||
-                !jumpTo(graph, closeEnd, GOTO, handlerEnd) ||
-                guarded && !jumpTo(graph, end + 1, IFNULL, handlerEnd) &&
-                    !jumpTo(graph, end + 1, IFNULL, closeEnd)) return null;
-        }
-        else if (tail >= IRETURN && tail <= RETURN) {
-            if (handlerEnd != code.size() ||
-                (tail == RETURN ? closeEnd != handler - 1 :
-                    closeEnd != handler - 2 || code.get(closeEnd).getOpcode() != tail - IRETURN + ILOAD) ||
-                guarded && !jumpTo(graph, end + 1, IFNULL, closeEnd)) return null;
-        }
-        else return null;
         if (guarded && variable(code, end, ALOAD) != resource) return null;
+
+        // A nonterminal region jumps immediately over its handler. On a
+        // return path, javac instead emits the enclosing close(s) and return
+        // before all handlers, leaving a separate continuation after close.
+        final boolean jumps = closeEnd == handler - 1 && handlerEnd < code.size() &&
+            jumpTo(graph, closeEnd, GOTO, handlerEnd);
+        final int normalEnd = jumps ? handler : closeEnd;
+        final int continuation = jumps ? handlerEnd : closeEnd;
+        if (guarded && !jumpTo(graph, end + 1, IFNULL, continuation) &&
+            !(jumps && jumpTo(graph, end + 1, IFNULL, closeEnd))) return null;
 
         final Frame<BasicValue> entry = frame(method, graph, frames, start);
         final Frame<BasicValue> normal = frame(method, graph, frames, end);
-        if (entry == null || normal == null || entry.getStackSize() != 0 || normal.getStackSize() != 0 ||
+        final Frame<BasicValue> after = frame(method, graph, frames, continuation);
+        if (entry == null || normal == null || after == null || entry.getStackSize() != 0 ||
+            normal.getStackSize() != 0 || after.getStackSize() != 0 ||
             !type.equals(entry.getLocal(resource).getType()) ||
             !type.equals(normal.getLocal(resource).getType())) return null;
-        if (!guarded && !freshAllocation(method, graph, frames, start, resource, close.owner)) return null;
+        if (!names.isAutoCloseable(close.owner) ||
+            !guarded && !freshAllocation(method, graph, frames, start, resource, close.owner)) return null;
 
-        // Source resource declarations capture the reference once. Never
-        // silently replace bytecode that can subsequently reassign that slot.
-        for (int i = start; i < end; i++) {
-            final AbstractInsnNode instruction = code.get(i);
-            final int op = instruction.getOpcode();
-            if (op >= IRETURN && op <= RETURN) return null;
-            if (instruction instanceof VarInsnNode && op >= ISTORE && op <= ASTORE) {
-                final int slot = ((VarInsnNode) instruction).var;
-                if (slot == resource || (op == LSTORE || op == DSTORE) && slot + 1 == resource) return null;
+        // Every protected instruction (including a separated inner handler)
+        // must preserve the resource slot captured by the source declaration.
+        for (final Range range : body.ranges) {
+            for (int i = range.start; i < range.end; i++) {
+                final AbstractInsnNode instruction = code.get(i);
+                final int op = instruction.getOpcode();
+                if (op >= IRETURN && op <= RETURN) return null;
+                if (instruction instanceof VarInsnNode && op >= ISTORE && op <= ASTORE) {
+                    final int slot = ((VarInsnNode) instruction).var;
+                    if (slot == resource || (op == LSTORE || op == DSTORE) && slot + 1 == resource) return null;
+                }
+                if (instruction instanceof IincInsnNode && ((IincInsnNode) instruction).var == resource) return null;
             }
-            if (instruction instanceof IincInsnNode && ((IincInsnNode) instruction).var == resource) return null;
         }
-        return new ResourceRegion(start, end, handler, handlerEnd, closeEnd, resource, type);
+        return new ResourceRegion(start, end, handler, handlerEnd, closeEnd, normalEnd, continuation, resource, type, body, suppress);
+    }
+
+    static final class Range {
+        final int start, end;
+        Range(final int start, final int end) { this.start = start; this.end = end; }
+    }
+
+    static final class Protection {
+        final int handler, firstOrder;
+        int lastOrder;
+        final List<Range> ranges = new ArrayList<>();
+        Protection(final int handler, final int firstOrder) {
+            this.handler = handler;
+            this.firstOrder = firstOrder;
+            this.lastOrder = firstOrder;
+        }
+        boolean covers(final int instruction) {
+            for (final Range range : ranges)
+                if (instruction >= range.start && instruction < range.end) return true;
+            return false;
+        }
+
+        boolean uniformlyCovers(final int start, final int end, final boolean covered) {
+            int overlap = 0;
+            for (final Range range : ranges)
+                overlap += Math.max(0, Math.min(end, range.end) - Math.max(start, range.start));
+            // Recognized protection ranges are nonoverlapping.
+            return overlap == (covered ? end - start : 0);
+        }
     }
 
     /** Unguarded close is equivalent only if a fresh, non-null allocation

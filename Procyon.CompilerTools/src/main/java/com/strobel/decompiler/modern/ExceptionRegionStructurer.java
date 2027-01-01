@@ -109,33 +109,6 @@ final class ExceptionRegionStructurer {
         return result;
     }
 
-    List<ILFunction.Statement> structureResource(final BlockBuilder graph, final ResourceRegion region,
-                                                final ILFunction.Expression resource, final String resourceName) {
-        final int start = graph.starts.indexOf(region.start);
-        final int end = graph.starts.indexOf(region.end);
-        final int closeEnd = graph.starts.indexOf(region.closeEnd);
-        final int handler = graph.starts.indexOf(region.handler);
-        final int handlerEnd = region.handlerEnd == graph.code.size() ? exit : graph.starts.indexOf(region.handlerEnd);
-        if (start < 0 || end < 0 || closeEnd < 0 || handler < 0 || handlerEnd < 0)
-            throw unsupported("resource boundaries");
-        // No normal edge may reach a discarded handler or enter the
-        // synthetic normal close sequence except through its first block.
-        for (final ILFunction.Block b : blocks) {
-            if (b.index >= handler && b.index < handlerEnd) continue;
-            for (final int target : b.successors(exit)) {
-                if (target >= handler && target < handlerEnd ||
-                    target > end && target < closeEnd && (b.index < end || b.index >= closeEnd))
-                    throw unsupported("normal entry into resource cleanup");
-            }
-        }
-        final List<ILFunction.Statement> result = slice(0, start, start);
-        final List<ILFunction.Statement> body = slice(start, end, end);
-        result.add(new ILFunction.TryResource(body, names.javaType(region.resourceType), resourceName, resource));
-        result.addAll(slice(closeEnd, handler, handlerEnd == exit ? -1 : handlerEnd));
-        result.addAll(slice(handlerEnd, exit, -1));
-        return result;
-    }
-
     private List<ILFunction.Statement> contract(final int start, final int end, final int handler,
                                                  final ILFunction.Expression catchSlot) {
         if (end >= handler) return null;
