@@ -247,9 +247,12 @@ assignments and constant-specific method overrides are supported, including
 verified synthetic constructor bridges within the source unit. Arbitrary enum
 constructor expressions, custom static initialization, constant-specific fields
 or initializers, and bridge sentinel types outside the source unit remain unsupported.
-ECJ lazy enum switch tables are reconstructed with their NoSuchFieldError guards;
-switches may still be emitted as integer switches, and older javac synthetic
-switch-map holder classes are not yet supported. Isolated typed catch regions
+ECJ lazy enum switch tables and older javac synthetic switch-map holders are
+reconstructed with their exact integer assignments and NoSuchFieldError guards.
+Javac holders retain independent class initialization in a generated nested
+class, including multiple maps and verified shared enum-constructor sentinels.
+Nonmatching holder bodies fail explicitly. Switches may still be emitted as
+integer switches rather than idiomatic enum switches. Isolated typed catch regions
 inside structured switches and loops retain their normal continuation; ranges
 with a shared typed handler can be coalesced across nonthrowing return instructions.
 General multiple or nested protected regions and finally lowering remain incomplete.
@@ -262,8 +265,9 @@ or its fixture name to `matrix/modern-enabled.txt`, not by copying or
 weakening assertions. In particular, the original regressions for closed
 issues #206, #207, #219, #220 and #221 remain mandatory for modern too.
 
-The migration's primary metric is now legacy matrix parity, not the number
-of promoted fixtures. The same modern CI runner also runs the unfiltered
+The legacy matrix parity report tracks progress toward eventual migration.
+For now engine development focuses on implementing coherent JVM/Java features;
+parity remains a diagnostic measurement rather than an immediate release gate. The same modern CI runner also runs the unfiltered
 matrix using the master compiler configuration (JDK 25 runtime and javac
 --release 8..25, native javac 8/11/17/21, ECJ 8..25, both debug modes).
 The full scan is diagnostic: unsupported modern cases remain real test

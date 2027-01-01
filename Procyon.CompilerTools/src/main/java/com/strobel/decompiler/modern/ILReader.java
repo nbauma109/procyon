@@ -690,7 +690,7 @@ final class ILReader {
         final boolean write = opcode == PUTFIELD || opcode == PUTSTATIC;
         final ILFunction.Expression value = write ? convert(pop(), type) : null;
         final String target = opcode == GETSTATIC || opcode == PUTSTATIC ?
-            names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
+            names.staticFieldOwner(instruction) : receiver(instruction.owner);
         final ILFunction.Expression field = opcode == PUTSTATIC && owner.equals(instruction.owner) &&
             "<clinit>".equals(method.name) && names.blankStaticFinal(owner, instruction.name) ?
             new ILFunction.Value(type, instruction.name) : new ILFunction.Field(type, target, instruction.name);

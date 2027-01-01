@@ -20,6 +20,14 @@ import static org.objectweb.asm.Opcodes.*;
 final class JavaTypeNames {
     private final Map<String, InnerClassNode> members = new HashMap<>();
     private final Map<String, ClassNode> classes = new HashMap<>();
+    private final Map<String, JavacEnumSwitchMap> switchMaps = new HashMap<>();
+
+    void addSwitchMap(final JavacEnumSwitchMap map) { switchMaps.put(map.owner, map); }
+    String staticFieldOwner(final org.objectweb.asm.tree.FieldInsnNode field) {
+        final JavacEnumSwitchMap map = switchMaps.get(field.owner);
+        return map == null ? javaType(Type.getObjectType(field.owner)) : map.target(field, this);
+    }
+
     private final Map<String, String> localRecords = new HashMap<>();
     private Set<String> localScope = java.util.Collections.emptySet();
 

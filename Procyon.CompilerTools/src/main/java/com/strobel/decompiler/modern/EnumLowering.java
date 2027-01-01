@@ -22,7 +22,8 @@ final class EnumLowering {
     final String backingField;
     private final String owner, descriptor, array;
 
-    EnumLowering(final ClassNode type, final Map<String, ClassNode> types, final JavaTypeNames names) {
+    EnumLowering(final ClassNode type, final Map<String, ClassNode> types, final JavaTypeNames names,
+                 final Set<String> verifiedSwitchMaps) {
         owner = type.name;
         descriptor = "L" + owner + ";";
         array = "[" + descriptor;
@@ -112,7 +113,7 @@ final class EnumLowering {
             if (!dummy.equals(owner)) {
                 final ClassNode sentinel = types.get(dummy);
                 if (sentinel == null || sentinel.access != (ACC_SYNTHETIC | ACC_SUPER) ||
-                    !sentinel.fields.isEmpty() || !sentinel.methods.isEmpty() ||
+                    (!verifiedSwitchMaps.contains(dummy) && (!sentinel.fields.isEmpty() || !sentinel.methods.isEmpty())) ||
                     !sentinel.interfaces.isEmpty() || !"java/lang/Object".equals(sentinel.superName))
                     throw unsupported("constructor bridge dummy type");
                 constructorSentinels.add(dummy);

@@ -26,6 +26,7 @@ final class JavaSourceEmitter {
     private final JavaTypeNames typeNames = new JavaTypeNames();
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
     private final Map<String, java.util.List<ClassNode>> localRecords = new LinkedHashMap<>();
+    private final Map<String, JavacEnumSwitchMap> javacSwitchMaps = new LinkedHashMap<>();
     private final Set<String> enumSentinels = new HashSet<>(), usedEnumSentinels = new HashSet<>();
 
     private static String methodKey(final String owner, final MethodNode method) {
@@ -45,7 +46,7 @@ final class JavaSourceEmitter {
         if (names.length > 1)
             out.append("package ").append(root.name.substring(0, root.name.lastIndexOf('/')).replace('/', '.')).append(";\n\n");
         emitType(root, out, "");
-        if (!enumSentinels.equals(usedEnumSentinels))
+        if (!usedEnumSentinels.containsAll(enumSentinels))
             throw unsupported("unverified synthetic constructor sentinel", root.name);
         return out.toString();
     }
@@ -87,6 +88,17 @@ final class JavaSourceEmitter {
                         (child.access & ACC_ENUM) != 0) {
                         types.put(child.name, child);
                         typeNames.add(child);
+                        continue;
+                    }
+                    if (child.access == (ACC_SYNTHETIC | ACC_SUPER) && !child.fields.isEmpty()) {
+                        final JavacEnumSwitchMap table = new JavacEnumSwitchMap(child, type, inner);
+                        if (javacSwitchMaps.values().stream().anyMatch(t ->
+                            t.enclosing.equals(table.enclosing) && t.simpleName.equals(table.simpleName)))
+                            throw unsupported("multiple javac switch map holders", type.name);
+                        javacSwitchMaps.put(child.name, table);
+                        types.put(child.name, child);
+                        typeNames.add(child);
+                        typeNames.addSwitchMap(table);
                         continue;
                     }
                     // javac's empty access-constructor sentinel on pre-nestmate targets.
@@ -152,7 +164,7 @@ final class JavaSourceEmitter {
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
-        final EnumLowering enumType = isEnum ? new EnumLowering(type, types, typeNames) : null;
+        final EnumLowering enumType = isEnum ? new EnumLowering(type, types, typeNames, javacSwitchMaps.keySet()) : null;
         if (isEnum) {
             enumType.verifyReferences(types.values(), type);
             usedEnumSentinels.addAll(enumType.constructorSentinels);
@@ -365,6 +377,8 @@ final class JavaSourceEmitter {
         if (isRecord) java.util.Collections.reverse(children);
         else children.sort(java.util.Comparator.comparing(inner -> inner.innerName));
         for (final InnerClassNode inner : children) emitType(types.get(inner.name), out, "    ");
+        for (final JavacEnumSwitchMap map : javacSwitchMaps.values())
+            if (type.name.equals(map.enclosing)) map.emit(out, typeNames);
         out.append("}\n");
         if (isRecord && member != null && out.toString().endsWith(" {\n}\n"))
             output.append(indent).append(out.substring(0, out.length() - 3)).append("}\n");
