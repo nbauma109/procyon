@@ -135,9 +135,19 @@ slice, **not an equivalent replacement for the existing decompiler yet**.
 
 ## Upstream baseline and correspondence
 
-Upstream: [icsharpcode/ILSpy](https://github.com/icsharpcode/ILSpy),
+Upstream: [icsharpcode/ILSpy / ICSharpCode.Decompiler **11.3.0.10366**](https://github.com/icsharpcode/ILSpy/tree/450002b1bfea38399c278dfdef2739b0a38895f9/ICSharpCode.Decompiler),
 commit [450002b1bfea38399c278dfdef2739b0a38895f9](https://github.com/icsharpcode/ILSpy/commit/450002b1bfea38399c278dfdef2739b0a38895f9),
-the master revision inspected on 2026-12-31.
+the master revision of 2026-12-31.
+
+This is a source baseline, not a .NET runtime dependency or a claim that the
+upstream decompiler has been fully ported. Its version comes from
+[DecompilerVersionInfo.template.cs](https://github.com/icsharpcode/ILSpy/blob/450002b1bfea38399c278dfdef2739b0a38895f9/ICSharpCode.Decompiler/Properties/DecompilerVersionInfo.template.cs)
+(11.3.0) and the [upstream revision calculation](https://github.com/icsharpcode/ILSpy/blob/450002b1bfea38399c278dfdef2739b0a38895f9/BuildTools/update-assemblyinfo.ps1)
+(10,365 commits after `d779383cb85003d6dabeb976f0845631e07bf463`, plus one).
+New Java sources and Java-source fixtures carry the copyright attribution and
+this full baseline in their headers; retain inherited copyright and license notices.
+ASM 9.11.1 replaces the old Mono.Cecil-derived class-file reader on the modern
+path; the original Java metadata implementation remains available in legacy mode.
 
 | Upstream path under ICSharpCode.Decompiler | JVM implementation | Status |
 | --- | --- | --- |

@@ -2,6 +2,10 @@
  * Copyright (c) 2014 Daniel Grunwald
  * Modifications: Copyright (C) 2027 Nicolas Baumann (@nbauma109) assisted by GPT 6.2 Sol
  *
+ * Part of Procyon's new engine, a Java/JVM adaptation of ILSpy / ICSharpCode.Decompiler 11.3.0.10366.
+ * Upstream baseline: icsharpcode/ILSpy master 450002b1bfea38399c278dfdef2739b0a38895f9 (2026-12-31).
+ * ASM 9.11.1 replaces the legacy Mono.Cecil-derived metadata reader on the modern path.
+ *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this
  * software and associated documentation files (the "Software"), to deal in the Software
  * without restriction, including without limitation the rights to use, copy, modify, merge,
