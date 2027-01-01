@@ -102,7 +102,7 @@ tasks.register('modernEngineTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     include 'com/strobel/decompiler/modern/**'
-    exclude 'com/strobel/decompiler/modern/ModernJava21Tests.class'
+    exclude 'com/strobel/decompiler/modern/ModernJava21Tests*.class'
     include 'com/strobel/assembler/flowanalysis/ModernDominanceTests.class'
     jacoco.enabled = false
     finalizedBy = []

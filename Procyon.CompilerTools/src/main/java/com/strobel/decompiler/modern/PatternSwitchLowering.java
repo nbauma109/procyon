@@ -42,13 +42,14 @@ final class PatternSwitchLowering {
     static ILFunction.Expression lower(final InvokeDynamicInsnNode instruction, final JavaTypeNames names,
                                        final String selector, final String restart) {
         final StringBuilder expression = new StringBuilder("(").append(selector).append(" == null ? -1 : ");
-        final java.util.Set<Integer> numericLabels = new java.util.HashSet<>();
+        final java.util.Set<Object> constantLabels = new java.util.HashSet<>();
         final Type selectorType = Type.getArgumentTypes(instruction.desc)[0];
         for (int i = 0; i < instruction.bsmArgs.length; i++) {
             // Adjacent duplicate constants can be coalesced by the runtime;
-            // do not speculate about repeated Number.intValue() side effects.
-            if (instruction.bsmArgs[i] instanceof Integer && !numericLabels.add((Integer) instruction.bsmArgs[i]))
-                throw unsupported("duplicate numeric label");
+            // do not speculate about repeated Number.intValue()/equals() effects.
+            final Object label = instruction.bsmArgs[i];
+            if ((label instanceof Integer || label instanceof String) && !constantLabels.add(label))
+                throw unsupported("duplicate constant label");
             expression.append('(').append(restart).append(" <= ").append(i).append(" && ")
                 .append("enumSwitch".equals(instruction.name) ? enumMatch(instruction.bsmArgs[i], selectorType, selector) :
                     matches(instruction.bsmArgs[i], names, selector)).append(") ? ").append(i).append(" : ");
@@ -67,7 +68,7 @@ final class PatternSwitchLowering {
         if (label instanceof Type && StackType.of((Type) label) == StackType.OBJ)
             return selector + " instanceof " + names.javaType((Type) label);
         if (label instanceof String)
-            return ILReader.quote((String) label) + ".equals(" + selector + ")";
+            return "java.util.Objects.equals(" + selector + ", " + ILReader.quote((String) label) + ")";
         if (label instanceof Integer)
             return "((" + selector + " instanceof java.lang.Number && ((java.lang.Number) " + selector +
                 ").intValue() == " + label + ") || (" + selector + " instanceof java.lang.Character && ((java.lang.Character) " +

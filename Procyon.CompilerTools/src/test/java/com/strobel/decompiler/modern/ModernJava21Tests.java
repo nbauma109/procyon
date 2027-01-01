@@ -106,7 +106,11 @@ public class ModernJava21Tests {
         try (URLClassLoader left = new URLClassLoader(new URL[] { original.toURI().toURL() }, null);
              URLClassLoader right = new URLClassLoader(new URL[] { rebuilt.toURI().toURL() }, null)) {
             final Class<?> a = left.loadClass("Fixture"), b = right.loadClass("Fixture");
-            for (final Object value : new Object[] { null, 97, 97L, 97.9, 'a', "a", "b", new int[1], new Object() }) {
+            final Object asymmetric = new Object() {
+                @Override public boolean equals(final Object other) { return "a".equals(other); }
+                @Override public int hashCode() { return "a".hashCode(); }
+            };
+            for (final Object value : new Object[] { null, 97, 97L, 97.9, 'a', "a", "b", new int[1], new Object(), asymmetric }) {
                 for (int restart = -1; restart <= 6; restart++) {
                     assertEquals(output.toString(), select(a, value, restart), select(b, value, restart));
                 }
