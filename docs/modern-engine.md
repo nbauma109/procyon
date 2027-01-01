@@ -202,6 +202,9 @@ the common selector for that task. Its known-failure file and result TSV
 remain independent of classic; never copy legacy known failures to modern.
 The modern-only implementation/dispatch tests are supplemental:
 `./gradlew :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest`.
+Java 21-specific behavioral checks use
+`./gradlew :Procyon.CompilerTools:modernEngineJava21Test -PmodernJavaExecutable=/path/to/jdk21/bin/java`
+on the same runner, retaining the Java 8 supplemental run.
 
 On the migration branch, heavy classic CI jobs remain disabled unless
 `PROCYON_RUN_LEGACY_CI=true`. The modern CI job runs supplemental tests,
@@ -211,9 +214,10 @@ both ECJ switch default regressions from #227, four existing
 concatenation cases, two existing nested-class constructor visibility/default
 constructor regressions, the wiki CLI JAR regression and thirteen
 `GenericRecompilationTest` cases and two unchanged
-`LambdaIntersectionRoundTripTest` overload regressions on JDK 21), and the promoted compiler-matrix slice:
+`LambdaIntersectionRoundTripTest` overload regressions and all seven existing
+`PatternSwitchRoundTripTests` methods on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches`,
-`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, `Records`, `SealedTypes`, `EnumSwitches`, and `SwitchExpressions`
+`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, `Records`, `SealedTypes`, `EnumSwitches`, `SwitchExpressions`, `PatternSwitches`, and `RecordPatterns`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes (where the
 fixture minimum source release allows it). Named records and a single
 noncapturing local record per method are reconstructed from record metadata,
@@ -226,7 +230,17 @@ record annotations and nontrivial generic bridges remain unsupported. Erased
 casts may be emitted for generic expressions. All three shared RecordTests
 methods, including both pre-migration regressions, run in the modern CI job.
 Pattern-instanceof bytecode currently lowers to ordinary instanceof tests and
-explicit casts. Enums regenerate verified javac and ECJ initialization/values/valueOf
+explicit casts. Java 21 typeSwitch and same-source-unit enumSwitch bootstraps
+lower to ordered type/constant tests and integer dispatch with verified restart
+indices, including String, integer/character, reference/array and enum descriptor
+labels. Enum descriptors outside the source unit and arbitrary dynamic constants
+remain unsupported. Natural loops with switch headers, nested restarts and
+multiple exits use a reducible-region fallback with lexical labeled jumps,
+without a bytecode dispatch state machine. Record patterns retain the exact
+accessor exception behavior by verifying the compiler's shared terminal
+MatchException handler and wrapping only the protected component invocations.
+The emitted source is semantic rather than idiomatic pattern syntax.
+Enums regenerate verified javac and ECJ initialization/values/valueOf
 patterns (including ECJ's arraycopy implementation), preserve ordinal order,
 and retain ordinary methods. Literal constructor arguments, direct parameter-to-field
 assignments and constant-specific method overrides are supported, including
@@ -236,8 +250,9 @@ or initializers, and bridge sentinel types outside the source unit remain unsupp
 ECJ lazy enum switch tables are reconstructed with their NoSuchFieldError guards;
 switches may still be emitted as integer switches, and older javac synthetic
 switch-map holder classes are not yet supported. Isolated typed catch regions
-inside structured switches and loops retain their normal continuation; multiple
-or nested protected regions and finally lowering remain incomplete.
+inside structured switches and loops retain their normal continuation; ranges
+with a shared typed handler can be coalesced across nonthrowing return instructions.
+General multiple or nested protected regions and finally lowering remain incomplete.
 Sealed declarations and non-sealed direct
 subtypes are reconstructed when the complete permitted hierarchy is in the
 same source unit; missing or inconsistent permitted types fail explicitly.

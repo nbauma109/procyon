@@ -11,3 +11,5 @@ Records
 SealedTypes
 EnumSwitches
 SwitchExpressions
+PatternSwitches
+RecordPatterns

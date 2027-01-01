@@ -200,6 +200,17 @@ final class JavaTypeNames {
             f.desc.equals(descriptor) && f.signature != null);
     }
 
+    boolean knownEnum(final String owner) {
+        final ClassNode declaration = classes.get(owner);
+        return declaration != null && (declaration.access & ACC_ENUM) != 0;
+    }
+
+    boolean recordAccessor(final String owner, final String name, final String descriptor) {
+        final ClassNode declaration = classes.get(owner);
+        return declaration != null && (declaration.access & ACC_RECORD) != 0 && declaration.recordComponents != null &&
+            declaration.recordComponents.stream().anyMatch(c -> c.name.equals(name) && ("()" + c.descriptor).equals(descriptor));
+    }
+
     boolean genericRecordArgument(final String owner, final String descriptor, final int argument) {
         final ClassNode declaration = classes.get(owner);
         if (declaration == null || (declaration.access & ACC_RECORD) == 0 || declaration.recordComponents == null) return false;

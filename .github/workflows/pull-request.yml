@@ -65,7 +65,9 @@ jobs:
           java-version: |
             21
             8
-      - run: ./gradlew --no-daemon :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
+      - run: >-
+          ./gradlew --no-daemon :Procyon.CompilerTools:modernEngineTest :Procyon.Decompiler:modernEngineTest
+          :Procyon.CompilerTools:modernEngineJava21Test -PmodernJavaExecutable="$JAVA_HOME_21_X64/bin/java"
       - name: Run promoted historical API regressions with modern (JDK 21)
         # Includes the original Java 14 ECJ switch-expression regression.
         run: >-
@@ -84,6 +86,7 @@ jobs:
           --tests '*RecordTests.recursiveGenericBoundWithLocalRecord'
           --tests '*RecordTests.keepsTheDeclaredModifiersOfRecords'
           --tests '*EnumTests.testSimpleEnum'
+          --tests '*PatternSwitchRoundTripTests'
       - name: Run promoted historical CLI regressions with modern (JDK 21)
         # These round trips also exercise modern javac's bytecode emission.
         run: >-

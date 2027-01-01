@@ -102,7 +102,21 @@ tasks.register('modernEngineTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     include 'com/strobel/decompiler/modern/**'
+    exclude 'com/strobel/decompiler/modern/ModernJava21Tests.class'
     include 'com/strobel/assembler/flowanalysis/ModernDominanceTests.class'
     jacoco.enabled = false
     finalizedBy = []
+}
+
+// Preserve the Java 8 supplemental run; Java 21-only behavior checks need a
+// separate executable, on the same runner as the modern language matrix.
+if (project.hasProperty('modernJavaExecutable')) {
+    tasks.register('modernEngineJava21Test', Test) {
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        executable = project.property('modernJavaExecutable')
+        include 'com/strobel/decompiler/modern/ModernJava21Tests.class'
+        jacoco.enabled = false
+        finalizedBy = []
+    }
 }

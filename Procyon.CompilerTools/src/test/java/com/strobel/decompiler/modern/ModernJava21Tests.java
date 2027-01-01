@@ -1,0 +1,165 @@
+package com.strobel.decompiler.modern;
+
+import com.strobel.decompiler.Decompiler;
+import com.strobel.decompiler.DecompilerSettings;
+import com.strobel.decompiler.PlainTextOutput;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Type;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.*;
+import static org.objectweb.asm.Opcodes.*;
+
+/** Supplemental behavioral tests that need a Java 21 compiler and runtime. */
+public class ModernJava21Tests {
+    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void recordPatternAccessorsWrapOnlyTheirOwnExceptions() throws Exception {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler);
+        final String source = "public class Fixture { " +
+            "static int calls; public static int calls() { return calls; } " +
+            "record Point(int value) { public int value() { calls++; " +
+            "if (value < 0) throw new IllegalStateException(\"accessor\"); return value; } } " +
+            "static int guard(int n) { if (n == 0) throw new IllegalArgumentException(\"guard\"); return n; } " +
+            "public static int instance(int n) { calls = 0; Object o = new Point(n); " +
+            "if (o instanceof Point(int value)) return guard(value); return -1; } " +
+            "public static int switched(int n) { calls = 0; Object o = new Point(n); " +
+            "return switch(o) { case Point(int value) when value > 1 -> guard(value); " +
+            "case Point(int value) -> guard(value); default -> -1; }; } " +
+            "public static int direct(int n) { calls = 0; return new Point(n).value(); } }";
+        for (final String debug : new String[] { "-g", "-g:none" }) {
+            final File original = compile(compiler, source, debug);
+            final PlainTextOutput output = new PlainTextOutput();
+            Decompiler.decompile(new File(original, "Fixture.class").getAbsolutePath(), output, DecompilerSettings.javaDefaults());
+            final File rebuilt = compile(compiler, output.toString(), debug);
+            try (URLClassLoader left = new URLClassLoader(new URL[] { original.toURI().toURL() }, null);
+                 URLClassLoader right = new URLClassLoader(new URL[] { rebuilt.toURI().toURL() }, null)) {
+                final Class<?> a = left.loadClass("Fixture"), b = right.loadClass("Fixture");
+                for (final String method : new String[] { "instance", "switched", "direct" }) {
+                    for (final int n : new int[] { -1, 0, 1, 2 }) {
+                        assertEquals(output.toString(), outcome(a, method, n), outcome(b, method, n));
+                    }
+                }
+            }
+        }
+    }
+
+    private static String outcome(final Class<?> type, final String name, final int n) throws Exception {
+        String result;
+        try {
+            result = "return:" + type.getMethod(name, int.class).invoke(null, n);
+        }
+        catch (java.lang.reflect.InvocationTargetException e) {
+            final StringBuilder errors = new StringBuilder();
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause())
+                errors.append(cause.getClass().getName()).append(':').append(cause.getMessage()).append(';');
+            result = errors.toString();
+        }
+        return result + " calls:" + type.getMethod("calls").invoke(null);
+    }
+
+    @Test
+    public void switchBootstrapPreservesRestartIndexAndLabelKinds() throws Exception {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(V21, ACC_PUBLIC | ACC_SUPER, "Fixture", null, "java/lang/Object", null);
+        final MethodVisitor constructor = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(ALOAD, 0);
+        constructor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        final MethodVisitor method = writer.visitMethod(ACC_PUBLIC | ACC_STATIC, "select", "(Ljava/lang/Object;I)I", null, null);
+        method.visitCode();
+        method.visitVarInsn(ALOAD, 0);
+        method.visitVarInsn(ILOAD, 1);
+        method.visitInvokeDynamicInsn("typeSwitch", "(Ljava/lang/Object;I)I",
+            new Handle(H_INVOKESTATIC, "java/lang/runtime/SwitchBootstraps", "typeSwitch",
+                "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;", false),
+            97, "a", Type.getType("[I"), Type.getType("Ljava/lang/String;"), Type.getType("Ljava/lang/String;"));
+        method.visitInsn(IRETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+        writer.visitEnd();
+        final File original = folder.newFolder();
+        Files.write(new File(original, "Fixture.class").toPath(), writer.toByteArray());
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, "Fixture.class").getAbsolutePath(), output);
+        final File rebuilt = compile(ToolProvider.getSystemJavaCompiler(), output.toString(), "-g");
+        try (URLClassLoader left = new URLClassLoader(new URL[] { original.toURI().toURL() }, null);
+             URLClassLoader right = new URLClassLoader(new URL[] { rebuilt.toURI().toURL() }, null)) {
+            final Class<?> a = left.loadClass("Fixture"), b = right.loadClass("Fixture");
+            for (final Object value : new Object[] { null, 97, 97L, 97.9, 'a', "a", "b", new int[1], new Object() }) {
+                for (int restart = -1; restart <= 6; restart++) {
+                    assertEquals(output.toString(), select(a, value, restart), select(b, value, restart));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void arbitrarySharedAccessorHandlerIsNotDiscarded() throws Exception {
+        final File original = compile(ToolProvider.getSystemJavaCompiler(),
+            "public class Fixture { record Pair(int x, int y) {} " +
+            "public static int match(Object o) { if (o instanceof Pair(int x, int y)) return x+y; return -1; } }", "-g");
+        final File classFile = new File(original, "Fixture.class");
+        final org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(Files.readAllBytes(classFile.toPath())).accept(node, 0);
+        final org.objectweb.asm.tree.MethodNode match = node.methods.stream().filter(m -> "match".equals(m.name)).findFirst().get();
+        assertTrue(match.tryCatchBlocks.size() > 1);
+        final org.objectweb.asm.tree.LabelNode handler = match.tryCatchBlocks.get(0).handler;
+        match.instructions.insert(handler, new org.objectweb.asm.tree.MethodInsnNode(
+            INVOKESTATIC, "java/lang/System", "gc", "()V", false));
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        Files.write(classFile.toPath(), writer.toByteArray());
+        try {
+            Decompiler.decompile(classFile.getAbsolutePath(), new PlainTextOutput());
+            fail("An arbitrary shared catch body must not be discarded");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("exception handlers"));
+        }
+    }
+
+    private static Object select(final Class<?> type, final Object value, final int restart) throws Exception {
+        try {
+            return type.getMethod("select", Object.class, int.class).invoke(null, value, restart);
+        }
+        catch (java.lang.reflect.InvocationTargetException e) {
+            return e.getCause().getClass().getName();
+        }
+    }
+
+    private File compile(final JavaCompiler compiler, final String source, final String debug) throws Exception {
+        final File directory = folder.newFolder();
+        final File file = new File(directory, "Fixture.java");
+
+        Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
+
+        final List<String> arguments = new ArrayList<>(Arrays.asList(debug, "--release", "21", "-d", directory.getPath()));
+
+        arguments.add(file.getPath());
+
+        assertEquals(source, 0, compiler.run(null, null, null, arguments.toArray(new String[0])));
+        return directory;
+    }
+
+}

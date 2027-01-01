@@ -19,6 +19,7 @@ final class ILReader {
     private org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.BasicValue>[] frames;
     private final Deque<ILFunction.Expression> stack = new ArrayDeque<>();
     private final MethodNode method;
+    private final java.util.Set<MethodInsnNode> protectedAccessors;
     private final String owner, superName;
     private final JavaTypeNames names;
     private final ILFunction function = new ILFunction();
@@ -38,7 +39,9 @@ final class ILReader {
         this.owner = owner;
         this.superName = superName;
         this.names = names;
-        this.method = method;
+        final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
+        this.method = pattern == null ? ExceptionRanges.coalesceReturns(method) : pattern.method;
+        this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
@@ -220,7 +223,9 @@ final class ILReader {
             case GETSTATIC: case GETFIELD: case PUTSTATIC: case PUTFIELD:
                 field((FieldInsnNode) instruction); break;
             case INVOKESTATIC: case INVOKEVIRTUAL: case INVOKEINTERFACE:
-                invoke((MethodInsnNode) instruction); break;
+                if (protectedAccessors.contains(instruction)) recordAccessor((MethodInsnNode) instruction);
+                else invoke((MethodInsnNode) instruction);
+                break;
             case INVOKESPECIAL:
                 final MethodInsnNode special = (MethodInsnNode) instruction;
                 if ("<init>".equals(special.name)) construct(special);
@@ -229,6 +234,7 @@ final class ILReader {
             case INVOKEDYNAMIC:
                 final InvokeDynamicInsnNode indy = (InvokeDynamicInsnNode) instruction;
                 if (LambdaLowering.isMetafactory(indy)) lambda(indy);
+                else if (PatternSwitchLowering.isSwitch(indy)) patternSwitch(indy);
                 else stringConcat(indy);
                 break;
             case DUP: duplicate(1, 0); break;
@@ -750,6 +756,17 @@ final class ILReader {
         stack.push(lowering.lower(instruction, captures));
     }
 
+    private void patternSwitch(final InvokeDynamicInsnNode instruction) {
+        final Type selectorType = PatternSwitchLowering.selectorType(instruction, names);
+        final ILFunction.Expression restart = convert(pop(), Type.INT_TYPE);
+        final ILFunction.Expression selector = convert(convert(pop(), selectorType), Type.getObjectType("java/lang/Object"));
+        spillStack();
+        final ILFunction.Expression value = temporary(selector);
+        final ILFunction.Expression index = temporary(new ILFunction.Value(Type.INT_TYPE,
+            "java.util.Objects.checkIndex(" + restart.render() + ", " + (instruction.bsmArgs.length + 1) + ")"));
+        stack.push(PatternSwitchLowering.lower(instruction, names, value.render(), index.render()));
+    }
+
     private void stringConcat(final InvokeDynamicInsnNode instruction) {
         final org.objectweb.asm.Handle bootstrap = instruction.bsm;
         if (bootstrap.getTag() != H_INVOKESTATIC || !"java/lang/invoke/StringConcatFactory".equals(bootstrap.getOwner()) ||
@@ -811,6 +828,26 @@ final class ILReader {
             out.append(" + ").append(quote(literal.toString()));
             literal.setLength(0);
         }
+    }
+
+    private void recordAccessor(final MethodInsnNode instruction) {
+        final Type result = Type.getReturnType(instruction.desc);
+        final ILFunction.Expression receiver = convert(pop(), Type.getObjectType(instruction.owner));
+        // Catch only the original invocation, not the receiver evaluation or
+        // earlier pending operand-stack values.
+        spillStack();
+        final ILFunction.Expression target = temporary(receiver);
+        final ILFunction.Expression value = new ILFunction.Value(result, freshName("t" + temporary++));
+        block.statements.add(new ILFunction.Declaration(names.javaType(result), value, initialValue(result)));
+        final ILFunction.Call call = new ILFunction.Call(result, target.render(),
+            names.methodName(instruction.owner, instruction.name, instruction.desc), java.util.Collections.emptyList());
+        final ILFunction.Expression exception = new ILFunction.Value(Type.getObjectType("java/lang/Throwable"), freshName("t" + temporary++));
+        final ILFunction.Expression wrapped = new ILFunction.Value(Type.getObjectType("java/lang/MatchException"),
+            "new java.lang.MatchException(" + exception.render() + ".toString(), " + exception.render() + ")");
+        block.statements.add(new ILFunction.TryCatch(
+            java.util.Collections.singletonList(new ILFunction.Assignment(value, call)),
+            java.util.Collections.singletonList(new ILFunction.Throw(wrapped)), exception, "java.lang.Throwable"));
+        stack.push(value);
     }
 
     private void invoke(final MethodInsnNode instruction) {

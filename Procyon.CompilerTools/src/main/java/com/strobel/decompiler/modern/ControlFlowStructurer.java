@@ -4,7 +4,8 @@ import java.util.*;
 
 /** Structured regions over a JVM basic-block graph. The supported loop form has a single
  * header with a conditional normal exit. Acyclic complex loop bodies also
- * support forward branches and explicit labeled exits; unsupported regions are rejected. */
+ * support forward branches and explicit labeled exits. The reducible-region fallback
+ * handles nested natural loops with nonconditional headers and multiple exits. */
 final class ControlFlowStructurer {
     private final List<ILFunction.Block> blocks;
     private final int exit;
@@ -41,7 +42,7 @@ final class ControlFlowStructurer {
             // The same forward-region algorithm used inside complex loops can
             // structure an entirely acyclic function (e.g. ECJ hash switches).
             // No dispatch variable or duplicated effects are needed.
-            if (!loops.isEmpty()) throw failure;
+            if (!loops.isEmpty()) return new ReducibleRegionStructurer(blocks, loops).structure();
             emitted.clear();
             final BitSet members = new BitSet(exit);
             members.set(0, exit);
