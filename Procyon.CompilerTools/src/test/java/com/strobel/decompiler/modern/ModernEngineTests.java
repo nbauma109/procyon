@@ -210,6 +210,65 @@ public class ModernEngineTests {
     }
 
     @Test
+    public void simpleEnumsKeepOrdinalsValuesIsolationAndUserMethods() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "interface Named { String label(); } " +
+            "enum Color implements Named { BLUE, RED, GREEN; public String label() { return name(); } } " +
+            "enum Empty {} " +
+            "public static String run() { Color[] copy = Color.values(); copy[0] = Color.GREEN; " +
+            "return Color.values()[0].label() + Color.valueOf(\"RED\").ordinal() + " +
+            "copy[0].name() + Empty.values().length; } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("enum Color implements Fixture.Named"));
+        assertTrue(source, source.contains("BLUE,"));
+        assertTrue(source, source.contains("GREEN;"));
+        assertFalse(source, source.contains("$VALUES"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals(a.loadClass("Fixture").getMethod("run").invoke(null),
+                         b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void rejectsModifiedEnumOrdinalRatherThanDiscardingTheInitializer() throws Exception {
+        final File original = compile("public enum Fixture { FIRST, SECOND }");
+        final java.nio.file.Path classFile = new File(original, "Fixture.class").toPath();
+        final org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(Files.readAllBytes(classFile)).accept(node, 0);
+        final org.objectweb.asm.tree.MethodNode initializer = node.methods.stream()
+            .filter(m -> "<clinit>".equals(m.name)).findFirst().get();
+        final org.objectweb.asm.tree.AbstractInsnNode ordinal = java.util.stream.StreamSupport
+            .stream(initializer.instructions.spliterator(), false).filter(i -> i.getOpcode() == ICONST_0).findFirst().get();
+        initializer.instructions.set(ordinal, new org.objectweb.asm.tree.InsnNode(ICONST_1));
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        Files.write(classFile, writer.toByteArray());
+        try {
+            decompile(original);
+            fail("A noncanonical ordinal must not be discarded");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("unsupported enum"));
+        }
+    }
+
+    @Test
+    public void missingPermittedTypeIsNotSilentlyDropped() {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(V17, ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT, "Fixture", null, "java/lang/Object", null);
+        writer.visitPermittedSubclass("Missing");
+        writer.visitEnd();
+        try {
+            ModernDecompiler.decompile(writer.toByteArray());
+            fail("Incomplete sealed hierarchies are not yet reconstructed");
+        }
+        catch (UnsupportedOperationException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("permitted subtype"));
+        }
+    }
+
+    @Test
     public void delegatedConstructorsAndBlankStaticFinalsPreserveEvaluationOrder() throws Exception {
         final File original = compile("public class Fixture { " +
             "static int effects; static final Child t0; static { t0 = new Child(2); } " +

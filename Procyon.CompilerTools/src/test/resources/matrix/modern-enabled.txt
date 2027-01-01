@@ -8,3 +8,4 @@ MethodReferences
 Lambdas
 PatternInstanceof
 Records
+SealedTypes

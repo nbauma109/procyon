@@ -35,6 +35,7 @@ final class JavaSourceEmitter {
         final ClassNode root = metadata.type;
         collect(root, resolver);
         typeNames.prepareLambdaHelpers();
+        validateSealedHierarchy();
         if (!empty(root.nestMembers) && !types.keySet().containsAll(root.nestMembers))
             throw unsupported("unreconstructed nest members", root.name);
         final StringBuilder out = new StringBuilder();
@@ -105,28 +106,34 @@ final class JavaSourceEmitter {
         final boolean isLocal = typeNames.isLocalRecord(type.name);
         final Set<String> previousScope = typeNames.localScope(isLocal ?
             java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
+        final boolean isEnum = (type.access & ACC_ENUM) != 0;
         final boolean isRecord = (type.access & ACC_RECORD) != 0;
         final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
         final int access = member == null ? type.access : member.access;
-        if (type.superName == null || (!isRecord && type.signature != null) || (!isLocal && type.outerClass != null) ||
+        if (type.superName == null || (!isRecord && !isEnum && type.signature != null) || (!isLocal && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
-            !empty(type.permittedSubclasses) || (!isRecord && !empty(type.recordComponents)) ||
+            (isEnum && !empty(type.permittedSubclasses)) || (!isRecord && !empty(type.recordComponents)) ||
             !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
             !empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations) || !empty(type.attrs) ||
-            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD)) != 0 ||
+            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
             (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
-                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD)) != 0 ||
+                        ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM)) != 0 ||
             (member != null && ((!isLocal && member.outerName == null) || member.innerName == null || (access & ACC_STATIC) == 0)) ||
             (isInterface && !"java/lang/Object".equals(type.superName)))
             throw unsupported("class structure", type.name);
 
+        final EnumLowering enumType = isEnum ? new EnumLowering(type) : null;
+        if (isEnum) enumType.verifyReferences(types.values(), type);
         final RecordLowering record = isRecord ? new RecordLowering(type, access, typeNames) : null;
         final String simpleName = member == null ? type.name.substring(type.name.lastIndexOf('/') + 1) : member.innerName;
         identifier(simpleName);
         final StringBuilder out = new StringBuilder();
         modifiers(out, access & ~(ACC_SUPER | (isInterface ? ACC_ABSTRACT : 0) |
-            (isRecord ? ACC_RECORD | ACC_FINAL | ACC_STATIC : 0)));
-        out.append(isRecord ? "record " : isInterface ? "interface " : "class ").append(simpleName);
+            (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC : 0)));
+        if (!empty(type.permittedSubclasses)) out.append("sealed ");
+        else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
+            out.append("non-sealed ");
+        out.append(isRecord ? "record " : isEnum ? "enum " : isInterface ? "interface " : "class ").append(simpleName);
         if (isRecord) {
             out.append(record.signature.formals).append('(');
             for (int i = 0; i < record.components.size(); i++) {
@@ -139,7 +146,7 @@ final class JavaSourceEmitter {
             }
             out.append(')');
         }
-        if (!isRecord && !isInterface && !"java/lang/Object".equals(type.superName))
+        if (!isRecord && !isEnum && !isInterface && !"java/lang/Object".equals(type.superName))
             out.append(" extends ").append(typeNames.javaType(Type.getObjectType(type.superName)));
         if (!type.interfaces.isEmpty()) {
             out.append(isInterface ? " extends " : " implements ");
@@ -148,9 +155,21 @@ final class JavaSourceEmitter {
                 out.append(isRecord ? record.signature.interfaces.get(i) : typeNames.javaType(Type.getObjectType(type.interfaces.get(i))));
             }
         }
+        if (!empty(type.permittedSubclasses)) {
+            out.append(" permits ");
+            for (int i = 0; i < type.permittedSubclasses.size(); i++) {
+                if (i != 0) out.append(", ");
+                out.append(typeNames.javaType(Type.getObjectType(type.permittedSubclasses.get(i))));
+            }
+        }
         out.append(" {\n");
+        if (isEnum) {
+            if (enumType.constants.isEmpty()) out.append("    ;\n");
+            for (int i = 0; i < enumType.constants.size(); i++)
+                out.append("    ").append(enumType.constants.get(i)).append(i + 1 == enumType.constants.size() ? ";\n" : ",\n");
+        }
         for (final FieldNode field : type.fields) {
-            if (isRecord && record.implicit(field)) continue;
+            if ((isRecord && record.implicit(field)) || (isEnum && enumType.implicit(field))) continue;
             if (field.signature != null || !empty(field.visibleAnnotations) ||
                 !empty(field.invisibleAnnotations) || !empty(field.visibleTypeAnnotations) ||
                 !empty(field.invisibleTypeAnnotations) || !empty(field.attrs) ||
@@ -179,10 +198,10 @@ final class JavaSourceEmitter {
             }
             out.append(";\n");
         }
-        boolean constructor = isRecord;
+        boolean constructor = isRecord || isEnum;
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
-            if ((isRecord && record.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
+            if ((isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean lambdaHelper = typeNames.lambdaHelper(type.name, method);
             if (!empty(method.visibleAnnotations) ||
                 !empty(method.invisibleAnnotations) || !empty(method.visibleTypeAnnotations) ||
@@ -299,6 +318,33 @@ final class JavaSourceEmitter {
         else for (final String line : out.toString().split("\n"))
             output.append(indent).append(line).append('\n');
         typeNames.localScope(previousScope);
+    }
+
+    /** Rebuild sealed declarations only when the complete direct hierarchy is
+     * known within the source unit. Infer non-sealed from direct parent links,
+     * not from an absence of ACC_FINAL alone. */
+    private void validateSealedHierarchy() {
+        for (final ClassNode type : types.values()) {
+            if (empty(type.permittedSubclasses)) continue;
+            if ((type.access & (ACC_FINAL | ACC_ENUM | ACC_RECORD)) != 0 ||
+                new HashSet<>(type.permittedSubclasses).size() != type.permittedSubclasses.size())
+                throw unsupported("sealed declaration", type.name);
+            for (final String permitted : type.permittedSubclasses) {
+                final ClassNode child = types.get(permitted);
+                if (child == null || !(type.name.equals(child.superName) || child.interfaces.contains(type.name)))
+                    throw unsupported("missing or inconsistent permitted subtype", permitted);
+            }
+            for (final ClassNode child : types.values())
+                if ((type.name.equals(child.superName) || child.interfaces.contains(type.name)) &&
+                    !type.permittedSubclasses.contains(child.name))
+                    throw unsupported("unpermitted direct subtype", child.name);
+        }
+    }
+
+    private boolean hasSealedParent(final ClassNode type) {
+        for (final ClassNode parent : types.values())
+            if (!empty(parent.permittedSubclasses) && parent.permittedSubclasses.contains(type.name)) return true;
+        return false;
     }
 
     private static boolean hasStaticInitializerAssignment(final ClassNode type, final FieldNode field) {

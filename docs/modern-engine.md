@@ -116,7 +116,8 @@ reconstructor, or a hierarchy-aware reference merger.
 
 This is not yet a full Java type system: general generic resolution and method type-variable signatures, hierarchy
 analysis, non-static members, arbitrary local/anonymous classes and captured instances,
-full record reconstruction, enums, sealed types, annotation reconstruction, additional altMetafactory
+full record reconstruction, enum constructors with source parameters, constant-specific
+subclasses, sealed hierarchies spanning multiple source units, annotation reconstruction, additional altMetafactory
 bridge signatures, general
 uninitialized-reference tracking, constructor delegation with control flow or
 statement-producing arguments, general static initialization (including multiple
@@ -212,7 +213,7 @@ constructor regressions, the wiki CLI JAR regression and thirteen
 `GenericRecompilationTest` cases and two unchanged
 `LambdaIntersectionRoundTripTest` overload regressions on JDK 21), and the promoted compiler-matrix slice:
 `BasicControlFlow`, `StackAndArrays`, `StringConcatenation`, `IntSwitches`,
-`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, and `Records`
+`StringSwitches`, `MethodReferences`, `Lambdas`, `PatternInstanceof`, `Records`, and `SealedTypes`
 on javac and ECJ targeting 8, 17 and 21 with both debug modes (where the
 fixture minimum source release allows it). Named records and a single
 noncapturing local record per method are reconstructed from record metadata,
@@ -225,7 +226,13 @@ record annotations and nontrivial generic bridges remain unsupported. Erased
 casts may be emitted for generic expressions. All three shared RecordTests
 methods, including both pre-migration regressions, run in the modern CI job.
 Pattern-instanceof bytecode currently lowers to ordinary instanceof tests and
-explicit casts.
+explicit casts. Simple enums without source constructor arguments or constant-specific
+subclasses regenerate the verified javac and ECJ initialization/values/valueOf
+patterns (including ECJ's arraycopy implementation), preserve ordinal order
+and retain ordinary methods. Sealed declarations and non-sealed direct
+subtypes are reconstructed when the complete permitted hierarchy is in the
+same source unit; missing or inconsistent permitted types fail explicitly.
+The unchanged EnumTests.testSimpleEnum regression also runs in modern CI.
 Promote an existing regression by adding its method filter to the same CI job
 or its fixture name to `matrix/modern-enabled.txt`, not by copying or
 weakening assertions. In particular, the original regressions for closed
