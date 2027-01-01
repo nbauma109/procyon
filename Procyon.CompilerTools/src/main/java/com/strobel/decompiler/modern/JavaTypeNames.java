@@ -210,7 +210,9 @@ final class JavaTypeNames {
     }
 
     private boolean collectMemberTypes(final String name, final Set<String> visited, final Set<String> found) {
-        if (name == null || "java/lang/Object".equals(name) || !visited.add(name)) return true;
+        // Neither root declares member types, and an older runtime cannot load Record.
+        if (name == null || "java/lang/Object".equals(name) || "java/lang/Record".equals(name) ||
+            !visited.add(name)) return true;
         final ClassNode node = load(name);
         if (node == null) return false;
         for (final InnerClassNode inner : node.innerClasses)
