@@ -59,6 +59,13 @@ final class ILReader {
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
         for (final Type type : Type.getArgumentTypes(method.desc)) {
+            // The receiver of an anonymous enclosing class has no source name.
+            // Leave it unbound, so that any use of it fails.
+            if (captureConstructor != null && captureConstructor.unnameable(argument)) {
+                argument++;
+                slot += type.getSize();
+                continue;
+            }
             if (captureConstructor != null) {
                 final ILFunction.Expression value = new ILFunction.Value(type, captureConstructor.constructorArgument(argument++));
                 locals.put(localKey(slot, StackType.of(type)), value);
@@ -439,7 +446,11 @@ final class ILReader {
         // reference view. Cast from the Object carrier only at the actual load,
         // never on an untaken edge or at a store.
         final ILFunction.Expression variable = local(instruction.var, type);
-        stack.push(convert(variable, type));
+        // An anonymous class cannot be named: view a stored instance as its
+        // supertype. Any use of its own members then fails to convert.
+        final CapturedLocalType declared = type.getSort() == Type.OBJECT ? names.capture(type.getInternalName()) : null;
+        stack.push(convert(variable, declared != null && declared.anonymous && !type.equals(variable.type()) ?
+            Type.getObjectType(declared.sourceBase) : type));
     }
 
     private void store(final VarInsnNode instruction) {
@@ -791,6 +802,18 @@ final class ILReader {
         public String render() { throw new UnsupportedOperationException("Modern engine: enclosing check escaped allocation"); }
     }
 
+    /** The enclosing instance of a nested anonymous class. Only a capture
+     * field read may consume it, because source code cannot name it. */
+    private static final class AnonymousEnclosing implements ILFunction.Expression {
+        final CapturedLocalType declaration;
+        AnonymousEnclosing(final CapturedLocalType declaration) { this.declaration = declaration; }
+        public Type type() { return Type.getObjectType(declaration.type.name); }
+        public String render() {
+            throw new UnsupportedOperationException("Modern engine: unsupported local capture " +
+                "anonymous enclosing instance reference: " + declaration.type.name);
+        }
+    }
+
     private boolean tryEnclosingNullCheck(final BlockBuilder graph, final int index, final int end) {
         if (index + 2 >= end || graph.code.get(index).getOpcode() != DUP ||
             !(graph.code.get(index + 1) instanceof MethodInsnNode) || graph.code.get(index + 2).getOpcode() != POP ||
@@ -814,10 +837,15 @@ final class ILReader {
         final CapturedLocalType capture = names.capture(instruction.owner);
         final Integer parameter = capture == null ? null : capture.capture(instruction.name, instruction.desc);
         if (parameter != null) {
-            if (instruction.getOpcode() != GETFIELD || !owner.equals(instruction.owner) ||
-                !"this".equals(receiver(instruction.owner)))
+            if (instruction.getOpcode() != GETFIELD) throw unsupported("capture field access");
+            // javac before 25 reads an outer capture through the enclosing
+            // anonymous instance instead of copying it into the nested class.
+            final ILFunction.Expression top = stack.peek();
+            if (top instanceof AnonymousEnclosing && ((AnonymousEnclosing) top).declaration == capture) pop();
+            else if (!owner.equals(instruction.owner) || !"this".equals(receiver(instruction.owner)))
                 throw unsupported("capture field access");
-            stack.push(new ILFunction.Value(Type.getType(instruction.desc), capture.sourceReference(parameter)));
+            stack.push(capture.unnameableOrigin(parameter) ? new AnonymousEnclosing(capture.parentCapture) :
+                new ILFunction.Value(Type.getType(instruction.desc), capture.sourceReference(parameter)));
             return;
         }
         final EnclosingInstance member = names.enclosingInstance(instruction.owner);
@@ -885,7 +913,7 @@ final class ILReader {
             // Captured arguments were verified as pure, unmodified parameter
             // loads at every allocation in the lexical enclosing method.
             if (capture.anonymous) result = new ILFunction.Value(instance.type(),
-                "new " + names.javaType(Type.getObjectType(capture.sourceBase)) + "() " + names.anonymousBody(instruction.owner));
+                "new " + names.anonymousBase(capture) + "() " + names.anonymousBody(instruction.owner));
             else result = new ILFunction.NewObject(names.javaType(instance.type()), instance.type(), java.util.Collections.emptyList());
         }
         else if (member != null) {

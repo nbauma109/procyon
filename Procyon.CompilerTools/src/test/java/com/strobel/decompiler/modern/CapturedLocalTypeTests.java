@@ -199,6 +199,104 @@ public class CapturedLocalTypeTests {
         reject(original, "capture store");
     }
 
+    private static final String GENERIC =
+        "import java.util.*; public class Fixture { " +
+        "static Iterable<Integer> countdown(final int from) { return new Iterable<Integer>() { " +
+        "public Iterator<Integer> iterator() { return new Iterator<Integer>() { int next = from; " +
+        "public boolean hasNext() { return next > 0; } public Integer next() { return next--; } " +
+        "public void remove() { throw new UnsupportedOperationException(); } }; } }; } " +
+        "public static String run() { String out = \"\"; for (int n : countdown(3)) { out += n; } " +
+        "Comparator<String> reversed = new Comparator<String>() { " +
+        "public int compare(String a, String b) { return b.compareTo(a); } }; " +
+        "return out + \",\" + reversed.compare(\"a\", \"b\"); } }";
+
+    @Test
+    public void preservesNestedGenericAnonymousClassesAndTheirBridges() throws Exception {
+        final File original = compile(GENERIC);
+        final String source = decompile(original);
+        assertTrue(source, source.contains("new java.lang.Iterable<java.lang.Integer>() {"));
+        assertTrue(source, source.contains("new java.util.Iterator<java.lang.Integer>() {"));
+        assertTrue(source, source.contains("new java.util.Comparator<java.lang.String>() {"));
+        assertFalse(source, source.contains("val$"));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals("321,1", a.loadClass("Fixture").getMethod("run").invoke(null));
+            assertEquals("321,1", b.loadClass("Fixture").getMethod("run").invoke(null));
+            for (final String name : new String[]{"Fixture$1", "Fixture$1$1", "Fixture$2"}) {
+                assertEquals(a.loadClass(name).getDeclaredMethods().length,
+                             b.loadClass(name).getDeclaredMethods().length);
+            }
+        }
+    }
+
+    @Test
+    public void rejectsBridgeWhichDoesMoreThanForward() throws Exception {
+        final File original = compile(GENERIC);
+        final ClassNode child = read(original, "Fixture$2");
+        final MethodNode bridge = child.methods.stream()
+            .filter(m -> (m.access & ACC_BRIDGE) != 0).findFirst().get();
+        bridge.instructions.insert(new InsnNode(NOP));
+        bridge.instructions.insert(new InsnNode(POP));
+        bridge.instructions.insert(new InsnNode(ACONST_NULL));
+        write(original, child);
+        reject(original, "method declaration");
+    }
+
+    @Test
+    public void rejectsAnonymousClassesAllocatedOutOfNumberOrder() throws Exception {
+        final File original = compile("public class Fixture { " +
+            "static Object first() { return new Object() { }; } " +
+            "static Object second() { return new Object() { }; } }");
+        final ClassNode root = read(original, "Fixture");
+        java.util.Collections.swap(root.methods,
+            root.methods.indexOf(root.methods.stream().filter(m -> "first".equals(m.name)).findFirst().get()),
+            root.methods.indexOf(root.methods.stream().filter(m -> "second".equals(m.name)).findFirst().get()));
+        write(original, root);
+        reject(original, "anonymous type numbering");
+    }
+
+    @Test
+    public void dropsTheEnclosingNullCheckOfJavac25Constructors() throws Exception {
+        final File original = compile("public class Fixture { int value = 5; " +
+            "class Reading { int get() { return Fixture.this.value; } } class Unused { int own = 2; } " +
+            "int anonymous() { return new Object() { int one = 1; }.one; } " +
+            "public static String run() { Fixture f = new Fixture(); " +
+            "return \"\" + f.new Reading().get() + f.new Unused().own + f.anonymous(); } }");
+        // Give javac 8 style classes the constructor check and version of javac 25.
+        for (final String name : new String[]{"Fixture$Reading", "Fixture$Unused", "Fixture$1"}) {
+            final ClassNode node = read(original, name);
+            node.version = 69;
+            final MethodNode constructor = node.methods.stream().filter(m -> "<init>".equals(m.name)).findFirst().get();
+            final InsnList check = new InsnList();
+            check.add(new MethodInsnNode(INVOKESTATIC, "java/util/Objects", "requireNonNull",
+                "(Ljava/lang/Object;)Ljava/lang/Object;", false));
+            check.add(new InsnNode(POP));
+            AbstractInsnNode load = null;
+            for (final AbstractInsnNode instruction : constructor.instructions.toArray()) {
+                if (instruction.getOpcode() == ALOAD && ((VarInsnNode) instruction).var == 1) {
+                    load = instruction;
+                    break;
+                }
+            }
+            if (load != null && load.getNext().getOpcode() == PUTFIELD) {
+                check.insert(new InsnNode(DUP));
+                constructor.instructions.insert(load, check);
+            }
+            else {
+                check.insert(new InsnNode(DUP));
+                check.insert(new VarInsnNode(ALOAD, 1));
+                check.add(new InsnNode(POP));
+                constructor.instructions.insert(check);
+            }
+            write(original, node);
+        }
+        final String source = decompile(original);
+        assertFalse(source, source.contains("requireNonNull"));
+        try (URLClassLoader b = loader(compile(source))) {
+            assertEquals("521", b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
     private static ClassNode read(final File dir, final String name) throws Exception {
         final ClassNode node = new ClassNode();
         new ClassReader(bytes(dir, name)).accept(node, 0);

@@ -65,7 +65,14 @@ final class EnclosingInstance {
             final BlockBuilder graph = new BlockBuilder(method);
             if (graph.starts.isEmpty()) throw unsupported("empty constructor");
             final int end = graph.end(0);
-            final boolean before = field != null && storeAt(graph, 0, end);
+            // javac 25 null-checks the enclosing argument in the constructor:
+            // before storing it, or alone when it omits the unused field.
+            final boolean guarded = field != null && 5 < end && load(graph.code.get(0), 0) &&
+                nullChecked(type, graph, 1, end) && graph.code.get(5) instanceof FieldInsnNode &&
+                graph.code.get(5).getOpcode() == PUTFIELD && matches((FieldInsnNode) graph.code.get(5));
+            final boolean discarded = field == null && nullChecked(type, graph, 0, end) &&
+                4 < end && graph.code.get(4).getOpcode() == POP;
+            final boolean before = guarded || field != null && storeAt(graph, 0, end);
             // this(...) forwards the raw enclosing argument unchanged. Its
             // visible arguments remain ordinary Java constructor expressions.
             if (!before && end >= 4 && load(graph.code.get(0), 0) && load(graph.code.get(1), 1)) {
@@ -91,7 +98,7 @@ final class EnclosingInstance {
                 delegations.put(method.desc, target.desc);
                 continue;
             }
-            final int call = before ? 3 : 0;
+            final int call = guarded ? 6 : discarded ? 5 : before ? 3 : 0;
             if (call + 2 >= end || !load(graph.code.get(call), 0) ||
                 !(graph.code.get(call + 1) instanceof MethodInsnNode))
                 throw unsupported("constructor prefix " + describePrefix(type, graph));
@@ -147,6 +154,18 @@ final class EnclosingInstance {
             }
         }
         return result.append(']').toString();
+    }
+
+    /** Match exactly {@code ALOAD 1; DUP; Objects.requireNonNull; POP},
+     * which javac emits for class file version 69 and later. It is dropped
+     * from source because recompiling regenerates it. */
+    static boolean nullChecked(final ClassNode type, final BlockBuilder graph, final int index, final int end) {
+        if ((type.version & 0xFFFF) < 69 || index + 3 >= end || !load(graph.code.get(index), 1) ||
+            graph.code.get(index + 1).getOpcode() != DUP || !(graph.code.get(index + 2) instanceof MethodInsnNode) ||
+            graph.code.get(index + 3).getOpcode() != POP) return false;
+        final MethodInsnNode check = (MethodInsnNode) graph.code.get(index + 2);
+        return check.getOpcode() == INVOKESTATIC && !check.itf && "java/util/Objects".equals(check.owner) &&
+            "requireNonNull".equals(check.name) && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(check.desc);
     }
 
     private void rejectEnclosingUses(final BlockBuilder graph, final int prefix) {

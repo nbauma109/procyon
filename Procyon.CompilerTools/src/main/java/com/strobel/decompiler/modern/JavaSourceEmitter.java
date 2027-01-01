@@ -36,7 +36,7 @@ final class JavaSourceEmitter {
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
     private final Map<String, java.util.List<ClassNode>> localTypes = new LinkedHashMap<>();
     private final Map<String, JavacEnumSwitchMap> javacSwitchMaps = new LinkedHashMap<>();
-    private final Map<String, ClassNode> anonymousTypes = new LinkedHashMap<>();
+    private final Map<String, java.util.List<ClassNode>> anonymousTypes = new LinkedHashMap<>();
     private final Map<FieldNode, EnumSwitchTable> enumSwitchTables = new LinkedHashMap<>();
     private final Map<MethodNode, java.util.List<ScopedSwitchTable>> scopedSwitchTables = new LinkedHashMap<>();
     private final Map<MethodNode, java.util.List<JavacEnumSwitchMap>> scopedJavacMaps = new LinkedHashMap<>();
@@ -166,6 +166,26 @@ final class JavaSourceEmitter {
                 collect(child, resolver);
             }
         }
+        verifyAnonymousNumbering(type);
+    }
+
+    /** Retain binary names rather than renumbering: javac numbers anonymous
+     * classes in source order, which the emitted methods preserve. */
+    private void verifyAnonymousNumbering(final ClassNode type) {
+        final Set<String> declared = new HashSet<>();
+        for (final java.util.List<ClassNode> group : anonymousTypes.values())
+            for (final ClassNode child : group)
+                if (type.name.equals(child.outerClass)) declared.add(child.name);
+        int next = 1;
+        for (final MethodNode method : type.methods) {
+            for (final org.objectweb.asm.tree.AbstractInsnNode instruction : method.instructions) {
+                if (instruction.getOpcode() != NEW) continue;
+                final String allocated = ((org.objectweb.asm.tree.TypeInsnNode) instruction).desc;
+                if (declared.remove(allocated) && !allocated.equals(type.name + "$" + next++))
+                    throw unsupported("anonymous type numbering", allocated);
+            }
+        }
+        if (!declared.isEmpty()) throw unsupported("anonymous type allocation", declared.iterator().next());
     }
 
     private void collectCaptured(final ClassNode type, final InnerClassNode inner,
@@ -182,12 +202,9 @@ final class JavaSourceEmitter {
         final MethodNode method = type.methods.stream().filter(m -> m.name.equals(child.outerMethod) &&
             m.desc.equals(child.outerMethodDesc)).findFirst().orElseThrow(() -> unsupported("local type owner", inner.name));
         if (inner.innerName == null) {
-            // A single lexical anonymous class, emitted at its sole allocation.
-            // Retain the binary name on javac and ECJ rather than renumbering.
-            if (!inner.name.equals(type.name + "$1") ||
-                anonymousTypes.values().stream().anyMatch(c -> type.name.equals(c.outerClass)))
-                throw unsupported("anonymous type numbering", inner.name);
-            anonymousTypes.put(methodKey(type.name, method), child);
+            // Emitted at its sole allocation. Numbering is verified once all
+            // of this class's anonymous types are known.
+            anonymousTypes.computeIfAbsent(methodKey(type.name, method), key -> new java.util.ArrayList<>()).add(child);
         }
         else {
             identifier(inner.innerName);
@@ -200,7 +217,7 @@ final class JavaSourceEmitter {
             siblings.add(child);
             typeNames.addLocalType(child.name, inner.innerName);
         }
-        typeNames.addCapture(new CapturedLocalType(child, inner, type, method));
+        typeNames.addCapture(new CapturedLocalType(child, inner, type, method, typeNames.capture(type.name)));
         collect(child, resolver);
     }
 
@@ -336,7 +353,7 @@ final class JavaSourceEmitter {
         final boolean isRecord = (type.access & ACC_RECORD) != 0;
         final boolean isInterface = (type.access & ACC_INTERFACE) != 0;
         final int access = member == null ? type.access : member.access;
-        if (type.superName == null || (!isRecord && !isEnum && type.signature != null) || (!isLocal && !anonymous && type.outerClass != null) ||
+        if (type.superName == null || (!isRecord && !isEnum && !anonymous && type.signature != null) || (!isLocal && !anonymous && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
             (!isRecord && !empty(type.recordComponents)) ||
             !empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations) ||
@@ -468,6 +485,8 @@ final class JavaSourceEmitter {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean capturedConstructor = capture != null && method == capture.constructor;
+            // javac regenerates these from the parameterized supertype.
+            if (anonymous && typeNames.regeneratedBridge(type, method)) continue;
             if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
             if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0)
                 throw unsupported("pre-Java 16 static inner member method", method.name);
@@ -502,8 +521,8 @@ final class JavaSourceEmitter {
             if (isLocal) scope.add(type.name);
             for (final ClassNode local : methodLocals) scope.add(local.name);
             typeNames.localScope(scope);
-            final ClassNode anonymousType = anonymousTypes.get(methodKey(type.name, method));
-            if (anonymousType != null) {
+            for (final ClassNode anonymousType : anonymousTypes.getOrDefault(methodKey(type.name, method),
+                    java.util.Collections.emptyList())) {
                 final StringBuilder body = new StringBuilder();
                 emitType(anonymousType, body, "");
                 typeNames.anonymousBody(anonymousType.name, body.toString().trim());

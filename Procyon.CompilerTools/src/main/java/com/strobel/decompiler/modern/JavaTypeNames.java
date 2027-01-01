@@ -46,7 +46,9 @@ final class JavaTypeNames {
         for (final java.util.List<CapturedLocalType> group : groups.values()) {
             if (group.stream().noneMatch(CapturedLocalType::hasCaptures)) continue;
             final Set<String> occupied = new HashSet<>(), visited = new HashSet<>();
-            for (final CapturedLocalType capture : group) {
+            for (final CapturedLocalType capture : captures.values()) {
+                // Nested anonymous bodies also see these parameter names.
+                if (!enclosedBy(capture, group)) continue;
                 for (final org.objectweb.asm.tree.FieldNode field : capture.type.fields) occupied.add(field.name);
                 for (final String iface : capture.type.interfaces) collectCaptureInterfaceFields(iface, visited, occupied);
             }
@@ -61,8 +63,20 @@ final class JavaTypeNames {
         }
     }
 
+    private static boolean enclosedBy(final CapturedLocalType capture, final java.util.List<CapturedLocalType> group) {
+        for (CapturedLocalType current = capture; current != null; current = current.parentCapture)
+            if (group.contains(current)) return true;
+        return false;
+    }
+
     private void collectCaptureInterfaceFields(final String name, final Set<String> visited, final Set<String> occupied) {
         if (!visited.add(name)) return;
+        final ClassNode declaration = interfaceDeclaration(name);
+        for (final org.objectweb.asm.tree.FieldNode field : declaration.fields) occupied.add(field.name);
+        for (final String iface : declaration.interfaces) collectCaptureInterfaceFields(iface, visited, occupied);
+    }
+
+    private ClassNode interfaceDeclaration(final String name) {
         ClassNode declaration = classes.get(name);
         if (declaration == null) {
             try {
@@ -84,8 +98,62 @@ final class JavaTypeNames {
         }
         if (!name.equals(declaration.name) || (declaration.access & ACC_INTERFACE) == 0)
             throw unsupported("capture interface metadata", name);
-        for (final org.objectweb.asm.tree.FieldNode field : declaration.fields) occupied.add(field.name);
-        for (final String iface : declaration.interfaces) collectCaptureInterfaceFields(iface, visited, occupied);
+        return declaration;
+    }
+
+    /** The supertype of an anonymous class, with its recovered type arguments. */
+    String anonymousBase(final CapturedLocalType capture) {
+        if (capture.type.signature == null) return javaType(Type.getObjectType(capture.sourceBase));
+        final MethodSignature.ClassSignature signature = MethodSignature.parseClass(capture.type, this);
+        if (!signature.formals.isEmpty() || signature.interfaces.size() != 1)
+            throw unsupported("anonymous class signature", capture.type.name);
+        return signature.interfaces.get(0);
+    }
+
+    /** An exact compiler bridge: cast the arguments, call the same method on
+     * this and return its result. Its erasure must come from an interface, so
+     * that compiling the source emits it again. */
+    boolean regeneratedBridge(final ClassNode type, final MethodNode method) {
+        if (method.access != (ACC_PUBLIC | ACC_BRIDGE | ACC_SYNTHETIC) || !method.tryCatchBlocks.isEmpty())
+            return false;
+        final java.util.List<AbstractInsnNode> code = new BlockBuilder(method).code;
+        final Type[] erased = Type.getArgumentTypes(method.desc);
+        if (code.isEmpty() || !load(code.get(0), ALOAD, 0)) return false;
+        int at = 1, slot = 1;
+        final java.util.List<String> casts = new java.util.ArrayList<>();
+        for (final Type parameter : erased) {
+            if (at >= code.size() || !load(code.get(at++), parameter.getOpcode(ILOAD), slot)) return false;
+            String cast = null;
+            if (at < code.size() && code.get(at).getOpcode() == CHECKCAST)
+                cast = ((org.objectweb.asm.tree.TypeInsnNode) code.get(at++)).desc;
+            casts.add(cast);
+            slot += parameter.getSize();
+        }
+        if (at + 2 != code.size() || code.get(at).getOpcode() != INVOKEVIRTUAL ||
+            code.get(at + 1).getOpcode() != Type.getReturnType(method.desc).getOpcode(IRETURN)) return false;
+        final MethodInsnNode call = (MethodInsnNode) code.get(at);
+        if (!type.name.equals(call.owner) || !method.name.equals(call.name) || method.desc.equals(call.desc) ||
+            type.methods.stream().noneMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc) &&
+                (m.access & (ACC_BRIDGE | ACC_SYNTHETIC | ACC_STATIC | ACC_PRIVATE)) == 0)) return false;
+        final Type[] target = Type.getArgumentTypes(call.desc);
+        if (target.length != erased.length) return false;
+        for (int i = 0; i < erased.length; i++)
+            if (casts.get(i) == null ? !erased[i].equals(target[i]) : !Type.getObjectType(casts.get(i)).equals(target[i]))
+                return false;
+        return type.interfaces.stream().anyMatch(i -> declaresMethod(i, method.name, method.desc, new HashSet<>()));
+    }
+
+    private static boolean load(final AbstractInsnNode instruction, final int opcode, final int slot) {
+        return instruction instanceof VarInsnNode && instruction.getOpcode() == opcode &&
+            ((VarInsnNode) instruction).var == slot;
+    }
+
+    private boolean declaresMethod(final String owner, final String name, final String desc, final Set<String> visited) {
+        if (!visited.add(owner)) return false;
+        final ClassNode declaration = interfaceDeclaration(owner);
+        return declaration.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals(desc) &&
+                (m.access & (ACC_STATIC | ACC_PRIVATE)) == 0) ||
+            declaration.interfaces.stream().anyMatch(i -> declaresMethod(i, name, desc, visited));
     }
 
     void anonymousBody(final String name, final String body) { anonymousBodies.put(name, body); }
