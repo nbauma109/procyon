@@ -156,7 +156,7 @@ public class DeclarationShapeTests implements Opcodes {
             "    }\n" +
             "}\n").getBytes(StandardCharsets.UTF_8));
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-            "-g", "--release", "8", "-d", original.getPath(), source.getPath()));
+            "-g", "-source", "8", "-target", "8", "-d", original.getPath(), source.getPath()));
 
         final String decompiled = ModernDecompiler.decompile(read(original, "Bridged"), name -> read(original, name)).source;
 
