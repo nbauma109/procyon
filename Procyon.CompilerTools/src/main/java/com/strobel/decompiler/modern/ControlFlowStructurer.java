@@ -162,7 +162,7 @@ final class ControlFlowStructurer {
             if (node == join && join != exit) section.breakAfter = true;
             ordered.add(section);
         }
-        result.add(new ILFunction.Switch(block.switchValue, ordered));
+        result.add(new ILFunction.Switch(block.switchValue, ordered, block.labels));
         return join;
     }
 
@@ -340,7 +340,7 @@ final class ControlFlowStructurer {
                     // into another section. All other paths have explicit jumps.
                     section.breakAfter = section.body.isEmpty();
                 }
-                result.add(new ILFunction.Switch(block.switchValue, new ArrayList<>(sections.values())));
+                result.add(new ILFunction.Switch(block.switchValue, new ArrayList<>(sections.values()), block.labels));
             }
             else if (block.condition != null) {
                 final List<ILFunction.Statement> taken = new ArrayList<>(), notTaken = new ArrayList<>();

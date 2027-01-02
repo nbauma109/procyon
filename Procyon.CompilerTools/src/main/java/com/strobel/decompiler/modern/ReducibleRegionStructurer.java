@@ -149,7 +149,7 @@ final class ReducibleRegionStructurer {
                 sections.computeIfAbsent(block.defaultTarget, key -> new ILFunction.Switch.Section()).defaultLabel = true;
                 for (final Map.Entry<Integer, ILFunction.Switch.Section> entry : sections.entrySet())
                     jump(entry.getValue().body, scope, node, entry.getKey());
-                result.add(new ILFunction.Switch(block.switchValue, new ArrayList<>(sections.values())));
+                result.add(new ILFunction.Switch(block.switchValue, new ArrayList<>(sections.values()), block.labels));
             }
             else if (block.condition != null) {
                 final List<ILFunction.Statement> taken = new ArrayList<>(), notTaken = new ArrayList<>();

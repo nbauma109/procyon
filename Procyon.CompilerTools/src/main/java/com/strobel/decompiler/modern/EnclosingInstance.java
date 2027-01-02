@@ -212,6 +212,14 @@ final class EnclosingInstance {
         return prefix;
     }
 
+    /** Whether any code reads the instance through the helper. */
+    boolean used;
+
+    String read(final String target) {
+        used = true;
+        return target + "." + helper + "()";
+    }
+
     private UnsupportedOperationException unsupported(final String feature) {
         return new UnsupportedOperationException("Modern engine: unsupported enclosing instance " + feature + ": " + owner);
     }

@@ -23,6 +23,8 @@ final class MetadataFile {
     final ClassNode type;
     /** The local variable tables of the methods of {@link #type}. */
     final Map<MethodNode, List<LocalNames.Range>> locals = new IdentityHashMap<>();
+    /** The first source line of each method which records line numbers. */
+    final Map<MethodNode, Integer> lines = new IdentityHashMap<>();
 
     MetadataFile(final byte[] bytes) {
         type = new ClassNode();
@@ -42,6 +44,8 @@ final class MetadataFile {
                 {
                     method.parameters = parameterNames(source);
                     if (source.localVariables != null) locals.put(method, ranges(source));
+                    for (final AbstractInsnNode node : source.instructions)
+                        if (node instanceof LineNumberNode) lines.merge(method, ((LineNumberNode) node).line, Math::min);
                 }
         }
     }

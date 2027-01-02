@@ -99,7 +99,7 @@ public class ModernEngineTests {
             "public static Runnable marker() { return (Runnable & Marker) () -> {}; } }");
         final String source = decompile(original);
         assertTrue(source, source.contains("Serializable"));
-        assertTrue(source, source.contains("Fixture.Marker"));
+        assertTrue(source, source.contains("(Marker)"));
         assertFalse(source, source.contains("$deserializeLambda$"));
         final File rebuilt = compile(source);
         for (final File classes : new File[]{original, rebuilt}) {
@@ -194,10 +194,10 @@ public class ModernEngineTests {
             "static Step create() { return new Dollar$Name(); } " +
             "public static int run(int n) { Step step = create(); return step.twice(n) + step.apply(2) + Dollar$Name.Deeper.value(); } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("class Dollar$Name extends Fixture.Base"));
+        assertTrue(source, source.contains("class Dollar$Name extends Base"));
         assertTrue(source, source.contains("interface Step"));
         assertTrue(source, source.contains("default int twice"));
-        assertTrue(source, source.contains("Fixture.Dollar$Name.Deeper.value()"));
+        assertTrue(source, source.contains("Dollar$Name.Deeper.value()"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             for (int n : new int[]{-3, 0, 9})
@@ -266,7 +266,7 @@ public class ModernEngineTests {
             "return Color.values()[0].label() + Color.valueOf(\"RED\").ordinal() + " +
             "copy[0].name() + Empty.values().length; } }");
         final String source = decompile(original);
-        assertTrue(source, source.contains("enum Color implements Fixture.Named"));
+        assertTrue(source, source.contains("enum Color implements Named"));
         assertTrue(source, source.contains("BLUE,"));
         assertTrue(source, source.contains("GREEN;"));
         assertFalse(source, source.contains("$VALUES"));
@@ -332,7 +332,7 @@ public class ModernEngineTests {
         final String source = decompile(original);
         assertTrue(source, source.contains("this(n,"));
         assertTrue(source, source.contains("super("));
-        assertTrue(source, source.contains("static final Fixture.Child t0;"));
+        assertTrue(source, source.contains("static final Child t0;"));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             assertEquals(a.loadClass("Fixture").getMethod("run").invoke(null),

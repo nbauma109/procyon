@@ -38,6 +38,20 @@ final class ILFunction {
         public String render() { return source; }
     }
 
+    /** A reference cast, which keeps the expression it applies to. */
+    static final class Cast implements Expression {
+        private final Type type;
+        private final String source;
+        final Expression operand;
+        Cast(final Type type, final String sourceType, final Expression operand) {
+            this.type = type;
+            this.operand = operand;
+            this.source = "((" + sourceType + ") " + operand.render() + ")";
+        }
+        public Type type() { return type; }
+        public String render() { return source; }
+    }
+
     /** A lambda with the cast which gives it a target type. */
     static final class Lambda implements Expression {
         private final Type type;
@@ -352,17 +366,27 @@ final class ILFunction {
         final Expression selector;
         final List<Section> sections;
 
-        Switch(final Expression selector, final List<Section> sections) {
+        final java.util.Map<Integer, String> labels;
+
+        Switch(final Expression selector, final List<Section> sections, final java.util.Map<Integer, String> labels) {
+            this.labels = labels;
             this.selector = selector;
             this.sections = sections;
         }
 
         public void emit(final StringBuilder out, final String indent) {
             out.append(indent).append("switch (").append(Precedence.bare(selector.render())).append(") {\n");
-            for (final Section section : sections) {
-                for (final int key : section.keys) out.append(indent).append("    case ").append(key).append(":\n");
-                if (section.defaultLabel) out.append(indent).append("    default:\n");
-                out.append(indent).append("    {\n");
+            for (int i = 0; i < sections.size(); i++) {
+                final Section section = sections.get(i);
+                // The compiler adds a default which does nothing.
+                if (section.keys.isEmpty() && section.body.isEmpty() && i == sections.size() - 1 && !labels.isEmpty())
+                    break;
+                final List<String> cases = new ArrayList<>();
+                for (final int key : section.keys)
+                    cases.add("case " + (labels.containsKey(key) ? labels.get(key) : String.valueOf(key)) + ":");
+                if (section.defaultLabel) cases.add("default:");
+                for (int c = 0; c < cases.size(); c++)
+                    out.append(indent).append("    ").append(cases.get(c)).append(c + 1 < cases.size() ? "\n" : " {\n");
                 emitAll(section.body, out, indent + "        ");
                 if (section.breakAfter) out.append(indent).append("        break;\n");
                 out.append(indent).append("    }\n");
@@ -427,7 +451,9 @@ final class ILFunction {
     }
 
     static final class Block {
-        final int index;
+        int index;
+        /** Source labels which replace the integer case keys. */
+        final java.util.Map<Integer, String> labels = new java.util.HashMap<>();
         final List<Statement> statements = new ArrayList<>();
         Expression condition, switchValue;
         final java.util.Map<Integer, Integer> cases = new java.util.LinkedHashMap<>();

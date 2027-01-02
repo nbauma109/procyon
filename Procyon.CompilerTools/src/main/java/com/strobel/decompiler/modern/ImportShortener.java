@@ -74,6 +74,32 @@ final class ImportShortener {
         return out.toString();
     }
 
+    private static final Set<String> BEFORE_TYPE = new HashSet<>(Arrays.asList(
+        "new", "enum", "class", "interface", "record", "extends", "implements", "throws", "return",
+        "static", "final", "public", "private", "protected", "abstract", "instanceof", "case", "throw", "else"));
+
+    /** Remove {@code Top.} before the member types, inside the body of Top. A
+     * name which some declaration may also give a variable keeps it. */
+    static String unqualifyMembers(final String source, final String top, final Set<String> members) {
+        final List<Token> tokens = tokens(source);
+        final Set<String> safe = new HashSet<>(members);
+        for (int i = 1; i + 1 < tokens.size(); i++) {
+            final String previous = tokens.get(i - 1).text, next = tokens.get(i + 1).text;
+            // "Type name =", "Type[] name;" and the like declare a variable.
+            if ((Character.isJavaIdentifierStart(previous.charAt(0)) && !BEFORE_TYPE.contains(previous) ||
+                "]".equals(previous) || ">".equals(previous)) && "=;,):".contains(next))
+                safe.remove(tokens.get(i).text);
+        }
+        int body = 0;
+        while (body < tokens.size() && !"{".equals(tokens.get(body).text)) body++;
+        final StringBuilder out = new StringBuilder(source);
+        for (int i = tokens.size() - 3; i > body; i--)
+            if (top.equals(tokens.get(i).text) && ".".equals(tokens.get(i + 1).text) &&
+                !".".equals(tokens.get(i - 1).text) && safe.contains(tokens.get(i + 2).text))
+                out.delete(tokens.get(i).start, tokens.get(i + 2).start);
+        return out.toString();
+    }
+
     /** Identifiers and punctuation, without comments and literals. */
     private static List<Token> tokens(final String source) {
         final List<Token> result = new ArrayList<>();

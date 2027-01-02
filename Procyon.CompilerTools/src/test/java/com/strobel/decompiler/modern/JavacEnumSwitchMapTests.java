@@ -46,9 +46,10 @@ public class JavacEnumSwitchMapTests {
     @Test
     public void reconstructsCheckedInJavac11SwitchMap() throws Exception {
         final String source = ModernDecompiler.decompile(sample("EnumSwitches"), JavacEnumSwitchMapTests::sibling).source;
-        assertTrue(source, source.contains("catch (java.lang.NoSuchFieldError ignored)"));
-        assertTrue(source, source.contains("EnumSwitches.Color.BLUE.ordinal()] = 1"));
-        assertTrue(source, source.contains("EnumSwitches.Color.RED.ordinal()] = 2"));
+        // The switch names the constants again; recompiling recreates the map.
+        assertTrue(source, source.contains("case BLUE:"));
+        assertTrue(source, source.contains("case RED:"));
+        assertFalse(source, source.contains("$SwitchMap$"));
         final File rebuilt = compile("EnumSwitches", source);
         try (URLClassLoader loader = loader(rebuilt)) {
             final Class<?> type = loader.loadClass("EnumSwitches");

@@ -16,6 +16,8 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InnerClassNode;
@@ -57,8 +59,11 @@ final class JavaTypeNames {
             for (int i = 0; i < parameters.length; i++) {
                 final int index = i;
                 if (group.stream().noneMatch(c -> c.capturesParameter(index))) continue;
-                String name = "procyonCapturedParameter" + i;
-                while (!occupied.add(name)) name += "$";
+                String name = debugName(group.get(0).enclosing, i);
+                if (name == null || !occupied.add(name)) {
+                    name = "procyonCapturedParameter" + i;
+                    while (!occupied.add(name)) name += "$";
+                }
                 for (final CapturedLocalType capture : group) capture.parameterName(i, name);
             }
         }
@@ -172,9 +177,40 @@ final class JavaTypeNames {
             final CapturedLocalType captured = captures.values().stream()
                 .filter(c -> c.owns(owner, method) && c.capturesParameter(index)).findFirst().orElse(null);
             any |= captured != null;
-            result.add(captured == null ? "p" + i : captured.parameterName(i));
+            final String source = captured == null ? debugName(method, i) : captured.parameterName(i);
+            result.add(source == null ? "p" + i : source);
         }
-        return any ? result : java.util.Collections.emptyList();
+        return any && new HashSet<>(result).size() == result.size() ? result : java.util.Collections.emptyList();
+    }
+
+    /** The recorded name of a parameter, unless it would obscure a type. */
+    private String debugName(final MethodNode method, final int index) {
+        if (method.parameters == null || method.parameters.size() != Type.getArgumentTypes(method.desc).length)
+            return null;
+        final String name = method.parameters.get(index).name;
+        if (name == null || !javax.lang.model.SourceVersion.isIdentifier(name) ||
+            javax.lang.model.SourceVersion.isKeyword(name) ||
+            java.util.Arrays.asList("java", "javax", "jdk", "com", "org", "net").contains(name)) return null;
+        for (final String type : classes.keySet())
+            for (final String segment : type.split("[/$]"))
+                if (segment.equals(name)) return null;
+        return name;
+    }
+
+    FieldAccessor fieldAccessor(final String owner, final String name, final String descriptor) {
+        final ClassNode type = classes.get(owner);
+        if (type != null)
+            for (final MethodNode method : type.methods)
+                if (method.name.equals(name) && method.desc.equals(descriptor)) return FieldAccessor.of(type, method);
+        return null;
+    }
+
+    /** An anonymous class with no supertype but Object. */
+    boolean plainAnonymous(final Type type) {
+        if (type.getSort() != Type.OBJECT) return false;
+        final CapturedLocalType capture = captures.get(type.getInternalName());
+        return capture != null && capture.anonymous && capture.type.interfaces.isEmpty() &&
+            "java/lang/Object".equals(capture.type.superName);
     }
 
     private final Map<String, ClassNode> classes = new HashMap<>();
@@ -229,7 +265,40 @@ final class JavaTypeNames {
             if (owner.equals(packagePrefix) || "java/lang/".equals(owner) && load(packagePrefix + simple) == null)
                 implicit.add(name.getKey());
         }
-        return ImportShortener.shorten(source, externalNames.keySet(), hidden, implicit);
+        return ImportShortener.shorten(unqualifyMembers(source, unit, hidden), externalNames.keySet(), hidden, implicit);
+    }
+
+    /** Member types of the top level class need no qualification inside it,
+     * where nothing else in the unit has the same simple name. */
+    private String unqualifyMembers(final String source, final String unit, final Set<String> hidden) {
+        final Map<String, Integer> declared = new HashMap<>();
+        for (final Map.Entry<String, InnerClassNode> member : members.entrySet())
+            if (classes.containsKey(member.getKey()) && member.getValue().innerName != null)
+                declared.merge(member.getValue().innerName, 1, Integer::sum);
+        // A type variable would take the place of the member type.
+        final Set<String> variables = new HashSet<>();
+        for (final ClassNode type : classes.values()) {
+            formals(type.signature, variables);
+            for (final MethodNode method : type.methods) formals(method.signature, variables);
+        }
+        final Set<String> candidates = new HashSet<>();
+        for (final Map.Entry<String, InnerClassNode> member : members.entrySet()) {
+            final String simple = member.getValue().innerName;
+            if (classes.containsKey(member.getKey()) && unit.equals(member.getValue().outerName) && simple != null &&
+                declared.get(simple) == 1 && !hidden.contains(simple) && !variables.contains(simple) && Character.isUpperCase(simple.charAt(0)) &&
+                classes.values().stream().noneMatch(t -> t.fields.stream().anyMatch(f -> f.name.equals(simple))))
+                candidates.add(simple);
+        }
+        return ImportShortener.unqualifyMembers(source,
+            unit.substring(unit.lastIndexOf('/') + 1), candidates);
+    }
+
+    private static void formals(final String signature, final Set<String> names) {
+        if (signature == null) return;
+        new org.objectweb.asm.signature.SignatureReader(signature).accept(
+            new org.objectweb.asm.signature.SignatureVisitor(Opcodes.ASM9) {
+                @Override public void visitFormalTypeParameter(final String name) { names.add(name); }
+            });
     }
 
     private boolean collectMemberTypes(final String name, final Set<String> visited, final Set<String> found) {
@@ -356,6 +425,58 @@ final class JavaTypeNames {
         for (final String iface : node.interfaces)
             if (isAutoCloseable(iface, visited)) return true;
         return isAutoCloseable(node.superName, visited);
+    }
+
+    private final Map<String, EnumSwitchTable> switchTables = new HashMap<>();
+    void addSwitchTable(final String owner, final EnumSwitchTable table) {
+        switchTables.put(owner + "." + table.method.name, table);
+    }
+
+    /** Keep the declaration of a table which some code still reads. */
+    void readsSwitchTable(final MethodInsnNode call) {
+        final EnumSwitchTable table = switchTables.get(call.owner + "." + call.name);
+        if (table != null && "()[I".equals(call.desc)) table.used = true;
+    }
+
+    /** Whether this instruction loads a compiler's enum switch table. */
+    boolean enumSwitchTable(final AbstractInsnNode instruction) {
+        if (instruction.getOpcode() == Opcodes.GETSTATIC) {
+            final FieldInsnNode field = (FieldInsnNode) instruction;
+            final JavacEnumSwitchMap map = switchMaps.get(field.owner);
+            return map != null && !map.isLocal() && "[I".equals(field.desc);
+        }
+        if (instruction.getOpcode() != Opcodes.INVOKESTATIC) return false;
+        final MethodInsnNode call = (MethodInsnNode) instruction;
+        return "()[I".equals(call.desc) && switchTables.containsKey(call.owner + "." + call.name);
+    }
+
+    /** Constant names by the case keys of a table, if it covers this enum. */
+    Map<Integer, String> enumSwitchConstants(final AbstractInsnNode table, final String enumOwner) {
+        final Map<String, Integer> entries;
+        if (table instanceof FieldInsnNode) {
+            final FieldInsnNode field = (FieldInsnNode) table;
+            entries = switchMaps.get(field.owner).entries(field.name, enumOwner);
+        }
+        else {
+            final MethodInsnNode call = (MethodInsnNode) table;
+            final EnumSwitchTable found = switchTables.get(call.owner + "." + call.name);
+            entries = enumOwner.equals(found.enumOwner()) ? found.mappings() : null;
+        }
+        if (entries == null) return null;
+        final Map<Integer, String> result = new HashMap<>();
+        for (final Map.Entry<String, Integer> entry : entries.entrySet())
+            if (result.put(entry.getValue(), entry.getKey()) != null) return null;
+        return result;
+    }
+
+    /** Constant names by ordinal, for an enum declared in this source unit. */
+    Map<Integer, String> enumOrdinals(final String enumOwner) {
+        final ClassNode type = classes.get(enumOwner);
+        if (type == null || !"java/lang/Enum".equals(type.superName)) return null;
+        final Map<Integer, String> result = new HashMap<>();
+        for (final FieldNode field : type.fields)
+            if ((field.access & Opcodes.ACC_ENUM) != 0) result.put(result.size(), field.name);
+        return result;
     }
 
     void addSwitchMap(final JavacEnumSwitchMap map) { switchMaps.put(map.owner, map); }

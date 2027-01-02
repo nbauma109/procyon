@@ -55,7 +55,7 @@ public class ResourceRegionTests {
     public void preservesCloseOrderNullResourcesAndSuppression() throws Exception {
         final File original = compile(FIXTURE);
         final String source = decompile(original);
-        assertTrue(source, source.contains("try (Fixture.Resource "));
+        assertTrue(source, source.contains("try (Resource "));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
@@ -101,7 +101,7 @@ public class ResourceRegionTests {
     public void nestedAndSequentialResourcesRetainInitializationCloseAndSuppressionOrder() throws Exception {
         final File original = compile(MULTIPLE);
         final String source = decompile(original);
-        assertEquals(source, 12, source.split("try \\(Fixture.Resource ", -1).length);
+        assertEquals(source, 12, source.split("try \\(Resource ", -1).length);
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");
@@ -153,7 +153,7 @@ public class ResourceRegionTests {
     public void enclosesResourceInitializationBodyAndCloseInCatchAndFinally() throws Exception {
         final File original = compile(MIXED);
         final String source = decompile(original);
-        assertTrue(source, source.contains("try (Fixture.Resource "));
+        assertTrue(source, source.contains("try (Resource "));
         assertTrue(source, source.contains("catch ("));
         assertTrue(source, source.contains("finally"));
         final File rebuilt = compile(source);
@@ -216,7 +216,7 @@ public class ResourceRegionTests {
     public void splitResourceExitsCloseBothResourcesExactlyOnce() throws Exception {
         final File original = compile(SPLIT);
         final String source = decompile(original);
-        assertTrue(source, source.contains("try (Fixture.Resource "));
+        assertTrue(source, source.contains("try (Resource "));
         final File rebuilt = compile(source);
         try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
             final Class<?> left = a.loadClass("Fixture"), right = b.loadClass("Fixture");

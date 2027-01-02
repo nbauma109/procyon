@@ -346,7 +346,7 @@ public class CapturedLocalTypeTests {
             "box.getDeclaredField(\"map\").getAnnotatedType().getType() + " +
             "box.getDeclaredField(\"names\").getAnnotatedType().getAnnotations().length + " +
             "box.getDeclaredMethod(\"first\", List.class).getGenericReturnType(); } }", null);
-        assertTrue(source, source.contains("? extends java.lang.@Fixture.Mark(value = \"wildcard\") Object"));
+        assertTrue(source, source.contains("? extends java.lang.@Mark(value = \"wildcard\") Object"));
     }
 
     @Test
@@ -361,7 +361,7 @@ public class CapturedLocalTypeTests {
         node.accept(writer);
         Files.write(new File(original, "Fixture.class").toPath(), writer.toByteArray());
         final String source = decompile(original);
-        assertTrue(source, source.contains("? extends java.lang.@Fixture.Mark Object"));
+        assertTrue(source, source.contains("? extends java.lang.@Mark Object"));
         compile(source);
     }
 

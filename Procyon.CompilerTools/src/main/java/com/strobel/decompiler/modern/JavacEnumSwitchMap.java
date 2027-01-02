@@ -27,6 +27,8 @@ final class JavacEnumSwitchMap {
     private final Set<TryCatchBlockNode> guards = new HashSet<>();
     private int index;
     private String localEnum;
+    /** Whether any switch still reads the map. */
+    boolean used;
 
     private static final class Table {
         final String enumOwner;
@@ -134,10 +136,16 @@ final class JavacEnumSwitchMap {
         return result;
     }
 
+    Map<String, Integer> entries(final String field, final String enumOwner) {
+        final Table table = tables.get(field);
+        return table == null || !table.enumOwner.equals(enumOwner) ? null : table.entries;
+    }
+
     void localScope(final String enumOwner) { localEnum = enumOwner; }
     boolean isLocal() { return localEnum != null; }
 
     String target(final FieldInsnNode field, final JavaTypeNames names) {
+        used = true;
         require(field.getOpcode() == GETSTATIC && "[I".equals(field.desc) && tables.containsKey(field.name));
         if (isLocal()) {
             names.javaType(Type.getObjectType(localEnum)); // verify lexical scope

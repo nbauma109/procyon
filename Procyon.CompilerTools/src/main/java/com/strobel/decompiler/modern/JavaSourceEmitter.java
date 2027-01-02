@@ -37,6 +37,7 @@ final class JavaSourceEmitter {
     private final JavaTypeNames typeNames = new JavaTypeNames();
     private final Map<String, ClassNode> types = new LinkedHashMap<>();
     private final Map<MethodNode, java.util.List<LocalNames.Range>> localTables = new java.util.IdentityHashMap<>();
+    private final Map<MethodNode, Integer> sourceLines = new java.util.IdentityHashMap<>();
     private final Map<String, java.util.List<ClassNode>> localTypes = new LinkedHashMap<>();
     private final Map<String, JavacEnumSwitchMap> javacSwitchMaps = new LinkedHashMap<>();
     private final Map<String, java.util.List<ClassNode>> anonymousTypes = new LinkedHashMap<>();
@@ -52,6 +53,7 @@ final class JavaSourceEmitter {
 
     String emit(final MetadataFile metadata, final ModernDecompiler.ClassBytes resolver) throws IOException {
         localTables.putAll(metadata.locals);
+        sourceLines.putAll(metadata.lines);
         final ClassNode root = metadata.type;
         typeNames.resolver(resolver);
         collect(root, resolver);
@@ -71,7 +73,33 @@ final class JavaSourceEmitter {
         out.insert(out.lastIndexOf("}"), hoisted);
         if (!usedEnumSentinels.containsAll(enumSentinels))
             throw unsupported("unverified synthetic constructor sentinel", root.name);
-        return typeNames.shortenNames(out.toString(), root.name);
+        return typeNames.shortenNames(anonymousTypes.isEmpty() ? out.toString() : indented(out), root.name);
+    }
+
+    /** Anonymous class bodies are spliced into expressions, so indent again. */
+    private static String indented(final CharSequence source) {
+        final StringBuilder out = new StringBuilder();
+        int depth = 0;
+        for (final String line : source.toString().split("\n", -1)) {
+            final String text = line.trim();
+            if (text.startsWith("}")) depth--;
+            for (int i = 0; i < depth && !text.isEmpty(); i++) out.append("    ");
+            out.append(text).append('\n');
+            char quote = 0;
+            for (int i = text.startsWith("}") ? 1 : 0; i < text.length(); i++) {
+                final char c = text.charAt(i);
+                if (quote != 0) {
+                    if (c == '\\') i++;
+                    else if (c == quote) quote = 0;
+                }
+                else if (c == '"' || c == '\'') quote = c;
+                else if (text.startsWith("//", i)) break;
+                else if (c == '{') depth++;
+                else if (c == '}') depth--;
+            }
+        }
+        out.setLength(out.length() - 1);
+        return out.toString();
     }
 
     private final StringBuilder hoisted = new StringBuilder();
@@ -281,7 +309,10 @@ final class JavaSourceEmitter {
                 if (!field.name.startsWith("$SWITCH_TABLE$") || (field.access & ACC_SYNTHETIC) == 0) continue;
                 final EnumSwitchTable table = new EnumSwitchTable(type, field);
                 enumSwitchTables.put(field, table);
-                if (!typeNames.isLocalType(table.enumOwner())) continue;
+                if (!typeNames.isLocalType(table.enumOwner())) {
+                    typeNames.addSwitchTable(type.name, table);
+                    continue;
+                }
                 final MethodNode method = localOwner(table.enumOwner(), type.name);
                 verifyScopedReferences(type.name, field.name, table.method, method, false);
                 String simpleName;
@@ -466,12 +497,17 @@ final class JavaSourceEmitter {
             }
         }
         final Set<MethodNode> switchTableMethods = new HashSet<>();
+        final java.util.List<EnumSwitchTable> declaredTables = new java.util.ArrayList<>();
+        int tablePosition = -1;
         final Set<String> instanceFinals = new HashSet<>();
         final Map<String, String> constructorDelegations = new LinkedHashMap<>();
         for (final FieldNode field : type.fields) {
             if (field.name.startsWith("$SWITCH_TABLE$") && (field.access & ACC_SYNTHETIC) != 0) {
                 final EnumSwitchTable table = enumSwitchTables.get(field);
-                if (!relocatedSwitchMethods.contains(table.method)) table.emit(out, typeNames);
+                if (!relocatedSwitchMethods.contains(table.method)) {
+                    declaredTables.add(table);
+                    tablePosition = out.length();
+                }
                 switchTableMethods.add(table.method);
                 continue;
             }
@@ -514,15 +550,14 @@ final class JavaSourceEmitter {
             }
             out.append(";\n");
         }
-        if (enclosing != null && enclosing.field != null)
-            out.append("    private ").append(typeNames.javaType(Type.getObjectType(enclosing.outer)))
-                .append(' ').append(enclosing.helper).append("() { return ")
-                .append(enclosing.outerSimpleName).append(".this; }\n");
+        final int helperPosition = out.length();
         if (isEnum) enumType.emitConstructor(out, simpleName, typeNames);
         boolean constructor = isRecord || isEnum || capture != null;
         final Map<String, int[]> helpers = new LinkedHashMap<>();
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
+            // Every call to such a bridge is written as the field expression.
+            if (FieldAccessor.of(type, method) != null) continue;
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean capturedConstructor = capture != null && "<init>".equals(method.name);
             // javac regenerates these from the parameterized supertype.
@@ -630,12 +665,15 @@ final class JavaSourceEmitter {
                 out.append("    }\n");
                 continue;
             }
+            final Integer line = sourceLines.get(method);
+            if (line != null && !lambdaHelper) out.append(MARK).append(line).append(MARK);
             final int methodStart = out.length();
             if (lambdaHelper) helpers.put(typeNames.methodName(type.name, method.name, method.desc),
                 new int[] { methodStart, 0 });
             out.append("    ");
             if (function != null && codeTypeAnnotations(method))
                 out.append("// Type annotations inside this method body are not reconstructed.\n    ");
+            if (overridesObject(type, method)) out.append("@Override\n    ");
             modifiers(out, method.access & ~(isInterface ? ACC_ABSTRACT : 0));
             if (isInterface && !abstractMethod && (method.access & (ACC_STATIC | ACC_PRIVATE)) == 0) out.append("default ");
             if (function != null && function.constructor) {
@@ -696,6 +734,11 @@ final class JavaSourceEmitter {
             }
         }
         removeInlined(out, helpers);
+        // Only now is it known which compiler tables the methods still read.
+        final StringBuilder tables = new StringBuilder();
+        for (final EnumSwitchTable table : declaredTables)
+            if (table.used) table.emit(tables, typeNames);
+        if (tables.length() != 0) out.insert(tablePosition, tables);
         if (!instanceFinals.isEmpty()) FinalFieldInitialization.validateDelegation(constructorDelegations);
         if (!constructor && !isInterface) throw unsupported("missing constructor", type.name);
         // javac writes record member declarations in reverse order. Retain
@@ -705,15 +748,68 @@ final class JavaSourceEmitter {
             .filter(inner -> type.name.equals(inner.outerName)).collect(java.util.stream.Collectors.toList());
         if (isRecord) java.util.Collections.reverse(children);
         else children.sort(java.util.Comparator.comparing(inner -> inner.innerName));
-        for (final InnerClassNode inner : children) emitType(types.get(inner.name), out, "    ");
+        placeMembers(out, children);
         for (final JavacEnumSwitchMap map : javacSwitchMaps.values())
-            if (type.name.equals(map.enclosing) && !map.isLocal()) map.emit(out, typeNames);
+            if (type.name.equals(map.enclosing) && !map.isLocal() && map.used) map.emit(out, typeNames);
+        if (enclosing != null && enclosing.field != null && enclosing.used)
+            out.insert(helperPosition, "    private " + typeNames.javaType(Type.getObjectType(enclosing.outer)) +
+                " " + enclosing.helper + "() { return " + enclosing.outerSimpleName + ".this; }\n");
         out.append("}\n");
         if (isRecord && member != null && out.toString().endsWith(" {\n}\n"))
             output.append(indent).append(out.substring(0, out.length() - 3)).append("}\n");
         else for (final String line : out.toString().split("\n"))
             output.append(indent).append(line).append('\n');
         typeNames.localScope(previousScope);
+    }
+
+    private boolean overridesObject(final ClassNode type, final MethodNode method) {
+        return "java/lang/Object".equals(type.superName) && (type.access & ACC_INTERFACE) == 0 &&
+            method.access == ACC_PUBLIC && (method.name.equals("toString") && method.desc.equals("()Ljava/lang/String;") ||
+            method.name.equals("hashCode") && method.desc.equals("()I") ||
+            method.name.equals("equals") && method.desc.equals("(Ljava/lang/Object;)Z")) &&
+            types.keySet().stream().noneMatch(name -> name.endsWith("Override"));
+    }
+
+    private static final char MARK = '\u0001';
+
+    /** Put each member type before the first method which follows it in the
+     * source, as far as the line numbers tell. */
+    private void placeMembers(final StringBuilder out, final java.util.List<InnerClassNode> children) {
+        final Map<InnerClassNode, Integer> starts = new java.util.IdentityHashMap<>();
+        for (final InnerClassNode child : children) {
+            final Integer line = firstLine(types.get(child.name));
+            if (line != null) starts.put(child, line);
+        }
+        final java.util.List<InnerClassNode> ordered = new java.util.ArrayList<>(children);
+        if (starts.size() == children.size()) ordered.sort(java.util.Comparator.comparing(starts::get));
+        final java.util.List<String> texts = new java.util.ArrayList<>();
+        for (final InnerClassNode child : ordered) {
+            final StringBuilder text = new StringBuilder();
+            emitType(types.get(child.name), text, "    ");
+            texts.add(text.toString());
+        }
+        // Markers alternate with text: before, line, method, line, method, ...
+        final String[] parts = out.toString().split(String.valueOf(MARK), -1);
+        final StringBuilder result = new StringBuilder(parts[0]);
+        int next = 0;
+        for (int i = 1; i + 1 < parts.length; i += 2) {
+            final int line = Integer.parseInt(parts[i]);
+            while (next < ordered.size() && starts.containsKey(ordered.get(next)) && starts.get(ordered.get(next)) < line)
+                result.append(texts.get(next++));
+            result.append(parts[i + 1]);
+        }
+        while (next < ordered.size()) result.append(texts.get(next++));
+        out.setLength(0);
+        out.append(result);
+    }
+
+    private Integer firstLine(final ClassNode type) {
+        Integer first = null;
+        for (final MethodNode method : type.methods) {
+            final Integer line = sourceLines.get(method);
+            if (line != null && (first == null || line < first)) first = line;
+        }
+        return first;
     }
 
     /** Rebuild sealed declarations only when the complete direct hierarchy is
@@ -849,6 +945,7 @@ final class JavaSourceEmitter {
     private org.objectweb.asm.tree.ClassNode read(final byte[] bytes) {
         final MetadataFile file = new MetadataFile(bytes);
         localTables.putAll(file.locals);
+        sourceLines.putAll(file.lines);
         return file.type;
     }
 

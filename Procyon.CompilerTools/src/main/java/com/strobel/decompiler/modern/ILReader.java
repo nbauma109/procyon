@@ -215,10 +215,14 @@ final class ILReader {
                 captureConstructor.prefix(method.desc)) :
                 enclosing == null || enclosing.delegating(method.desc) ? importConstructorPrefix(graph) : enclosing.prefix(method.desc)) : 0;
         final BlockBuilder blocks = graph;
+        // Exception regions address blocks by position, so keep their dispatch.
+        final SwitchRecovery switches = !function.constructor && method.tryCatchBlocks.isEmpty() ?
+            SwitchRecovery.recognize(graph, names) : null;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
             function.blocks.add(block);
+            if (switches != null && switches.removed.contains(i)) continue;
             for (final ILFunction.Expression value : entryStacks.get(i)) stack.push(value);
             final int start = i == 0 ? firstInstruction : graph.starts.get(i);
             for (int index = start; index < graph.end(i); index++) {
@@ -228,6 +232,16 @@ final class ILReader {
                     stack.push(new ILFunction.Value(Type.INT_TYPE, "(" + condition.render() +
                         " ? " + diamond.taken + " : " + diamond.notTaken + ")"));
                     index += 3;
+                    continue;
+                }
+                if (switches != null && switches.skipped.contains(index)) continue;
+                if (switches != null && index == graph.end(i) - 1 && switches.rewrites.containsKey(i)) {
+                    recovered(switches.rewrites.get(i));
+                    continue;
+                }
+                final int stepped = tryImportFieldStep(graph, index, graph.end(i));
+                if (stepped > index) {
+                    index = stepped;
                     continue;
                 }
                 if (tryEnclosingNullCheck(graph, index, graph.end(i))) {
@@ -246,6 +260,7 @@ final class ILReader {
             }
             transferStack();
         }
+        if (switches != null) remove(switches.removed);
         if (method.tryCatchBlocks.isEmpty())
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (splitRegions != null)
@@ -277,6 +292,75 @@ final class ILReader {
         Cleanup.apply(function);
         LocalDeclarations.sink(function);
         return function;
+    }
+
+    private void recovered(final SwitchRecovery.Rewrite rewrite) {
+        block.switchValue = pop();
+        block.defaultTarget = rewrite.defaultTarget;
+        for (final Map.Entry<String, Integer> target : rewrite.targets.entrySet()) {
+            final int key = block.cases.size();
+            block.cases.put(key, target.getValue());
+            block.labels.put(key, rewrite.strings ? literal(target.getKey()).render() : target.getKey());
+        }
+    }
+
+    private void remove(final java.util.Set<Integer> removed) {
+        if (removed.isEmpty()) return;
+        final int[] position = new int[function.blocks.size()];
+        final java.util.List<ILFunction.Block> kept = new java.util.ArrayList<>();
+        for (final ILFunction.Block candidate : function.blocks)
+            if (!removed.contains(candidate.index)) {
+                position[candidate.index] = kept.size();
+                kept.add(candidate);
+            }
+        for (final ILFunction.Block candidate : kept) {
+            candidate.index = position[candidate.index];
+            if (candidate.taken >= 0) candidate.taken = position[candidate.taken];
+            if (candidate.notTaken >= 0) candidate.notTaken = position[candidate.notTaken];
+            if (candidate.defaultTarget >= 0) candidate.defaultTarget = position[candidate.defaultTarget];
+            candidate.cases.replaceAll((key, target) -> position[target]);
+        }
+        function.blocks.clear();
+        function.blocks.addAll(kept);
+    }
+
+    /** {@code DUP GETFIELD 1 IADD DUP_X1 PUTFIELD} is {@code ++target.field}, and
+     * with the copy taken before the step it is {@code target.field++}.
+     * @return the last instruction consumed, or the given index */
+    private int tryImportFieldStep(final BlockBuilder graph, final int index, final int end) {
+        if (index + 5 >= end || graph.code.get(index).getOpcode() != DUP) return index;
+        final AbstractInsnNode read = graph.code.get(index + 1);
+        final FieldInsnNode source = stepped(read, false);
+        if (source == null) return index;
+        final Type type = Type.getType(source.desc);
+        // Only types which step without a narrowing conversion.
+        if (type.getSort() != Type.INT && type.getSort() != Type.LONG && type.getSort() != Type.FLOAT &&
+            type.getSort() != Type.DOUBLE) return index;
+        final int copy = type.getSize() == 2 ? DUP2_X1 : DUP_X1;
+        final int one = type.getSort() == Type.INT ? ICONST_1 : type.getSort() == Type.LONG ? LCONST_1 :
+            type.getSort() == Type.FLOAT ? FCONST_1 : DCONST_1;
+        final boolean post = graph.code.get(index + 2).getOpcode() == copy;
+        final int constant = index + (post ? 3 : 2), operation = graph.code.get(constant + 1).getOpcode();
+        if (graph.code.get(constant).getOpcode() != one ||
+            operation != type.getOpcode(IADD) && operation != type.getOpcode(ISUB) ||
+            !post && graph.code.get(constant + 2).getOpcode() != copy) return index;
+        final FieldInsnNode target = stepped(graph.code.get(index + 5), true);
+        if (target == null || !target.owner.equals(source.owner) || !target.name.equals(source.name) ||
+            !target.desc.equals(source.desc)) return index;
+        importInstruction(graph, read);
+        final String field = pop().render(), operator = operation == type.getOpcode(IADD) ? "++" : "--";
+        stack.push(new ILFunction.Value(type, post ? field + operator : operator + field));
+        return index + 5;
+    }
+
+    /** The instance field a step reads or writes, directly or through a bridge. */
+    private FieldInsnNode stepped(final AbstractInsnNode instruction, final boolean write) {
+        if (instruction.getOpcode() == (write ? PUTFIELD : GETFIELD)) return (FieldInsnNode) instruction;
+        if (instruction.getOpcode() != INVOKESTATIC) return null;
+        final MethodInsnNode call = (MethodInsnNode) instruction;
+        final FieldAccessor accessor = names.fieldAccessor(call.owner, call.name, call.desc);
+        return accessor != null && !accessor.isStatic() && accessor.isSetter() == write &&
+            accessor.prefix.isEmpty() && accessor.suffix.isEmpty() ? accessor.field : null;
     }
 
     private void importInstruction(final BlockBuilder graph, final AbstractInsnNode instruction) {
@@ -401,6 +485,7 @@ final class ILReader {
             case GETSTATIC: case GETFIELD: case PUTSTATIC: case PUTFIELD:
                 field((FieldInsnNode) instruction); break;
             case INVOKESTATIC: case INVOKEVIRTUAL: case INVOKEINTERFACE:
+                names.readsSwitchTable((MethodInsnNode) instruction);
                 if (protectedAccessors.contains(instruction)) recordAccessor((MethodInsnNode) instruction);
                 else invoke((MethodInsnNode) instruction);
                 break;
@@ -1008,7 +1093,7 @@ final class ILReader {
             if (instruction.getOpcode() != GETFIELD) throw unsupported("enclosing field write");
             final String target = receiver(instruction.owner);
             stack.push(new ILFunction.Value(Type.getType(instruction.desc), "this".equals(target) ?
-                member.outerSimpleName + ".this" : target + "." + member.helper + "()"));
+                member.outerSimpleName + ".this" : member.read(target)));
             return;
         }
         JavaSourceEmitter.identifier(instruction.name);
@@ -1215,8 +1300,9 @@ final class ILReader {
             if (c == 1) {
                 if (argumentIndex >= arguments.length) throw unsupported("invalid concat recipe");
                 final ILFunction.Expression argument = arguments[argumentIndex++];
-                parts.add(Precedence.operand(argument.render()));
-                strings.add(Type.getObjectType("java/lang/String").equals(argument.type()));
+                final ILFunction.Expression operand = argumentIndex == arguments.length ? trailing(argument) : argument;
+                parts.add(Precedence.operand(operand.render()));
+                strings.add(Type.getObjectType("java/lang/String").equals(operand.type()));
             }
             else {
                 if (constantIndex >= instruction.bsmArgs.length) throw unsupported("invalid concat constant");
@@ -1269,7 +1355,25 @@ final class ILReader {
             if (instruction.getOpcode() != INVOKESTATIC || instruction.itf) throw unsupported("enclosing accessor dispatch");
             final String target = receiver(instruction.owner);
             stack.push(new ILFunction.Value(Type.getObjectType(member.outer),
-                target + "." + member.helper + "()"));
+                member.read(target)));
+            return;
+        }
+        final FieldAccessor accessor = instruction.getOpcode() == INVOKESTATIC ?
+            names.fieldAccessor(instruction.owner, instruction.name, instruction.desc) : null;
+        if (accessor != null && accessor.isSetter()) {
+            final ILFunction.Expression value = convert(pop(), Type.getType(accessor.field.desc));
+            final String target = accessor.isStatic() ?
+                names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
+            spillStack();
+            block.statements.add(new ILFunction.Assignment(new ILFunction.Value(value.type(),
+                target + "." + accessor.field.name), value));
+            return;
+        }
+        if (accessor != null) {
+            final String target = accessor.isStatic() ?
+                names.javaType(Type.getObjectType(instruction.owner)) : receiver(instruction.owner);
+            stack.push(new ILFunction.Value(Type.getType(accessor.field.desc),
+                accessor.prefix + target + "." + accessor.field.name + accessor.suffix));
             return;
         }
         final String methodName = names.methodName(instruction.owner, instruction.name, instruction.desc);
@@ -1341,6 +1445,31 @@ final class ILReader {
         return convert(value, parameter);
     }
 
+    /** The argument of {@code String.valueOf(argument)}, or null. */
+    private static ILFunction.Expression valueOf(final ILFunction.Expression expression) {
+        if (!(expression instanceof ILFunction.Call)) return null;
+        final ILFunction.Call call = (ILFunction.Call) expression;
+        return "valueOf".equals(call.name) && "java.lang.String".equals(call.target) && call.arguments.size() == 1 ?
+            call.arguments.get(0) : null;
+    }
+
+    /** Newer compilers convert a trailing Object themselves, as + does. */
+    private static ILFunction.Expression trailing(final ILFunction.Expression operand) {
+        final ILFunction.Expression argument = valueOf(operand);
+        return argument != null && "java/lang/Object".equals(argument.type().getInternalName()) ? argument : operand;
+    }
+
+    /** A first operand whose conversion has no effect, so + may do it later. */
+    private static ILFunction.Expression leading(final ILFunction.Expression initial) {
+        ILFunction.Expression argument = valueOf(initial);
+        if (argument == null) return null;
+        if (argument instanceof ILFunction.Cast && "java/lang/Object".equals(argument.type().getInternalName()))
+            argument = ((ILFunction.Cast) argument).operand;
+        final Type type = argument.type();
+        return type.getSort() == Type.ARRAY || type.getSort() == Type.OBJECT &&
+            !"java/lang/String".equals(type.getInternalName()) ? null : argument;
+    }
+
     /** {@code new StringBuilder().append(a).append(b).toString()} as {@code a + b},
      * where converting the operands later cannot be observed. */
     private ILFunction.Expression concatenation(final MethodInsnNode instruction, final ILFunction.Call call) {
@@ -1353,15 +1482,26 @@ final class ILReader {
             final ILFunction.Call append = (ILFunction.Call) current;
             if (!"append".equals(append.name) || append.arguments.size() != 1) return null;
             final Type type = append.arguments.get(0).type();
+            // An Object may only come last, where converting it later changes nothing.
             if (type.getSort() == Type.ARRAY || type.getSort() == Type.OBJECT &&
-                !"java/lang/String".equals(type.getInternalName())) return null;
+                !"java/lang/String".equals(type.getInternalName()) &&
+                !(operands.isEmpty() && "java/lang/Object".equals(type.getInternalName()))) return null;
             operands.addFirst(append.arguments.get(0));
             current = append.receiver;
         }
-        if (!(current instanceof ILFunction.NewObject) || !((ILFunction.NewObject) current).arguments.isEmpty() ||
-            !builder.equals(current.type().getInternalName()) || operands.size() < 2) return null;
+        if (!(current instanceof ILFunction.NewObject) || !builder.equals(current.type().getInternalName()))
+            return null;
+        // ECJ passes the first operand to the constructor.
+        final java.util.List<ILFunction.Expression> initial = ((ILFunction.NewObject) current).arguments;
+        if (!initial.isEmpty()) {
+            final ILFunction.Expression first = initial.size() == 1 ? leading(initial.get(0)) : null;
+            if (first == null) return null;
+            operands.addFirst(first);
+        }
+        if (operands.size() < 2) return null;
         // Constants alone would fold into one shared instance.
         if (operands.stream().allMatch(o -> o.render().matches("(?s)\".*\"|'.*'|-?[0-9].*|true|false"))) return null;
+        if (!operands.isEmpty()) operands.set(operands.size() - 1, trailing(operands.peekLast()));
         final Type string = Type.getObjectType("java/lang/String");
         final StringBuilder source = new StringBuilder("(");
         if (!string.equals(operands.get(0).type()) && !string.equals(operands.get(1).type()))
@@ -1394,8 +1534,11 @@ final class ILReader {
                 return new ILFunction.Value(type, Type.BOOLEAN_TYPE.equals(expression.type()) ? value : "(int) (" + value + ")");
             return new ILFunction.Value(type, "((" + names.javaType(type) + ") " + value + ")");
         }
+        // An anonymous subclass of Object alone needs no cast to Object.
+        if ("java/lang/Object".equals(type.getInternalName()) && names.plainAnonymous(expression.type()))
+            return new ILFunction.Value(type, expression.render());
         if (StackType.of(type) == StackType.OBJ && expression.stackType() == StackType.OBJ)
-            return new ILFunction.Value(type, "((" + names.javaType(type) + ") " + expression.render() + ")");
+            return new ILFunction.Cast(type, names.javaType(type), expression);
         throw unsupported("conversion " + expression.type() + " to " + type);
     }
 

@@ -24,6 +24,8 @@ final class EnumSwitchTable {
     final FieldNode field;
     final MethodNode method;
     private String enumOwner;
+    /** Whether any switch still reads the table. */
+    boolean used;
     private final Map<String, Integer> mappings = new LinkedHashMap<>();
     private final BlockBuilder graph;
     private int index;
@@ -84,6 +86,7 @@ final class EnumSwitchTable {
     }
 
     String enumOwner() { return enumOwner; }
+    Map<String, Integer> mappings() { return mappings; }
 
     void emit(final StringBuilder out, final JavaTypeNames names) {
         final String enumType = names.javaType(Type.getObjectType(enumOwner));
