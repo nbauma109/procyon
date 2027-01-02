@@ -183,7 +183,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
     void lambdaAndOptional() {
         final Supplier<String> supplier = () -> "value";
         final Function<String, Integer> function = String::length;
-        Optional.ofNullable(supplier.get()).map(function).ifPresent(length -> this.log("length=" + String.valueOf(length)));
+        Optional.ofNullable(supplier.get()).map(function).ifPresent(length -> this.log("length=" + length));
     }
     void typedLambdaParams(final List<String> list) {
         list.sort((a, b) -> b.compareTo(a));
@@ -393,7 +393,7 @@ public abstract class AllJavaSyntaxes<E extends Comparable<E>> extends ArrayList
      <T> String handleResult(final Result<T> result) {
         Objects.requireNonNull(result);
         return switch (result) {
-            case Success<T> success -> "success:" + String.valueOf(success.value());
+            case Success<T> success -> "success:" + success.value();
             case Failure<T> failure -> "failure:" + failure.exception().getClass().getSimpleName();
             case null, default -> throw new MatchException((String)null, (Throwable)null);
         };
