@@ -42,7 +42,9 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
             "        Function<String, Integer> interfaceLength = CharSequence::length;\n" +
             "        BiFunction<String, Integer, Character> at = String::charAt;\n" +
             "        Function<Integer, Integer> narrow = Number::intValue;\n" +
-            "        return length.apply(\"abc\") + \":\" + interfaceLength.apply(\"abcd\") + \":\" + at.apply(\"xy\", 1) + \":\" + narrow.apply(7);\n" +
+            "        String prefix = String.valueOf(7);\n" +
+            "        Supplier<String> captured = () -> prefix + \"!\";\n" +
+            "        return length.apply(\"abc\") + \":\" + interfaceLength.apply(\"abcd\") + \":\" + at.apply(\"xy\", 1) + \":\" + narrow.apply(7) + \":\" + captured.get();\n" +
             "    }\n" +
             "}\n";
 
@@ -54,7 +56,7 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
         try (final URLClassLoader first = loader(original);
              final URLClassLoader second = loader(recompiled)) {
             final Object expected = first.loadClass(name).getMethod("run").invoke(null);
-            assertEquals("3:4:y:7", expected);
+            assertEquals("3:4:y:7:7!", expected);
             assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
         }
     }

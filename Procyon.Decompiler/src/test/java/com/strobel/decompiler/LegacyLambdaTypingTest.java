@@ -71,6 +71,22 @@ public class LegacyLambdaTypingTest extends RoundTripSupport {
         assertTrue(code, code.contains(".name();"));
     }
 
+    /** The erased receiver descriptor must not wipe out the stream's generic entry type. */
+    @Test
+    public void preservesGenericUnboundReceiversWhenRewritingMethodReferences() throws Exception {
+        assertRoundTripsOf(
+            "import java.util.*;\n"
+            + "import java.util.stream.*;\n"
+            + "public class Sample {\n"
+            + "    static Map<String, String> reverse(Map<String, String> map) {\n"
+            + "        return Collections.unmodifiableMap(map.entrySet().stream()\n"
+            + "            .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey)));\n"
+            + "    }\n"
+            + "    public static String run() { return reverse(Collections.singletonMap(\"a\", \"b\")).toString(); }\n"
+            + "}\n",
+            "-g", "--compiler-target", "1.7");
+    }
+
     /** Returns, throws clauses and type arguments which the synthetic method of a lambda no longer states. */
     @Test
     public void restoresTheTypesWhichALambdaBodyLost() throws Exception {

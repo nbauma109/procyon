@@ -2979,7 +2979,7 @@ public final class TypeAnalysis {
      * The implementation method's parameter list omits the receiver, so use the instantiated
      * SAM descriptor, which also records any adaptation of the other arguments.
      */
-    private static void inferUnboundReferenceParameters(
+    static void inferUnboundReferenceParameters(
         final DynamicCallSite callSite,
         final MethodHandle targetHandle,
         final List<ParameterDefinition> targetParameters,
@@ -3002,8 +3002,13 @@ public final class TypeAnalysis {
         final List<ParameterDefinition> instantiated = ((IMethodSignature) signature).getParameters();
         if (instantiated.size() == functionParameters.size()) {
             for (int i = 0; i < instantiated.size(); i++) {
-                new AddMappingsForArgumentVisitor(instantiated.get(i).getParameterType())
-                    .visit(functionParameters.get(i).getParameterType(), mappings);
+                final TypeReference parameterType = instantiated.get(i).getParameterType();
+                // The descriptor erases generic arguments. Do not replace contextual
+                // inference with a raw type (e.g. Map.Entry instead of Entry<K, V>).
+                if (!parameterType.isGenericDefinition() && !MetadataHelper.isRawType(parameterType)) {
+                    new AddMappingsForArgumentVisitor(parameterType)
+                        .visit(functionParameters.get(i).getParameterType(), mappings);
+                }
             }
         }
     }
