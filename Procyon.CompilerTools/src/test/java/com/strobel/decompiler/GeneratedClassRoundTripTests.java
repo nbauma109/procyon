@@ -24,6 +24,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Base64;
 
 import static org.junit.Assert.*;
 
@@ -125,6 +126,34 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_14")));
         assertEcjRoundTrip("SwitchExpressionDefault", "<ab><cc>:d", 14);
+    }
+
+    @Test
+    public void inlinesVoidFieldAccessorsOfEclipseInnerClasses() throws Exception {
+        final String name = "VoidFieldAccessors";
+        final File original = temporaryFolder.newFolder();
+
+        for (final String suffix : new String[] { "", "$Member", "$Member$Deeper" }) {
+            final String file = name + suffix + ".class";
+            try (final InputStream input = getClass().getResourceAsStream("/fixtures/ecj/" + file + ".b64")) {
+                assertNotNull(file, input);
+                Files.copy(Base64.getMimeDecoder().wrap(input), new File(original, file).toPath());
+            }
+        }
+
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, name + ".class").getAbsolutePath(), output,
+                             DecompilerSettings.javaDefaults());
+        final String decompiled = output.toString();
+        assertFalse(decompiled, decompiled.contains("static /* synthetic */ void access$"));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("0:1:2:4:2", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
     }
 
     private void assertEcjRoundTrip(final String name, final String result, final int release) throws Exception {

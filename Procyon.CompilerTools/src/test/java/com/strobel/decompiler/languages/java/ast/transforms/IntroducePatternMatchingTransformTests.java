@@ -11,7 +11,10 @@ import com.strobel.assembler.metadata.MetadataSystem;
 import com.strobel.assembler.metadata.MethodDefinition;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
+import com.strobel.decompiler.Decompiler;
 import com.strobel.decompiler.DecompilerContext;
+import com.strobel.decompiler.DecompilerSettings;
+import com.strobel.decompiler.PlainTextOutput;
 import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.*;
 import org.junit.Assume;
@@ -22,8 +25,12 @@ import org.junit.rules.TemporaryFolder;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.File;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Base64;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -32,6 +39,38 @@ import static org.junit.Assert.*;
 public class IntroducePatternMatchingTransformTests {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void preservesEclipsePatternVariableWhoseScopeStartsAtJumpTarget() throws Exception {
+        final String name = "DelayedPatternScope";
+        final File original = folder.newFolder();
+        final File classFile = new File(original, name + ".class");
+        try (final InputStream input = getClass().getResourceAsStream("/fixtures/ecj/" + name + ".class.b64")) {
+            assertNotNull(input);
+            Files.copy(Base64.getMimeDecoder().wrap(input), classFile.toPath());
+        }
+
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(classFile.getAbsolutePath(), output, DecompilerSettings.javaDefaults());
+        final String text = output.toString();
+        assertFalse(text, text.contains("could not be decompiled"));
+        assertTrue(text, text.contains("n.intValue()"));
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_16")));
+        final File recompiled = folder.newFolder();
+        final File source = new File(recompiled, name + ".java");
+        Files.write(source.toPath(), text.getBytes(StandardCharsets.UTF_8));
+        assertEquals(text, 0, compiler.run(null, null, null, "-source", "16", "-target", "16",
+                                          "-d", recompiled.getPath(), source.getPath()));
+
+        try (final URLClassLoader first = new URLClassLoader(new URL[] { original.toURI().toURL() }, null);
+             final URLClassLoader second = new URLClassLoader(new URL[] { recompiled.toURI().toURL() }, null)) {
+            final Object result = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals(-27, result);
+            assertEquals(text, result, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
 
     private static IntroducePatternMatchingTransform transform() {
         final DecompilerContext context = new DecompilerContext();
