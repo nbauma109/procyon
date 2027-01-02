@@ -328,7 +328,8 @@ public class ModernJava21Tests {
 
         for (final String guard : new String[] {
                 "when a > 1 && b != null ->", "when p.a() < 0 || p.b() == null ->",
-                "when true && (p.a() > 0 && p.b().length() > 0) || p.b().isEmpty() ->",
+                "when p.a() > 0 && p.b().length() > 0 || p.b().isEmpty() ->",
+                "when !(n <= 0 && !flag) && (n < 10 || !flag) ->",
                 "when x > 5L && x != 7L ->", "when v < 1.0d || !(f >= 2.0f) ->",
                 "when !(r.d() > 3.0d) && r.f() <= 4.0f ->" })
             assertTrue(source, source.contains(guard));

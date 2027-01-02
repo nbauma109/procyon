@@ -15,7 +15,7 @@ public class CompoundGuards {
             case R(double v, float f) when v < 1.0 || !(f >= 2f) -> "low";
             case R r when !(r.d() > 3.0) && r.f() <= 4f -> "mid";
             case R r -> "r";
-            case T(int n, boolean flag) when n != 5 && (n < 10 || !flag) && (n > 0 || flag) -> "t";
+            case T(int n, boolean flag) when !(n <= 0 && !flag) && (n < 10 || !flag) -> "t";
             case T t -> "other";
         };
     }

@@ -365,9 +365,7 @@ final class ILReader {
                     }
                     label = record.append(')').toString();
                 }
-                String guard = source.guard == null ? null : guard(graph, source.guard);
-                // javac reads a guard which opens with a parenthesis as a type.
-                if (guard != null && guard.startsWith("(")) guard = "true && " + guard;
+                final String guard = source.guard == null ? null : guard(graph, source.guard, false, true);
                 importRange(graph, source.bodyStart, source.bodyEnd);
                 arms.add(new ILFunction.SwitchReturn.Arm(guard == null ? label : label + " when " + guard,
                     Precedence.bare(convert(pop(), result).render())));
@@ -390,19 +388,22 @@ final class ILReader {
         }
     }
 
-    private String guard(final BlockBuilder graph, final PatternSwitchRecovery.Guard guard) {
-        if (guard.left != null)
-            return operand(graph, guard.left, guard.and) + (guard.and ? " && " : " || ") +
-                operand(graph, guard.right, guard.and);
-        importRange(graph, guard.start, guard.jump);
-        JumpInsnNode test = (JumpInsnNode) graph.code.get(guard.jump);
-        if (guard.negated) test = new JumpInsnNode(opposite(test.getOpcode()), test.label);
-        return Precedence.bare(comparison(test).render());
-    }
-
-    private String operand(final BlockBuilder graph, final PatternSwitchRecovery.Guard guard, final boolean and) {
-        final String source = guard(graph, guard);
-        return guard.left != null && guard.and != and ? "(" + source + ")" : source;
+    /** A guard with only the parentheses precedence needs. javac before 25
+     * reads a guard which opens with a group, as in {@code (a || b) && c}, as a
+     * type, so such a leading group is written as {@code !(!a && !b)}. */
+    private String guard(final BlockBuilder graph, final PatternSwitchRecovery.Guard guard,
+                         final boolean inAnd, final boolean leading) {
+        if (guard.left == null) {
+            importRange(graph, guard.start, guard.jump);
+            JumpInsnNode test = (JumpInsnNode) graph.code.get(guard.jump);
+            if (guard.negated) test = new JumpInsnNode(opposite(test.getOpcode()), test.label);
+            return Precedence.bare(comparison(test).render()).replaceFirst("^!\\((\\w+)\\)$", "!$1");
+        }
+        final boolean group = inAnd && !guard.and;
+        if (group && leading) return "!(" + guard(graph, guard.not(), false, false) + ")";
+        final String source = guard(graph, guard.left, guard.and, leading && !group) +
+            (guard.and ? " && " : " || ") + guard(graph, guard.right, guard.and, false);
+        return group ? "(" + source + ")" : source;
     }
 
     private String bind(final PatternSwitchRecovery.Binding binding) {
