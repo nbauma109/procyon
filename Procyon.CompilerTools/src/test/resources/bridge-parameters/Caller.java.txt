@@ -1,0 +1,14 @@
+public class Caller {
+    static class Base {
+        public void setLength(int length) {
+        }
+    }
+
+    // A public class gets a visibility bridge for the method of its package-private superclass.
+    public static class Bridged extends Base {
+    }
+
+    static void call(Bridged bridged) {
+        bridged.setLength(5);
+    }
+}
