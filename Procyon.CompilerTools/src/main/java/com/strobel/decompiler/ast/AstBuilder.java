@@ -3094,36 +3094,40 @@ public final class AstBuilder {
      * jump immediately after the initializing store, rather than at the store's end.
      * Reassociate that store only when the first load is reached by it alone.
      */
-    private void recoverStoresBeforeVariableScope(final List<ByteCode> body) {
+    void recoverStoresBeforeVariableScope(final List<ByteCode> body) {
         for (final ByteCode load : body) {
-            if (load.code != AstCode.Load || !(load.operand instanceof VariableDefinition)) {
-                continue;
-            }
+            recoverStoreBeforeVariableScope(body, load);
+        }
+    }
 
-            final VariableDefinition variable = (VariableDefinition) load.operand;
-            if (!variable.isFromMetadata() || variable.getScopeStart() != load.offset) {
-                continue;
-            }
+    private void recoverStoreBeforeVariableScope(final List<ByteCode> body, final ByteCode load) {
+        if (load.code != AstCode.Load || !(load.operand instanceof VariableDefinition)) {
+            return;
+        }
 
-            final ByteCode[] definitions = load.variablesBefore[variable.getSlot()].definitions;
-            if (definitions.length != 1) {
-                continue;
-            }
+        final VariableDefinition variable = (VariableDefinition) load.operand;
+        if (!variable.isFromMetadata() || variable.getScopeStart() != load.offset) {
+            return;
+        }
 
-            final ByteCode store = definitions[0];
-            if (store.code != AstCode.Store ||
-                !(store.operand instanceof VariableReference) ||
-                store.operand instanceof VariableDefinition ||
-                store.next == null || store.next.code != AstCode.Goto ||
-                !(store.next.operand instanceof Instruction) ||
-                ((Instruction) store.next.operand).getOffset() != load.offset) {
-                continue;
-            }
+        final ByteCode[] definitions = load.variablesBefore[variable.getSlot()].definitions;
+        if (definitions.length != 1) {
+            return;
+        }
 
-            final VariableReference reference = (VariableReference) store.operand;
-            if (variablesMatch(reference, variable) && storeOnlyReachesVariable(body, store, variable)) {
-                store.operand = variable;
-            }
+        final ByteCode store = definitions[0];
+        if (store.code != AstCode.Store ||
+            !(store.operand instanceof VariableReference) ||
+            store.operand instanceof VariableDefinition ||
+            store.next == null || store.next.code != AstCode.Goto ||
+            !(store.next.operand instanceof Instruction) ||
+            ((Instruction) store.next.operand).getOffset() != load.offset) {
+            return;
+        }
+
+        final VariableReference reference = (VariableReference) store.operand;
+        if (variablesMatch(reference, variable) && storeOnlyReachesVariable(body, store, variable)) {
+            store.operand = variable;
         }
     }
 
