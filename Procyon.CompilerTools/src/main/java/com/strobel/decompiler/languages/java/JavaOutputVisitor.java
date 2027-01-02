@@ -1958,7 +1958,12 @@ public final class JavaOutputVisitor implements IAstVisitor<Void, Void> {
             }
         }
 
-        if (!StringUtilities.isNullOrEmpty(node.getName())) {
+        if (!node.getRecordComponents().isEmpty()) {
+            writeToken(Roles.LEFT_PARENTHESIS);
+            writeCommaSeparatedList(node.getRecordComponents());
+            writeToken(Roles.RIGHT_PARENTHESIS);
+        }
+        else if (!StringUtilities.isNullOrEmpty(node.getName())) {
             node.getNameToken().acceptVisitor(this, ignored);
         }
 

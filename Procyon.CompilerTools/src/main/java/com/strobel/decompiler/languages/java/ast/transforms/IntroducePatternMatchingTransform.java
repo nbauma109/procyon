@@ -227,12 +227,12 @@ public class IntroducePatternMatchingTransform extends ContextTrackingVisitor<Vo
         return new ParameterDeclaration(binding.getName(), declaration.getType().clone());
     }
 
-    private static boolean isAccessor(final MethodReference method, final TypeDefinition recordType, final RecordComponentInfo component) {
+    static boolean isAccessor(final MethodReference method, final TypeReference recordType, final RecordComponentInfo component) {
         return method.getDeclaringType().isEquivalentTo(recordType) && method.getName().equals(component.getName()) &&
                method.getParameters().isEmpty() && method.getReturnType().isEquivalentTo(component.getType());
     }
 
-    private static boolean isMatchExceptionHandler(final CatchClause handler) {
+    static boolean isMatchExceptionHandler(final CatchClause handler) {
         final List<Statement> statements = toList(handler.getBody().getStatements());
         if (statements.size() != 1 || !(statements.get(0) instanceof ThrowStatement) ||
             !(((ThrowStatement) statements.get(0)).getExpression() instanceof ObjectCreationExpression)) {

@@ -8,6 +8,7 @@ import org.junit.rules.TemporaryFolder;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.File;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -215,6 +217,32 @@ public class PatternSwitchRoundTripTests {
             "    }\n" +
             "    return LOG.toString();\n" +
             "  }\n");
+    }
+
+    @Test
+    public void ecjRecordSwitchWithGuardAndThrowingAccessor() throws Exception {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        Assume.assumeTrue(compiler != null && compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_21")));
+
+        for (final String mode : new String[] { "debug", "no-debug" }) {
+            final File original = folder.newFolder();
+            for (final String name : new String[] { "Fixture", "Fixture$Shape", "Fixture$Circle", "Fixture$Square" }) {
+                final String path = "/fixtures/ecj/record-switch/" + mode + "/" + name + ".class.b64";
+                try (InputStream stream = getClass().getResourceAsStream(path)) {
+                    assertNotNull(path, stream);
+                    Files.copy(Base64.getMimeDecoder().wrap(stream), new File(original, name + ".class").toPath());
+                }
+            }
+
+            final PlainTextOutput output = new PlainTextOutput();
+            Decompiler.decompile(new File(original, "Fixture.class").getAbsolutePath(), output, DecompilerSettings.javaDefaults());
+            final String decompiled = output.toString();
+            assertTrue(decompiled, decompiled.contains("case Square(int "));
+            assertFalse(decompiled, decompiled.contains("invokedynamic"));
+            final Object expected = run(original);
+            assertEquals("big circle:circle:square 3:npe:IllegalStateException:side", expected);
+            assertEquals(decompiled, expected, run(compile(compiler, decompiled, "-g")));
+        }
     }
 
     private void assertRoundTrip(final String members) throws Exception {

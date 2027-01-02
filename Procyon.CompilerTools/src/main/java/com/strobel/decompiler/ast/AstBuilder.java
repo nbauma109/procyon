@@ -3963,6 +3963,19 @@ public final class AstBuilder {
         return ast;
     }
 
+    /** A standalone stack-only catch can start by constructing the wrapper exception, not
+     * by storing the caught exception. Its first generated store must not be used as the
+     * catch parameter. Shared handlers require separate control-flow reconstruction. */
+    private boolean isSingleStackOnlyHandler(final ExceptionHandler handler) {
+        final List<ExceptionHandler> original = _body.getExceptionHandlers();
+        if (original.size() != 1) {
+            return false;
+        }
+        final Instruction entry = original.get(0).getHandlerBlock().getFirstInstruction();
+        return entry.getOffset() == handler.getHandlerBlock().getFirstInstruction().getOffset() &&
+               entry.getOpCode() == OpCode.NEW;
+    }
+
     private void updateExceptionVariable(final CatchBlock catchBlock, final ExceptionHandler handler) {
         final ByteCode loadException = _loadExceptions.get(handler);
         final int handlerStart = handler.getHandlerBlock().getFirstInstruction().getOffset();
@@ -3970,7 +3983,7 @@ public final class AstBuilder {
         if (loadException.storeTo == null || loadException.storeTo.size() != 1) {
             final Expression saveException = firstOrDefault(ofType(catchBlock.getBody(), Expression.class));
 
-            if (saveException != null && saveException.getCode() == AstCode.Store) {
+            if (saveException != null && saveException.getCode() == AstCode.Store && !isSingleStackOnlyHandler(handler)) {
                 final Variable v = (Variable) saveException.getOperand();
 
                 if (MetadataHelper.isAssignableFrom(v.getType(), catchBlock.getExceptionType())) {

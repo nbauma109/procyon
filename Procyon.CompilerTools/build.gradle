@@ -82,6 +82,7 @@ if (project.hasProperty('modernJavaExecutable')) {
             includeTestsMatching 'com.strobel.decompiler.VineflowerComparisonTests'
             includeTestsMatching 'com.strobel.decompiler.GeneratedClassRoundTripTests.keepsThrowingDefaultOfEclipseStringSwitchExpression'
             includeTestsMatching 'com.strobel.decompiler.languages.java.ast.transforms.IntroducePatternMatchingTransformTests'
+            includeTestsMatching 'com.strobel.decompiler.languages.java.ast.transforms.EcjRecordSwitchTailTests'
         }
         shouldRunAfter test
     }
