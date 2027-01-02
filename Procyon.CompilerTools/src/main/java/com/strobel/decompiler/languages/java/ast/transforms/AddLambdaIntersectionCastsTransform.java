@@ -101,6 +101,12 @@ public class AddLambdaIntersectionCastsTransform extends ContextTrackingVisitor<
         }
 
         keepSelectedOverload(cast, requested, narrowed, function, interfaces, astBuilder);
+
+        // javac can crash when an intersection-cast lambda is the direct operand of instanceof.
+        // Widening the operand to Object preserves the runtime test and avoids that compiler bug.
+        if (castType instanceof IntersectionType && cast.getParent() instanceof InstanceOfExpression) {
+            cast.replaceWith(input -> new CastExpression(astBuilder.convertType(BuiltinTypes.Object), (Expression) input));
+        }
     }
 
     /**

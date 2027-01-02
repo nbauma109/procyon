@@ -63,6 +63,43 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
     }
 
     @Test
+    public void infersLambdaParametersWithoutDebugInformation() throws Exception {
+        final String name = "LambdaParameters";
+        final String source =
+            "import java.util.function.*;\n" +
+            "public class LambdaParameters {\n" +
+            "    static int nested(int a) {\n" +
+            "        Function<Integer, Function<Integer, Integer>> add = x -> y -> x + y + a;\n" +
+            "        return add.apply(1).apply(2);\n" +
+            "    }\n" +
+            "    static boolean intersection() {\n" +
+            "        Runnable r = (Runnable & java.io.Serializable) () -> {};\n" +
+            "        return r instanceof java.io.Serializable;\n" +
+            "    }\n" +
+            "    static Predicate<java.util.List<String>> contextual() {\n" +
+            "        return words -> words.get(0).length() > 2;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        BinaryOperator<String> longest = (a, b) -> a.length() >= b.length() ? a : b;\n" +
+            "        UnaryOperator<Number> narrower = n -> n.intValue() + 1;\n" +
+            "        return nested(10) + \":\" + longest.apply(\"alpha\", \"pi\") + \":\" + narrower.apply(2.0) +\n" +
+            "               \":\" + intersection() + \":\" + contextual().test(java.util.Arrays.asList(\"abc\"));\n" +
+            "    }\n" +
+            "}\n";
+
+        final File original = compile(name, source);
+        final String decompiled = decompile(name, Files.readAllBytes(new File(original, name + ".class").toPath()));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("13:alpha:3:true:true", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
     public void decompilesInitializersWithoutLineNumberTables() throws Exception {
         final String name = "StrippedFixture";
         final String source =
