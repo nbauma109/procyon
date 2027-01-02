@@ -216,13 +216,18 @@ final class ILReader {
             ResourceRegion.recognize(method, graph, frames, names);
         final SplitExceptionRegions splitRegions = monitors != null ? null :
             SplitExceptionRegions.recognize(method, graph, frames, names);
+        final FinallyBlocks finallyShape = monitors == null && splitRegions == null && ecjResources.isEmpty() &&
+            resourceRegions.isEmpty() ? FinallyBlocks.recognize(method, graph) : null;
         final MixedExceptionRegions.TerminalFinally terminalFinally =
             resourceRegions.isEmpty() && ecjResources.isEmpty() ? null : candidateFinally;
-        if (monitors == null && splitRegions == null && ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
+        if (monitors == null && finallyShape == null && splitRegions == null && ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
             method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
             throw unsupported("overlapping exception handlers");
-        final FinallyRegion finallyRegion = monitors != null ? null : FinallyRegion.recognize(method, graph, frames);
-        if (monitors == null && !method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty() && splitRegions == null)
+        // The narrower recognizer only sees what the general one leaves.
+        final FinallyRegion finallyRegion = monitors != null || finallyShape != null ? null :
+            FinallyRegion.recognize(method, graph, frames);
+        final GuardedRegions guarded = monitors != null ? monitors : finallyShape;
+        if (guarded == null && !method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty() && splitRegions == null)
             throw unsupported("unrecognized finally exception handler");
         final java.util.List<Integer> leaders = new java.util.ArrayList<>();
         if (finallyRegion != null) leaders.add(finallyRegion.cleanupEnd);
@@ -252,8 +257,14 @@ final class ILReader {
         final SwitchRecovery switches = !function.constructor && method.tryCatchBlocks.isEmpty() ?
             SwitchRecovery.recognize(graph, names) : null;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
-        final java.util.Set<Integer> handlerBlocks = monitors == null ? java.util.Collections.emptySet() :
-            monitors.handlerBlocks(graph);
+        final java.util.Set<Integer> handlerBlocks = guarded == null ? java.util.Collections.emptySet() :
+            guarded.handlerBlocks(graph);
+        if (finallyShape != null) {
+            block = new ILFunction.Block(0);
+            importRange(graph, finallyShape.cleanup, finallyShape.cleanup + finallyShape.length);
+            if (!stack.isEmpty()) throw unsupported("cleanup leaves a value");
+            finallyShape.cleanup(block.statements);
+        }
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
             function.blocks.add(block);
@@ -274,9 +285,9 @@ final class ILReader {
                     recovered(switches.rewrites.get(i));
                     continue;
                 }
-                if (monitors != null) {
-                    if (monitors.skips(index)) continue;
-                    if (monitors.enters(index)) {
+                if (guarded != null) {
+                    if (guarded.skips(index)) continue;
+                    if (monitors != null && monitors.enters(index)) {
                         monitors.lock(index, pop());
                         if (!stack.isEmpty()) throw unsupported("monitor entered inside an expression");
                         continue;
@@ -304,12 +315,12 @@ final class ILReader {
             transferStack();
         }
         if (switches != null) remove(switches.removed);
-        if (monitors != null) {
-            monitors.bind(graph, function.blocks);
+        if (guarded != null) {
+            guarded.bind(graph, function.blocks);
             remove(handlerBlocks);
         }
-        if (monitors != null)
-            function.body = monitors.structure(function.blocks);
+        if (guarded != null)
+            function.body = guarded.structure(function.blocks);
         else if (method.tryCatchBlocks.isEmpty())
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (splitRegions != null)

@@ -24,25 +24,23 @@ import java.util.*;
  * handler per block releases it and rethrows. Any other use of a monitor, or
  * any other handler in the method, leaves the method unrecognized.
  */
-final class SynchronizedRegions implements Opcodes {
-    private static final class Region {
-        final int enter, handler, end, slot;
+final class SynchronizedRegions extends GuardedRegions implements Opcodes {
+    private static final class Region extends GuardedRegions.Region {
+        final int enter, slot;
         ILFunction.Expression lock;
-        ILFunction.Block first, last;
 
         Region(final int enter, final int handler, final int end, final int slot) {
+            super(enter + 1, handler, end);
             this.enter = enter;
-            this.handler = handler;
-            this.end = end;
             this.slot = slot;
         }
     }
 
     private final List<Region> regions;
-    /** Instructions which only serve the monitor. */
-    private final Set<Integer> skipped = new HashSet<>();
-
-    private SynchronizedRegions(final List<Region> regions) { this.regions = regions; }
+    private SynchronizedRegions(final List<Region> regions) {
+        super(regions);
+        this.regions = regions;
+    }
 
     static SynchronizedRegions recognize(final MethodNode method, final BlockBuilder graph) {
         final List<AbstractInsnNode> code = graph.code;
@@ -139,7 +137,7 @@ final class SynchronizedRegions implements Opcodes {
         return true;
     }
 
-    private static List<LabelNode> switchTargets(final AbstractInsnNode instruction) {
+    static List<LabelNode> switchTargets(final AbstractInsnNode instruction) {
         final List<LabelNode> targets = new ArrayList<>();
         if (instruction instanceof TableSwitchInsnNode) {
             targets.addAll(((TableSwitchInsnNode) instruction).labels);
@@ -180,8 +178,6 @@ final class SynchronizedRegions implements Opcodes {
         return instruction.getOpcode() == ALOAD && ((VarInsnNode) instruction).var == slot;
     }
 
-    boolean skips(final int instruction) { return skipped.contains(instruction); }
-
     boolean enters(final int instruction) {
         return regions.stream().anyMatch(r -> r.enter == instruction);
     }
@@ -192,58 +188,7 @@ final class SynchronizedRegions implements Opcodes {
             if (region.enter == instruction) region.lock = value;
     }
 
-    /** The blocks of the handlers, which the source does not have. */
-    Set<Integer> handlerBlocks(final BlockBuilder graph) {
-        final Set<Integer> result = new HashSet<>();
-        for (int b = 0; b < graph.starts.size(); b++) {
-            final int start = graph.starts.get(b);
-            if (regions.stream().anyMatch(r -> start >= r.handler && start < r.end)) result.add(b);
-        }
-        return result;
-    }
-
-    /** Remember the blocks of each body, before the handlers are removed. */
-    void bind(final BlockBuilder graph, final List<ILFunction.Block> blocks) {
-        final Set<Integer> removed = handlerBlocks(graph);
-        for (final Region region : regions) {
-            for (int b = 0; b < graph.starts.size(); b++) {
-                final int start = graph.starts.get(b);
-                if (start == region.enter + 1) region.first = blocks.get(b);
-                if (start > region.enter && start < region.handler && !removed.contains(b)) region.last = blocks.get(b);
-            }
-            if (region.first == null || region.last == null) throw unsupported("body boundary");
-        }
-    }
-
-    List<ILFunction.Statement> structure(final List<ILFunction.Block> input) {
-        final int exit = input.size();
-        final NavigableMap<Integer, ILFunction.Block> blocks = new TreeMap<>();
-        for (final ILFunction.Block block : input) blocks.put(block.index, block);
-        for (final Region region : regions) {
-            final int start = region.first.index, end = region.last.index + 1;
-            int join = -1;
-            for (final ILFunction.Block block : blocks.values()) {
-                final boolean inside = block.index >= start && block.index < end;
-                for (final int target : block.successors(exit)) {
-                    final boolean targetInside = target >= start && target < end;
-                    if (!inside && targetInside && target != start) throw unsupported("second entry");
-                    if (inside && !targetInside && target != exit) {
-                        if (join >= 0 && target != join) throw unsupported("more than one continuation");
-                        join = target;
-                    }
-                }
-            }
-            final ILFunction.Block replacement = new ILFunction.Block(start);
-            replacement.statements.add(new ILFunction.Synchronized(region.lock,
-                TypedExceptionStructurer.slice(blocks, start, end, join, -1)));
-            replacement.taken = join;
-            blocks.subMap(start, true, end, false).clear();
-            blocks.put(start, replacement);
-        }
-        return TypedExceptionStructurer.slice(blocks, 0, exit, -1, -1);
-    }
-
-    private static UnsupportedOperationException unsupported(final String reason) {
-        return new UnsupportedOperationException("Modern engine: unsupported synchronized block: " + reason);
+    @Override ILFunction.Statement wrap(final GuardedRegions.Region region, final List<ILFunction.Statement> body) {
+        return new ILFunction.Synchronized(((Region) region).lock, body);
     }
 }
