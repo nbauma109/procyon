@@ -184,7 +184,7 @@ public class EclipseStringSwitchRewriterTransform extends ContextTrackingVisitor
 
         return null;
     }
-    private static Statement defaultBody(final SwitchStatement node, final BreakStatement defaultBreak) {
+    static Statement defaultBody(final SwitchStatement node, final BreakStatement defaultBreak) {
         final Statement following = node.getNextStatement();
         if (following instanceof ReturnStatement && StringUtilities.isNullOrEmpty(defaultBreak.getLabel()) &&
             node.getSwitchSections().stream().allMatch(EclipseStringSwitchRewriterTransform::isReturningCase)) {

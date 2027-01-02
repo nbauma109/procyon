@@ -41,6 +41,7 @@ import java.util.Map;
 
 public class EnumSwitchRewriterTransform implements IAstTransform {
     private static final String SWITCH_MAP_PREFIX = "$SwitchMap$";
+    private static final String ORDINAL_METHOD = "ordinal";
 
     public EnumSwitchRewriterTransform(final DecompilerContext context) {
         _context = VerifyArgument.notNull(context, "context");
@@ -246,7 +247,7 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
             final InvocationExpression call = (InvocationExpression) node.getExpression();
             final MethodReference method = call.getUserData(Keys.MEMBER_REFERENCE) instanceof MethodReference ?
                                            (MethodReference) call.getUserData(Keys.MEMBER_REFERENCE) : null;
-            if (method == null || !"ordinal".equals(method.getName()) || !"()I".equals(method.getErasedSignature()) ||
+            if (method == null || !ORDINAL_METHOD.equals(method.getName()) || !"()I".equals(method.getErasedSignature()) ||
                 !(call.getTarget() instanceof MemberReferenceExpression)) {
                 return;
             }
@@ -311,7 +312,7 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
 
             final MemberReferenceExpression memberReference = (MemberReferenceExpression) invocationTarget;
 
-            if ("ordinal".equals(memberReference.getMemberName()) && !memberReference.getTarget().isNull()) {
+            if (ORDINAL_METHOD.equals(memberReference.getMemberName()) && !memberReference.getTarget().isNull()) {
                 enumValue.set(memberReference.getTarget());
                 return true;
             }
@@ -366,7 +367,7 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
                     final MemberReferenceExpression memberReference = (MemberReferenceExpression) invocationTarget;
                     final Expression memberTarget = memberReference.getTarget();
 
-                    if (!(memberTarget instanceof MemberReferenceExpression) || !"ordinal".equals(memberReference.getMemberName())) {
+                    if (!(memberTarget instanceof MemberReferenceExpression) || !ORDINAL_METHOD.equals(memberReference.getMemberName())) {
                         return super.visitAssignmentExpression(node, data);
                     }
 
@@ -482,24 +483,12 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
                         continue;
                     }
 
-                    if (expression instanceof PrimitiveExpression) {
-                        final Object value = ((PrimitiveExpression) expression).getValue();
-
-                        if (value instanceof Integer) {
-                            final Expression replacement = mappings.get(value);
-
-                            if (replacement != null) {
-                                replacements.put(expression, replacement);
-                                continue;
-                            }
-                        }
+                    final Expression replacement = mappedLabel(expression, mappings);
+                    if (replacement == null) {
+                        // If we can't rewrite all cases, abort before mutating the switch.
+                        return false;
                     }
-
-                    //
-                    // If we can't rewrite all cases, we abort.
-                    //
-
-                    return false;
+                    replacements.put(expression, replacement);
                 }
             }
 
@@ -511,6 +500,14 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
             }
 
             return true;
+        }
+
+        private static Expression mappedLabel(final Expression expression, final Map<Integer, Expression> mappings) {
+            if (!(expression instanceof PrimitiveExpression)) {
+                return null;
+            }
+            final Object value = ((PrimitiveExpression) expression).getValue();
+            return value instanceof Integer ? mappings.get(value) : null;
         }
 
         private static boolean isSwitchMapWrapper(final TypeReference type) {
