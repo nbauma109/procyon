@@ -2,6 +2,8 @@ compileTestJava.options.encoding = 'UTF-8'
 
 dependencies {
     api project(':Procyon.Core')
+    implementation 'org.ow2.asm:asm-tree:9.11.1'
+    implementation 'org.ow2.asm:asm-analysis:9.11.1'
     testImplementation project(':Procyon.Reflection')
     testImplementation project(':Procyon.Expressions')
     testImplementation files('src/test/resources')
@@ -15,6 +17,8 @@ test {
 
     // Run by compilerMatrixTest only: it is slow, and needs a recent JDK.
     exclude 'com/strobel/decompiler/matrix/**'
+    exclude 'com/strobel/decompiler/modern/**'
+    exclude 'com/strobel/assembler/flowanalysis/ModernDominanceTests.class'
 
     // The classes of the archives to replay have to be loadable to emit references to them.
     def replayArchives = System.getenv('PROCYON_REPLAY_JARS')
@@ -51,8 +55,11 @@ if (project.hasProperty('compilerMatrixJava')) {
         testLogging.events = ['failed']
 
         def ecj = configurations.compilerMatrixEcj
-        def results = layout.buildDirectory.file('compiler-matrix/results.tsv')
+        def engine = project.findProperty('compilerMatrixEngine') ?: project.findProperty('testEngine') ?: 'LEGACY'
+        def results = layout.buildDirectory.file(engine == 'MODERN' ? 'compiler-matrix/modern-results.tsv' : 'compiler-matrix/results.tsv')
         inputs.files(ecj)
+        inputs.property('compilerMatrixEngine', engine)
+        systemProperty 'compilerMatrix.engine', engine
         outputs.file(results)
         doFirst {
             systemProperty 'compilerMatrix.ecj', ecj.asPath
@@ -61,6 +68,8 @@ if (project.hasProperty('compilerMatrixJava')) {
             file.delete()
             systemProperty 'compilerMatrix.results', file.path
         }
+
+        systemProperty 'compilerMatrix.includeUnpromoted', project.findProperty('compilerMatrixIncludeUnpromoted') ?: 'true'
 
         if (project.hasProperty('compilerMatrixFilter')) {
             systemProperty 'compilerMatrix.filter', project.property('compilerMatrixFilter')
@@ -85,4 +94,71 @@ if (project.hasProperty('modernJavaExecutable')) {
         }
         shouldRunAfter test
     }
+}
+
+
+// Supplemental modern implementation/dispatch tests; the historical suite is shared via -PtestEngine.
+tasks.register('modernEngineTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include 'com/strobel/decompiler/modern/**'
+    exclude 'com/strobel/decompiler/modern/ModernJava21Tests*.class'
+    include 'com/strobel/assembler/flowanalysis/ModernDominanceTests.class'
+    jacoco.enabled = false
+    finalizedBy = []
+}
+
+// Preserve the Java 8 supplemental run; Java 21-only behavior checks need a
+// separate executable, on the same runner as the modern language matrix.
+if (project.hasProperty('modernJavaExecutable')) {
+    tasks.register('modernEngineJava21Test', Test) {
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        executable = project.property('modernJavaExecutable')
+        include 'com/strobel/decompiler/modern/ModernJava21Tests.class'
+        // The local-enum holder regression requires Java 16+ source syntax.
+        include 'com/strobel/decompiler/modern/JavacEnumSwitchMapTests.class'
+        jacoco.enabled = false
+        finalizedBy = []
+    }
+}
+
+configurations {
+    // Published classes which both engines decompile, recompile and are compared on.
+    engineComparisonCorpus {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    engineComparisonCorpus 'junit:junit:4.13.2'
+    engineComparisonCorpus 'org.hamcrest:hamcrest-core:1.3'
+    engineComparisonCorpus 'org.ow2.asm:asm:9.11.1'
+    engineComparisonCorpus 'org.ow2.asm:asm-tree:9.11.1'
+}
+
+// Reports the classes on which one engine does worse than the other. Informational: it does not fail on them.
+tasks.register('engineComparison', JavaExec) {
+    def corpus = configurations.engineComparisonCorpus
+    def core = project(':Procyon.Core').tasks.named('jar')
+    def report = layout.buildDirectory.dir('engine-comparison')
+
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.strobel.decompiler.comparison.EngineComparison'
+    maxHeapSize = '2g'
+    inputs.files(corpus, core)
+    outputs.dir(report)
+    outputs.upToDateWhen { false }
+
+    if (project.hasProperty('comparisonJavaExecutable')) {
+        executable = project.property('comparisonJavaExecutable')
+    }
+
+    argumentProviders.add({
+        def jars = project.hasProperty('comparisonJars') ?
+            project.property('comparisonJars').split(File.pathSeparator).toList() :
+            [core.get().archiveFile.get().asFile.path] + corpus.files*.path
+        [report.get().asFile.path] + jars
+    } as CommandLineArgumentProvider)
 }

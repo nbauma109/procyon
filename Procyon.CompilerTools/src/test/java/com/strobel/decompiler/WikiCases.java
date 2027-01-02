@@ -58,7 +58,7 @@ public final class WikiCases {
         public void decompilesATypeOfTheClassPathWithDefaultSettings() {
             final PlainTextOutput output = new PlainTextOutput();
 
-            Decompiler.decompile("java/lang/Runnable", output);
+            Decompiler.decompile("java/lang/Runnable", output, TestEngine.settings());
 
             assertTrue(output.toString(), output.toString().contains("interface Runnable"));
         }
@@ -70,7 +70,7 @@ public final class WikiCases {
             try (final OutputStream stream = Files.newOutputStream(target.toPath());
                  final Writer writer = new OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
 
-                Decompiler.decompile("java/lang/Runnable", new PlainTextOutput(writer), DecompilerSettings.javaDefaults());
+                Decompiler.decompile("java/lang/Runnable", new PlainTextOutput(writer), TestEngine.settings());
             }
 
             final String written = new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8);
@@ -144,7 +144,7 @@ public final class WikiCases {
         public void reportsAClassWhichCannotBeLoaded() {
             final PlainTextOutput output = new PlainTextOutput();
 
-            Decompiler.decompile("wiki/api/Missing", output);
+            Decompiler.decompile("wiki/api/Missing", output, TestEngine.settings());
 
             assertTrue(output.toString(), output.toString().contains("Failed to load class wiki/api/Missing"));
         }

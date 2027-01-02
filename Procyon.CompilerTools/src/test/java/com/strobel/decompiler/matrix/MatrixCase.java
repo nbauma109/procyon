@@ -52,6 +52,31 @@ final class MatrixCase {
         return cases;
     }
 
+    /** The modern suite grows through an explicit allowlist, not a legacy failure baseline. */
+    static List<MatrixCase> modernEnabled() {
+        final List<MatrixCase> all = all();
+        final java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        try (java.io.InputStream input = MatrixCase.class.getResourceAsStream("/matrix/modern-enabled.txt")) {
+            if (input == null) throw new IllegalStateException("Missing modern-enabled.txt");
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(input, StandardCharsets.UTF_8))) {
+                for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                    final String name = line.trim();
+                    if (!name.isEmpty() && !name.startsWith("#")) names.add(name);
+                }
+            }
+        }
+        catch (final IOException e) {
+            throw new IllegalStateException("Could not read modern-enabled.txt", e);
+        }
+        final List<MatrixCase> enabled = new ArrayList<>();
+        for (final MatrixCase testCase : all)
+            if (names.remove(testCase.name)) enabled.add(testCase);
+        if (!names.isEmpty() || enabled.isEmpty())
+            throw new IllegalStateException("Unknown or empty modern matrix allowlist: " + names);
+        return enabled;
+    }
+
     private static void addCases(final List<MatrixCase> cases, final String directory, final boolean pretty) {
         final URL url = MatrixCase.class.getResource("/matrix/" + directory);
 

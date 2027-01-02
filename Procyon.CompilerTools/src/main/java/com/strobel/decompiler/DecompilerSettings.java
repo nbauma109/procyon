@@ -29,6 +29,7 @@ import java.util.function.Predicate;
 @SuppressWarnings("BooleanMethodIsAlwaysInverted")
 public class DecompilerSettings {
     private ITypeLoader _typeLoader;
+    private DecompilerEngine _engine = DecompilerEngine.MODERN;
     private boolean _includeLineNumbersInBytecode = true;
     private boolean _showSyntheticMembers;
     private boolean _alwaysGenerateExceptionVariableForCatchBlocks = true;
@@ -58,6 +59,14 @@ public class DecompilerSettings {
 
     public DecompilerSettings() {
         // Field initializers provide the default decompiler settings.
+    }
+
+    public final DecompilerEngine getEngine() {
+        return _engine;
+    }
+
+    public final void setEngine(final DecompilerEngine engine) {
+        _engine = java.util.Objects.requireNonNull(engine, "engine");
     }
 
     public final boolean getExcludeNestedTypes() {
@@ -270,6 +279,13 @@ public class DecompilerSettings {
 
     public final void setPreviewFeaturesEnabled(final boolean arePreviewFeaturesEnabled) {
         _arePreviewFeaturesEnabled = arePreviewFeaturesEnabled;
+    }
+
+    /** Settings for the retained classic Java engine. */
+    public static DecompilerSettings legacyDefaults() {
+        final DecompilerSettings settings = javaDefaults();
+        settings.setEngine(DecompilerEngine.LEGACY);
+        return settings;
     }
 
     public static DecompilerSettings javaDefaults() {

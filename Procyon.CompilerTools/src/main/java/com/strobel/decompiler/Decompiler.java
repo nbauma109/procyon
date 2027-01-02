@@ -36,6 +36,17 @@ public final class Decompiler {
         VerifyArgument.notNull(internalName, "internalName");
         VerifyArgument.notNull(settings, "settings");
 
+        if (settings.getEngine() == DecompilerEngine.MODERN &&
+            settings.getLanguage() == com.strobel.decompiler.languages.Languages.java()) {
+            try {
+                output.write(com.strobel.decompiler.modern.ModernDecompiler.decompile(internalName, settings.getTypeLoader()).source);
+                return new TypeDecompilationResults(null);
+            }
+            catch (final java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+
         final ITypeLoader typeLoader = settings.getTypeLoader() != null ? settings.getTypeLoader() : new InputTypeLoader();
         final MetadataSystem metadataSystem = new MetadataSystem(typeLoader);
 

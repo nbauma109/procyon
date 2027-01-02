@@ -55,7 +55,7 @@ final class LoopsAndConditions {
 
         final ControlFlowGraph graph = buildGraph(body, (Label) block.getEntryGoto().getOperand());
 
-        graph.computeDominance();
+        context.getSettings().getEngine().computeDominance(graph);
         graph.computeDominanceFrontier();
 
         final Set<ControlFlowNode> cfNodes = new LinkedHashSet<>();
@@ -80,7 +80,7 @@ final class LoopsAndConditions {
 
         final ControlFlowGraph graph = buildGraph(body, (Label) block.getEntryGoto().getOperand());
 
-        graph.computeDominance();
+        context.getSettings().getEngine().computeDominance(graph);
         graph.computeDominanceFrontier();
 
         final Set<ControlFlowNode> cfNodes = new LinkedHashSet<>();

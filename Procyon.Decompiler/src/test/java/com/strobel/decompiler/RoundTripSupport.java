@@ -142,7 +142,7 @@ abstract class RoundTripSupport {
 
         try (final PrintStream capture = new PrintStream(printed, true, "UTF-8")) {
             System.setOut(capture);
-            DecompilerDriver.main(arguments);
+            TestCli.run(arguments);
         }
         finally {
             System.setOut(console);

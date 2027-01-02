@@ -116,6 +116,7 @@ public class BytecodeAstLanguage extends Language {
         }
 
         final DecompilerContext context = new DecompilerContext();
+        context.getSettings().setEngine(options.getSettings().getEngine());
 
         context.setCurrentMethod(method);
         context.setCurrentType(method.getDeclaringType());

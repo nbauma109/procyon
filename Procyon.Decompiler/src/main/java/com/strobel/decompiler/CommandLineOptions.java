@@ -42,6 +42,11 @@ public class CommandLineOptions {
     private boolean _printUsage;
 
     @Parameter(
+        names = { "-leg", "--legacy" },
+        description = "Use the classic Java decompiler instead of the experimental modern engine.")
+    private boolean _legacyEngine;
+
+    @Parameter(
         names = { "-mv", "--merge-variables" },
         description = "Merge primitive variables sharing a local slot when debug information is missing.  This " +
                       "leads to fewer declarations, but at the expense of inlining and useful naming.")
@@ -393,6 +398,10 @@ public class CommandLineOptions {
 
     public final void setUnicodeOutputEnabled(final boolean unicodeOutputEnabled) {
         _isUnicodeOutputEnabled = unicodeOutputEnabled;
+    }
+
+    public final boolean getLegacyEngine() {
+        return _legacyEngine;
     }
 
     public final boolean getMergeVariables() {

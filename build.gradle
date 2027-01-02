@@ -90,6 +90,19 @@ subprojects {
         from javadoc.destinationDir
     }
 
+    // All historical public API/CLI regressions share this test-only selector.
+    // No application code reads it, and legacy remains the default for CI.
+    if (project.name in ['Procyon.CompilerTools', 'Procyon.Decompiler']) {
+        def testEngine = (project.findProperty('testEngine') ?: 'LEGACY').toString()
+        if (!(testEngine in ['LEGACY', 'MODERN'])) {
+            throw new GradleException("testEngine must be LEGACY or MODERN")
+        }
+        sourceSets.test.java.srcDir(rootProject.file('test-support/src/main/java'))
+        tasks.withType(Test).configureEach {
+            systemProperty 'procyon.test.engine', testEngine
+        }
+    }
+
     tasks.withType(Test) {
         testLogging {
             // set options for log level LIFECYCLE

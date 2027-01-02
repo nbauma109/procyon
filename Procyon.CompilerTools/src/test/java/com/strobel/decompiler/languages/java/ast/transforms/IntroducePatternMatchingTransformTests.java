@@ -51,7 +51,7 @@ public class IntroducePatternMatchingTransformTests {
         }
 
         final PlainTextOutput output = new PlainTextOutput();
-        Decompiler.decompile(classFile.getAbsolutePath(), output, DecompilerSettings.javaDefaults());
+        Decompiler.decompile(classFile.getAbsolutePath(), output, DecompilerSettings.legacyDefaults());
         final String text = output.toString();
         assertFalse(text, text.contains("could not be decompiled"));
         assertTrue(text, text.contains("n.intValue()"));

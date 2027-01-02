@@ -71,6 +71,13 @@ import java.util.regex.Pattern;
 
 public class DecompilerDriver {
     public static void main(final String... args) {
+        final int status = run(args);
+        if (status != 0) System.exit(status);
+    }
+
+    // Kept package-private so CLI regressions can exercise the real command
+    // without terminating the test worker when an input is unsupported.
+    static int run(final String... args) {
         final CommandLineOptions options = new CommandLineOptions();
         final JCommander jCommander;
         final List<String> typeNames;
@@ -83,8 +90,7 @@ public class DecompilerDriver {
         }
         catch (final Throwable t) {
             System.err.println(ExceptionUtilities.getMessage(t));
-            System.exit(-1);
-            return;
+            return -1;
         }
 
         configureLogging(options);
@@ -97,18 +103,19 @@ public class DecompilerDriver {
             if (options.getPrintUsage()) {
                 jCommander.usage();
             }
-            return;
+            return 0;
         }
 
         if (options.getPrintUsage() ||
             typeNames.isEmpty() && !decompileJar) {
 
             jCommander.usage();
-            return;
+            return 0;
         }
 
         final DecompilerSettings settings = new DecompilerSettings();
 
+        settings.setEngine(options.getLegacyEngine() ? DecompilerEngine.LEGACY : DecompilerEngine.MODERN);
         settings.setFlattenSwitchBlocks(options.getFlattenSwitchBlocks());
         settings.setForceExplicitImports(!options.getCollapseImports());
         settings.setForceExplicitTypeArguments(options.getForceExplicitTypeArguments());
@@ -127,7 +134,6 @@ public class DecompilerDriver {
         settings.setDisableForEachTransforms(options.getDisableForEachTransforms());
         settings.setForcedCompilerTarget(options.getCompilerTargetOverride());
         settings.setTextBlockLineMinimum(options.getTextBlockLineMinimum());
-        settings.setTypeLoader(new InputTypeLoader());
 
         if (!options.getSuppressBanner()) {
             settings.setOutputFileHeaderText("\nDecompiled by Procyon v" + Procyon.version() + "\n");
@@ -144,6 +150,12 @@ public class DecompilerDriver {
             );
         }
 
+        if (settings.getEngine() == DecompilerEngine.MODERN && !options.isRawBytecode() && !options.isBytecodeAst()) {
+            return ModernDecompilerDriver.run(decompileJar ? java.util.Collections.singletonList(jarFile) : typeNames, options) ? 0 : 1;
+        }
+
+        // Raw bytecode and the legacy AST diagnostic modes retain their existing reader.
+        settings.setTypeLoader(new InputTypeLoader());
         final DecompilationOptions decompilationOptions = new DecompilationOptions();
 
         decompilationOptions.setSettings(settings);
@@ -159,7 +171,7 @@ public class DecompilerDriver {
             }
             catch (final Throwable t) {
                 System.err.println(ExceptionUtilities.getMessage(t));
-                System.exit(-1);
+                return -1;
             }
         }
         else {
@@ -181,6 +193,7 @@ public class DecompilerDriver {
                 }
             }
         }
+        return 0;
     }
 
     private static BytecodeOutputOptions createBytecodeFormattingOptions(final CommandLineOptions options) {

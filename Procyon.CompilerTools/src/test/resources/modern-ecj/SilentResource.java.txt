@@ -1,0 +1,14 @@
+import java.io.IOException;
+import java.io.StringReader;
+
+public class SilentResource {
+    static int first(String text) throws IOException {
+        try (StringReader reader = new StringReader(text)) {
+            return reader.read();
+        }
+    }
+
+    public static int run() throws IOException {
+        return first("a");
+    }
+}

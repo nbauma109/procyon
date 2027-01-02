@@ -238,7 +238,7 @@ public class SyntaxTreeContractTests {
     }
 
     private CompilationUnit tree() {
-        final DecompilerSettings settings = new DecompilerSettings();
+        final DecompilerSettings settings = DecompilerSettings.legacyDefaults();
 
         settings.setTypeLoader(new InputTypeLoader());
 
@@ -258,7 +258,7 @@ public class SyntaxTreeContractTests {
     private static String print(final AstNode node) {
         final PlainTextOutput output = new PlainTextOutput();
 
-        node.acceptVisitor(new JavaOutputVisitor(output, DecompilerSettings.javaDefaults()), null);
+        node.acceptVisitor(new JavaOutputVisitor(output, DecompilerSettings.legacyDefaults()), null);
         return output.toString();
     }
 
