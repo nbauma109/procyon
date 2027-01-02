@@ -146,7 +146,22 @@ final class JavaTypeNames {
         for (int i = 0; i < erased.length; i++)
             if (casts.get(i) == null ? !erased[i].equals(target[i]) : !Type.getObjectType(casts.get(i)).equals(target[i]))
                 return false;
-        return type.interfaces.stream().anyMatch(i -> declaresMethod(i, method.name, method.desc, new HashSet<>()));
+        return inheritedFromClass(type, method) ||
+            type.interfaces.stream().anyMatch(i -> declaresMethod(i, method.name, method.desc, new HashSet<>()));
+    }
+
+    /** Whether a superclass declares the erased signature which a bridge overrides. */
+    private boolean inheritedFromClass(final ClassNode type, final MethodNode method) {
+        final Set<String> visited = new HashSet<>();
+        for (String owner = type.superName; owner != null && visited.add(owner); ) {
+            final ClassNode declaration = load(owner);
+            if (declaration == null) return false;
+            if (declaration.methods.stream().anyMatch(m -> m.name.equals(method.name) && m.desc.equals(method.desc) &&
+                    (m.access & (ACC_PUBLIC | ACC_PROTECTED)) != 0 && (m.access & (ACC_STATIC | ACC_FINAL)) == 0))
+                return true;
+            owner = declaration.superName;
+        }
+        return false;
     }
 
     private static boolean load(final AbstractInsnNode instruction, final int opcode, final int slot) {

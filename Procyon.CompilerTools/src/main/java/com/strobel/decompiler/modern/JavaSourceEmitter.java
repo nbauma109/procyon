@@ -563,7 +563,7 @@ final class JavaSourceEmitter {
             if (switchTableMethods.contains(method) || (isRecord && record.implicit(method)) || (isEnum && enumType.implicit(method)) || typeNames.deserializationAdapter(method)) continue;
             final boolean capturedConstructor = capture != null && "<init>".equals(method.name);
             // javac regenerates these from the parameterized supertype.
-            if (anonymous && typeNames.regeneratedBridge(type, method)) continue;
+            if (typeNames.regeneratedBridge(type, method)) continue;
             if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
             // javac regenerates private constructor bridges for the calls.
             if (typeNames.constructorAccessor(type.name, method.desc) != null) continue;
@@ -576,11 +576,17 @@ final class JavaSourceEmitter {
             final int hiddenParameters = capturedConstructor ? capture.leadingArguments() :
                 enclosing != null && "<init>".equals(method.name) ? 1 : 0;
             final int trailingCaptures = capturedConstructor ? capture.trailingArguments() : 0;
-            if (!empty(method.visibleAnnotations) || !empty(method.invisibleAnnotations) ||
-                (!declaredTypes && (!empty(method.visibleTypeAnnotations) || !empty(method.invisibleTypeAnnotations))) ||
-                method.visibleParameterAnnotations != null ||
-                method.invisibleParameterAnnotations != null || !empty(method.attrs) ||
-                (method.access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
+            final java.util.List<AnnotationNode> annotations = all(method.visibleAnnotations, method.invisibleAnnotations);
+            final boolean parameterAnnotated = method.visibleParameterAnnotations != null ||
+                method.invisibleParameterAnnotations != null;
+            final boolean deprecated = annotations.stream().anyMatch(a -> "Ljava/lang/Deprecated;".equals(a.desc));
+            if ((!declaredTypes && (!empty(method.visibleTypeAnnotations) || !empty(method.invisibleTypeAnnotations))) ||
+                repeatsTypeAnnotation(method, annotations) ||
+                // Hidden parameters would shift the positions of the annotations.
+                (parameterAnnotated && (hiddenParameters != 0 || trailingCaptures != 0 ||
+                    !annotatesEveryParameter(method))) ||
+                !empty(method.attrs) ||
+                (method.access & ~((deprecated ? ACC_DEPRECATED : 0) | ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                                    ACC_SYNCHRONIZED | ACC_STRICT | ACC_ABSTRACT | ACC_VARARGS | (lambdaHelper || fieldAccessor ? ACC_SYNTHETIC : 0))) != 0)
                 throw unsupported("method declaration", method.name);
             if (isInterface && lambdaHelper && (method.access & ACC_PRIVATE) != 0 && type.version < V9)
@@ -649,7 +655,7 @@ final class JavaSourceEmitter {
                 // The compiler supplies exactly this constructor if it is the sole
                 // constructor, has the class visibility and no declared throws.
                 if (!isRecord && function.constructorInvocation == null && Type.getArgumentTypes(method.desc).length == hiddenParameters + trailingCaptures &&
-                    empty(method.exceptions) && method.access == (access & (ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE)) &&
+                    annotations.isEmpty() && empty(method.exceptions) && method.access == (access & (ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE)) &&
                     type.methods.stream().filter(m -> "<init>".equals(m.name)).count() == 1 &&
                     function.locals.isEmpty() && function.body.size() == 1 &&
                     function.body.get(0) instanceof ILFunction.Return)
@@ -672,6 +678,8 @@ final class JavaSourceEmitter {
             final int methodStart = out.length();
             if (lambdaHelper) helpers.put(typeNames.methodName(type.name, method.name, method.desc),
                 new int[] { methodStart, 0 });
+            for (final AnnotationNode annotation : annotations)
+                out.append("    ").append(DeclaredTypes.annotation(annotation, typeNames)).append('\n');
             out.append("    ");
             if (function != null && codeTypeAnnotations(method))
                 out.append("// Type annotations inside this method body are not reconstructed.\n    ");
@@ -697,6 +705,11 @@ final class JavaSourceEmitter {
                 if ((method.access & ACC_VARARGS) != 0 && i == parameters.length - 1) {
                     if (!parameterType.endsWith("[]")) throw unsupported("varargs parameter", method.name);
                     parameterType = parameterType.substring(0, parameterType.length() - 2) + "...";
+                }
+                if (parameterAnnotated) {
+                    for (final AnnotationNode annotation : all(
+                            at(method.visibleParameterAnnotations, i), at(method.invisibleParameterAnnotations, i)))
+                        out.append(DeclaredTypes.annotation(annotation, typeNames)).append(' ');
                 }
                 out.append(parameterType).append(' ').append(parameterNames.isEmpty() ? "p" + i : parameterNames.get(i));
             }
@@ -923,11 +936,49 @@ final class JavaSourceEmitter {
     /** Only an annotation declaration keeps its annotations: its meta-annotations
      * decide where it may be written and what reflection can see. */
     private static java.util.List<AnnotationNode> declarationAnnotations(final ClassNode type) {
+        return (type.access & ACC_ANNOTATION) == 0 ? java.util.Collections.emptyList() :
+            all(type.visibleAnnotations, type.invisibleAnnotations);
+    }
+
+    private static java.util.List<AnnotationNode> all(final java.util.List<AnnotationNode> visible,
+            final java.util.List<AnnotationNode> invisible) {
         final java.util.List<AnnotationNode> result = new java.util.ArrayList<>();
-        if ((type.access & ACC_ANNOTATION) == 0) return result;
-        if (type.visibleAnnotations != null) result.addAll(type.visibleAnnotations);
-        if (type.invisibleAnnotations != null) result.addAll(type.invisibleAnnotations);
+        if (visible != null) result.addAll(visible);
+        if (invisible != null) result.addAll(invisible);
         return result;
+    }
+
+    private static java.util.List<AnnotationNode> at(final java.util.List<AnnotationNode>[] parameters,
+            final int index) {
+        return parameters == null ? null : parameters[index];
+    }
+
+    /** A compiler which hides a leading parameter annotates fewer of them than the descriptor lists. */
+    private static boolean annotatesEveryParameter(final MethodNode method) {
+        final int count = Type.getArgumentTypes(method.desc).length;
+        return covers(method.visibleParameterAnnotations, method.visibleAnnotableParameterCount, count) &&
+            covers(method.invisibleParameterAnnotations, method.invisibleAnnotableParameterCount, count);
+    }
+
+    private static boolean covers(final java.util.List<AnnotationNode>[] parameters, final int annotable,
+            final int count) {
+        return parameters == null || (parameters.length == count && (annotable == 0 || annotable == count));
+    }
+
+    /** An annotation for both declarations and type uses is recorded twice, but written once. */
+    private static boolean repeatsTypeAnnotation(final MethodNode method, final java.util.List<AnnotationNode> declared) {
+        final Set<String> types = new HashSet<>();
+        if (method.visibleTypeAnnotations != null)
+            method.visibleTypeAnnotations.forEach(a -> types.add(a.desc));
+        if (method.invisibleTypeAnnotations != null)
+            method.invisibleTypeAnnotations.forEach(a -> types.add(a.desc));
+        if (declared.stream().anyMatch(a -> types.contains(a.desc))) return true;
+        for (final java.util.List<AnnotationNode>[] parameters : java.util.Arrays.asList(
+                method.visibleParameterAnnotations, method.invisibleParameterAnnotations))
+            if (parameters != null)
+                for (final java.util.List<AnnotationNode> annotations : parameters)
+                    if (annotations != null && annotations.stream().anyMatch(a -> types.contains(a.desc))) return true;
+        return false;
     }
 
     /** Source parameter names from the debug information, or nothing when any
