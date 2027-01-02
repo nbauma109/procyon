@@ -37,6 +37,8 @@ final class ILReader {
     private int temporary;
     private final java.util.List<String> parameterNames;
     private final LocalNames localNames;
+    private final java.util.List<LocalNames.Range> ranges;
+    private final java.util.Set<String> reserved;
     private final GenericLocals generics;
     private final Map<LocalNames.Variable, ILFunction.Expression> variables = new HashMap<>();
     private final Map<String, ILFunction.Expression> directParameters = new HashMap<>();
@@ -56,6 +58,8 @@ final class ILReader {
              final java.util.List<String> parameterNames, final java.util.List<LocalNames.Range> ranges,
              final java.util.Set<String> reserved) {
         this.parameterNames = parameterNames;
+        this.ranges = ranges;
+        this.reserved = reserved;
         this.owner = owner;
         this.superName = superName;
         this.names = names;
@@ -177,6 +181,7 @@ final class ILReader {
         function.constructor = "<init>".equals(method.name);
         if (function.constructor && !method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
         frames = StackFrames.analyze(owner, method);
+        if (!function.constructor && genericReturn == null && patternReturn(graph)) return function;
         final MixedExceptionRegions.TerminalFinally candidateFinally =
             MixedExceptionRegions.TerminalFinally.recognize(method, graph, frames);
         final java.util.List<EcjResourceRegion> ecjResources =
@@ -292,6 +297,90 @@ final class ILReader {
         Cleanup.apply(function);
         LocalDeclarations.sink(function);
         return function;
+    }
+
+    /** The pattern variables of the switch case being read, by slot. */
+    private final Map<Integer, ILFunction.Expression> bindings = new HashMap<>();
+
+    /** Rebuild {@code return switch (selector) { case pattern -> value; };}. */
+    private boolean patternReturn(final BlockBuilder graph) {
+        final PatternSwitchRecovery recovery = PatternSwitchRecovery.recognize(method, graph, names, protectedAccessors);
+        if (recovery == null) return false;
+        final int locals = function.locals.size();
+        try {
+            final Type result = Type.getReturnType(method.desc);
+            block = new ILFunction.Block(0);
+            importRange(graph, 0, recovery.selectorEnd);
+            // Keep the loaded type: the bootstrap only takes it as Object.
+            final ILFunction.Expression selector = pop();
+            final java.util.List<ILFunction.SwitchReturn.Arm> arms = new java.util.ArrayList<>();
+            for (final PatternSwitchRecovery.Case source : recovery.cases) {
+                bindings.clear();
+                final String label;
+                if (source.type == null) label = "default";
+                else if (source.components == null)
+                    label = "case " + names.javaType(source.type) + " " + bind(source.variable);
+                else {
+                    final StringBuilder record = new StringBuilder("case ").append(names.javaType(source.type)).append('(');
+                    for (int i = 0; i < source.components.size(); i++) {
+                        if (i != 0) record.append(", ");
+                        final PatternSwitchRecovery.Binding component = source.components.get(i);
+                        record.append(names.javaType(component.type)).append(' ').append(bind(component));
+                    }
+                    label = record.append(')').toString();
+                }
+                String guard = null;
+                if (source.guardJump >= 0) {
+                    importRange(graph, source.guardStart, source.guardJump);
+                    guard = Precedence.bare(comparison((JumpInsnNode) graph.code.get(source.guardJump)).render());
+                }
+                importRange(graph, source.bodyStart, source.bodyEnd);
+                arms.add(new ILFunction.SwitchReturn.Arm(guard == null ? label : label + " when " + guard,
+                    Precedence.bare(convert(pop(), result).render())));
+                if (!stack.isEmpty()) throw unsupported("switch result stack");
+            }
+            if (!block.statements.isEmpty()) throw unsupported("statement in a switch expression");
+            function.body = new java.util.ArrayList<>();
+            function.body.add(new ILFunction.SwitchReturn(Precedence.bare(selector.render()), arms));
+            return true;
+        }
+        catch (final UnsupportedOperationException unrecognized) {
+            return false;
+        }
+        finally {
+            // Only pattern variables were read besides the parameters.
+            while (function.locals.size() > locals) function.locals.remove(function.locals.size() - 1);
+            bindings.clear();
+            stack.clear();
+        }
+    }
+
+    private String bind(final PatternSwitchRecovery.Binding binding) {
+        final String recorded = recordedName(binding.store);
+        final String name = recorded != null ? recorded : "procyonBinding" + binding.store.var;
+        bindings.put(binding.store.var, new ILFunction.Value(binding.type, name));
+        return name;
+    }
+
+    /** The debug name of the variable whose lifetime this store begins. Handler
+     * removal only drops a suffix, so positions still agree with the table. */
+    private String recordedName(final VarInsnNode store) {
+        if (ranges == null) return null;
+        int position = 0;
+        for (final AbstractInsnNode instruction : method.instructions) {
+            if (instruction == store) break;
+            if (instruction.getOpcode() >= 0) position++;
+        }
+        for (final LocalNames.Range range : ranges)
+            if (range.slot == store.var && range.start == position + 1)
+                return javax.lang.model.SourceVersion.isIdentifier(range.name) &&
+                    !javax.lang.model.SourceVersion.isKeyword(range.name) && !reserved.contains(range.name) &&
+                    !parameterNames.contains(range.name) ? range.name : null;
+        return null;
+    }
+
+    private void importRange(final BlockBuilder graph, final int start, final int end) {
+        for (int i = start; i < end; i++) importInstruction(graph, graph.code.get(i));
     }
 
     private void recovered(final SwitchRecovery.Rewrite rewrite) {
@@ -626,6 +715,10 @@ final class ILReader {
         // On ALOAD the analyzer's incoming descriptor determines the exact
         // reference view. Cast from the Object carrier only at the actual load,
         // never on an untaken edge or at a store.
+        if (bindings.containsKey(instruction.var)) {
+            stack.push(bindings.get(instruction.var));
+            return;
+        }
         if (localNames.accesses.containsKey(instruction)) {
             // The declared type already satisfies every verified use.
             stack.push(named(localNames.accesses.get(instruction)));

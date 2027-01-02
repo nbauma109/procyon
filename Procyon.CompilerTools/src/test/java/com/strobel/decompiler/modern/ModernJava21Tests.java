@@ -242,6 +242,43 @@ public class ModernJava21Tests {
         }
     }
 
+    @Test
+    public void recordPatternSwitchIsRebuilt() throws Exception {
+        final String input = "public class Fixture {\n" +
+            "    sealed interface Shape {}\n" +
+            "    record Circle(int radius) implements Shape {}\n" +
+            "    record Square(int side) implements Shape {}\n" +
+            "    static String describe(Shape shape) {\n" +
+            "        return switch (shape) {\n" +
+            "            case Circle circle when circle.radius() > 1 -> \"big circle\";\n" +
+            "            case Circle circle -> \"circle\";\n" +
+            "            case Square(int side) -> \"square \" + side;\n" +
+            "        };\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        return describe(new Circle(2)) + describe(new Circle(1)) + describe(new Square(3));\n" +
+            "    }\n" +
+            "}\n";
+        final File classes = compile(ToolProvider.getSystemJavaCompiler(), input, "-g");
+        final String source = ModernDecompiler.decompile(Files.readAllBytes(new File(classes, "Fixture.class").toPath()),
+            name -> {
+                try {
+                    return Files.readAllBytes(new File(classes, name + ".class").toPath());
+                }
+                catch (java.io.IOException missing) {
+                    return null;
+                }
+            }).source;
+
+        assertTrue(source, source.contains("case Circle circle when circle.radius() > 1 -> \"big circle\";"));
+        assertTrue(source, source.contains("case Square(int side) -> \"square \" + side;"));
+
+        try (URLClassLoader rebuilt = new URLClassLoader(new URL[] {
+                compile(ToolProvider.getSystemJavaCompiler(), source, "-g").toURI().toURL() }, null)) {
+            assertEquals("big circlecirclesquare 3", rebuilt.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
     private File compile(final JavaCompiler compiler, final String source, final String debug) throws Exception {
         final File directory = folder.newFolder();
         final File file = new File(directory, "Fixture.java");

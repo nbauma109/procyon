@@ -197,6 +197,13 @@ final class JavaTypeNames {
         return name;
     }
 
+    /** The components of a non-generic record of this unit, or null. */
+    java.util.List<org.objectweb.asm.tree.RecordComponentNode> recordComponents(final String name) {
+        final ClassNode type = classes.get(name);
+        return type == null || type.signature != null || (type.access & Opcodes.ACC_RECORD) == 0 ?
+            null : type.recordComponents;
+    }
+
     FieldAccessor fieldAccessor(final String owner, final String name, final String descriptor) {
         final ClassNode type = classes.get(owner);
         if (type != null)

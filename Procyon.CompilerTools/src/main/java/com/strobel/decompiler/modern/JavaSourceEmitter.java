@@ -441,7 +441,9 @@ final class JavaSourceEmitter {
         if (!anonymous) {
             for (final AnnotationNode annotation : declarationAnnotations(type))
                 out.append(DeclaredTypes.annotation(annotation, typeNames)).append('\n');
-            modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) | (isInterface ? ACC_ABSTRACT : 0) |
+            modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) |
+                // A member interface is implicitly static.
+                (isInterface ? ACC_ABSTRACT | ACC_STATIC : 0) |
                 (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
             if (!isEnum && !empty(type.permittedSubclasses)) out.append("sealed ");
             else if (!isRecord && !isEnum && (type.access & ACC_FINAL) == 0 && hasSealedParent(type))
@@ -781,7 +783,22 @@ final class JavaSourceEmitter {
             if (line != null) starts.put(child, line);
         }
         final java.util.List<InnerClassNode> ordered = new java.util.ArrayList<>(children);
-        if (starts.size() == children.size()) ordered.sort(java.util.Comparator.comparing(starts::get));
+        // A member without line numbers goes just before its first implementation.
+        final Set<InnerClassNode> inferred = new HashSet<>();
+        for (final InnerClassNode child : children) {
+            if (starts.containsKey(child)) continue;
+            for (final InnerClassNode other : children) {
+                final Integer line = firstLine(types.get(other.name));
+                if (line != null && types.get(other.name).interfaces.contains(child.name) &&
+                    (!starts.containsKey(child) || line < starts.get(child))) {
+                    starts.put(child, line);
+                    inferred.add(child);
+                }
+            }
+        }
+        if (starts.size() == children.size())
+            ordered.sort(java.util.Comparator.<InnerClassNode, Integer>comparing(starts::get)
+                .thenComparing(child -> !inferred.contains(child)));
         final java.util.List<String> texts = new java.util.ArrayList<>();
         for (final InnerClassNode child : ordered) {
             final StringBuilder text = new StringBuilder();

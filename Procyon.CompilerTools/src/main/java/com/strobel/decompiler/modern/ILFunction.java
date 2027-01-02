@@ -395,6 +395,32 @@ final class ILFunction {
         }
     }
 
+    /** A returned switch expression over patterns. */
+    static final class SwitchReturn implements Statement {
+        static final class Arm {
+            final String label, value;
+            Arm(final String label, final String value) {
+                this.label = label;
+                this.value = value;
+            }
+        }
+
+        private final String selector;
+        private final List<Arm> arms;
+
+        SwitchReturn(final String selector, final List<Arm> arms) {
+            this.selector = selector;
+            this.arms = arms;
+        }
+
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("return switch (").append(selector).append(") {\n");
+            for (final Arm arm : arms)
+                out.append(indent).append("    ").append(arm.label).append(" -> ").append(arm.value).append(";\n");
+            out.append(indent).append("};\n");
+        }
+    }
+
     /** A forward CFG edge lowered to a Java labeled block exit, or a loop edge. */
     static final class Jump implements Statement {
         final String keyword, label;
