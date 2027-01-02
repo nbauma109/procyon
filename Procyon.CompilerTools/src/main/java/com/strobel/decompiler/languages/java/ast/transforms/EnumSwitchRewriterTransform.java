@@ -20,6 +20,8 @@ import com.strobel.assembler.metadata.BuiltinTypes;
 import com.strobel.assembler.metadata.FieldDefinition;
 import com.strobel.assembler.metadata.LanguageFeature;
 import com.strobel.assembler.metadata.MethodDefinition;
+import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.MetadataHelper;
 import com.strobel.assembler.metadata.TypeDefinition;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.BooleanBox;
@@ -29,6 +31,7 @@ import com.strobel.core.VerifyArgument;
 import com.strobel.decompiler.DecompilerContext;
 import com.strobel.decompiler.ast.Variable;
 import com.strobel.decompiler.languages.java.ast.*;
+import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -228,8 +231,47 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
 
                 switches.add(node);
             }
+            else {
+                rewriteOrdinalSwitch(node);
+            }
 
             return super.visitSwitchStatement(node, data);
+        }
+
+        /** Recent javac versions use the ordinal directly when the enum is in the same compilation unit. */
+        private void rewriteOrdinalSwitch(final SwitchStatement node) {
+            if (!(node.getExpression() instanceof InvocationExpression)) {
+                return;
+            }
+            final InvocationExpression call = (InvocationExpression) node.getExpression();
+            final MethodReference method = call.getUserData(Keys.MEMBER_REFERENCE) instanceof MethodReference ?
+                                           (MethodReference) call.getUserData(Keys.MEMBER_REFERENCE) : null;
+            if (method == null || !"ordinal".equals(method.getName()) || !"()I".equals(method.getErasedSignature()) ||
+                !(call.getTarget() instanceof MemberReferenceExpression)) {
+                return;
+            }
+            final Expression selector = ((MemberReferenceExpression) call.getTarget()).getTarget();
+            final ResolveResult result = new JavaResolver(context).apply(selector);
+            final TypeDefinition type = result != null && result.getType() != null ? result.getType().resolve() : null;
+            if (type == null || !type.isEnum() || !sameCompilationUnit(type)) {
+                return;
+            }
+            final Map<Integer, Expression> mappings = new LinkedHashMap<>();
+            for (final FieldDefinition field : type.getDeclaredFields()) {
+                if (field.isEnumConstant()) {
+                    final IdentifierExpression value = new IdentifierExpression(Expression.MYSTERY_OFFSET, field.getName());
+                    value.putUserData(Keys.MEMBER_REFERENCE, field);
+                    mappings.put(mappings.size(), value);
+                }
+            }
+            rewriteSwitch(node, mappings, selector);
+        }
+
+        // Do not infer symbolic labels for an ordinal switch over an externally compiled enum:
+        // its numeric values may deliberately depend on the version used at runtime.
+        private boolean sameCompilationUnit(final TypeDefinition type) {
+            final TypeDefinition outer = MetadataHelper.getOutermostEnclosingType(type);
+            return outer != null && outer.isEquivalentTo(MetadataHelper.getOutermostEnclosingType(context.getCurrentType()));
         }
 
         private boolean isSwitchMapLookup(final Expression e, final StrongBox<Expression> enumValue) {
@@ -423,6 +465,13 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
         }
 
         private boolean rewriteSwitch(final SwitchStatement s, final Map<Integer, Expression> mappings) {
+            final IndexerExpression indexer = (IndexerExpression) s.getExpression();
+            final InvocationExpression argument = (InvocationExpression) indexer.getArgument();
+            final MemberReferenceExpression memberReference = (MemberReferenceExpression) argument.getTarget();
+            return rewriteSwitch(s, mappings, memberReference.getTarget());
+        }
+
+        private boolean rewriteSwitch(final SwitchStatement s, final Map<Integer, Expression> mappings, final Expression newTest) {
             final Map<Expression, Expression> replacements = new IdentityHashMap<>();
 
             for (final SwitchSection section : s.getSwitchSections()) {
@@ -454,13 +503,8 @@ public class EnumSwitchRewriterTransform implements IAstTransform {
                 }
             }
 
-            final IndexerExpression indexer = (IndexerExpression) s.getExpression();
-            final InvocationExpression argument = (InvocationExpression) indexer.getArgument();
-            final MemberReferenceExpression memberReference = (MemberReferenceExpression) argument.getTarget();
-            final Expression newTest = memberReference.getTarget();
-
             newTest.remove();
-            indexer.replaceWith(newTest);
+            s.setExpression(newTest);
 
             for (final Map.Entry<Expression, Expression> entry : replacements.entrySet()) {
                 entry.getKey().replaceWith(entry.getValue().clone());

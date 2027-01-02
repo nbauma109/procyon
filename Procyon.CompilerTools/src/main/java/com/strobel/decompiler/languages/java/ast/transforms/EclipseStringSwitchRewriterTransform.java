@@ -20,6 +20,7 @@ import com.strobel.assembler.metadata.CommonTypeReferences;
 import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.MethodReference;
 import com.strobel.decompiler.DecompilerContext;
+import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.languages.java.ast.*;
 import com.strobel.decompiler.patterns.AnyNode;
 import com.strobel.decompiler.patterns.Choice;
@@ -171,7 +172,7 @@ public class EclipseStringSwitchRewriterTransform extends ContextTrackingVisitor
             defaultBreak.remove();
 
             defaultSection.getCaseLabels().add(new CaseLabel());
-            defaultSection.getStatements().add(defaultBreak);
+            defaultSection.getStatements().add(defaultBody(node, defaultBreak));
 
             sections.add(defaultSection);
         }
@@ -182,5 +183,24 @@ public class EclipseStringSwitchRewriterTransform extends ContextTrackingVisitor
         node.getExpression().replaceWith(newInput);
 
         return null;
+    }
+    private static Statement defaultBody(final SwitchStatement node, final BreakStatement defaultBreak) {
+        final Statement following = node.getNextStatement();
+        if (following instanceof ReturnStatement && StringUtilities.isNullOrEmpty(defaultBreak.getLabel()) &&
+            node.getSwitchSections().stream().allMatch(EclipseStringSwitchRewriterTransform::isReturningCase)) {
+            following.remove();
+            return new BlockStatement(following);
+        }
+        return defaultBreak;
+    }
+
+    /** Moving the shared default return is safe only when every matched case exits directly. */
+    private static boolean isReturningCase(final SwitchSection section) {
+        final AstNodeCollection<Statement> statements = section.getStatements();
+        if (!statements.hasSingleElement() || !(statements.firstOrNullObject() instanceof BlockStatement)) {
+            return false;
+        }
+        final AstNodeCollection<Statement> body = ((BlockStatement) statements.firstOrNullObject()).getStatements();
+        return body.hasSingleElement() && body.firstOrNullObject() instanceof ReturnStatement;
     }
 }
