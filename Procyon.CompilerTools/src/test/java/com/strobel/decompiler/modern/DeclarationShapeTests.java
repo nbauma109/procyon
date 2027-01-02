@@ -79,11 +79,13 @@ public class DeclarationShapeTests {
         "        items = Arrays.copyOf(source, source.length, (Class<? extends T[]>) source.getClass());\n" +
         "    }\n" +
         "    public void set(T value) { last = value; items[0] = value; }\n" +
+        "    private String shown(T value) { return String.valueOf(value); }\n" +
+        "    @SuppressWarnings(\"unchecked\") public String show(Object value) { return shown((T) value); }\n" +
         "    public static String run() {\n" +
         "        Storage<String> first = new Storage<String>(String.class, 2);\n" +
         "        first.set(\"a\");\n" +
         "        Storage<String> second = new Storage<String>(first.items);\n" +
-        "        return Arrays.toString(second.items) + first.last + second.items.getClass().getSimpleName() + joined(second.items);\n" +
+        "        return Arrays.toString(second.items) + first.last + second.items.getClass().getSimpleName() + joined(second.items) + second.show(\"b\");\n" +
         "    }\n" +
         "}\n";
 

@@ -175,12 +175,15 @@ final class ILReader {
     private String genericReturn;
     private java.util.Map<String, String> variableFields = java.util.Collections.emptyMap();
     private java.util.Map<String, String> declaredParameters = java.util.Collections.emptyMap();
+    private java.util.Map<String, java.util.Map<Integer, String>> variableArguments = java.util.Collections.emptyMap();
 
     /** The fields declared as a type variable or an array of one, and the
      * source types of the parameters, both keyed as they are written. */
-    ILReader storing(final java.util.Map<String, String> fields, final java.util.Map<String, String> parameters) {
+    ILReader storing(final java.util.Map<String, String> fields, final java.util.Map<String, String> parameters,
+                     final java.util.Map<String, java.util.Map<Integer, String>> methods) {
         variableFields = fields;
         declaredParameters = parameters;
+        variableArguments = methods;
         return this;
     }
 
@@ -1593,6 +1596,15 @@ final class ILReader {
                 convert(pop(), Type.getObjectType(instruction.owner));
             target = Precedence.operand(object.render());
         }
+        // Only through this are the class's type variables known to be the parameters' types.
+        if (owner.equals(instruction.owner) && "this".equals(target) && !bridge && !staticized)
+            variableArguments.getOrDefault(instruction.name + instruction.desc, java.util.Collections.emptyMap())
+                .forEach((i, variable) -> {
+                    final String argument = callArguments.get(i).render();
+                    if (!"null".equals(argument) && !variable.equals(declaredParameters.get(argument)))
+                        callArguments.set(i, new ILFunction.Value(parameters[i],
+                            "((" + variable + ") (java.lang.Object) " + argument + ")"));
+                });
         final ILFunction.Call call = new ILFunction.Call(
             generic == null ? Type.getReturnType(instruction.desc) : generic.result, target, methodName,
                                                          callArguments);

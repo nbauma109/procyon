@@ -558,6 +558,8 @@ final class JavaSourceEmitter {
         final Map<String, int[]> helpers = new LinkedHashMap<>();
         final java.util.Map<String, String> variableFields = declaredTypes ?
             variableFields(type, classVariables) : java.util.Collections.emptyMap();
+        final java.util.Map<String, java.util.Map<Integer, String>> variableArguments = declaredTypes ?
+            variableParameters(type, classVariables) : java.util.Collections.emptyMap();
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             // Every call to such a bridge is written as the field expression.
@@ -629,7 +631,7 @@ final class JavaSourceEmitter {
                 new ILReader(type.name, type.superName, method, typeNames, parameterNames,
                     localTables.get(method), reservedNames())
                     .returning(declared != null && declared.genericReturn ? declared.returnType : null)
-                    .storing(variableFields, parameterTypes(method, declared, parameterNames)).read();
+                    .storing(variableFields, parameterTypes(method, declared, parameterNames), variableArguments).read();
             if (isRecord && function != null && function.constructor && method != record.canonical &&
                 (function.constructorInvocation == null || !function.constructorInvocation.startsWith("this(")))
                 throw unsupported("noncanonical record constructor", type.name);
@@ -944,6 +946,26 @@ final class JavaSourceEmitter {
             if (field.signature == null) continue;
             final String declared = DeclaredTypes.field(field, typeNames, variables);
             if (variables.containsKey(declared.replace("[]", ""))) result.put(field.name, declared);
+        }
+        return result;
+    }
+
+    /** The parameters declared as a class type variable or an array of one, by method. */
+    private java.util.Map<String, java.util.Map<Integer, String>> variableParameters(final ClassNode type,
+            final java.util.Map<String, Type> variables) {
+        final java.util.Map<String, java.util.Map<Integer, String>> result = new java.util.HashMap<>();
+        for (final MethodNode method : type.methods) {
+            // A method's own type variables could hide those of the class.
+            if (method.signature == null || method.signature.startsWith("<") ||
+                (method.access & (ACC_STATIC | ACC_BRIDGE | ACC_SYNTHETIC)) != 0 || "<init>".equals(method.name))
+                continue;
+            final DeclaredTypes.MethodDeclaration declared = DeclaredTypes.method(method, typeNames, variables);
+            for (int i = 0; i < declared.parameters.size(); i++) {
+                final String parameter = declared.parameters.get(i);
+                if (variables.containsKey(parameter.replace("[]", "")))
+                    result.computeIfAbsent(method.name + method.desc, key -> new java.util.HashMap<>())
+                        .put(i, parameter);
+            }
         }
         return result;
     }
