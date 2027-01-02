@@ -33,6 +33,36 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
+    public void infersUnboundMethodReferenceReceiversWithoutDebugInformation() throws Exception {
+        final String name = "UnboundReferences";
+        final String source =
+            "import java.util.function.*;\n" +
+            "public class UnboundReferences {\n" +
+            "    public static String run() {\n" +
+            "        Function<String, Integer> length = String::length;\n" +
+            "        Function<String, Integer> interfaceLength = CharSequence::length;\n" +
+            "        BiFunction<String, Integer, Character> at = String::charAt;\n" +
+            "        Function<Integer, Integer> narrow = Number::intValue;\n" +
+            "        String prefix = String.valueOf(7);\n" +
+            "        Supplier<String> captured = () -> prefix + \"!\";\n" +
+            "        return length.apply(\"abc\") + \":\" + interfaceLength.apply(\"abcd\") + \":\" + at.apply(\"xy\", 1) + \":\" + narrow.apply(7) + \":\" + captured.get();\n" +
+            "    }\n" +
+            "}\n";
+
+        final File original = compile(name, source);
+        final String decompiled = decompile(name, Files.readAllBytes(new File(original, name + ".class").toPath()));
+        assertFalse(decompiled, decompiled.contains("Function<T,"));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("3:4:y:7:7!", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
     public void decompilesInitializersWithoutLineNumberTables() throws Exception {
         final String name = "StrippedFixture";
         final String source =
