@@ -8,7 +8,12 @@ import com.strobel.decompiler.semantics.ResolveResult;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static com.strobel.core.CollectionUtilities.toList;
 
@@ -35,6 +40,8 @@ final class GuardedTypeSwitchRewriter {
         Statement binding;
         VariableDeclarationStatement declaration;
         IfElseStatement guard;
+        List<Statement> restartTail;
+        AssignmentExpression selectorRefresh;
         final List<BreakStatement> loopBreaks = new ArrayList<>();
     }
 
@@ -49,12 +56,13 @@ final class GuardedTypeSwitchRewriter {
     private boolean _trailingBreak;
     private Section _fallback;
     private boolean _hasNull;
-    private int _expected;
     /** Set when the restart index is declared apart from the statement which sets it to zero. */
     private Statement _restartAssignment;
     /** Set when the selector can be declared where it is assigned, rather than further out. */
     private VariableDeclarationStatement _selectorDeclaration;
     private Statement _selectorAssignment;
+    private final Set<String> _selectorCopies = new HashSet<>();
+    private final Map<String, VariableDeclarationStatement> _guardCopies = new LinkedHashMap<>();
 
     GuardedTypeSwitchRewriter(final DecompilerContext context, final WhileStatement loop) {
         _context = context;
@@ -64,8 +72,9 @@ final class GuardedTypeSwitchRewriter {
     void rewrite() {
         if (matchLoop()) {
             final VariableDeclarationStatement restart = restartDeclaration();
-            if (restart != null && matchSections() && restartIsOnlyUsedByGuards(restart) && hoistedBindingsAreLocal() &&
-                matchSelector()) {
+            findSelectorCopies();
+            if (restart != null && matchSections() && selectorCopiesAreStable() && restartIsOnlyUsedByGuards(restart) &&
+                hoistedBindingsAreLocal() && matchSelector()) {
                 apply(restart);
             }
         }
@@ -168,6 +177,183 @@ final class GuardedTypeSwitchRewriter {
         return null;
     }
 
+    private String selectorName() {
+        return ((IdentifierExpression) _labels.call().getArguments().firstOrNullObject()).getIdentifier();
+    }
+
+    private boolean isSelectorCopy(final Expression expression) {
+        return isCopy(_selectorCopies, expression);
+    }
+
+    /** ECJ puts the selector on the stack again when restarting the bootstrap. The stack temporary
+     * and the local supplying it are aliases if they were initialized from the same local. */
+    private void findSelectorCopies() {
+        final String selector = selectorName();
+        _selectorCopies.add(selector);
+        for (AstNode node = _outer.getPreviousSibling(); node != null; node = node.getPreviousSibling()) {
+            if (!(node instanceof VariableDeclarationStatement) && assignmentIn(node) == null) {
+                return;
+            }
+            final Set<String> copies = new HashSet<>();
+            final Expression value = copySource(node, copies);
+            if (!copies.contains(selector)) {
+                continue;
+            }
+            if (isLocalIdentifier(value)) {
+                copies.add(((IdentifierExpression) value).getIdentifier());
+                if (copiesUnchanged(copies, node) && refreshesSelector(copies)) {
+                    _selectorCopies.addAll(copies);
+                }
+            }
+            return;
+        }
+    }
+
+    /** Reads an initialization such as {@code temp = source} or {@code local = (temp = source)}. */
+    private static Expression copySource(final AstNode node, final Set<String> copies) {
+        Expression value = assignmentIn(node);
+        if (node instanceof VariableDeclarationStatement) {
+            final VariableDeclarationStatement declaration = (VariableDeclarationStatement) node;
+            if (declaration.getVariables().size() != 1) {
+                return Expression.NULL;
+            }
+            final VariableInitializer variable = declaration.getVariables().firstOrNullObject();
+            copies.add(variable.getName());
+            value = variable.getInitializer();
+        }
+        while (value instanceof AssignmentExpression) {
+            final AssignmentExpression assignment = (AssignmentExpression) value;
+            if (assignment.getOperator() != AssignmentOperatorType.ASSIGN || !isLocalIdentifier(assignment.getLeft())) {
+                return Expression.NULL;
+            }
+            copies.add(((IdentifierExpression) assignment.getLeft()).getIdentifier());
+            value = assignment.getRight();
+        }
+        return value;
+    }
+
+    private boolean refreshesSelector(final Set<String> copies) {
+        for (final AstNode node : _switch.getDescendantsAndSelf()) {
+            if (node instanceof ExpressionStatement) {
+                final AssignmentExpression assignment = assignmentTo(node, selectorName());
+                if (assignment != null && isCopy(copies, assignment.getRight())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean copiesUnchanged(final Set<String> copies, final AstNode initialization) {
+        for (AstNode node = initialization.getNextSibling(); node != _outer; node = node.getNextSibling()) {
+            for (final AstNode part : node.getDescendantsAndSelf()) {
+                if (writesCopy(copies, part)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean isCopy(final Set<String> copies, final Expression expression) {
+        return isLocalIdentifier(expression) && copies.contains(((IdentifierExpression) expression).getIdentifier());
+    }
+
+    private static boolean isLocalIdentifier(final Expression expression) {
+        return expression instanceof IdentifierExpression && !(expression.getUserData(Keys.MEMBER_REFERENCE) instanceof FieldReference);
+    }
+
+    private static boolean writesCopy(final Set<String> copies, final AstNode node) {
+        if (node instanceof AssignmentExpression) {
+            return isCopy(copies, ((AssignmentExpression) node).getLeft());
+        }
+        if (!(node instanceof UnaryOperatorExpression)) {
+            return false;
+        }
+        final UnaryOperatorExpression unary = (UnaryOperatorExpression) node;
+        switch (unary.getOperator()) {
+            case INCREMENT:
+            case DECREMENT:
+            case POST_INCREMENT:
+            case POST_DECREMENT:
+                return isCopy(copies, unary.getExpression());
+            default:
+                return false;
+        }
+    }
+
+    private boolean selectorCopiesAreStable() {
+        if (_selectorCopies.size() == 1) {
+            return true;
+        }
+        for (final AstNode node : _switch.getDescendantsAndSelf()) {
+            if (writesCopy(_selectorCopies, node) && _sections.stream().noneMatch(section -> section.selectorRefresh == node)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A selector copy used in a guard must be effectively final, even inside an enclosing loop. */
+    private void collectGuardCopies() {
+        final Set<String> names = TypeSwitchLabels.usedNames(_outer);
+        for (final Section section : _sections) {
+            if (section.guard != null) {
+                collectGuardCopies(section.guard.getCondition(), names);
+            }
+        }
+    }
+
+    private void collectGuardCopies(final Expression condition, final Set<String> names) {
+        for (final AstNode node : condition.getDescendantsAndSelf()) {
+            collectGuardCopy(node, names);
+        }
+    }
+
+    private void collectGuardCopy(final AstNode node, final Set<String> names) {
+        if (!isGuardCopy(node)) {
+            return;
+        }
+        final IdentifierExpression identifier = (IdentifierExpression) node;
+        final String original = identifier.getIdentifier();
+        if (_guardCopies.containsKey(original)) {
+            return;
+        }
+        final VariableDeclarationStatement declaration = hoistedDeclaration(_outer, original);
+        if (declaration == null) {
+            return;
+        }
+        String name = "guardValue";
+        for (int i = 2; !names.add(name); ++i) {
+            name = "guardValue" + i;
+        }
+        final VariableDeclarationStatement copy = new VariableDeclarationStatement(declaration.getType().clone(), name, identifier.clone());
+        copy.addModifier(Flags.Flag.FINAL);
+        _guardCopies.put(original, copy);
+    }
+
+    private boolean isGuardCopy(final AstNode node) {
+        return node instanceof IdentifierExpression && !isNamed(node, selectorName()) && isSelectorCopy((Expression) node);
+    }
+
+    private void declareGuardCopies() {
+        for (final VariableDeclarationStatement copy : _guardCopies.values()) {
+            ((BlockStatement) _outer.getParent()).getStatements().insertBefore(_outer, copy);
+        }
+    }
+
+    private void replaceGuardCopies(final Expression condition) {
+        for (final AstNode node : condition.getDescendantsAndSelf()) {
+            if (node instanceof IdentifierExpression) {
+                final IdentifierExpression identifier = (IdentifierExpression) node;
+                final VariableDeclarationStatement copy = _guardCopies.get(identifier.getIdentifier());
+                if (copy != null) {
+                    identifier.setIdentifier(copy.getVariables().firstOrNullObject().getName());
+                }
+            }
+        }
+    }
+
     /**
      * A guard may only name effectively final variables, which a selector declared outside a loop is not.  Its
      * declaration moves to the assignment ahead of the switch, unless it has other uses.
@@ -246,10 +432,11 @@ final class GuardedTypeSwitchRewriter {
             _sections.add(section);
         }
 
+        _sections.sort(Comparator.comparingInt(section -> section.index != null ? section.index : Integer.MAX_VALUE));
         return guarded && coversEveryLabel();
     }
 
-    /** Accepts the default section, {@code case -1} for null, and otherwise the next bootstrap index. */
+    /** Accepts the default section, {@code case -1} for null, and otherwise a bootstrap index. */
     private boolean matchIndex(final Section section) {
         final Expression label = section.node.getCaseLabels().firstOrNullObject().getExpression();
 
@@ -270,14 +457,24 @@ final class GuardedTypeSwitchRewriter {
             return true;
         }
 
-        return section.index == _expected++ && section.index < _labels.size();
+        return section.index >= 0 && section.index < _labels.size();
     }
 
     // javac gives a final unconditional pattern no index of its own: it is the default target.
     private boolean coversEveryLabel() {
-        return _expected == _labels.size() ||
-               _expected == _labels.size() - 1 && _fallback != null &&
-               _labels.isTotal(_expected, unwrap(_fallback.node.getStatements()));
+        int expected = 0;
+        for (final Section section : _sections) {
+            if (section.index == null || section.index < 0) {
+                continue;
+            }
+            if (section.index != expected) {
+                return false;
+            }
+            ++expected;
+        }
+        return expected == _labels.size() ||
+               expected == _labels.size() - 1 && _fallback != null &&
+               _labels.isTotal(expected, unwrap(_fallback.node.getStatements()));
     }
 
     private boolean matchBody(final Section section, final List<Statement> body) {
@@ -288,13 +485,13 @@ final class GuardedTypeSwitchRewriter {
             return false;
         }
 
-        final int start = type == null ? 0 : matchBindingAndGuard(section, type, body);
+        final List<Statement> work = type == null ? body : matchBindingAndGuard(section, type, body);
 
-        if (start >= body.size() || !leavesSwitch(body.get(body.size() - 1))) {
+        if (work.isEmpty() || !leavesSwitch(work.get(work.size() - 1))) {
             return false;
         }
 
-        for (final Statement statement : body.subList(start, body.size())) {
+        for (final Statement statement : work) {
             if (!matchJumps(section, statement)) {
                 return false;
             }
@@ -303,19 +500,28 @@ final class GuardedTypeSwitchRewriter {
         return true;
     }
 
-    /** Returns the number of leading statements which declare the binding and test the guard. */
-    private int matchBindingAndGuard(final Section section, final TypeReference type, final List<Statement> body) {
-        int start = 0;
-
-        if (!body.isEmpty() && matchBinding(section, type, body.get(0))) {
-            ++start;
+    /** Returns the arm's statements after recovering its binding and guard. */
+    private List<Statement> matchBindingAndGuard(final Section section, final TypeReference type, final List<Statement> body) {
+        final int start = !body.isEmpty() && matchBinding(section, type, body.get(0)) ? 1 : 0;
+        if (start >= body.size() || !(body.get(start) instanceof IfElseStatement)) {
+            return body.subList(start, body.size());
         }
-
-        if (start < body.size() && isGuard(body.get(start), section.index + 1)) {
-            section.guard = (IfElseStatement) body.get(start++);
+        final IfElseStatement guard = (IfElseStatement) body.get(start);
+        if (!guard.getFalseStatement().isNull()) {
+            return body.subList(start, body.size());
         }
-
-        return start;
+        if (matchRestart(section, unwrap(guard.getTrueStatement()))) {
+            section.guard = guard;
+            return body.subList(start + 1, body.size());
+        }
+        // ECJ may jump out on success and carry the selector and next index back on failure.
+        final List<Statement> tail = body.subList(start + 1, body.size());
+        if (matchRestart(section, tail)) {
+            section.guard = guard;
+            section.restartTail = tail;
+            return unwrap(guard.getTrueStatement());
+        }
+        return body.subList(start, body.size());
     }
 
     private boolean leavesSwitch(final Statement last) {
@@ -404,7 +610,7 @@ final class GuardedTypeSwitchRewriter {
         if (value instanceof CastExpression) {
             value = ((CastExpression) value).getExpression();
         }
-        if (!_labels.call().getArguments().firstOrNullObject().matches(value)) {
+        if (!isSelectorCopy(value)) {
             return false;
         }
 
@@ -455,24 +661,26 @@ final class GuardedTypeSwitchRewriter {
         return false;
     }
 
-    private boolean isGuard(final Statement statement, final int next) {
-        if (!(statement instanceof IfElseStatement) || !((IfElseStatement) statement).getFalseStatement().isNull()) {
+    private boolean matchRestart(final Section section, final List<Statement> body) {
+        final int size = body.size();
+        if (size < 2 || size > 3 || !(body.get(size - 1) instanceof ContinueStatement)) {
             return false;
         }
-        final List<Statement> body = unwrap(((IfElseStatement) statement).getTrueStatement());
-        if (body.size() != 2 || !(body.get(0) instanceof ExpressionStatement) || !(body.get(1) instanceof ContinueStatement)) {
+        final String target = ((ContinueStatement) body.get(size - 1)).getLabel();
+        final AssignmentExpression restart = assignmentTo(body.get(size - 2), restartName());
+        if (!StringUtilities.isNullOrEmpty(target) && !target.equals(_label) || restart == null ||
+            !(restart.getRight() instanceof PrimitiveExpression) ||
+            !Integer.valueOf(section.index + 1).equals(((PrimitiveExpression) restart.getRight()).getValue())) {
             return false;
         }
-        final String target = ((ContinueStatement) body.get(1)).getLabel();
-        final Expression assignment = ((ExpressionStatement) body.get(0)).getExpression();
-        if (!StringUtilities.isNullOrEmpty(target) && !target.equals(_label) || !(assignment instanceof AssignmentExpression)) {
-            return false;
+        if (size == 3) {
+            final AssignmentExpression copy = assignmentTo(body.get(0), selectorName());
+            if (copy == null || !isSelectorCopy(copy.getRight())) {
+                return false;
+            }
+            section.selectorRefresh = copy;
         }
-        final Expression left = ((AssignmentExpression) assignment).getLeft();
-        final Expression right = ((AssignmentExpression) assignment).getRight();
-        return ((AssignmentExpression) assignment).getOperator() == AssignmentOperatorType.ASSIGN &&
-               left instanceof IdentifierExpression && restartName().equals(((IdentifierExpression) left).getIdentifier()) &&
-               right instanceof PrimitiveExpression && Integer.valueOf(next).equals(((PrimitiveExpression) right).getValue());
+        return true;
     }
 
     private boolean restartIsOnlyUsedByGuards(final VariableDeclarationStatement restart) {
@@ -494,10 +702,13 @@ final class GuardedTypeSwitchRewriter {
     private void apply(final VariableDeclarationStatement restart) {
         final Expression selector = _labels.call().getArguments().firstOrNullObject();
         final boolean rejectsNull = RewriteTypeSwitchTransform.rejectsNull(_outer, selector);
+        collectGuardCopies();
 
         for (final Section section : _sections) {
             if (section.index != null) {
                 rewriteLabel(section);
+                section.node.remove();
+                _switch.getSwitchSections().add(section.node);
             }
             for (final BreakStatement exit : section.loopBreaks) {
                 exit.replaceWith(new BreakStatement(exit.getOffset()));
@@ -521,6 +732,7 @@ final class GuardedTypeSwitchRewriter {
 
         removeHoistedDeclarations(restart);
         declareSelector();
+        declareGuardCopies();
         selector.remove();
         _switch.setExpression(selector);
         _switch.remove();
@@ -583,8 +795,20 @@ final class GuardedTypeSwitchRewriter {
         if (section.guard != null) {
             final Expression condition = section.guard.getCondition();
             condition.remove();
-            label.setGuard(negate(condition));
-            section.guard.remove();
+            replaceGuardCopies(condition);
+            if (section.restartTail == null) {
+                label.setGuard(negate(condition));
+                section.guard.remove();
+            }
+            else {
+                label.setGuard(condition);
+                final Statement success = section.guard.getTrueStatement();
+                success.remove();
+                section.guard.replaceWith(success);
+                for (final Statement statement : section.restartTail) {
+                    statement.remove();
+                }
+            }
         }
     }
 

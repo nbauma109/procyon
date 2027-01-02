@@ -251,6 +251,79 @@ public class GuardedTypeSwitchRewriterTests {
         assertTrue(fixture.when() instanceof IdentifierExpression);
     }
 
+    /** ECJ carries a fresh copy of the selector and the next index on the operand stack. */
+    private static void ecjCopies(final Fixture fixture, final boolean positiveGuard) {
+        fixture.block.getStatements().insertBefore(fixture.restart,
+            new VariableDeclarationStatement(type(), "value", identifier("source")));
+        ((VariableDeclarationStatement) fixture.first.getStatements().firstOrNullObject()).getVariables().firstOrNullObject()
+            .setInitializer(new CastExpression(type(), identifier("source")));
+        final BlockStatement failure = (BlockStatement) fixture.guard.getTrueStatement();
+        failure.getStatements().insertBefore(failure.getStatements().firstOrNullObject(),
+            new ExpressionStatement(new AssignmentExpression(identifier("value"), identifier("source"))));
+        if (positiveGuard) {
+            final Statement success = fixture.first.getStatements().lastOrNullObject();
+            success.remove();
+            final Statement[] tail = failure.getStatements().toArray(new Statement[0]);
+            fixture.guard.setTrueStatement(new BlockStatement(success));
+            for (final Statement statement : tail) {
+                statement.remove();
+                fixture.first.getStatements().add(statement);
+            }
+        }
+    }
+
+    @Test
+    public void recoversBothEcjGuardLayoutsAndOrdersTheirCases() {
+        for (final boolean positive : new boolean[] { false, true }) {
+            final Fixture fixture = new Fixture();
+            ecjCopies(fixture, positive);
+            final SwitchSection nullCase = section(new PrimitiveExpression(-1), new BreakStatement(0, "out"));
+            fixture.statement.getSwitchSections().add(nullCase);
+            assertTrue(fixture.rewrite());
+            assertSame(nullCase, fixture.statement.getSwitchSections().firstOrNullObject());
+            assertEquals("s", fixture.first.getCaseLabels().firstOrNullObject().getPattern().getName());
+            assertTrue(positive ? fixture.when() instanceof IdentifierExpression : fixture.when() instanceof UnaryOperatorExpression);
+        }
+    }
+
+    @Test
+    public void capturesAHoistedEcjSelectorCopyForTheGuard() {
+        final Fixture fixture = new Fixture();
+        ecjCopies(fixture, true);
+        final Statement declaration = fixture.restart.getPreviousSibling(BlockStatement.STATEMENT_ROLE);
+        declaration.replaceWith(new ExpressionStatement(new AssignmentExpression(identifier("source"),
+            new AssignmentExpression(identifier("value"), identifier("input")))));
+        fixture.block.getStatements().insertBefore(fixture.restart, new VariableDeclarationStatement(type(), "guardValue", identifier("input")));
+        fixture.block.getStatements().insertBefore(fixture.block.getStatements().firstOrNullObject(),
+            new VariableDeclarationStatement(type(), "source", Expression.NULL));
+        fixture.block.getStatements().insertBefore(fixture.block.getStatements().firstOrNullObject(),
+            new VariableDeclarationStatement(type(), "value", Expression.NULL));
+        fixture.guard.setCondition(identifier("source"));
+        assertTrue(fixture.rewrite());
+        assertEquals("guardValue2", ((IdentifierExpression) fixture.when()).getIdentifier());
+        assertEquals("guardValue2", ((VariableDeclarationStatement) fixture.statement.getPreviousSibling(BlockStatement.STATEMENT_ROLE))
+            .getVariables().firstOrNullObject().getName());
+    }
+
+    @Test
+    public void rejectsChangingEcjSelectorCopiesAndRestartPaths() {
+        final Change[] changes = {
+            f -> f.block.getStatements().insertBefore(f.labeled, new ExpressionStatement(new AssignmentExpression(identifier("source"), identifier("other")))),
+            f -> f.block.getStatements().insertBefore(f.labeled, new ExpressionStatement(new UnaryOperatorExpression(UnaryOperatorType.INCREMENT, identifier("source")))),
+            f -> ((BlockStatement) f.guard.getTrueStatement()).getStatements().firstOrNullObject().replaceWith(
+                new ExpressionStatement(new AssignmentExpression(identifier("value"), identifier("other")))),
+            f -> f.add(new ExpressionStatement(new AssignmentExpression(identifier("source"), identifier("other")))),
+            f -> f.add(new ExpressionStatement(new UnaryOperatorExpression(UnaryOperatorType.POST_INCREMENT, identifier("source")))),
+            f -> f.statement.getSwitchSections().add(section(new PrimitiveExpression(0), new BreakStatement(0, "out")))
+        };
+        for (int i = 0; i < changes.length; ++i) {
+            final Fixture fixture = new Fixture();
+            ecjCopies(fixture, false);
+            changes[i].apply(fixture);
+            assertFalse("change " + i, fixture.rewrite());
+        }
+    }
+
     @Test
     public void leavesOtherLoopShapesAlone() {
         final Change[] changes = {
