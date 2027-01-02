@@ -22,6 +22,7 @@ import com.strobel.assembler.metadata.JvmType;
 import com.strobel.assembler.metadata.CommonTypeReferences;
 import com.strobel.assembler.metadata.DynamicCallSite;
 import com.strobel.assembler.metadata.MethodReference;
+import com.strobel.assembler.metadata.MemberReference;
 import com.strobel.assembler.metadata.TypeReference;
 import com.strobel.core.StringUtilities;
 import com.strobel.decompiler.DecompilerContext;
@@ -117,7 +118,7 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
 
             operand.remove();
 
-            concatenation = concatenation != null ? new BinaryOperatorExpression(concatenation, BinaryOperatorType.ADD, operand)
+            concatenation = concatenation != null ? concatenate(concatenation, operand)
                                                   : operand;
         }
 
@@ -285,10 +286,78 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         for (int j = 1, n = operands.size(); j < n; j++) {
             final Expression operand = operands.get(j);
             operand.remove();
-            concatenation = new BinaryOperatorExpression(concatenation, BinaryOperatorType.ADD, operand);
+            concatenation = concatenate(concatenation, operand);
         }
 
         parent.replaceWith(concatenation);
+    }
+
+    /** Simplifies conversions only after deciding how to group the operands of the concatenation. */
+    private Expression concatenate(final Expression left, final Expression right) {
+        final JavaResolver resolver = new JavaResolver(context);
+        final Expression simplifiedRight = withoutValueOf(right, left, false, resolver);
+        final Expression simplifiedLeft = withoutValueOf(left, simplifiedRight, true, resolver);
+        return new BinaryOperatorExpression(simplifiedLeft, BinaryOperatorType.ADD, simplifiedRight);
+    }
+
+    private static Expression withoutValueOf(final Expression operand, final Expression other, final boolean first,
+                                             final JavaResolver resolver) {
+        final MethodReference method = stringValueOf(operand);
+        if (method == null) {
+            return operand;
+        }
+        final Expression argument = ((InvocationExpression) operand).getArguments().firstOrNullObject();
+        final ResolveResult actual = resolver.apply(argument);
+        final ResolveResult adjacent = resolver.apply(other);
+        if (actual == null || actual.getType() == null || adjacent == null || adjacent.getType() == null) {
+            return operand;
+        }
+        // Keep a string operand so that the first plus cannot become numeric addition. Also avoid
+        // turning a runtime concatenation into an interned compile-time constant.
+        if (!isString(actual.getType()) && !isString(adjacent.getType()) ||
+            actual.isCompileTimeConstant() && adjacent.isCompileTimeConstant()) {
+            return operand;
+        }
+        final TypeReference parameter = method.getParameters().get(0).getParameterType();
+        if (!sameStringConversion(parameter, actual.getType(), first)) {
+            return operand;
+        }
+        argument.remove();
+        return argument;
+    }
+
+    private static MethodReference stringValueOf(final Expression operand) {
+        if (!(operand instanceof InvocationExpression)) {
+            return null;
+        }
+        final InvocationExpression call = (InvocationExpression) operand;
+        final MemberReference member = call.getUserData(Keys.MEMBER_REFERENCE);
+        if (!(member instanceof MethodReference) || call.getArguments().size() != 1) {
+            return null;
+        }
+        final MethodReference method = (MethodReference) member;
+        if (!"valueOf".equals(method.getName()) || !isString(method.getDeclaringType()) || method.getParameters().size() != 1) {
+            return null;
+        }
+        return method;
+    }
+
+    private static boolean isString(final TypeReference type) {
+        return CommonTypeReferences.String.isEquivalentTo(type);
+    }
+
+    /** The char-array overload, unboxing, and widening conversions can change the resulting text.
+     * An Object conversion on the left can also call toString before the right operand is evaluated. */
+    private static boolean sameStringConversion(final TypeReference parameter, final TypeReference actual, final boolean first) {
+        if (CommonTypeReferences.Object.isEquivalentTo(parameter)) {
+            return !actual.isPrimitive() && (!first || isString(actual));
+        }
+        if (!parameter.isPrimitive() || !actual.isPrimitive()) {
+            return false;
+        }
+        final JvmType taken = parameter.getSimpleType();
+        final JvmType supplied = actual.getSimpleType();
+        return taken == supplied || taken == JvmType.Integer && (supplied == JvmType.Byte || supplied == JvmType.Short);
     }
 
     /**
@@ -403,10 +472,10 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
                 operand.remove();
             }
 
-            Expression concatenation = new BinaryOperatorExpression(operands.get(0), BinaryOperatorType.ADD, operands.get(1));
+            Expression concatenation = concatenate(operands.get(0), operands.get(1));
 
             for (int i = 2; i < operands.size(); i++) {
-                concatenation = new BinaryOperatorExpression(concatenation, BinaryOperatorType.ADD, operands.get(i));
+                concatenation = concatenate(concatenation, operands.get(i));
             }
 
             parent.replaceWith(concatenation);

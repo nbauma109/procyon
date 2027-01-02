@@ -164,6 +164,56 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
     }
 
     @Test
+    public void removesRedundantStringValueOfInConcatenation() throws Exception {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler);
+        assertStringConcatenationRoundTrip(8);
+        if (compiler.getSourceVersions().stream().anyMatch(v -> v.name().equals("RELEASE_9"))) {
+            assertStringConcatenationRoundTrip(9);
+        }
+    }
+
+    private void assertStringConcatenationRoundTrip(final int release) throws Exception {
+        final String name = "StringConversions";
+        final String source =
+            "public class StringConversions {\n" +
+            "    static int state;\n" +
+            "    static class Trace { public String toString() { return \"\" + state; } }\n" +
+            "    static String suffix() { state = 2; return \"!\"; }\n" +
+            "    static String clean(int i, String s, Object o) { return String.valueOf(i) + String.valueOf(s) + String.valueOf(o); }\n" +
+            "    static String first(Object o) { return String.valueOf(o) + suffix(); }\n" +
+            "    static String chars(char[] c) { return \"chars:\" + String.valueOf(c); }\n" +
+            "    static String widened(float f) { return \"float:\" + String.valueOf((double) f); }\n" +
+            "    static String small(byte b, short s, char c) { return String.valueOf(b) + \":\" + String.valueOf(s) + \":\" + String.valueOf(c); }\n" +
+            "    static String slice(char[] c) { return \"slice:\" + String.valueOf(c, 1, 1); }\n" +
+            "    static String numeric(int a, int b) { return String.valueOf(a) + b; }\n" +
+            "    static String constant() { return String.valueOf(1) + \"!\"; }\n" +
+            "    static String valueOf(int i) { return \"custom\" + i; }\n" +
+            "    static String custom(int i) { return \"prefix\" + valueOf(i); }\n" +
+            "    public static String run() {\n" +
+            "        state = 1; String earlier = first(new Trace());\n" +
+            "        return clean(3, null, new Trace()) + \":\" + earlier + \":\" + chars(new char[] {'a', 'b'}) + \":\" +\n" +
+            "               small((byte) 3, (short) 4, 'x') + \":\" + slice(new char[] {'a', 'b'}) + \":\" + widened(0.1f) + \":\" + numeric(1, 2) + \":\" + (constant() == \"1!\") + \":\" + custom(7);\n" +
+            "    }\n" +
+            "}\n";
+        final File original = compile(name, source, release);
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, name + ".class").getAbsolutePath(), output, defaultSettings());
+        final String decompiled = output.toString();
+        final int clean = decompiled.indexOf("static String clean(");
+        final int first = decompiled.indexOf("static String first(", clean);
+        assertTrue(decompiled, clean >= 0 && first > clean);
+        assertFalse(decompiled, decompiled.substring(clean, first).contains("String.valueOf("));
+        final File recompiled = compile(name, decompiled, release);
+        try (final URLClassLoader before = loader(original);
+             final URLClassLoader after = loader(recompiled)) {
+            final Object expected = before.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("3null2:1!:chars:ab:3:4:x:slice:b:float:0.10000000149011612:12:false:prefixcustom7", expected);
+            assertEquals(decompiled, expected, after.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
     public void decompilesInitializersWithoutLineNumberTables() throws Exception {
         final String name = "StrippedFixture";
         final String source =
