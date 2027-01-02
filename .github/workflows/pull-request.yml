@@ -188,6 +188,36 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  engine-comparison:
+    # Informational: lists the classes on which one engine does worse than the
+    # other, whichever it is. Differences do not fail the job.
+    if: github.head_ref == 'feature/modern-ilspy-engine'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: |
+            25
+            21
+      - name: Compare the engines on published classes (JDK 21)
+        run: >-
+          ./gradlew --no-daemon :Procyon.CompilerTools:engineComparison
+          -PcomparisonJavaExecutable="$JAVA_HOME_21_X64/bin/java"
+      - name: Summarize the differences
+        run: cat build/Procyon.CompilerTools/engine-comparison/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload outcomes and differing sources
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-comparison
+          path: build/Procyon.CompilerTools/engine-comparison/
+          if-no-files-found: error
+          overwrite: true
+
   validation:
     uses: ./.github/workflows/gradle-wrapper-validation.yml
 

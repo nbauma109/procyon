@@ -317,3 +317,15 @@ combinations but do not increase the legacy parity numerator.
 Before release, require equivalent or improved correctness across the full
 compiler matrix, real-world suites and relevant metadata/Java language tests,
 plus a review of unsupported CLI options and diagnostic compatibility.
+
+## Comparing the two engines
+
+`./gradlew :Procyon.CompilerTools:engineComparison` decompiles every top-level
+class of a few published archives with both engines, recompiles each result and
+compares its declared members with the original's. It needs no expected text: a
+class on which one engine does worse points at a defect in that engine.
+`-PcomparisonJars` replaces the archives. The report, a table of all outcomes and
+the sources of differing classes are written to
+`build/Procyon.CompilerTools/engine-comparison`; CI publishes them without failing
+on differences. It does not run the recompiled code, so it misses changes of
+behaviour which leave the members alone.

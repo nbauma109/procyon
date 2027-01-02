@@ -122,3 +122,43 @@ if (project.hasProperty('modernJavaExecutable')) {
         finalizedBy = []
     }
 }
+
+configurations {
+    // Published classes which both engines decompile, recompile and are compared on.
+    engineComparisonCorpus {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    engineComparisonCorpus 'junit:junit:4.13.2'
+    engineComparisonCorpus 'org.hamcrest:hamcrest-core:1.3'
+    engineComparisonCorpus 'org.ow2.asm:asm:9.11.1'
+    engineComparisonCorpus 'org.ow2.asm:asm-tree:9.11.1'
+}
+
+// Reports the classes on which one engine does worse than the other. Informational: it does not fail on them.
+tasks.register('engineComparison', JavaExec) {
+    def corpus = configurations.engineComparisonCorpus
+    def core = project(':Procyon.Core').tasks.named('jar')
+    def report = layout.buildDirectory.dir('engine-comparison')
+
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.strobel.decompiler.comparison.EngineComparison'
+    maxHeapSize = '2g'
+    inputs.files(corpus, core)
+    outputs.dir(report)
+    outputs.upToDateWhen { false }
+
+    if (project.hasProperty('comparisonJavaExecutable')) {
+        executable = project.property('comparisonJavaExecutable')
+    }
+
+    argumentProviders.add({
+        def jars = project.hasProperty('comparisonJars') ?
+            project.property('comparisonJars').split(File.pathSeparator).toList() :
+            [core.get().archiveFile.get().asFile.path] + corpus.files*.path
+        [report.get().asFile.path] + jars
+    } as CommandLineArgumentProvider)
+}
