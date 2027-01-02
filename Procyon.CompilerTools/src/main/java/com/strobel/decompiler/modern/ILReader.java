@@ -264,6 +264,9 @@ final class ILReader {
             importRange(graph, finallyShape.cleanup, finallyShape.cleanup + finallyShape.length);
             if (!stack.isEmpty()) throw unsupported("cleanup leaves a value");
             finallyShape.cleanup(block.statements);
+            final BlockBuilder shape = graph;
+            finallyShape.catches((guardedBlocks, exit) -> new TypedExceptionStructurer(guardedBlocks, exit, finallyShape.catches,
+                shape, entryStacks, names, java.util.Collections.emptySet()).ignoring(finallyShape::skips).contractAll());
         }
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);

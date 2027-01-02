@@ -18,9 +18,11 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
 
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.stream.IntStream;
 
-/** One {@code try}/{@code finally} whose cleanup is straight-line code: javac and
+/** One {@code try}/{@code finally}, possibly with typed catches, whose cleanup is
+ * straight-line code: javac and
  * ECJ copy it ahead of every way out of the protected body and into a catch-all
  * handler which rethrows. Anything else leaves the method unrecognized.
  */
@@ -28,10 +30,21 @@ final class FinallyBlocks extends GuardedRegions implements Opcodes {
     /** The instructions of the cleanup, as the handler holds them. */
     final int cleanup, length;
 
-    private FinallyBlocks(final Region region, final int length) {
+    private static BitSet coveredBy(final int from, final int to) {
+        final BitSet range = new BitSet(to);
+        range.set(from, to);
+        return range;
+    }
+
+    /** The typed handlers, all of them inside the body. */
+    final List<TryCatchBlockNode> catches;
+    private BiConsumer<NavigableMap<Integer, ILFunction.Block>, Integer> rebuild;
+
+    private FinallyBlocks(final Region region, final int length, final List<TryCatchBlockNode> catches) {
         super(Collections.singletonList(region));
         cleanup = region.handler + 1;
         this.length = length;
+        this.catches = catches;
     }
 
     private List<ILFunction.Statement> statements;
@@ -39,10 +52,14 @@ final class FinallyBlocks extends GuardedRegions implements Opcodes {
     static FinallyBlocks recognize(final MethodNode method, final BlockBuilder graph) {
         if (method.tryCatchBlocks.isEmpty()) return null;
         final List<AbstractInsnNode> code = graph.code;
-        final int handler = graph.instructionBoundary(method.tryCatchBlocks.get(0).handler);
+        final TryCatchBlockNode first = method.tryCatchBlocks.stream().filter(e -> e.type == null).findFirst()
+            .orElse(null);
+        if (first == null) return null;
+        final int handler = graph.instructionBoundary(first.handler);
         int start = handler;
         for (final TryCatchBlockNode entry : method.tryCatchBlocks) {
-            if (entry.type != null || graph.instructionBoundary(entry.handler) != handler) return null;
+            if (entry.type != null) continue;
+            if (graph.instructionBoundary(entry.handler) != handler) return null;
             start = Math.min(start, graph.instructionBoundary(entry.start));
         }
         if (start == handler || code.get(handler).getOpcode() != ASTORE) return null;
@@ -56,13 +73,23 @@ final class FinallyBlocks extends GuardedRegions implements Opcodes {
         final int length = rethrow - handler - 1;
         if (length == 0 || rethrow + 1 >= code.size()) return null;
         final BitSet covered = new BitSet(code.size());
+        final List<TryCatchBlockNode> catches = new ArrayList<>();
         for (final TryCatchBlockNode entry : method.tryCatchBlocks) {
             final int from = graph.instructionBoundary(entry.start), to = graph.instructionBoundary(entry.end);
-            // javac also protects the store of the exception with its own handler.
-            if (to <= handler) covered.set(from, to);
-            else if (from != handler || to != handler + 1) return null;
+            if (entry.type != null) {
+                // A catch belongs inside the body and ranks above the cleanup.
+                final int target = graph.instructionBoundary(entry.handler);
+                if (from < start || to > target || target >= handler || covered.intersects(coveredBy(from, to)))
+                    return null;
+                catches.add(entry);
+                continue;
+            }
+            // javac also protects the store of the exception with its own handler,
+            // and runs the range on into it after a catch which only throws.
+            if (to > handler + 1 || from > handler) return null;
+            covered.set(from, Math.min(to, handler));
         }
-        final FinallyBlocks result = new FinallyBlocks(new Region(start, handler, rethrow + 2), length);
+        final FinallyBlocks result = new FinallyBlocks(new Region(start, handler, rethrow + 2), length, catches);
         return result.validate(graph, covered, start, handler) ? result : null;
     }
 
@@ -80,14 +107,16 @@ final class FinallyBlocks extends GuardedRegions implements Opcodes {
                                                                                         handler)) return false;
                 continue;
             }
+            // Nothing can throw while a catch puts its exception aside.
+            if (startsCatch(graph, i)) continue;
             if (i + length >= handler || !copies(code, i)) return false;
             for (int k = 0; k < length; k++) skipped.add(i + k);
             i += length;
             final int exit = code.get(i).getOpcode();
             if (exit == GOTO ? !leaves(graph, code.get(i), start, handler) : exit != RETURN) {
                 // The returned value was kept aside while the cleanup ran.
-                if (exit < ILOAD || exit > ALOAD || i + 1 >= handler ||
-                    code.get(i + 1).getOpcode() != IRETURN + exit - ILOAD) return false;
+                // ECJ returns a constant without keeping it aside.
+                if (i + 1 >= handler || !returnsValue(code.get(i), code.get(i + 1).getOpcode())) return false;
                 i++;
             }
         }
@@ -108,10 +137,24 @@ final class FinallyBlocks extends GuardedRegions implements Opcodes {
         return true;
     }
 
+    private static boolean returnsValue(final AbstractInsnNode value, final int exit) {
+        final int opcode = value.getOpcode();
+        if (opcode >= ILOAD && opcode <= ALOAD) return exit == IRETURN + opcode - ILOAD;
+        if (exit < IRETURN || exit > ARETURN) return false;
+        if (opcode == LDC) return !(((LdcInsnNode) value).cst instanceof org.objectweb.asm.Type);
+        return opcode >= ACONST_NULL && opcode <= SIPUSH;
+    }
+
     private static IntStream targets(final BlockBuilder graph, final AbstractInsnNode instruction) {
         final List<LabelNode> targets = new ArrayList<>(SynchronizedRegions.switchTargets(instruction));
         if (instruction instanceof JumpInsnNode) targets.add(((JumpInsnNode) instruction).label);
         return targets.stream().mapToInt(graph::instructionBoundary);
+    }
+
+    private boolean startsCatch(final BlockBuilder graph, final int index) {
+        final int opcode = graph.code.get(index).getOpcode();
+        return (opcode == ASTORE || opcode == POP) &&
+            catches.stream().anyMatch(c -> graph.instructionBoundary(c.handler) == index);
     }
 
     private static boolean leaves(final BlockBuilder graph, final AbstractInsnNode instruction, final int start,
@@ -156,6 +199,31 @@ final class FinallyBlocks extends GuardedRegions implements Opcodes {
 
     /** The cleanup as read from the handler. */
     void cleanup(final List<ILFunction.Statement> read) { statements = read; }
+
+    void catches(final BiConsumer<NavigableMap<Integer, ILFunction.Block>, Integer> structurer) {
+        rebuild = structurer;
+    }
+
+    /** The copy ECJ leaves after the handler is empty now, so that the body
+     * and its catches continue at one and the same block. */
+    private void skipEmptiedContinuation(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit) {
+        final int end = bodyEnd();
+        final ILFunction.Block emptied = blocks.get(end);
+        if (emptied == null || !emptied.statements.isEmpty() || emptied.condition != null ||
+            emptied.switchValue != null || emptied.taken <= end) return;
+        for (final ILFunction.Block block : blocks.headMap(end).values()) {
+            if (block.taken == end) block.taken = emptied.taken;
+            if (block.notTaken == end) block.notTaken = emptied.taken;
+            if (block.defaultTarget == end) block.defaultTarget = emptied.taken;
+            block.cases.replaceAll((key, target) -> target == end ? emptied.taken : target);
+        }
+        blocks.remove(end);
+    }
+
+    @Override void nested(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit) {
+        if (catches.isEmpty()) return;
+        skipEmptiedContinuation(blocks, exit);
+        rebuild.accept(blocks, exit);    }
 
     @Override ILFunction.Statement wrap(final Region region, final List<ILFunction.Statement> body) {
         return new ILFunction.TryFinally(body, statements);

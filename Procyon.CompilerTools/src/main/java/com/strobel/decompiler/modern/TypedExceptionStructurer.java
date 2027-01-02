@@ -14,6 +14,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
 
 import java.util.*;
+import java.util.function.IntPredicate;
 
 import static org.objectweb.asm.Opcodes.*;
 
@@ -37,6 +38,14 @@ final class TypedExceptionStructurer {
                               final JavaTypeNames names) {
         this(MixedExceptionRegions.activeBlocks(original), original.size(), method.tryCatchBlocks,
             graph, stacks, names, Collections.emptySet());
+    }
+
+    /** Instructions which are no longer part of the source. */
+    private IntPredicate ignored = i -> false;
+
+    TypedExceptionStructurer ignoring(final IntPredicate instructions) {
+        ignored = instructions;
+        return this;
     }
 
     TypedExceptionStructurer(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit,
@@ -122,6 +131,7 @@ final class TypedExceptionStructurer {
         for (int b = from; b < to; b++) {
             if (!blocks.containsKey(b) || erasedCleanup.contains(b)) continue;
             for (int i = graph.starts.get(b); i < graph.end(b); i++) {
+                if (ignored.test(i)) continue;
                 final int opcode = graph.code.get(i).getOpcode();
                 if (!(opcode >= ACONST_NULL && opcode <= DCONST_1 ||
                       opcode == BIPUSH || opcode == SIPUSH ||
@@ -133,6 +143,12 @@ final class TypedExceptionStructurer {
     }
 
     List<ILFunction.Statement> structure() {
+        contractAll();
+        return slice(0, exit, -1, -1);
+    }
+
+    /** Replace every protected region by one block holding its statement. */
+    void contractAll() {
         while (!regions.isEmpty()) {
             boolean changed = false;
             for (final Iterator<Region> iterator = regions.iterator(); iterator.hasNext();) {
@@ -144,7 +160,6 @@ final class TypedExceptionStructurer {
             }
             if (!changed) throw unsupported("no isolated typed region with compatible protection");
         }
-        return slice(0, exit, -1, -1);
     }
 
     private boolean contract(final Region region) {

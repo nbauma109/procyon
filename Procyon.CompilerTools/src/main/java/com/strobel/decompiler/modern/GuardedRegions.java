@@ -24,7 +24,7 @@ abstract class GuardedRegions {
     static class Region {
         /** The first instruction of the body, of the handler, and after the handler. */
         final int start, handler, end;
-        private ILFunction.Block first, last;
+        ILFunction.Block first, last;
 
         Region(final int start, final int handler, final int end) {
             this.start = start;
@@ -41,6 +41,14 @@ abstract class GuardedRegions {
     GuardedRegions(final List<? extends Region> regions) { this.regions = regions; }
 
     abstract ILFunction.Statement wrap(Region region, List<ILFunction.Statement> body);
+
+    /** The index after the body of the outermost region. */
+    final int bodyEnd() {
+        return regions.get(regions.size() - 1).last.index + 1;
+    }
+
+    /** Rebuild what the bodies themselves protect, before they are wrapped. */
+    void nested(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit) { }
 
     final boolean skips(final int instruction) { return skipped.contains(instruction); }
 
@@ -71,6 +79,7 @@ abstract class GuardedRegions {
         final int exit = input.size();
         final NavigableMap<Integer, ILFunction.Block> blocks = new TreeMap<>();
         for (final ILFunction.Block block : input) blocks.put(block.index, block);
+        nested(blocks, exit);
         for (final Region region : regions) {
             final int start = region.first.index, end = region.last.index + 1;
             int join = -1;

@@ -39,24 +39,50 @@ public class FinallyBlockTests {
         "  }\n" +
         "}\n";
 
+    private static final String CATCHING =
+        "import java.util.concurrent.locks.*;\n" +
+        "public class Caught {\n" +
+        "  static final StringBuilder log = new StringBuilder();\n" +
+        "  static void one(String s) { try { log.append(Integer.parseInt(s)); } catch (NumberFormatException e) { log.append(\"bad\"); } finally { log.append(';'); } }\n" +
+        "  static String ret(String s) { try { return \"n\" + Integer.parseInt(s); } catch (NumberFormatException e) { return \"x\"; } finally { log.append('f'); } }\n" +
+        "  static int two(String s) { int n = 0; try { n = Integer.parseInt(s); } catch (NumberFormatException e) { n = -1; } catch (NullPointerException e) { n = -2; } finally { log.append(n); } return n; }\n" +
+        "  static void rethrow(String s) { try { Integer.parseInt(s); } catch (NumberFormatException e) { log.append(\"r\"); throw new IllegalStateException(\"wrapped\", e); } finally { log.append(\"z\"); } }\n" +
+        "  static void empty(String s) { try { Integer.parseInt(s); } catch (NumberFormatException e) { } finally { log.append(\"q\"); } log.append(\"w\"); }\n" +
+        "  static void inside(String s) { try { try { Integer.parseInt(s); } catch (NumberFormatException e) { log.append(\"i\"); } log.append(\"m\"); } finally { log.append(\"o\"); } }\n" +
+        "  public static String run() {\n" +
+        "    one(\"1\"); one(\"a\"); String r = ret(\"2\") + ret(\"b\") + two(\"3\") + two(\"c\") + two(null);\n" +
+        "    rethrow(\"4\"); try { rethrow(\"d\"); } catch (IllegalStateException e) { r += e.getMessage(); } empty(\"5\"); empty(\"e\"); inside(\"6\"); inside(\"f\");\n" +
+        "    return r + log;\n" +
+        "  }\n" +
+        "}\n";
+
+    @Test
+    public void keepsTypedCatchesInsideTheFinallyBlock() throws Exception {
+        final File original = compile("Caught", CATCHING);
+        final byte[] bytes = Files.readAllBytes(new File(original, "Caught.class").toPath());
+        final String decompiled = ModernDecompiler.decompile(bytes, name -> null).source;
+
+        assertEquals(decompiled, run(original, "Caught"), run(compile("Caught", decompiled), "Caught"));
+    }
+
     @Test
     public void foldsTheCopiesOfFinallyBlocks() throws Exception {
-        final File original = compile(SOURCE);
+        final File original = compile("Cleaned", SOURCE);
         final byte[] bytes = Files.readAllBytes(new File(original, "Cleaned.class").toPath());
         final String decompiled = ModernDecompiler.decompile(bytes, name -> null).source;
 
-        assertEquals(decompiled, run(original), run(compile(decompiled)));
+        assertEquals(decompiled, run(original, "Cleaned"), run(compile("Cleaned", decompiled), "Cleaned"));
     }
 
-    private static Object run(final File directory) throws Exception {
+    private static Object run(final File directory, final String name) throws Exception {
         try (URLClassLoader loader = new URLClassLoader(new URL[] { directory.toURI().toURL() }, null)) {
-            return loader.loadClass("Cleaned").getMethod("run").invoke(null);
+            return loader.loadClass(name).getMethod("run").invoke(null);
         }
     }
 
-    private File compile(final String source) throws IOException {
+    private File compile(final String name, final String source) throws IOException {
         final File directory = folder.newFolder();
-        final File file = new File(directory, "Cleaned.java");
+        final File file = new File(directory, name + ".java");
         Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
         assertEquals(source, 0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
             "-g", "-d", directory.getPath(), file.getPath()));
