@@ -188,12 +188,14 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
             "    static String slice(char[] c) { return \"slice:\" + String.valueOf(c, 1, 1); }\n" +
             "    static String numeric(int a, int b) { return String.valueOf(a) + b; }\n" +
             "    static String constant() { return String.valueOf(1) + \"!\"; }\n" +
+            "    static String builderConstant() { return new StringBuilder().append(\"a\").append(\"b\").append(String.valueOf(1)).toString(); }\n" +
+            "    static String builderVariable(int i) { return new StringBuilder().append(\"a\").append(i).append(String.valueOf(2)).toString(); }\n" +
             "    static String valueOf(int i) { return \"custom\" + i; }\n" +
             "    static String custom(int i) { return \"prefix\" + valueOf(i); }\n" +
             "    public static String run() {\n" +
             "        state = 1; String earlier = first(new Trace());\n" +
             "        return clean(3, null, new Trace()) + \":\" + earlier + \":\" + chars(new char[] {'a', 'b'}) + \":\" +\n" +
-            "               small((byte) 3, (short) 4, 'x') + \":\" + slice(new char[] {'a', 'b'}) + \":\" + widened(0.1f) + \":\" + numeric(1, 2) + \":\" + (constant() == \"1!\") + \":\" + custom(7);\n" +
+            "               small((byte) 3, (short) 4, 'x') + \":\" + slice(new char[] {'a', 'b'}) + \":\" + widened(0.1f) + \":\" + numeric(1, 2) + \":\" + (constant() == \"1!\") + \":\" + custom(7) + \":\" + (builderConstant() == \"ab1\") + \":\" + builderVariable(2);\n" +
             "    }\n" +
             "}\n";
         final File original = compile(name, source, release);
@@ -204,11 +206,15 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
         final int first = decompiled.indexOf("static String first(", clean);
         assertTrue(decompiled, clean >= 0 && first > clean);
         assertFalse(decompiled, decompiled.substring(clean, first).contains("String.valueOf("));
+        final int builderVariable = decompiled.indexOf("static String builderVariable(");
+        final int customValueOf = decompiled.indexOf("static String valueOf(", builderVariable);
+        assertTrue(decompiled, builderVariable >= 0 && customValueOf > builderVariable);
+        assertFalse(decompiled, decompiled.substring(builderVariable, customValueOf).contains("String.valueOf("));
         final File recompiled = compile(name, decompiled, release);
         try (final URLClassLoader before = loader(original);
              final URLClassLoader after = loader(recompiled)) {
             final Object expected = before.loadClass(name).getMethod("run").invoke(null);
-            assertEquals("3null2:1!:chars:ab:3:4:x:slice:b:float:0.10000000149011612:12:false:prefixcustom7", expected);
+            assertEquals("3null2:1!:chars:ab:3:4:x:slice:b:float:0.10000000149011612:12:false:prefixcustom7:false:a22", expected);
             assertEquals(decompiled, expected, after.loadClass(name).getMethod("run").invoke(null));
         }
     }

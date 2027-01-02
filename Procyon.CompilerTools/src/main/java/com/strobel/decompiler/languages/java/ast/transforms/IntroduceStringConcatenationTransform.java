@@ -315,7 +315,7 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         // Keep a string operand so that the first plus cannot become numeric addition. Also avoid
         // turning a runtime concatenation into an interned compile-time constant.
         if (!isString(actual.getType()) && !isString(adjacent.getType()) ||
-            actual.isCompileTimeConstant() && adjacent.isCompileTimeConstant()) {
+            isConstantOperand(argument, actual, resolver) && isConstantOperand(other, adjacent, resolver)) {
             return operand;
         }
         final TypeReference parameter = method.getParameters().get(0).getParameterType();
@@ -324,6 +324,22 @@ public class IntroduceStringConcatenationTransform extends ContextTrackingVisito
         }
         argument.remove();
         return argument;
+    }
+
+    /** The resolver folds primitive arithmetic but not reconstructed string additions. */
+    private static boolean isConstantOperand(final Expression expression, final ResolveResult result,
+                                             final JavaResolver resolver) {
+        if (result != null && result.isCompileTimeConstant()) {
+            return true;
+        }
+        if (!(expression instanceof BinaryOperatorExpression)) {
+            return false;
+        }
+        final BinaryOperatorExpression binary = (BinaryOperatorExpression) expression;
+        final Expression left = binary.getLeft();
+        final Expression right = binary.getRight();
+        return isConstantOperand(left, resolver.apply(left), resolver) &&
+               isConstantOperand(right, resolver.apply(right), resolver);
     }
 
     private static MethodReference stringValueOf(final Expression operand) {
