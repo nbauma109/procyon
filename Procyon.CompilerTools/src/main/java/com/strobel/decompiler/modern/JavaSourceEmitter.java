@@ -129,8 +129,17 @@ final class JavaSourceEmitter {
         ordered.sort(java.util.Comparator.comparing(i -> !type.name.equals(i.outerName)));
         for (final InnerClassNode inner : ordered) {
             if (type.name.equals(inner.outerName)) {
-                if (inner.innerName == null)
-                    throw unsupported("anonymous member type", inner.name);
+                if (inner.innerName == null) {
+                    // Some compilers record the sentinel as a member of its class.
+                    final byte[] bytes = resolver.load(inner.name);
+                    final ClassNode child = bytes == null ? null : read(bytes);
+                    if (child == null || !inner.name.equals(child.name) || !accessSentinel(child, type))
+                        throw unsupported("anonymous member type", inner.name);
+                    enumSentinels.add(child.name);
+                    types.put(child.name, child);
+                    typeNames.add(child);
+                    continue;
+                }
                 if (!inner.name.equals(type.name + "$" + inner.innerName))
                     throw unsupported("member binary name", inner.name);
                 identifier(inner.innerName);
@@ -173,11 +182,7 @@ final class JavaSourceEmitter {
                         continue;
                     }
                     // javac's empty access-constructor sentinel on pre-nestmate targets.
-                    if (child.access == (ACC_SYNTHETIC | ACC_SUPER) && child.fields.isEmpty() &&
-                        child.methods.isEmpty() && child.interfaces.isEmpty() && type.name.equals(child.outerClass) &&
-                        child.outerMethod == null && "java/lang/Object".equals(child.superName) &&
-                        empty(child.visibleAnnotations) && empty(child.invisibleAnnotations) &&
-                        empty(child.visibleTypeAnnotations) && empty(child.invisibleTypeAnnotations) && empty(child.attrs)) {
+                    if (accessSentinel(child, type)) {
                         enumSentinels.add(child.name);
                         types.put(child.name, child);
                         typeNames.add(child);
@@ -220,6 +225,14 @@ final class JavaSourceEmitter {
             }
         }
         verifyAnonymousNumbering(type);
+    }
+
+    private boolean accessSentinel(final ClassNode child, final ClassNode type) {
+        return child.access == (ACC_SYNTHETIC | ACC_SUPER) && child.fields.isEmpty() && child.methods.isEmpty() &&
+            child.interfaces.isEmpty() && type.name.equals(child.outerClass) && child.outerMethod == null &&
+            "java/lang/Object".equals(child.superName) && empty(child.visibleAnnotations) &&
+            empty(child.invisibleAnnotations) && empty(child.visibleTypeAnnotations) &&
+            empty(child.invisibleTypeAnnotations) && empty(child.attrs);
     }
 
     /** Retain binary names rather than renumbering: javac numbers anonymous
@@ -570,7 +583,12 @@ final class JavaSourceEmitter {
             if (typeNames.regeneratedBridge(type, method)) continue;
             if (enclosing != null && enclosing.accessor(method.name, method.desc)) continue;
             // javac regenerates private constructor bridges for the calls.
-            if (typeNames.constructorAccessor(type.name, method.desc) != null) continue;
+            if (typeNames.constructorAccessor(type.name, method.desc) != null) {
+                // Its last argument is the tag which the sentinel only types.
+                final Type[] tagged = Type.getArgumentTypes(method.desc);
+                usedEnumSentinels.add(tagged[tagged.length - 1].getInternalName());
+                continue;
+            }
             final boolean hoistedAccessor = typeNames.hoistedAccessor(type.name, method.name, method.desc);
             if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0 &&
                 !hoistedAccessor)
@@ -767,7 +785,8 @@ final class JavaSourceEmitter {
         // that order for record owners; ordinary classes retain the stable
         // name order used by the initial emitter.
         final java.util.List<InnerClassNode> children = type.innerClasses.stream()
-            .filter(inner -> type.name.equals(inner.outerName)).collect(java.util.stream.Collectors.toList());
+            .filter(inner -> type.name.equals(inner.outerName) && inner.innerName != null)
+            .collect(java.util.stream.Collectors.toList());
         if (isRecord) java.util.Collections.reverse(children);
         else children.sort(java.util.Comparator.comparing(inner -> inner.innerName));
         placeMembers(out, children);

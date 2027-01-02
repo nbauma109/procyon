@@ -9,6 +9,10 @@ package com.strobel.decompiler.modern;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InnerClassNode;
 
 import javax.tools.ToolProvider;
 import java.io.File;
@@ -111,6 +115,45 @@ public class DeclarationShapeTests {
         try (URLClassLoader loader = new URLClassLoader(new URL[] { directory.toURI().toURL() }, null)) {
             return loader.loadClass("Storage").getMethod("run").invoke(null);
         }
+    }
+
+    /** Some compilers record the constructor access tag as a member of its class. */
+    @Test
+    public void skipsAnAccessSentinelRecordedAsAMember() throws Exception {
+        final File original = folder.newFolder();
+        final File source = new File(folder.newFolder(), "Sentinel.java");
+        Files.write(source.toPath(), ("public class Sentinel {\n" +
+            "    private Sentinel() { }\n" +
+            "    public static class Maker { public static Object make() { return new Sentinel(); } }\n" +
+            "}\n").getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-source", "8", "-target", "8", "-d", original.getPath(), source.getPath()));
+
+        final String decompiled = ModernDecompiler.decompile(recordAsMember(original, "Sentinel"), name -> {
+            final byte[] bytes = read(original, name);
+            return bytes == null ? null : recordAsMember(bytes, "Sentinel");
+        }).source;
+
+        compile("Sentinel", decompiled);
+    }
+
+    private static byte[] recordAsMember(final File directory, final String name) {
+        return recordAsMember(read(directory, name), name);
+    }
+
+    private static byte[] recordAsMember(final byte[] bytes, final String outer) {
+        final ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+
+        for (final InnerClassNode entry : node.innerClasses) {
+            if ((outer + "$1").equals(entry.name)) {
+                entry.outerName = outer;
+            }
+        }
+
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     private static List<String> members(final File directory) throws Exception {
