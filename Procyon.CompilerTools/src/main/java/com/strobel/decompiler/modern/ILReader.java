@@ -336,7 +336,9 @@ final class ILReader {
                 String guard = null;
                 if (source.guardJump >= 0) {
                     importRange(graph, source.guardStart, source.guardJump);
-                    guard = Precedence.bare(comparison((JumpInsnNode) graph.code.get(source.guardJump)).render());
+                    JumpInsnNode test = (JumpInsnNode) graph.code.get(source.guardJump);
+                    if (source.negatedGuard) test = new JumpInsnNode(opposite(test.getOpcode()), test.label);
+                    guard = Precedence.bare(comparison(test).render());
                 }
                 importRange(graph, source.bodyStart, source.bodyEnd);
                 arms.add(new ILFunction.SwitchReturn.Arm(guard == null ? label : label + " when " + guard,
@@ -381,6 +383,11 @@ final class ILReader {
                     !javax.lang.model.SourceVersion.isKeyword(range.name) && !reserved.contains(range.name) &&
                     !parameterNames.contains(range.name) ? range.name : null;
         return null;
+    }
+
+    /** The conditional jump which is taken exactly when this one is not. */
+    private static int opposite(final int opcode) {
+        return opcode >= IFNULL ? opcode ^ 1 : ((opcode + 1) ^ 1) - 1;
     }
 
     private void importRange(final BlockBuilder graph, final int start, final int end) {

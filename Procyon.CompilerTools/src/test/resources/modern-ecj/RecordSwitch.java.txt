@@ -1,0 +1,19 @@
+public class RecordSwitch {
+    sealed interface S permits P, Q, R {}
+    record P(int a, String b) implements S {}
+    record Q(long x, int y, Object z) implements S {}
+    record R(Object o) implements S {}
+    static String d(S s) {
+        return switch (s) {
+            case P(int a, String b) when a > 1 -> "big " + b;
+            case P(int a, String b) -> b + a;
+            case Q(long x, int y, Object z) when y > 3 -> "eq";
+            case Q(long x, int y, Object z) -> "q" + x;
+            case R r -> "r";
+        };
+    }
+    public static String run() {
+        return d(new P(2, "x")) + d(new P(1, "y")) + d(new Q(3, 3, null)) + d(new Q(3, 4, null)) + d(new R(null));
+    }
+    public static void main(String[] args) { System.out.println(run()); }
+}

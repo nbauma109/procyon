@@ -279,6 +279,35 @@ public class ModernJava21Tests {
         }
     }
 
+    /** ECJ keeps the restart index on the stack and binds record components
+     * directly. The classes are ECJ's output for the adjacent source. */
+    @Test
+    public void ecjRecordPatternSwitchIsRebuilt() throws Exception {
+        final String source = ModernDecompiler.decompile(ecj("RecordSwitch"), ModernJava21Tests::ecj).source;
+
+        assertTrue(source, source.contains("case P(int a, String b) when a > 1 -> \"big \" + b;"));
+        assertTrue(source, source.contains("case Q(long x, int y, Object z) when y > 3 -> \"eq\";"));
+
+        try (URLClassLoader rebuilt = new URLClassLoader(new URL[] {
+                compile(ToolProvider.getSystemJavaCompiler(), source.replace("RecordSwitch", "Fixture"), "-g")
+                    .toURI().toURL() }, null)) {
+            assertEquals("big xy1q3eqr", rebuilt.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    private static byte[] ecj(final String name) {
+        try (java.io.InputStream input = ModernJava21Tests.class.getResourceAsStream("/modern-ecj/" + name + ".class")) {
+            if (input == null) return null;
+            final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            final byte[] buffer = new byte[4096];
+            for (int read; (read = input.read(buffer)) >= 0; ) bytes.write(buffer, 0, read);
+            return bytes.toByteArray();
+        }
+        catch (java.io.IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
     private File compile(final JavaCompiler compiler, final String source, final String debug) throws Exception {
         final File directory = folder.newFolder();
         final File file = new File(directory, "Fixture.java");

@@ -13,7 +13,7 @@ import org.objectweb.asm.tree.*;
 import java.util.*;
 
 /** Matches a method which only returns a switch over type and record patterns,
- * in the exact shape javac gives it. Every instruction and record accessor
+ * in the exact shape javac or ECJ gives it. Every instruction and record accessor
  * must be accounted for; anything else keeps the literal bootstrap lowering.
  */
 final class PatternSwitchRecovery implements Opcodes {
@@ -36,6 +36,8 @@ final class PatternSwitchRecovery implements Opcodes {
         List<Binding> components;
         /** Instruction range of the guard's operands, and the jump taken when it holds. */
         int guardStart, guardJump = -1;
+        /** ECJ jumps when the guard fails rather than when it holds. */
+        boolean negatedGuard;
         /** Instruction range of the result. */
         int bodyStart, bodyEnd;
     }
@@ -49,7 +51,9 @@ final class PatternSwitchRecovery implements Opcodes {
     private final JavaTypeNames names;
     private final Set<MethodInsnNode> accessors = Collections.newSetFromMap(new IdentityHashMap<>());
     private Set<MethodInsnNode> protectedAccessors;
-    private int index, loop, selectorSlot, restartSlot, join;
+    private int index, loop, selectorSlot, restartSlot = -1, join;
+    /** ECJ keeps the restart index on the operand stack instead of in a local. */
+    private boolean ecj;
 
     private PatternSwitchRecovery(final MethodNode method, final BlockBuilder graph, final JavaTypeNames names) {
         this.method = method;
@@ -70,21 +74,34 @@ final class PatternSwitchRecovery implements Opcodes {
         for (int i = 0; i < code.size() && dispatch < 0; i++)
             if (code.get(i) instanceof InvokeDynamicInsnNode &&
                 PatternSwitchLowering.isSwitch((InvokeDynamicInsnNode) code.get(i))) dispatch = i;
-        // [dup, requireNonNull, pop] astore t; iconst_0; istore r; aload t; iload r; indy; tableswitch
-        if (dispatch < 8 || dispatch + 1 >= code.size() || !(code.get(dispatch + 1) instanceof TableSwitchInsnNode))
+        // javac: [dup, requireNonNull, pop] astore t; iconst_0; istore r; aload t; iload r; indy; tableswitch
+        // ECJ:   [dup, requireNonNull, pop] astore t; aload t; iconst_0; indy; tableswitch
+        if (dispatch < 7 || dispatch + 1 >= code.size() || !(code.get(dispatch + 1) instanceof TableSwitchInsnNode))
             return false;
         final InvokeDynamicInsnNode indy = (InvokeDynamicInsnNode) code.get(dispatch);
         if (!"typeSwitch".equals(indy.name)) return false;
         for (final Object label : indy.bsmArgs)
             if (!(label instanceof Type) || ((Type) label).getSort() != Type.OBJECT) return false;
         PatternSwitchLowering.selectorType(indy, names);
-        loop = dispatch - 2;
-        selectorSlot = variable(loop, ALOAD);
-        restartSlot = variable(loop + 1, ILOAD);
-        selectorEnd = loop - 6;
-        if (selectorSlot < 0 || restartSlot < 0 || variable(loop - 1, ISTORE) != restartSlot ||
-            opcode(loop - 2) != ICONST_0 || variable(loop - 3, ASTORE) != selectorSlot || opcode(loop - 4) != POP ||
-            !invokes(loop - 5, INVOKESTATIC, "java/util/Objects", "requireNonNull") || opcode(selectorEnd) != DUP)
+        ecj = opcode(dispatch - 1) == ICONST_0;
+        // The instruction after the selector is stored, then the loop begins.
+        final int stored;
+        if (ecj) {
+            loop = dispatch;
+            selectorSlot = variable(dispatch - 2, ALOAD);
+            stored = dispatch - 3;
+        }
+        else {
+            loop = dispatch - 2;
+            selectorSlot = variable(loop, ALOAD);
+            restartSlot = variable(loop + 1, ILOAD);
+            if (restartSlot < 0 || variable(loop - 1, ISTORE) != restartSlot || opcode(loop - 2) != ICONST_0)
+                return false;
+            stored = loop - 3;
+        }
+        selectorEnd = stored - 3;
+        if (selectorSlot < 0 || variable(stored, ASTORE) != selectorSlot || opcode(stored - 1) != POP ||
+            !invokes(stored - 2, INVOKESTATIC, "java/util/Objects", "requireNonNull") || opcode(selectorEnd) != DUP)
             return false;
 
         final TableSwitchInsnNode table = (TableSwitchInsnNode) code.get(dispatch + 1);
@@ -138,12 +155,17 @@ final class PatternSwitchRecovery implements Opcodes {
     private boolean pattern(final Case next, final Type type, final int label) {
         next.type = type;
         if (index + 3 >= join || variable(index, ALOAD) != selectorSlot || opcode(index + 1) != CHECKCAST ||
-            !((TypeInsnNode) graph.code.get(index + 1)).desc.equals(type.getInternalName()) ||
-            variable(index + 2, ASTORE) < 0) return false;
+            !((TypeInsnNode) graph.code.get(index + 1)).desc.equals(type.getInternalName())) return false;
+        final List<RecordComponentNode> components = names.recordComponents(type.getInternalName());
+        if (ecj && variable(index + 2, ASTORE) < 0) {
+            index += 2;
+            return components != null && !components.isEmpty() && deconstructStack(next, type, components) &&
+                guard(next, label);
+        }
+        if (variable(index + 2, ASTORE) < 0) return false;
         final VarInsnNode bound = (VarInsnNode) graph.code.get(index + 2);
         index += 3;
-        final List<RecordComponentNode> components = names.recordComponents(type.getInternalName());
-        if (components != null && !components.isEmpty() && variable(index, ALOAD) == bound.var &&
+        if (!ecj && components != null && !components.isEmpty() && variable(index, ALOAD) == bound.var &&
             index + 2 < join && opcode(index + 2) >= ISTORE && opcode(index + 2) <= ASTORE) {
             if (!deconstruct(next, type, bound.var, components, label)) return false;
         }
@@ -188,10 +210,29 @@ final class PatternSwitchRecovery implements Opcodes {
         return true;
     }
 
+    /** ECJ calls the accessors on the cast value, which it duplicates for all
+     * but the last, and stores each result straight into its binding. */
+    private boolean deconstructStack(final Case next, final Type type, final List<RecordComponentNode> components) {
+        next.components = new ArrayList<>();
+        for (int i = 0; i < components.size(); i++) {
+            final RecordComponentNode component = components.get(i);
+            final Type componentType = Type.getType(component.descriptor);
+            if (i + 1 < components.size() && opcode(index++) != DUP) return false;
+            if (component.signature != null || index + 2 >= join ||
+                !invokes(index, INVOKEVIRTUAL, type.getInternalName(), component.name) ||
+                !((MethodInsnNode) graph.code.get(index)).desc.equals("()" + component.descriptor) ||
+                variable(index + 1, componentType.getOpcode(ISTORE)) < 0) return false;
+            accessors.add((MethodInsnNode) graph.code.get(index));
+            next.components.add(new Binding((VarInsnNode) graph.code.get(index + 1), componentType));
+            index += 2;
+        }
+        return true;
+    }
+
     private boolean restart(final int at, final int label) {
-        if (at + 2 >= join || variable(at + 1, ISTORE) != restartSlot || opcode(at + 2) != GOTO || jump(at + 2) != loop)
-            return false;
-        final AbstractInsnNode value = graph.code.get(at);
+        if (at + 2 >= join || opcode(at + 2) != GOTO || jump(at + 2) != loop ||
+            (ecj ? variable(at, ALOAD) != selectorSlot : variable(at + 1, ISTORE) != restartSlot)) return false;
+        final AbstractInsnNode value = graph.code.get(ecj ? at + 1 : at);
         final int op = value.getOpcode();
         final int constant = op >= ICONST_0 && op <= ICONST_5 ? op - ICONST_0 :
             op == BIPUSH || op == SIPUSH ? ((IntInsnNode) value).operand : -1;
@@ -201,10 +242,14 @@ final class PatternSwitchRecovery implements Opcodes {
     private boolean guard(final Case next, final int label) {
         for (int i = index; i < join; i++) {
             if (!(graph.code.get(i) instanceof JumpInsnNode)) continue;
-            if (opcode(i) == GOTO || !restart(i + 1, label) || jump(i) != i + 4) return true;
+            // ECJ: IF failed; GOTO body; failed: restart; body:
+            final int failure = ecj ? i + 2 : i + 1;
+            if (opcode(i) == GOTO || ecj && (opcode(i + 1) != GOTO || jump(i) != failure || jump(i + 1) != i + 5) ||
+                !restart(failure, label) || !ecj && jump(i) != i + 4) return true;
             next.guardStart = index;
             next.guardJump = i;
-            index = i + 4;
+            next.negatedGuard = ecj;
+            index = failure + 3;
             return true;
         }
         return true;
