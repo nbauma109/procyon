@@ -79,13 +79,19 @@ public class DeclarationShapeTests {
         "        items = Arrays.copyOf(source, source.length, (Class<? extends T[]>) source.getClass());\n" +
         "    }\n" +
         "    public void set(T value) { last = value; items[0] = value; }\n" +
+        "    public <E> Storage(E first, E second) { super(); }\n" +
+        "    @SuppressWarnings(\"unchecked\") static <X extends Throwable> void raise(Throwable t) throws X { throw (X) t; }\n" +
+        "    static String raised() {\n" +
+        "        try { Storage.<Exception>raise(new Exception(\"c\")); return \"\"; }\n" +
+        "        catch (Exception e) { return e.getMessage(); }\n" +
+        "    }\n" +
         "    private String shown(T value) { return String.valueOf(value); }\n" +
         "    @SuppressWarnings(\"unchecked\") public String show(Object value) { return shown((T) value); }\n" +
         "    public static String run() {\n" +
         "        Storage<String> first = new Storage<String>(String.class, 2);\n" +
         "        first.set(\"a\");\n" +
         "        Storage<String> second = new Storage<String>(first.items);\n" +
-        "        return Arrays.toString(second.items) + first.last + second.items.getClass().getSimpleName() + joined(second.items) + second.show(\"b\");\n" +
+        "        return Arrays.toString(second.items) + first.last + second.items.getClass().getSimpleName() + joined(second.items) + second.show(\"b\") + raised() + new Storage<String>(1, 2).show(\"d\");\n" +
         "    }\n" +
         "}\n";
 

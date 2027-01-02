@@ -631,7 +631,8 @@ final class JavaSourceEmitter {
                 new ILReader(type.name, type.superName, method, typeNames, parameterNames,
                     localTables.get(method), reservedNames())
                     .returning(declared != null && declared.genericReturn ? declared.returnType : null)
-                    .storing(variableFields, parameterTypes(method, declared, parameterNames), variableArguments).read();
+                    .storing(variableFields, parameterTypes(method, declared, parameterNames), variableArguments)
+                    .throwing(variableExceptions(method, declared)).read();
             if (isRecord && function != null && function.constructor && method != record.canonical &&
                 (function.constructorInvocation == null || !function.constructorInvocation.startsWith("this(")))
                 throw unsupported("noncanonical record constructor", type.name);
@@ -691,12 +692,12 @@ final class JavaSourceEmitter {
             if (overridesObject(type, method)) out.append("@Override\n    ");
             modifiers(out, method.access & ~(isInterface ? ACC_ABSTRACT : 0));
             if (isInterface && !abstractMethod && (method.access & (ACC_STATIC | ACC_PRIVATE)) == 0) out.append("default ");
+            if (declared != null && !declared.formals.isEmpty()) out.append(declared.formals).append(' ');
             if (function != null && function.constructor) {
                 constructor = true;
                 out.append(simpleName);
             }
             else {
-                if (declared != null && !declared.formals.isEmpty()) out.append(declared.formals).append(' ');
                 out.append(declared != null ? declared.returnType :
                     signature == null ? typeNames.javaType(Type.getReturnType(method.desc)) : signature.returnType)
                     .append(' ').append(typeNames.methodName(type.name, method.name, method.desc));
@@ -967,6 +968,23 @@ final class JavaSourceEmitter {
                         .put(i, parameter);
             }
         }
+        return result;
+    }
+
+    /** The type variables in a throws clause, keyed by the erasure they are thrown as. */
+    private java.util.Map<String, String> variableExceptions(final MethodNode method,
+            final DeclaredTypes.MethodDeclaration declared) {
+        final java.util.Map<String, String> result = new java.util.HashMap<>();
+        if (declared == null || method.exceptions == null) return result;
+        final Set<String> written = new HashSet<>();
+        for (int i = 0; i < declared.exceptions.size(); i++) {
+            final String erasure = method.exceptions.get(i);
+            if (declared.exceptions.get(i).equals(typeNames.javaType(Type.getObjectType(erasure))))
+                written.add(erasure);
+            else result.put(erasure, declared.exceptions.get(i));
+        }
+        // An erasure which is also declared as itself needs no cast.
+        result.keySet().removeAll(written);
         return result;
     }
 

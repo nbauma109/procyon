@@ -177,6 +177,13 @@ final class ILReader {
     private java.util.Map<String, String> declaredParameters = java.util.Collections.emptyMap();
     private java.util.Map<String, java.util.Map<Integer, String>> variableArguments = java.util.Collections.emptyMap();
 
+    private java.util.Map<String, String> variableExceptions = java.util.Collections.emptyMap();
+
+    ILReader throwing(final java.util.Map<String, String> exceptions) {
+        variableExceptions = exceptions;
+        return this;
+    }
+
     /** The fields declared as a type variable or an array of one, and the
      * source types of the parameters, both keyed as they are written. */
     ILReader storing(final java.util.Map<String, String> fields, final java.util.Map<String, String> parameters,
@@ -611,7 +618,12 @@ final class ILReader {
                 // have effects and must happen before the thrown expression.
                 spillStack();
                 stack.clear();
-                block.statements.add(new ILFunction.Throw(exception));
+                // A type variable's erasure is only throwable as the variable.
+                final String thrown = "null".equals(exception.render()) ? null :
+                    variableExceptions.get(exception.type().getInternalName());
+                block.statements.add(new ILFunction.Throw(thrown == null ? exception :
+                    new ILFunction.Value(exception.type(),
+                        "(" + thrown + ") (java.lang.Object) " + exception.render())));
                 break;
             case NEW:
                 stack.push(new ILFunction.Uninitialized(Type.getObjectType(((TypeInsnNode) instruction).desc)));
