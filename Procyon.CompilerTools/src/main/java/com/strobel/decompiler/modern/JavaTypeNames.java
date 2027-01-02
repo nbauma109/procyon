@@ -276,6 +276,40 @@ final class JavaTypeNames {
         return candidates(node.superName, name, arity, visited, descriptors);
     }
 
+    /** Whether {@code Type::name} can only mean the one method: a static
+     * method taking every argument, or an instance method of the first. */
+    boolean referenceable(final String owner, final String name, final int arity) {
+        final Set<String> matches = new HashSet<>();
+        return references(owner, name, arity, new HashSet<>(), matches) && matches.size() == 1;
+    }
+
+    private boolean references(final String type, final String name, final int arity, final Set<String> visited,
+                               final Set<String> matches) {
+        if (type == null || !visited.add(type)) return true;
+        final ClassNode node = load(type);
+        if (node == null) return false;
+        for (final org.objectweb.asm.tree.MethodNode method : node.methods) {
+            if (!method.name.equals(name) || (method.access & org.objectweb.asm.Opcodes.ACC_SYNTHETIC) != 0) continue;
+            if ((method.access & org.objectweb.asm.Opcodes.ACC_VARARGS) != 0) return false;
+            final boolean isStatic = (method.access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0;
+            if (Type.getArgumentTypes(method.desc).length == (isStatic ? arity : arity - 1))
+                matches.add(isStatic + method.desc.substring(0, method.desc.indexOf(')')));
+        }
+        for (final String iface : node.interfaces)
+            if (!references(iface, name, arity, visited, matches)) return false;
+        return references(node.superName, name, arity, visited, matches);
+    }
+
+    /** Whether a call in the top level class itself needs no qualification. */
+    boolean unqualified(final String owner, final String name, final String desc) {
+        final ClassNode type = classes.get(owner);
+        return type != null && owner.indexOf('$') < 0 && capture(owner) == null && !"yield".equals(name) &&
+            type.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals(desc) &&
+                // Synthetic helpers may be moved into a class of their own.
+                (m.access & (org.objectweb.asm.Opcodes.ACC_STATIC | org.objectweb.asm.Opcodes.ACC_SYNTHETIC)) ==
+                    org.objectweb.asm.Opcodes.ACC_STATIC);
+    }
+
     private boolean extendsType(final String name, final String target, final Set<String> visited) {
         if (target.equals(name)) return true;
         if (name == null || !visited.add(name)) return false;
@@ -287,7 +321,7 @@ final class JavaTypeNames {
     }
 
     /** Class metadata from the unit, the resolver or the JDK, or null. */
-    private ClassNode load(final String name) {
+    ClassNode load(final String name) {
         final ClassNode known = classes.get(name);
         if (known != null) return known;
         try {

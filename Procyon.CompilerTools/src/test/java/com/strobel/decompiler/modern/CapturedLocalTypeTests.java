@@ -395,6 +395,28 @@ public class CapturedLocalTypeTests {
         }
     }
 
+    @Test
+    public void typesLocalsGenericallyOnlyWhereEveryUseProvesIt() throws Exception {
+        final File original = compileWithNames("import java.util.function.*; public class Fixture { " +
+            "static String pick(Object o) { return \"object\"; } static String pick(String s) { return \"string\"; } " +
+            "static Object keep(Function<String, String> f) { return f; } " +
+            "static String proven(String text) { Function<String, String> upper = String::toUpperCase; " +
+            "return upper.apply(text); } " +
+            "static String escapes() { Function<String, String> escaping = String::trim; " +
+            "return \"\" + (keep(escaping) != null); } " +
+            "static String widened() { Supplier<String> word = () -> \"w\"; Object o = word.get(); return pick(o); } " +
+            "public static String run() { return proven(\"a\") + escapes() + widened(); } }");
+        final String source = decompile(original);
+        assertTrue(source, source.contains("Function<String, String> upper = String::toUpperCase;"));
+        assertTrue(source, source.contains("return upper.apply(text);"));
+        assertTrue(source, source.contains("Function escaping = "));
+        final File rebuilt = compile(source);
+        try (URLClassLoader a = loader(original); URLClassLoader b = loader(rebuilt)) {
+            assertEquals(a.loadClass("Fixture").getMethod("run").invoke(null),
+                b.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
     private File compileWithNames(final String source) throws Exception {
         final File dir = folder.newFolder();
         final File java = new File(dir, "Fixture.java");

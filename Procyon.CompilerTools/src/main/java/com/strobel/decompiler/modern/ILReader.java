@@ -37,6 +37,7 @@ final class ILReader {
     private int temporary;
     private final java.util.List<String> parameterNames;
     private final LocalNames localNames;
+    private final GenericLocals generics;
     private final Map<LocalNames.Variable, ILFunction.Expression> variables = new HashMap<>();
     private final Map<String, ILFunction.Expression> directParameters = new HashMap<>();
     private java.util.List<java.util.List<ILFunction.Expression>> entryStacks;
@@ -65,6 +66,7 @@ final class ILReader {
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
         // The tables address instructions by position.
         this.localNames = localNames(sameCode(method, this.method) ? ranges : null, reserved);
+        this.generics = GenericLocals.of(owner, this.method, localNames, names);
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));
         int argument = 0;
@@ -562,8 +564,10 @@ final class ILReader {
         spillStack();
         // The variable gives a lambda its type.
         if (source != null && value instanceof ILFunction.Lambda && value.type().equals(local.type())) {
-            block.statements.add(new ILFunction.Assignment(local,
-                new ILFunction.Value(local.type(), ((ILFunction.Lambda) value).lambda)));
+            final ILFunction.Lambda created = (ILFunction.Lambda) value;
+            block.statements.add(new ILFunction.Assignment(local, new ILFunction.Value(local.type(),
+                generics.variables.containsKey(source) && created.reference != null ?
+                    created.reference : created.lambda)));
             return;
         }
         block.statements.add(new ILFunction.Assignment(local, source != null &&
@@ -592,6 +596,15 @@ final class ILReader {
             variable = new ILFunction.Value(source.type, freshName(source.name));
             variables.put(source, variable);
             declare(variable, initialValue(source.type));
+            final GenericLocals.Generic generic = generics.variables.get(source);
+            if (generic != null) {
+                final ILFunction.Declaration raw =
+                    (ILFunction.Declaration) function.locals.remove(function.locals.size() - 1);
+                final ILFunction.Declaration typed =
+                    new ILFunction.Declaration(generic.sourceType(names), variable, raw.initial);
+                typed.placeholder = true;
+                function.locals.add(typed);
+            }
         }
         return variable;
     }
@@ -1156,6 +1169,9 @@ final class ILReader {
         // them in source order so an object's toString cannot move before another argument.
         // Inside an allocation expression a statement would move evaluation before NEW.
         // Inline only when every nonfinal operand has a side-effect-free conversion.
+        // Strings and primitives convert without effects, so such operands stay in place.
+        final boolean inert = java.util.Arrays.stream(parameters).allMatch(p -> StackType.of(p) != StackType.OBJ ||
+            Type.getObjectType("java/lang/String").equals(p));
         final boolean pendingAllocation = stack.stream().anyMatch(v -> v instanceof ILFunction.Uninitialized);
         if (pendingAllocation) {
             for (int i = 0; i + 1 < parameters.length; i++) {
@@ -1165,7 +1181,7 @@ final class ILReader {
                     throw unsupported("effectful concatenation inside allocation");
             }
         }
-        else {
+        else if (!inert) {
             spillStack();
             for (int i = 0; i < arguments.length; i++) arguments[i] = temporary(arguments[i]);
         }
@@ -1184,7 +1200,9 @@ final class ILReader {
         }
         else throw unsupported("string concatenation bootstrap " + bootstrap.getName());
 
-        final StringBuilder out = new StringBuilder("(\"\"");
+        final java.util.List<String> parts = new java.util.ArrayList<>();
+        // Which of the parts are already strings.
+        final java.util.List<Boolean> strings = new java.util.ArrayList<>();
         final StringBuilder literal = new StringBuilder();
         int argumentIndex = 0;
         for (int i = 0; i < recipe.length(); i++) {
@@ -1193,11 +1211,12 @@ final class ILReader {
                 literal.append(c);
                 continue;
             }
-            appendConcatLiteral(out, literal);
+            appendConcatLiteral(parts, strings, literal);
             if (c == 1) {
                 if (argumentIndex >= arguments.length) throw unsupported("invalid concat recipe");
                 final ILFunction.Expression argument = arguments[argumentIndex++];
-                out.append(" + (").append(argument.render()).append(')');
+                parts.add(Precedence.operand(argument.render()));
+                strings.add(Type.getObjectType("java/lang/String").equals(argument.type()));
             }
             else {
                 if (constantIndex >= instruction.bsmArgs.length) throw unsupported("invalid concat constant");
@@ -1209,13 +1228,17 @@ final class ILReader {
         }
         if (argumentIndex != arguments.length || constantIndex != instruction.bsmArgs.length)
             throw unsupported("concat recipe arity");
-        appendConcatLiteral(out, literal);
-        stack.push(new ILFunction.Value(Type.getObjectType("java/lang/String"), out.append(')').toString()));
+        appendConcatLiteral(parts, strings, literal);
+        if (parts.size() < 2 || !strings.get(0) && !strings.get(1)) parts.add(0, "\"\"");
+        stack.push(new ILFunction.Value(Type.getObjectType("java/lang/String"),
+            "(" + String.join(" + ", parts) + ")"));
     }
 
-    private static void appendConcatLiteral(final StringBuilder out, final StringBuilder literal) {
+    private static void appendConcatLiteral(final java.util.List<String> parts, final java.util.List<Boolean> strings,
+                                            final StringBuilder literal) {
         if (literal.length() != 0) {
-            out.append(" + ").append(quote(literal.toString()));
+            parts.add(quote(literal.toString()));
+            strings.add(true);
             literal.setLength(0);
         }
     }
@@ -1252,7 +1275,15 @@ final class ILReader {
         final String methodName = names.methodName(instruction.owner, instruction.name, instruction.desc);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
-        for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = argument(pop(), instruction, parameters, i);
+        final GenericLocals.Generic generic = generics.invocations.get(instruction);
+        for (int i = parameters.length - 1; i >= 0; i--) {
+            if (generic == null) arguments[i] = argument(pop(), instruction, parameters, i);
+            else {
+                final ILFunction.Expression value = pop();
+                arguments[i] = !"null".equals(value.render()) && names.widens(value.type(), generic.parameters[i]) ?
+                    value : convert(value, generic.parameters[i]);
+            }
+        }
         ILFunction.Expression object = null;
         final String target;
         final boolean bridge = names.instanceBridge(instruction.owner, instruction.name, instruction.desc);
@@ -1265,7 +1296,10 @@ final class ILReader {
             target = names.javaType(Type.getObjectType(instruction.owner));
         }
         else if (bridge) target = "(" + arguments[0].render() + ")";
-        else if (instruction.getOpcode() == INVOKESTATIC) target = names.staticMethodOwner(instruction);
+        else if (instruction.getOpcode() == INVOKESTATIC)
+            target = owner.equals(instruction.owner) &&
+                names.unqualified(owner, instruction.name, instruction.desc) ? null :
+                names.staticMethodOwner(instruction);
         else if (instruction.getOpcode() == INVOKESPECIAL) {
             if (owner.equals(instruction.owner) && names.privateMethod(owner, instruction.name, instruction.desc))
                 target = receiver(instruction.owner);
@@ -1277,7 +1311,8 @@ final class ILReader {
             object = convert(pop(), Type.getObjectType(instruction.owner));
             target = Precedence.operand(object.render());
         }
-        final ILFunction.Call call = new ILFunction.Call(Type.getReturnType(instruction.desc), target, methodName,
+        final ILFunction.Call call = new ILFunction.Call(
+            generic == null ? Type.getReturnType(instruction.desc) : generic.result, target, methodName,
                                                          callArguments);
         call.receiver = object;
         final ILFunction.Expression concatenation = concatenation(instruction, call);

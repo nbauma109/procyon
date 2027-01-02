@@ -44,7 +44,10 @@ final class ILFunction {
         private final String source;
         /** The lambda itself, for positions which already have the type. */
         final String lambda;
-        Lambda(final Type type, final String sourceType, final String lambda) {
+        /** The equivalent method reference, where the target type is generic. */
+        final String reference;
+        Lambda(final Type type, final String sourceType, final String lambda, final String reference) {
+            this.reference = reference;
             this.type = type;
             this.lambda = lambda;
             this.source = "((" + sourceType + ") (" + lambda + "))";
@@ -142,7 +145,9 @@ final class ILFunction {
 
         public Type type() { return type; }
         public String render() {
-            final StringBuilder out = new StringBuilder(target).append('.').append(name).append('(');
+            final StringBuilder out = new StringBuilder();
+            if (target != null) out.append(target).append('.');
+            out.append(name).append('(');
             for (int i = 0; i < arguments.size(); i++) {
                 if (i != 0) out.append(", ");
                 out.append(Precedence.bare(arguments.get(i).render()));

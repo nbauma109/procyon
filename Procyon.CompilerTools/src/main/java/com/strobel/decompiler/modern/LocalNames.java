@@ -21,9 +21,11 @@ final class LocalNames {
     /** One debug table entry, in ordinals of the real instructions. */
     static final class Range {
         final int slot, start, end;
-        final String name, desc;
+        final String name, desc, signature;
 
-        Range(final int slot, final String name, final String desc, final int start, final int end) {
+        Range(final int slot, final String name, final String desc, final String signature,
+              final int start, final int end) {
+            this.signature = signature;
             this.slot = slot;
             this.name = name;
             this.desc = desc;
@@ -36,6 +38,8 @@ final class LocalNames {
         final int slot;
         final Type type;
         String name;
+        /** The generic signature every debug entry agrees on, or null. */
+        String signature;
 
         Variable(final int slot, final String name, final Type type) {
             this.slot = slot;
@@ -77,7 +81,9 @@ final class LocalNames {
                 String name = range.name;
                 for (int i = 2; !taken.add(name); i++) name = range.name + "_" + i;
                 variables.put(key, variable = new Variable(range.slot, name, Type.getType(range.desc)));
+                variable.signature = range.signature;
             }
+            else if (!java.util.Objects.equals(variable.signature, range.signature)) variable.signature = null;
             byRange.put(range, variable);
             if (range.start == 0 && argumentSlots.contains(range.slot)) parameters.put(range.slot, variable);
         }

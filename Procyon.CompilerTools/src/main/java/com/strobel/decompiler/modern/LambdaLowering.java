@@ -196,16 +196,37 @@ final class LambdaLowering {
                 throw unsupported("missing lambda return value");
             final ILFunction.Expression body = inlined == null ? call :
                 new ILFunction.Value(call.type(), inlined);
-            // Any reference is already a result of an Object method.
-            lambda.append(Precedence.bare(reference(body.type()) &&
-                "java/lang/Object".equals(sam.getReturnType().getInternalName()) ? body.render() :
-                adapt(adapt(body, instantiated.getReturnType()), sam.getReturnType()).render()));
+            // The value must suit a generic target too: convert to the
+            // instantiated type, which any Object method then accepts.
+            ILFunction.Expression value = reference(body.type()) &&
+                names.widens(body.type(), instantiated.getReturnType()) ? body :
+                adapt(body, instantiated.getReturnType());
+            if (!"Ljava/lang/Object;".equals(sam.getReturnType().getDescriptor()))
+                value = adapt(value, sam.getReturnType());
+            lambda.append(Precedence.bare(value.render()));
         }
-        final ILFunction.Expression result = new ILFunction.Lambda(functional, targetType.toString(), lambda.toString());
+        final ILFunction.Expression result = new ILFunction.Lambda(functional, targetType.toString(),
+            lambda.toString(), captures.length == 0 && !bridge && !staticized ? reference(handle, instantiated) : null);
         // The JVM operand type is the primary functional interface, not the
         // source intersection. Narrow to it before overload resolution.
         return markers.isEmpty() ? result : new ILFunction.Value(functional,
             "((" + names.javaType(functional) + ") " + result.render() + ")");
+    }
+
+    /** {@code Type::method}, when no argument or result needs adapting. */
+    private String reference(final Handle handle, final Type instantiated) {
+        final boolean isStatic = handle.getTag() == H_INVOKESTATIC;
+        if (!isStatic && handle.getTag() != H_INVOKEVIRTUAL && handle.getTag() != H_INVOKEINTERFACE ||
+            handle.getName().startsWith("lambda$")) return null;
+        final Type declaring = Type.getObjectType(handle.getOwner());
+        final List<Type> expected = new ArrayList<>();
+        if (!isStatic) expected.add(declaring);
+        java.util.Collections.addAll(expected, Type.getArgumentTypes(handle.getDesc()));
+        if (!expected.equals(java.util.Arrays.asList(instantiated.getArgumentTypes())) ||
+            !Type.getReturnType(handle.getDesc()).equals(instantiated.getReturnType()) ||
+            !names.referenceable(handle.getOwner(), handle.getName(), expected.size())) return null;
+        return names.javaType(declaring) + "::" +
+            names.methodName(handle.getOwner(), handle.getName(), handle.getDesc());
     }
 
     /** The source names of the lambda's parameters, if they cannot clash. */

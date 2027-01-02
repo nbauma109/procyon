@@ -55,7 +55,7 @@ final class MetadataFile {
         }
         final List<LocalNames.Range> result = new ArrayList<>();
         for (final LocalVariableNode local : method.localVariables)
-            result.add(new LocalNames.Range(local.index, local.name, local.desc,
+            result.add(new LocalNames.Range(local.index, local.name, local.desc, local.signature,
                 ordinals.get(local.start), ordinals.get(local.end)));
         return result;
     }
