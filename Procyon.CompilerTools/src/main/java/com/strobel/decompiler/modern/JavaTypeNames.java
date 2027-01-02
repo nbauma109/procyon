@@ -340,6 +340,13 @@ final class JavaTypeNames {
     /** Whether the source language converts between these references implicitly. */
     boolean widens(final Type from, final Type to) {
         if (to.equals(from) || "java/lang/Object".equals(to.getInternalName())) return true;
+        // Arrays of references are covariant.
+        if (from.getSort() == Type.ARRAY && to.getSort() == Type.ARRAY) {
+            final Type element = Type.getType(from.getDescriptor().substring(1));
+            final Type target = Type.getType(to.getDescriptor().substring(1));
+            return StackType.of(element) == StackType.OBJ && StackType.of(target) == StackType.OBJ &&
+                widens(element, target);
+        }
         return from.getSort() == Type.OBJECT && to.getSort() == Type.OBJECT &&
             extendsType(from.getInternalName(), to.getInternalName(), new HashSet<>());
     }
@@ -349,6 +356,23 @@ final class JavaTypeNames {
         final Set<String> descriptors = new HashSet<>();
         return !"<init>".equals(name) && candidates(owner, name, arity, new HashSet<>(), descriptors) &&
             descriptors.size() == 1;
+    }
+
+    /** Whether an array of references at this position rules every other overload out. */
+    boolean onlyReferenceArrayCandidate(final String owner, final String name, final int arity, final int index) {
+        final Set<String> descriptors = new HashSet<>();
+        if ("<init>".equals(name) || !candidates(owner, name, arity, new HashSet<>(), descriptors)) return false;
+        int applicable = 0;
+        for (final String descriptor : descriptors) {
+            final Type[] parameters = Type.getArgumentTypes(descriptor + ")V");
+            if (parameters.length != arity) return false;
+            final Type parameter = parameters[index];
+            if (parameter.getSort() == Type.OBJECT ||
+                (parameter.getSort() == Type.ARRAY && (parameter.getDimensions() > 1 ||
+                    parameter.getElementType().getSort() == Type.OBJECT)))
+                applicable++;
+        }
+        return applicable == 1;
     }
 
     private boolean candidates(final String type, final String name, final int arity, final Set<String> visited,

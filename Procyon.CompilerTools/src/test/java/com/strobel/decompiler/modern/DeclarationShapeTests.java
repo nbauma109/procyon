@@ -25,9 +25,9 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 
-/** Method and parameter annotations are written back, and bridges which javac
- * generates again are left to it. */
-public class AnnotatedMethodTests {
+/** Method and parameter annotations are written back, bridges which javac
+ * generates again are left to it, and generic storage keeps compiling. */
+public class DeclarationShapeTests {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
     private static final String SOURCE =
@@ -60,6 +60,46 @@ public class AnnotatedMethodTests {
         Files.copy(new File(original, "Annotated_Marker.class").toPath(), new File(copy, "Annotated_Marker.class").toPath());
 
         assertEquals(decompiled, members(original), members(copy));
+    }
+
+    private static final String STORAGE =
+        "import java.lang.reflect.Array;\n" +
+        "import java.util.Arrays;\n" +
+        "import java.util.ArrayList;\n" +
+        "public class Storage<T> {\n" +
+        "    static <E> ArrayList<E> listed(E[] values) { return new ArrayList<E>(Arrays.asList(values)); }\n" +
+        "    static ArrayList<Object> listed(int size) { return new ArrayList<Object>(size); }\n" +
+        "    static String joined(String[] values) { ArrayList<String> list = listed(values); return list.toString(); }\n" +
+        "    private T[] items;\n" +
+        "    private T last;\n" +
+        "    @SuppressWarnings(\"unchecked\") public Storage(Class<T> type, int size) {\n" +
+        "        items = (T[]) Array.newInstance(type, size);\n" +
+        "    }\n" +
+        "    public Storage(T[] source) {\n" +
+        "        items = Arrays.copyOf(source, source.length, (Class<? extends T[]>) source.getClass());\n" +
+        "    }\n" +
+        "    public void set(T value) { last = value; items[0] = value; }\n" +
+        "    public static String run() {\n" +
+        "        Storage<String> first = new Storage<String>(String.class, 2);\n" +
+        "        first.set(\"a\");\n" +
+        "        Storage<String> second = new Storage<String>(first.items);\n" +
+        "        return Arrays.toString(second.items) + first.last + second.items.getClass().getSimpleName() + joined(second.items);\n" +
+        "    }\n" +
+        "}\n";
+
+    @Test
+    public void castsValuesStoredAsATypeVariable() throws Exception {
+        final File original = compile("Storage", STORAGE);
+        final String decompiled = ModernDecompiler.decompile(
+            Files.readAllBytes(new File(original, "Storage.class").toPath()), name -> read(original, name)).source;
+
+        assertEquals(decompiled, run(original), run(compile("Storage", decompiled)));
+    }
+
+    private static Object run(final File directory) throws Exception {
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { directory.toURI().toURL() }, null)) {
+            return loader.loadClass("Storage").getMethod("run").invoke(null);
+        }
     }
 
     private static List<String> members(final File directory) throws Exception {

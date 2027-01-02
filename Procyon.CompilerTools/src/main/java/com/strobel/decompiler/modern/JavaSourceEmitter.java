@@ -556,6 +556,8 @@ final class JavaSourceEmitter {
         if (isEnum) enumType.emitConstructor(out, simpleName, typeNames);
         boolean constructor = isRecord || isEnum || capture != null;
         final Map<String, int[]> helpers = new LinkedHashMap<>();
+        final java.util.Map<String, String> variableFields = declaredTypes ?
+            variableFields(type, classVariables) : java.util.Collections.emptyMap();
         for (final MethodNode method : type.methods) {
             typeNames.localScope(isLocal ? java.util.Collections.singleton(type.name) : java.util.Collections.emptySet());
             // Every call to such a bridge is written as the field expression.
@@ -626,7 +628,8 @@ final class JavaSourceEmitter {
             final ILFunction function = abstractMethod ? null :
                 new ILReader(type.name, type.superName, method, typeNames, parameterNames,
                     localTables.get(method), reservedNames())
-                    .returning(declared != null && declared.genericReturn ? declared.returnType : null).read();
+                    .returning(declared != null && declared.genericReturn ? declared.returnType : null)
+                    .storing(variableFields, parameterTypes(method, declared, parameterNames)).read();
             if (isRecord && function != null && function.constructor && method != record.canonical &&
                 (function.constructorInvocation == null || !function.constructorInvocation.startsWith("this(")))
                 throw unsupported("noncanonical record constructor", type.name);
@@ -931,6 +934,27 @@ final class JavaSourceEmitter {
                     ((declaration.access & ACC_STATIC) != 0) == isStatic &&
                     (!write || (declaration.access & ACC_FINAL) == 0);
         return false;
+    }
+
+    /** Erasure loses what a value stored into such a field has to be cast to. */
+    private java.util.Map<String, String> variableFields(final ClassNode type,
+            final java.util.Map<String, Type> variables) {
+        final java.util.Map<String, String> result = new java.util.HashMap<>();
+        for (final FieldNode field : type.fields) {
+            if (field.signature == null) continue;
+            final String declared = DeclaredTypes.field(field, typeNames, variables);
+            if (variables.containsKey(declared.replace("[]", ""))) result.put(field.name, declared);
+        }
+        return result;
+    }
+
+    private static java.util.Map<String, String> parameterTypes(final MethodNode method,
+            final DeclaredTypes.MethodDeclaration declared, final java.util.List<String> names) {
+        final java.util.Map<String, String> result = new java.util.HashMap<>();
+        if (declared != null)
+            for (int i = 0; i < declared.parameters.size(); i++)
+                result.put(names.isEmpty() ? "p" + i : names.get(i), declared.parameters.get(i));
+        return result;
     }
 
     /** Only an annotation declaration keeps its annotations: its meta-annotations

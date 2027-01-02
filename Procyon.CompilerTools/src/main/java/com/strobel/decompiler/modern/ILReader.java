@@ -173,6 +173,16 @@ final class ILReader {
     }
 
     private String genericReturn;
+    private java.util.Map<String, String> variableFields = java.util.Collections.emptyMap();
+    private java.util.Map<String, String> declaredParameters = java.util.Collections.emptyMap();
+
+    /** The fields declared as a type variable or an array of one, and the
+     * source types of the parameters, both keyed as they are written. */
+    ILReader storing(final java.util.Map<String, String> fields, final java.util.Map<String, String> parameters) {
+        variableFields = fields;
+        declaredParameters = parameters;
+        return this;
+    }
 
     ILReader returning(final String sourceType) {
         genericReturn = sourceType;
@@ -1274,7 +1284,12 @@ final class ILReader {
             new ILFunction.Value(type, instruction.name) : new ILFunction.Field(type, target, instruction.name);
         if (write) {
             spillStack();
-            block.statements.add(new ILFunction.Assignment(field, value, finalInstance ? instruction.name : null));
+            final String variable = owner.equals(instruction.owner) ? variableFields.get(instruction.name) : null;
+            // The value only has the erasure of the field's type here.
+            final ILFunction.Expression stored = variable == null || "null".equals(value.render()) ||
+                variable.equals(declaredParameters.get(value.render())) ? value :
+                new ILFunction.Value(type, "((" + variable + ") (java.lang.Object) " + value.render() + ")");
+            block.statements.add(new ILFunction.Assignment(field, stored, finalInstance ? instruction.name : null));
         }
         else if (names.genericField(instruction.owner, instruction.name, instruction.desc))
             stack.push(erasedView(field, type));
@@ -1571,7 +1586,11 @@ final class ILReader {
             else throw unsupported("nonvirtual dispatch");
         }
         else {
-            object = convert(pop(), Type.getObjectType(instruction.owner));
+            // The static type of getClass follows its receiver: Object would widen it.
+            object = "getClass".equals(instruction.name) && "()Ljava/lang/Class;".equals(instruction.desc) &&
+                "java/lang/Object".equals(instruction.owner) && !stack.isEmpty() &&
+                stack.peek().type().getSort() == Type.ARRAY ? pop() :
+                convert(pop(), Type.getObjectType(instruction.owner));
             target = Precedence.operand(object.render());
         }
         final ILFunction.Call call = new ILFunction.Call(
@@ -1599,9 +1618,16 @@ final class ILReader {
             !(value instanceof CheckedEnclosing) && !(value instanceof ILFunction.Uninitialized) &&
             !"null".equals(value.render()) && !value.render().contains("->") &&
             names.widens(value.type(), parameter) &&
-            names.soleCandidate(instruction.owner, instruction.name, parameters.length))
+            (names.soleCandidate(instruction.owner, instruction.name, parameters.length) ||
+                referenceArray(value.type()) && referenceArray(parameter) &&
+                names.onlyReferenceArrayCandidate(instruction.owner, instruction.name, parameters.length, index)))
             return value;
         return convert(value, parameter);
+    }
+
+    private static boolean referenceArray(final Type type) {
+        return type.getSort() == Type.ARRAY &&
+            (type.getDimensions() > 1 || type.getElementType().getSort() == Type.OBJECT);
     }
 
     /** The argument of {@code String.valueOf(argument)}, or null. */
