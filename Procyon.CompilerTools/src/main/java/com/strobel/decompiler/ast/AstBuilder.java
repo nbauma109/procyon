@@ -2729,6 +2729,8 @@ public final class AstBuilder {
             parameterMap[parameter.getSlot()] = parameter;
         }
 
+        recoverStoresBeforeVariableScope(body);
+
         final Set<Pair<Integer, JvmType>> undefinedSlots = new HashSet<>();
         final List<VariableReference> varReferences = new ArrayList<>(variables);
         final Map<String, VariableDefinition> lookup = makeVariableLookup(variables);
@@ -3086,6 +3088,69 @@ public final class AstBuilder {
                 }
             }
         }
+    }
+
+    /**
+     * ECJ can start a pattern variable's debug scope at the target of an unconditional
+     * jump immediately after the initializing store, rather than at the store's end.
+     * Reassociate that store only when the first load is reached by it alone.
+     */
+    void recoverStoresBeforeVariableScope(final List<ByteCode> body) {
+        for (final ByteCode load : body) {
+            recoverStoreBeforeVariableScope(body, load);
+        }
+    }
+
+    private void recoverStoreBeforeVariableScope(final List<ByteCode> body, final ByteCode load) {
+        if (load.code != AstCode.Load || !(load.operand instanceof VariableDefinition)) {
+            return;
+        }
+
+        final VariableDefinition variable = (VariableDefinition) load.operand;
+        if (!variable.isFromMetadata() || variable.getScopeStart() != load.offset) {
+            return;
+        }
+
+        final ByteCode[] definitions = load.variablesBefore[variable.getSlot()].definitions;
+        if (definitions.length != 1) {
+            return;
+        }
+
+        final ByteCode store = definitions[0];
+        if (store.code != AstCode.Store ||
+            !(store.operand instanceof VariableReference) ||
+            store.operand instanceof VariableDefinition ||
+            store.next == null || store.next.code != AstCode.Goto ||
+            !(store.next.operand instanceof Instruction) ||
+            ((Instruction) store.next.operand).getOffset() != load.offset) {
+            return;
+        }
+
+        final VariableReference reference = (VariableReference) store.operand;
+        if (variablesMatch(reference, variable) && storeOnlyReachesVariable(body, store, variable)) {
+            store.operand = variable;
+        }
+    }
+
+    private static boolean storeOnlyReachesVariable(final List<ByteCode> body, final ByteCode store,
+                                                    final VariableDefinition variable) {
+        final int slot = variable.getSlot();
+        final String variableKey = key(variable);
+
+        for (final ByteCode access : body) {
+            if (!(access.operand instanceof VariableReference) || access.isVariableDefinition() ||
+                ((VariableReference) access.operand).getSlot() != slot ||
+                !ArrayUtilities.contains(access.variablesBefore[slot].definitions, store)) {
+                continue;
+            }
+
+            if (!(access.operand instanceof VariableDefinition) ||
+                !variableKey.equals(key((VariableDefinition) access.operand))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private List<VariableInfo> processVariableUnoptimized(

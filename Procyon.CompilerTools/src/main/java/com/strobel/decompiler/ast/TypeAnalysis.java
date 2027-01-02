@@ -1789,15 +1789,29 @@ public final class TypeAnalysis {
                         final Map<TypeReference, TypeReference> oldMappings = new HashMap<>();
                         final Map<TypeReference, TypeReference> newMappings = new HashMap<>();
 
-                        final TypeReference returnType = r != null ? r.getReturnType()
-                                                                   : method.getReturnType();
+                        // The SAM may be inherited (e.g. BinaryOperator inherits BiFunction.apply).
+                        // Express its type variables in terms of the interface actually instantiated.
+                        final TypeReference declaringType = lambda.getFunctionType().resolve();
+                        final MethodReference resolvedMethod = r != null ? r : method;
+                        final MethodReference genericMethod = declaringType != null
+                                                              ? MetadataHelper.asMemberOf(resolvedMethod, declaringType)
+                                                              : method;
+                        inferLambdaParameterMappings(lambda.getCallSite(), genericMethod, newMappings);
+                        // Keep the existing return inference when the descriptor provides no parameter information.
+                        final boolean inferredParameters = !newMappings.isEmpty();
+                        final boolean useFunctionalInterface = inferredParameters && declaringType != null;
+                        if (useFunctionalInterface && functionType instanceof IGenericInstance) {
+                            oldMappings.putAll(MetadataHelper.getGenericSubTypeMappings(declaringType, functionType));
+                        }
+                        final TypeReference returnType = inferredParameters ? genericMethod.getReturnType()
+                                                                            : resolvedMethod.getReturnType();
 
                         if (inferredReturnType != null) {
                             if (returnType.isGenericParameter()) {
                                 final TypeReference boundReturnType = ensureReferenceType(inferredReturnType);
 
                                 if (!MetadataHelper.isSameType(boundReturnType, returnType)) {
-                                    newMappings.put(returnType, boundReturnType);
+                                    mergeLambdaReturnMapping(returnType, boundReturnType, oldMappings, newMappings);
                                 }
                             }
                             else if (returnType.containsGenericParameters()) {
@@ -1808,7 +1822,7 @@ public final class TypeAnalysis {
                                     returnMappings
                                 );
 
-                                newMappings.putAll(returnMappings);
+                                returnMappings.forEach((key, value) -> mergeLambdaReturnMapping(key, value, oldMappings, newMappings));
                             }
                         }
 
@@ -1826,9 +1840,10 @@ public final class TypeAnalysis {
                         }
 
                         if (!mappings.isEmpty()) {
-                            final TypeReference declaringType = (r != null ? r : method).getDeclaringType();
+                            final TypeReference originalType = useFunctionalInterface ? declaringType
+                                                                                      : resolvedMethod.getDeclaringType();
 
-                            TypeReference boundDeclaringType = TypeSubstitutionVisitor.instance().visit(declaringType, mappings);
+                            TypeReference boundDeclaringType = TypeSubstitutionVisitor.instance().visit(originalType, mappings);
 
                             if (boundDeclaringType != null && boundDeclaringType.isGenericType()) {
                                 for (final GenericParameter gp : boundDeclaringType.getGenericParameters()) {
@@ -2898,6 +2913,9 @@ public final class TypeAnalysis {
                         new AddMappingsForArgumentVisitor(tp.get(i).getParameterType()).visit(fp.get(i).getParameterType(), inferredMappings);
                     }
                 }
+                else if (arguments.isEmpty()) {
+                    inferUnboundReferenceParameters(callSite, targetHandle, tp, fp, inferredMappings);
+                }
 
                 for (final TypeReference key : expectedMappings.keySet()) {
                     final TypeReference expectedMapping = expectedMappings.get(key);
@@ -2969,6 +2987,89 @@ public final class TypeAnalysis {
         }
 
         return result;
+    }
+
+    /** A contextual return type can be too narrow (e.g. inferred from another argument of a generic call). */
+    private static void mergeLambdaReturnMapping(
+        final TypeReference key,
+        final TypeReference value,
+        final Map<TypeReference, TypeReference> contextual,
+        final Map<TypeReference, TypeReference> inferred) {
+
+        // A SAM input constrains the variable even if it is also used as the result.
+        if (inferred.putIfAbsent(key, value) != null) {
+            return;
+        }
+        final TypeReference previous = contextual.get(key);
+        // Keep the contextual generic arguments when the body only supplies their erasure.
+        if (previous != null && !MetadataHelper.isSameType(MetadataHelper.erase(previous), MetadataHelper.erase(value)) &&
+            MetadataHelper.isSubType(previous, value)) {
+            contextual.remove(key);
+        }
+    }
+
+    /** The instantiated SAM descriptor excludes captured arguments, and survives stripping debug tables. */
+    static void inferLambdaParameterMappings(
+        final DynamicCallSite callSite,
+        final MethodReference genericMethod,
+        final Map<TypeReference, TypeReference> mappings) {
+
+        if (callSite == null || callSite.getBootstrapArguments().size() < 3 ||
+            !(callSite.getBootstrapArguments().get(2) instanceof IMethodSignature)) {
+            return;
+        }
+
+        final List<ParameterDefinition> instantiated = ((IMethodSignature) callSite.getBootstrapArguments().get(2)).getParameters();
+        final List<ParameterDefinition> parameters = genericMethod.getParameters();
+        if (instantiated.size() == parameters.size()) {
+            for (int i = 0; i < parameters.size(); i++) {
+                final TypeReference type = instantiated.get(i).getParameterType();
+                // Object and raw generic types are only erasures; they supply no new type arguments.
+                if (!MetadataHelper.isSameType(type, BuiltinTypes.Object) &&
+                    !type.isGenericDefinition() && !MetadataHelper.isRawType(type)) {
+                    new AddMappingsForArgumentVisitor(type).visit(parameters.get(i).getParameterType(), mappings);
+                }
+            }
+        }
+    }
+
+    /**
+     * An unbound instance method reference receives its receiver as the first SAM argument.
+     * The implementation method's parameter list omits the receiver, so use the instantiated
+     * SAM descriptor, which also records any adaptation of the other arguments.
+     */
+    static void inferUnboundReferenceParameters(
+        final DynamicCallSite callSite,
+        final MethodHandle targetHandle,
+        final List<ParameterDefinition> targetParameters,
+        final List<ParameterDefinition> functionParameters,
+        final Map<TypeReference, TypeReference> mappings) {
+
+        final MethodHandleType handleType = targetHandle.getHandleType();
+        if (targetParameters.size() + 1 != functionParameters.size() ||
+            handleType != MethodHandleType.InvokeVirtual &&
+            handleType != MethodHandleType.InvokeInterface &&
+            handleType != MethodHandleType.InvokeSpecial) {
+            return;
+        }
+
+        final Object signature = callSite.getBootstrapArguments().get(2);
+        if (!(signature instanceof IMethodSignature)) {
+            return;
+        }
+
+        final List<ParameterDefinition> instantiated = ((IMethodSignature) signature).getParameters();
+        if (instantiated.size() == functionParameters.size()) {
+            for (int i = 0; i < instantiated.size(); i++) {
+                final TypeReference parameterType = instantiated.get(i).getParameterType();
+                // The descriptor erases generic arguments. Do not replace contextual
+                // inference with a raw type (e.g. Map.Entry instead of Entry<K, V>).
+                if (!parameterType.isGenericDefinition() && !MetadataHelper.isRawType(parameterType)) {
+                    new AddMappingsForArgumentVisitor(parameterType)
+                        .visit(functionParameters.get(i).getParameterType(), mappings);
+                }
+            }
+        }
     }
 
     @SuppressWarnings("ConstantConditions")
