@@ -295,6 +295,61 @@ public class ModernJava21Tests {
         }
     }
 
+    /** Guards joined with {@code &&} and {@code ||}, and long and floating
+     * point comparisons including NaN, from both compilers. */
+    @Test
+    public void compoundGuardsAreRebuilt() throws Exception {
+        final String input = new String(ecjResource("CompoundGuards.java.txt"), StandardCharsets.UTF_8);
+        final File classes = compile(ToolProvider.getSystemJavaCompiler(),
+            input.replace("CompoundGuards", "Fixture"), "-g");
+
+        assertCompoundGuards("Fixture", name -> {
+            try {
+                final File file = new File(classes, name + ".class");
+                return file.isFile() ? Files.readAllBytes(file.toPath()) : null;
+            }
+            catch (java.io.IOException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }, classes);
+
+        final File compiled = folder.newFolder();
+
+        for (final String suffix : new String[] { "", "$P", "$Q", "$R", "$S", "$T" })
+            Files.write(new File(compiled, "CompoundGuards" + suffix + ".class").toPath(),
+                ecj("CompoundGuards" + suffix));
+
+        assertCompoundGuards("CompoundGuards", ModernJava21Tests::ecj, compiled);
+    }
+
+    private void assertCompoundGuards(final String type, final java.util.function.Function<String, byte[]> resolver,
+                                      final File original) throws Exception {
+        final String source = ModernDecompiler.decompile(resolver.apply(type), resolver::apply).source;
+
+        for (final String guard : new String[] {
+                "when a > 1 && b != null ->", "when p.a() < 0 || p.b() == null ->",
+                "when true && (p.a() > 0 && p.b().length() > 0) || p.b().isEmpty() ->",
+                "when x > 5L && x != 7L ->", "when v < 1.0d || !(f >= 2.0f) ->",
+                "when !(r.d() > 3.0d) && r.f() <= 4.0f ->" })
+            assertTrue(source, source.contains(guard));
+
+        try (URLClassLoader left = new URLClassLoader(new URL[] { original.toURI().toURL() }, null);
+             URLClassLoader right = new URLClassLoader(new URL[] { compile(ToolProvider.getSystemJavaCompiler(),
+                 source.replace(type, "Fixture"), "-g").toURI().toURL() }, null)) {
+            assertEquals(left.loadClass(type).getMethod("run").invoke(null),
+                         right.loadClass("Fixture").getMethod("run").invoke(null));
+        }
+    }
+
+    private static byte[] ecjResource(final String name) throws java.io.IOException {
+        try (java.io.InputStream input = ModernJava21Tests.class.getResourceAsStream("/modern-ecj/" + name)) {
+            final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            final byte[] buffer = new byte[4096];
+            for (int read; (read = input.read(buffer)) >= 0; ) bytes.write(buffer, 0, read);
+            return bytes.toByteArray();
+        }
+    }
+
     private static byte[] ecj(final String name) {
         try (java.io.InputStream input = ModernJava21Tests.class.getResourceAsStream("/modern-ecj/" + name + ".class")) {
             if (input == null) return null;

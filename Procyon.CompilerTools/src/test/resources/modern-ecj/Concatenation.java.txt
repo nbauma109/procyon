@@ -1,0 +1,57 @@
+public class Concatenation {
+    enum Color { RED, GREEN, BLUE }
+
+    static final class Noisy {
+        static final StringBuilder LOG = new StringBuilder();
+        final String name;
+        Noisy(String name) { this.name = name; }
+        @Override public String toString() { LOG.append(name); return name; }
+    }
+
+    static String mark(String name) { Noisy.LOG.append('[').append(name).append(']'); return name; }
+
+    static String join(Object first, Object second, char[] chars, String text) {
+        String leading = String.valueOf(first) + mark("m") + second;
+        return leading + String.valueOf(chars) + text + 1 + 'c' + 2L + null;
+    }
+
+    static int ofEnum(Color color) {
+        switch (color) {
+            case RED: return 1;
+            case GREEN: return 2;
+            default: return 3;
+        }
+    }
+
+    // "Aa" and "BB" share a hash code.
+    static int ofString(String text) {
+        int result = 0;
+        switch (text) {
+            case "Aa": result += 1;
+            case "BB": result += 2; break;
+            case "one": return 10;
+            default: result = -1;
+        }
+        return result;
+    }
+
+    static String call(Noisy first, Noisy second) {
+        char[] chars = new char[2];
+        chars[0] = 'x';
+        chars[1] = 'y';
+        return join(first, second, chars, "t");
+    }
+
+    public static String run() {
+        Noisy.LOG.setLength(0);
+        Noisy first = new Noisy("a");
+        Noisy second = new Noisy("b");
+        String out = call(first, second);
+        out = out + join(null, null, new char[0], null);
+        out = out + ofEnum(Color.RED) + ofEnum(Color.GREEN) + ofEnum(Color.BLUE);
+        out = out + ofString("Aa") + ofString("BB") + ofString("one") + ofString("Ab") + ofString("");
+        try { ofEnum(null); } catch (NullPointerException expected) { out = out + "npe"; }
+        try { ofString(null); } catch (NullPointerException expected) { out = out + "npe"; }
+        return out + Noisy.LOG;
+    }
+}

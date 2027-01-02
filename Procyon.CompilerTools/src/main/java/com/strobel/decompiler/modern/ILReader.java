@@ -303,6 +303,37 @@ final class ILReader {
         return function;
     }
 
+    /** Set while a switch expression is read, which admits no temporaries. */
+    private boolean rebuildingSwitch;
+
+    /** The result of {@code lcmp} and the like, kept whole for the test which follows. */
+    private static final class Compared implements ILFunction.Expression {
+        final ILFunction.Expression left, right;
+        /** What the instruction pushes for NaN; zero for long. */
+        final int unordered;
+
+        Compared(final ILFunction.Expression left, final ILFunction.Expression right, final int unordered) {
+            this.left = left;
+            this.right = right;
+            this.unordered = unordered;
+        }
+
+        public Type type() { return Type.INT_TYPE; }
+
+        public String render() { throw new UnsupportedOperationException("Modern engine: unsupported comparison use"); }
+
+        /** The condition {@code result <test> 0}. */
+        ILFunction.Expression test(final int test) {
+            // NaN passes this test although no ordering of it holds.
+            final boolean passes = unordered > 0 ? test == IFGT || test == IFGE :
+                unordered < 0 && (test == IFLT || test == IFLE);
+            final int written = passes ? opposite(test) : test;
+            final ILFunction.Expression comparison = new ILFunction.Binary(Type.BOOLEAN_TYPE, left,
+                new String[] {"==", "!=", "<", ">=", ">", "<="}[written - IFEQ], right);
+            return passes ? new ILFunction.Value(Type.BOOLEAN_TYPE, "(!" + comparison.render() + ")") : comparison;
+        }
+    }
+
     /** The pattern variables of the switch case being read, by slot. */
     private final Map<Integer, ILFunction.Expression> bindings = new HashMap<>();
 
@@ -311,6 +342,7 @@ final class ILReader {
         final PatternSwitchRecovery recovery = PatternSwitchRecovery.recognize(method, graph, names, protectedAccessors);
         if (recovery == null) return false;
         final int locals = function.locals.size();
+        rebuildingSwitch = true;
         try {
             final Type result = Type.getReturnType(method.desc);
             block = new ILFunction.Block(0);
@@ -333,13 +365,9 @@ final class ILReader {
                     }
                     label = record.append(')').toString();
                 }
-                String guard = null;
-                if (source.guardJump >= 0) {
-                    importRange(graph, source.guardStart, source.guardJump);
-                    JumpInsnNode test = (JumpInsnNode) graph.code.get(source.guardJump);
-                    if (source.negatedGuard) test = new JumpInsnNode(opposite(test.getOpcode()), test.label);
-                    guard = Precedence.bare(comparison(test).render());
-                }
+                String guard = source.guard == null ? null : guard(graph, source.guard);
+                // javac reads a guard which opens with a parenthesis as a type.
+                if (guard != null && guard.startsWith("(")) guard = "true && " + guard;
                 importRange(graph, source.bodyStart, source.bodyEnd);
                 arms.add(new ILFunction.SwitchReturn.Arm(guard == null ? label : label + " when " + guard,
                     Precedence.bare(convert(pop(), result).render())));
@@ -358,7 +386,23 @@ final class ILReader {
             while (function.locals.size() > locals) function.locals.remove(function.locals.size() - 1);
             bindings.clear();
             stack.clear();
+            rebuildingSwitch = false;
         }
+    }
+
+    private String guard(final BlockBuilder graph, final PatternSwitchRecovery.Guard guard) {
+        if (guard.left != null)
+            return operand(graph, guard.left, guard.and) + (guard.and ? " && " : " || ") +
+                operand(graph, guard.right, guard.and);
+        importRange(graph, guard.start, guard.jump);
+        JumpInsnNode test = (JumpInsnNode) graph.code.get(guard.jump);
+        if (guard.negated) test = new JumpInsnNode(opposite(test.getOpcode()), test.label);
+        return Precedence.bare(comparison(test).render());
+    }
+
+    private String operand(final BlockBuilder graph, final PatternSwitchRecovery.Guard guard, final boolean and) {
+        final String source = guard(graph, guard);
+        return guard.left != null && guard.and != and ? "(" + source + ")" : source;
     }
 
     private String bind(final PatternSwitchRecovery.Binding binding) {
@@ -704,11 +748,14 @@ final class ILReader {
             final Type object = Type.getObjectType("java/lang/Object");
             final ILFunction.Expression right = op == IF_ACMPEQ || op == IF_ACMPNE ?
                 convert(pop(), object) : new ILFunction.Value(object, "null");
-            final ILFunction.Expression left = convert(pop(), object);
+            // Any reference compares with null; a guard needs no cast for it.
+            final boolean againstNull = rebuildingSwitch && (op == IFNULL || op == IFNONNULL);
+            final ILFunction.Expression left = againstNull ? pop() : convert(pop(), object);
             return new ILFunction.Binary(Type.BOOLEAN_TYPE, left,
                 op == IFNULL || op == IF_ACMPEQ ? "==" : "!=", right);
         }
         final boolean pair = op >= IF_ICMPEQ;
+        if (!pair && stack.peek() instanceof Compared) return ((Compared) pop()).test(op);
         if ((op == IFEQ || op == IFNE) && !stack.isEmpty() && Type.BOOLEAN_TYPE.equals(stack.peek().type())) {
             final ILFunction.Expression flag = pop();
             return op == IFNE ? flag :
@@ -1117,6 +1164,10 @@ final class ILReader {
         final Type type = opcode == LCMP ? Type.LONG_TYPE :
             opcode == FCMPL || opcode == FCMPG ? Type.FLOAT_TYPE : Type.DOUBLE_TYPE;
         final ILFunction.Expression right = convert(pop(), type), left = convert(pop(), type);
+        if (rebuildingSwitch) {
+            stack.push(new Compared(left, right, opcode == LCMP ? 0 : opcode == FCMPG || opcode == DCMPG ? 1 : -1));
+            return;
+        }
         spillStack();
         final ILFunction.Expression a = temporary(left), b = temporary(right);
         // JVM fcmp/dcmp use different NaN directions, and treat signed zeros as equal.
