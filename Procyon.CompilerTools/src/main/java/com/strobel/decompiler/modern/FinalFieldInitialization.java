@@ -119,6 +119,8 @@ final class FinalFieldInitialization {
             final ILFunction.TryFinally region = (ILFunction.TryFinally) statement;
             return writesField(region.body, fields) || writesField(region.cleanup, fields);
         }
+        if (statement instanceof ILFunction.Synchronized)
+            return writesField(((ILFunction.Synchronized) statement).body, fields);
         if (statement instanceof ILFunction.TryResource)
             return writesField(((ILFunction.TryResource) statement).body, fields);
         if (statement instanceof ILFunction.LabeledBlock)

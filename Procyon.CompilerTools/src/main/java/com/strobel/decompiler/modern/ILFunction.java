@@ -261,6 +261,20 @@ final class ILFunction {
         }
     }
 
+    static final class Synchronized implements Statement {
+        final Expression lock;
+        final List<Statement> body;
+        Synchronized(final Expression lock, final List<Statement> body) {
+            this.lock = lock;
+            this.body = body;
+        }
+        public void emit(final StringBuilder out, final String indent) {
+            out.append(indent).append("synchronized (").append(Precedence.bare(lock.render())).append(") {\n");
+            emitAll(body, out, indent + "    ");
+            out.append(indent).append("}\n");
+        }
+    }
+
     static final class TryResource implements Statement {
         final List<Statement> body;
         final String sourceType, resourceName;

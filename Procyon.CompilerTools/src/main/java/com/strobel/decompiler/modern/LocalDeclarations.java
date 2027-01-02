@@ -94,6 +94,8 @@ final class LocalDeclarations {
             result.add(((ILFunction.TryFinally) statement).body);
             result.add(((ILFunction.TryFinally) statement).cleanup);
         }
+        else if (statement instanceof ILFunction.Synchronized)
+            result.add(((ILFunction.Synchronized) statement).body);
         else if (statement instanceof ILFunction.TryResource)
             result.add(((ILFunction.TryResource) statement).body);
         return result;

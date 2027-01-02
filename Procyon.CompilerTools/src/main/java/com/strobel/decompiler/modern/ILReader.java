@@ -206,19 +206,23 @@ final class ILReader {
         if (function.constructor && !method.tryCatchBlocks.isEmpty()) throw unsupported("constructor exception handlers");
         frames = StackFrames.analyze(owner, method);
         if (!function.constructor && genericReturn == null && patternReturn(graph)) return function;
-        final MixedExceptionRegions.TerminalFinally candidateFinally =
+        // Its handlers are all its own, so no other recognizer applies.
+        final SynchronizedRegions monitors = SynchronizedRegions.recognize(method, graph);
+        final MixedExceptionRegions.TerminalFinally candidateFinally = monitors != null ? null :
             MixedExceptionRegions.TerminalFinally.recognize(method, graph, frames);
-        final java.util.List<EcjResourceRegion> ecjResources =
+        final java.util.List<EcjResourceRegion> ecjResources = monitors != null ? java.util.Collections.emptyList() :
             EcjResourceRegion.recognize(method, graph, frames, names, candidateFinally);
-        final java.util.List<ResourceRegion> resourceRegions = ResourceRegion.recognize(method, graph, frames, names);
-        final SplitExceptionRegions splitRegions = SplitExceptionRegions.recognize(method, graph, frames, names);
+        final java.util.List<ResourceRegion> resourceRegions = monitors != null ? java.util.Collections.emptyList() :
+            ResourceRegion.recognize(method, graph, frames, names);
+        final SplitExceptionRegions splitRegions = monitors != null ? null :
+            SplitExceptionRegions.recognize(method, graph, frames, names);
         final MixedExceptionRegions.TerminalFinally terminalFinally =
             resourceRegions.isEmpty() && ecjResources.isEmpty() ? null : candidateFinally;
-        if (splitRegions == null && ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
+        if (monitors == null && splitRegions == null && ecjResources.isEmpty() && terminalFinally == null && method.tryCatchBlocks.size() > 1 &&
             method.tryCatchBlocks.stream().anyMatch(h -> h.type == null))
             throw unsupported("overlapping exception handlers");
-        final FinallyRegion finallyRegion = FinallyRegion.recognize(method, graph, frames);
-        if (!method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty() && splitRegions == null)
+        final FinallyRegion finallyRegion = monitors != null ? null : FinallyRegion.recognize(method, graph, frames);
+        if (monitors == null && !method.tryCatchBlocks.isEmpty() && method.tryCatchBlocks.get(0).type == null && finallyRegion == null && ecjResources.isEmpty() && splitRegions == null)
             throw unsupported("unrecognized finally exception handler");
         final java.util.List<Integer> leaders = new java.util.ArrayList<>();
         if (finallyRegion != null) leaders.add(finallyRegion.cleanupEnd);
@@ -248,10 +252,12 @@ final class ILReader {
         final SwitchRecovery switches = !function.constructor && method.tryCatchBlocks.isEmpty() ?
             SwitchRecovery.recognize(graph, names) : null;
         initializeEntryStacks(StackFrames.entries(frames, method, graph));
+        final java.util.Set<Integer> handlerBlocks = monitors == null ? java.util.Collections.emptySet() :
+            monitors.handlerBlocks(graph);
         for (int i = 0; i < graph.starts.size(); i++) {
             block = new ILFunction.Block(i);
             function.blocks.add(block);
-            if (switches != null && switches.removed.contains(i)) continue;
+            if (switches != null && switches.removed.contains(i) || handlerBlocks.contains(i)) continue;
             for (final ILFunction.Expression value : entryStacks.get(i)) stack.push(value);
             final int start = i == 0 ? firstInstruction : graph.starts.get(i);
             for (int index = start; index < graph.end(i); index++) {
@@ -267,6 +273,14 @@ final class ILReader {
                 if (switches != null && index == graph.end(i) - 1 && switches.rewrites.containsKey(i)) {
                     recovered(switches.rewrites.get(i));
                     continue;
+                }
+                if (monitors != null) {
+                    if (monitors.skips(index)) continue;
+                    if (monitors.enters(index)) {
+                        monitors.lock(index, pop());
+                        if (!stack.isEmpty()) throw unsupported("monitor entered inside an expression");
+                        continue;
+                    }
                 }
                 final int stepped = tryImportFieldStep(graph, index, graph.end(i));
                 if (stepped > index) {
@@ -290,7 +304,13 @@ final class ILReader {
             transferStack();
         }
         if (switches != null) remove(switches.removed);
-        if (method.tryCatchBlocks.isEmpty())
+        if (monitors != null) {
+            monitors.bind(graph, function.blocks);
+            remove(handlerBlocks);
+        }
+        if (monitors != null)
+            function.body = monitors.structure(function.blocks);
+        else if (method.tryCatchBlocks.isEmpty())
             function.body = new ControlFlowStructurer(function.blocks).structure();
         else if (splitRegions != null)
             function.body = splitRegions.structure(function.blocks, graph, entryStacks, names, function.locals,
