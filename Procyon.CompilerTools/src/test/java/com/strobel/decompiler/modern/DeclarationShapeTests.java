@@ -74,6 +74,29 @@ public class DeclarationShapeTests implements Opcodes {
         assertEquals(decompiled, members(original), members(copy));
     }
 
+    @Test
+    public void keepsClassAnnotations() throws Exception {
+        final File original = compile("Labelled", "import java.lang.annotation.*;\n" +
+            "@Deprecated @Labelled_Tag(\"t\") public class Labelled {\n" +
+            "    @Deprecated static class Nested { }\n" +
+            "}\n" +
+            "@Retention(RetentionPolicy.RUNTIME) @interface Labelled_Tag { String value(); }\n");
+        final String decompiled = ModernDecompiler.decompile(
+            Files.readAllBytes(new File(original, "Labelled.class").toPath()), name -> read(original, name)).source;
+        final File copy = folder.newFolder();
+        compile(copy, "Labelled", decompiled, original);
+        Files.copy(new File(original, "Labelled_Tag.class").toPath(), new File(copy, "Labelled_Tag.class").toPath());
+
+        for (final String name : Arrays.asList("Labelled", "Labelled$Nested"))
+            assertEquals(decompiled, annotations(original, name), annotations(copy, name));
+    }
+
+    private static String annotations(final File directory, final String name) throws Exception {
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { directory.toURI().toURL() }, null)) {
+            return Arrays.toString(loader.loadClass(name).getDeclaredAnnotations());
+        }
+    }
+
     private static final String STORAGE =
         "import java.lang.reflect.Array;\n" +
         "import java.util.Arrays;\n" +

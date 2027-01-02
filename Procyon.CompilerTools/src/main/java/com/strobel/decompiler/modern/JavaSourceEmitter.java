@@ -428,11 +428,12 @@ final class JavaSourceEmitter {
         if (type.superName == null || (!isLocal && !anonymous && type.outerClass != null) ||
             (type.nestHostClass != null && member == null) ||
             (!isRecord && !empty(type.recordComponents)) ||
-            (!isAnnotation && (!empty(type.visibleAnnotations) || !empty(type.invisibleAnnotations))) ||
+            // An anonymous class has no declaration to annotate.
+            (anonymous && !declarationAnnotations(type).isEmpty()) ||
             (!declaredTypes && (!empty(type.visibleTypeAnnotations) || !empty(type.invisibleTypeAnnotations))) ||
             !empty(type.attrs) ||
-            (type.access & ~(ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM | ACC_ANNOTATION)) != 0 ||
-            (access & ~(ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
+            (type.access & ~((deprecated(type) ? ACC_DEPRECATED : 0) | ACC_PUBLIC | ACC_FINAL | ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM | ACC_ANNOTATION)) != 0 ||
+            (access & ~((deprecated(type) ? ACC_DEPRECATED : 0) | ACC_PUBLIC | ACC_PROTECTED | ACC_PRIVATE | ACC_STATIC | ACC_FINAL |
                         ACC_SUPER | ACC_ABSTRACT | ACC_INTERFACE | ACC_RECORD | ACC_ENUM | ACC_ANNOTATION)) != 0 ||
             (member != null && ((!isLocal && !anonymous && member.outerName == null) ||
                 (!anonymous && member.innerName == null) || ((access & ACC_STATIC) == 0 && enclosing == null && capture == null))) ||
@@ -454,7 +455,7 @@ final class JavaSourceEmitter {
         if (!anonymous) {
             for (final AnnotationNode annotation : declarationAnnotations(type))
                 out.append(DeclaredTypes.annotation(annotation, typeNames)).append('\n');
-            modifiers(out, access & ~(ACC_SUPER | (isLocal ? ACC_STATIC : 0) |
+            modifiers(out, access & ~(ACC_SUPER | ACC_DEPRECATED | (isLocal ? ACC_STATIC : 0) |
                 // A member interface is implicitly static.
                 (isInterface ? ACC_ABSTRACT | ACC_STATIC : 0) |
                 (isRecord || isEnum ? ACC_RECORD | ACC_ENUM | ACC_FINAL | ACC_STATIC | ACC_ABSTRACT : 0)));
@@ -1024,11 +1025,13 @@ final class JavaSourceEmitter {
         return result;
     }
 
-    /** Only an annotation declaration keeps its annotations: its meta-annotations
-     * decide where it may be written and what reflection can see. */
     private static java.util.List<AnnotationNode> declarationAnnotations(final ClassNode type) {
-        return (type.access & ACC_ANNOTATION) == 0 ? java.util.Collections.emptyList() :
-            all(type.visibleAnnotations, type.invisibleAnnotations);
+        return all(type.visibleAnnotations, type.invisibleAnnotations);
+    }
+
+    /** The flag ASM adds for the attribute, which only the annotation can write back. */
+    private static boolean deprecated(final ClassNode type) {
+        return declarationAnnotations(type).stream().anyMatch(a -> "Ljava/lang/Deprecated;".equals(a.desc));
     }
 
     private static java.util.List<AnnotationNode> all(final java.util.List<AnnotationNode> visible,
