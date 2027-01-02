@@ -50,15 +50,21 @@ final class GenericLocals {
                             final JavaTypeNames names) {
         final GenericLocals result = new GenericLocals();
         Frame<SourceValue>[] frames = null;
-        for (final LocalNames.Variable variable : new LinkedHashSet<>(locals.accesses.values())) {
-            if (locals.parameters.containsValue(variable)) continue;
-            final Generic generic = declared(variable, names);
-            if (generic == null) continue;
-            if (frames == null) {
-                try { frames = new Analyzer<>(new SourceInterpreter()).analyze(owner, method); }
-                catch (AnalyzerException exception) { return result; }
+        // A proof may rest on another call, so repeat while one succeeds.
+        final Set<LocalNames.Variable> candidates = new LinkedHashSet<>(locals.accesses.values());
+        for (boolean progress = true; progress; ) {
+            progress = false;
+            for (final LocalNames.Variable variable : candidates) {
+                if (locals.parameters.containsValue(variable) || result.variables.containsKey(variable)) continue;
+                final Generic generic = declared(variable, names);
+                if (generic == null) continue;
+                if (frames == null) {
+                    try { frames = new Analyzer<>(new SourceInterpreter()).analyze(owner, method); }
+                    catch (AnalyzerException exception) { return result; }
+                }
+                result.prove(variable, generic, method, frames, locals);
+                progress |= result.variables.containsKey(variable);
             }
-            result.prove(variable, generic, method, frames, locals);
         }
         return result;
     }
@@ -141,13 +147,29 @@ final class GenericLocals {
             if (!generic.result.equals(Type.getReturnType(call.desc))) {
                 final AbstractInsnNode next = next(instruction);
                 if (next.getOpcode() != POP && (next.getOpcode() != CHECKCAST ||
-                    !Type.getObjectType(((TypeInsnNode) next).desc).equals(generic.result))) return;
+                    !Type.getObjectType(((TypeInsnNode) next).desc).equals(generic.result)) &&
+                    !passedAsArgument(instruction, generic.result, method, frames)) return;
             }
             calls.put(instruction, generic);
         }
         if (!loads.isEmpty()) return;
         variables.put(variable, generic);
         invocations.putAll(calls);
+    }
+
+    /** javac 8 omits the cast when the result only becomes the argument of an
+     * already proven call, which takes the same type argument. */
+    private boolean passedAsArgument(final AbstractInsnNode value, final Type type, final MethodNode method,
+                                     final Frame<SourceValue>[] frames) {
+        for (final Map.Entry<AbstractInsnNode, Generic> consumer : invocations.entrySet()) {
+            final Frame<SourceValue> frame = frames[method.instructions.indexOf(consumer.getKey())];
+            final Type[] parameters = consumer.getValue().parameters;
+            for (int i = 0; i < parameters.length; i++) {
+                final Set<AbstractInsnNode> sources = frame.getStack(frame.getStackSize() - parameters.length + i).insns;
+                if (sources.size() == 1 && sources.contains(value) && parameters[i].equals(type)) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean creates(final AbstractInsnNode instruction, final Generic generic) {

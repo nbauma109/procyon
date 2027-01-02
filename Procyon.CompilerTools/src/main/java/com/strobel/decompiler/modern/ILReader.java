@@ -66,10 +66,14 @@ final class ILReader {
         this.enclosing = "<init>".equals(method.name) ? names.enclosingInstance(owner) : null;
         this.captureConstructor = "<init>".equals(method.name) ? names.capture(owner) : null;
         final RecordPatternHandlers pattern = RecordPatternHandlers.recognize(method, names);
-        this.method = pattern == null ? ExceptionRanges.coalesceReturns(LegacyResourceShape.normalize(method)) : pattern.method;
+        final Map<AbstractInsnNode, Integer> origins = new java.util.IdentityHashMap<>();
+        final MethodNode normalized = pattern == null ? LegacyResourceShape.normalize(method, origins) : null;
+        this.method = pattern == null ? ExceptionRanges.coalesceReturns(normalized) : pattern.method;
         this.protectedAccessors = pattern == null ? java.util.Collections.emptySet() : pattern.accessors;
         // The tables address instructions by position.
-        this.localNames = localNames(sameCode(method, this.method) ? ranges : null, reserved);
+        this.localNames = localNames(sameCode(method, this.method) ? ranges :
+            ranges != null && !origins.isEmpty() && sameCode(normalized, this.method) ?
+                LegacyResourceShape.relocate(ranges, this.method, origins) : null, reserved);
         this.generics = GenericLocals.of(owner, this.method, localNames, names);
         int slot = (method.access & ACC_STATIC) != 0 ? 0 : 1;
         if (slot != 0) locals.put(localKey(0, StackType.OBJ), new ILFunction.Value(Type.getObjectType(owner), "this"));

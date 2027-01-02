@@ -40,15 +40,40 @@ final class LegacyResourceShape {
         }
     }
 
-    static MethodNode normalize(final MethodNode method) {
+    /** @param origins receives the original ordinal of every instruction of a
+     *                rewritten copy which survives, for the debug tables. */
+    static MethodNode normalize(final MethodNode method, final Map<AbstractInsnNode, Integer> origins) {
         if (method.tryCatchBlocks.stream().noneMatch(h -> h.type == null)) return method;
         final MethodNode copy = new MethodNode(method.access, method.name, method.desc, method.signature,
             method.exceptions == null ? null : method.exceptions.toArray(new String[0]));
         method.accept(copy);
+        final Map<AbstractInsnNode, Integer> positions = new LegacyResourceShape(copy).positions;
         boolean changed = false;
         // Each rewrite moves instructions, so find resources one at a time.
         while (new LegacyResourceShape(copy).rewriteOne()) changed = true;
+        if (changed) origins.putAll(positions);
         return changed ? copy : method;
+    }
+
+    /** Move debug ranges to the instructions which now begin and follow them. */
+    static List<LocalNames.Range> relocate(final List<LocalNames.Range> ranges, final MethodNode normalized,
+                                           final Map<AbstractInsnNode, Integer> origins) {
+        final NavigableMap<Integer, Integer> moved = new TreeMap<>();
+        int position = 0;
+        for (final AbstractInsnNode instruction : normalized.instructions) {
+            if (instruction.getOpcode() < 0) continue;
+            final Integer origin = origins.get(instruction);
+            if (origin != null) moved.put(origin, position);
+            position++;
+        }
+        final List<LocalNames.Range> result = new ArrayList<>();
+        for (final LocalNames.Range range : ranges) {
+            final Map.Entry<Integer, Integer> start = moved.ceilingEntry(range.start), end = moved.ceilingEntry(range.end);
+            final int from = start != null ? start.getValue() : position, to = end != null ? end.getValue() : position;
+            if (from < to)
+                result.add(new LocalNames.Range(range.slot, range.name, range.desc, range.signature, from, to));
+        }
+        return result;
     }
 
     private int position(final LabelNode label) {

@@ -48,6 +48,25 @@ public class LegacyResourceShapeTests {
         }
     }
 
+    /** The rewritten method keeps its debug names, and javac 8 passes the
+     * supplier's result on without the cast later compilers add. */
+    @Test
+    public void keepsDebugNamesAndUncastGenericArguments() throws Exception {
+        final String source = ModernDecompiler.decompile(resource("LegacyNamed.class"),
+            name -> resource(name + ".class")).source;
+        assertTrue(source, source.contains("try (StringReader reader = new StringReader(text)) {"));
+        assertTrue(source, source.contains("Supplier<String> supplier = () -> text + \"!\";"));
+        assertTrue(source, source.contains("return upper.apply(supplier.get());"));
+        final File dir = folder.newFolder();
+        final File java = new File(dir, "LegacyNamed.java");
+        Files.write(java.toPath(), source.getBytes(StandardCharsets.UTF_8));
+        assertEquals(source, 0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-source", "8", "-target", "8", "-d", dir.getPath(), java.getPath()));
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{dir.toURI().toURL()}, null)) {
+            assertEquals("97B!", loader.loadClass("LegacyNamed").getMethod("run").invoke(null));
+        }
+    }
+
     private static byte[] resource(final String name) {
         try (InputStream input = LegacyResourceShapeTests.class.getResourceAsStream("/modern-javac8/" + name)) {
             if (input == null) return null;
