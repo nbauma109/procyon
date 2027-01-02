@@ -97,7 +97,7 @@ final class TypeSwitchLabels {
         return new ParameterDeclaration(name, builder.convertType(type));
     }
 
-    private static Set<String> usedNames(final AstNode node) {
+    static Set<String> usedNames(final AstNode node) {
         AstNode root = node;
         while (root.getParent() != null && !(root instanceof MethodDeclaration)) {
             root = root.getParent();
