@@ -48,6 +48,33 @@ public class EcjResourceRegionTests {
         }
     }
 
+    /** A JDK reader's close cannot rethrow the body's exception, so the ECJ
+     * protocol and javac's syntax behave alike. The class is ECJ's output. */
+    @Test
+    public void usesResourceSyntaxWhereCloseCannotFail() throws Exception {
+        final byte[] original;
+        try (java.io.InputStream input = EcjResourceRegionTests.class.getResourceAsStream(
+                "/modern-ecj/SilentResource.class")) {
+            final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            final byte[] buffer = new byte[4096];
+            for (int read; (read = input.read(buffer)) >= 0; ) bytes.write(buffer, 0, read);
+            original = bytes.toByteArray();
+        }
+        final String source = ModernDecompiler.decompile(original, name -> null).source;
+        assertTrue(source, source.contains("try (StringReader reader = new StringReader(text)) {"));
+        assertTrue(source, source.contains("return reader.read();"));
+        assertFalse(source, source.contains("addSuppressed"));
+        assertFalse(source, source.contains("null"));
+        final File directory = folder.newFolder();
+        final File java = new File(directory, "SilentResource.java");
+        Files.write(java.toPath(), source.getBytes(StandardCharsets.UTF_8));
+        assertEquals(source, 0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-d", directory.getPath(), java.getPath()));
+        try (URLClassLoader rebuilt = loader(directory)) {
+            assertEquals(97, rebuilt.loadClass("SilentResource").getMethod("run").invoke(null));
+        }
+    }
+
     @Test
     public void rejectsWrongSelfSuppressionBranch() throws Exception {
         try {

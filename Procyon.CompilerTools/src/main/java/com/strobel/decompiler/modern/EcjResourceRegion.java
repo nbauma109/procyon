@@ -25,6 +25,31 @@ final class EcjResourceRegion {
     final int start, end, normalEnd, handler, handlerEnd, exceptionalEnd, continuation, resource;
     final Type resourceType;
     private final Protection body, suppress;
+    /** Whether javac's try-with-resources behaves exactly like this region. */
+    private boolean plainSyntax;
+    /** The first of the four instructions clearing ECJ's exception locals, for
+     * the outermost resource of a chain; otherwise negative. */
+    private int cleared = -1;
+
+    /** JDK classes whose close() only releases memory. It cannot throw the
+     * body's exception again, the one case where ECJ and javac differ. */
+    private static final Set<String> SILENT_CLOSE = new HashSet<>(Arrays.asList(
+        "java/io/StringReader", "java/io/StringWriter", "java/io/CharArrayReader", "java/io/CharArrayWriter",
+        "java/io/ByteArrayInputStream", "java/io/ByteArrayOutputStream"));
+
+    /** {@code R r = new R(loads...)} directly before the region, so that the
+     * runtime class is exactly the listed one. */
+    private static boolean createsSilentResource(final List<AbstractInsnNode> code, final int start,
+                                                 final int resource, final String type) {
+        if (!SILENT_CLOSE.contains(type) || variable(code, start - 1, ASTORE) != resource ||
+            opcode(code, start - 2) != INVOKESPECIAL) return false;
+        final MethodInsnNode constructor = (MethodInsnNode) code.get(start - 2);
+        if (!"<init>".equals(constructor.name) || !type.equals(constructor.owner)) return false;
+        int at = start - 3;
+        while (at >= 0 && (opcode(code, at) >= ACONST_NULL && opcode(code, at) <= ALOAD)) at--;
+        return opcode(code, at) == DUP && opcode(code, at - 1) == NEW &&
+            type.equals(((TypeInsnNode) code.get(at - 1)).desc);
+    }
 
     private EcjResourceRegion(final int start, final int end, final int normalEnd, final int handler,
                               final int handlerEnd, final int exceptionalEnd, final int continuation,
@@ -177,8 +202,10 @@ final class EcjResourceRegion {
                 // The shared locals may occur only in this chain's synthetic
                 // handlers and initial null stores, never in the user body.
                 for (int at = handler; at < handlerEnd; at++) chainScratch.add(at);
-                regions.add(new EcjResourceRegion(start, end, normalEnd, handler, handlerEnd,
-                    exceptionalEnd, continuation, resource, type, h, next));
+                final EcjResourceRegion region = new EcjResourceRegion(start, end, normalEnd, handler, handlerEnd,
+                    exceptionalEnd, continuation, resource, type, h, next);
+                region.plainSyntax = createsSilentResource(code, start, resource, close.owner);
+                regions.add(region);
                 if (last) {
                     if (nextStart < 4 || opcode(code, nextStart - 4) != ACONST_NULL ||
                         variable(code, nextStart - 3, ASTORE) != primary ||
@@ -189,6 +216,7 @@ final class EcjResourceRegion {
                         !registerLifetime(lifetimes, primary, init, exceptionalEnd) ||
                         !registerLifetime(lifetimes, secondary, init, exceptionalEnd))
                         return Collections.emptyList();
+                    region.cleared = init;
                     for (int at = init; at < nextStart; at++) chainScratch.add(at);
                     for (int at = nextHandler; at < exceptionalEnd; at++) chainScratch.add(at);
                     scratch.computeIfAbsent(primary, k -> new HashSet<>()).addAll(chainScratch);
@@ -398,7 +426,7 @@ final class EcjResourceRegion {
             final List<ILFunction.Statement> body = TypedExceptionStructurer.slice(blocks, start, end, end, -1);
             final ILFunction.Block replacement = new ILFunction.Block(start);
             replacement.statements.add(new ILFunction.TryResource(body, names.javaType(r.resourceType),
-                resourceName.apply(r), resource.apply(r), true));
+                resourceName.apply(r), resource.apply(r), !r.plainSyntax));
             // The removed close sequence carried the already evaluated
             // return value unchanged. Restore its edge copy only after close.
             final List<ILFunction.Expression> from = stacks.get(end), to = stacks.get(continuation);
@@ -411,9 +439,63 @@ final class EcjResourceRegion {
             normal.clear();
             exceptional.clear();
             blocks.put(start,replacement);
+            if (r.plainSyntax) {
+                final int last = opcode(graph.code, r.end - 1);
+                returnFromBody(blocks, exit, replacement, body, from, to, last < ILOAD || last > ALOAD);
+                if (r.cleared >= 0) removeClearing(blocks, graph, r.cleared);
+            }
             consumed.add(r.body.order);
             if (r.exceptionalEnd != r.handlerEnd) consumed.add(r.suppress.order);
         }
+    }
+
+    /** {@code try { t = value; } s = t; return s;} returns from the body. */
+    private static void returnFromBody(final NavigableMap<Integer, ILFunction.Block> blocks, final int exit,
+                                       final ILFunction.Block replacement, final List<ILFunction.Statement> body,
+                                       final List<ILFunction.Expression> from, final List<ILFunction.Expression> to,
+                                       final boolean unnamed) {
+        final ILFunction.Block after = blocks.get(replacement.taken);
+        if (from.size() != 1 || body.isEmpty() || !(body instanceof ArrayList) || after.statements.size() != 1 ||
+            !(body.get(body.size() - 1) instanceof ILFunction.Assignment) ||
+            ((ILFunction.Assignment) body.get(body.size() - 1)).target != from.get(0) ||
+            !(after.statements.get(0) instanceof ILFunction.Return) ||
+            ((ILFunction.Return) after.statements.get(0)).value != to.get(0)) return;
+        for (final ILFunction.Block other : blocks.values())
+            if (other != replacement && Arrays.stream(other.successors(exit)).anyMatch(target -> target == after.index)) return;
+        ILFunction.Expression result = ((ILFunction.Assignment) body.remove(body.size() - 1)).value;
+        // Fold the evaluation spill, {@code t = call(); return t;}.
+        if (unnamed && !body.isEmpty()) {
+            final ILFunction.Statement spill = body.get(body.size() - 1);
+            if (spill instanceof ILFunction.Assignment && ((ILFunction.Assignment) spill).target == result) {
+                result = ((ILFunction.Assignment) spill).value;
+                body.remove(body.size() - 1);
+            }
+            else if (spill instanceof ILFunction.Declaration && ((ILFunction.Declaration) spill).variable == result) {
+                result = ((ILFunction.Declaration) spill).initial;
+                body.remove(body.size() - 1);
+            }
+        }
+        body.add(new ILFunction.Return(result));
+        replacement.statements.subList(1, replacement.statements.size()).clear();
+        replacement.taken = -1;
+        blocks.remove(after.index);
+    }
+
+    /** javac's syntax has no source for the two null stores ahead of it. */
+    private static void removeClearing(final NavigableMap<Integer, ILFunction.Block> blocks,
+                                       final BlockBuilder graph, final int init) {
+        int index = 0;
+        while (index + 1 < graph.starts.size() && graph.starts.get(index + 1) <= init) index++;
+        final ILFunction.Block holder = blocks.get(index);
+        if (holder == null || graph.end(index) != init + 4) return;
+        final List<ILFunction.Statement> statements = holder.statements;
+        final int size = statements.size();
+        if (size < 2) return;
+        for (int i = size - 2; i < size; i++)
+            if (!(statements.get(i) instanceof ILFunction.Assignment) ||
+                !((ILFunction.Assignment) statements.get(i)).value.render()
+                    .matches("[(]*([(]java[.]lang[.]Object[)] )?null[)]*")) return;
+        statements.subList(size - 2, size).clear();
     }
 
     private static int block(final BlockBuilder graph, final int index) {
