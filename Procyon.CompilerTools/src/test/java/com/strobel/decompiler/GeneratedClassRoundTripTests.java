@@ -216,6 +216,59 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
         }
     }
 
+    @Test
+    public void recoversOrdinalSwitchesOnEnumsInTheSameCompilationUnit() throws Exception {
+        final String name = "OrdinalSwitches";
+        final String source =
+            "public class OrdinalSwitches {\n" +
+            "    enum E { A, B, C }\n" +
+            "    static int local(E e) { switch (e.ordinal()) { case 0: return 10; case 2: return 30; default: return 20; } }\n" +
+            "    static int outOfRange(E e) { switch (e.ordinal()) { case 6: return 1; default: return 2; } }\n" +
+            "    static int external(java.time.DayOfWeek d) { switch (d.ordinal()) { case 0: return 3; default: return 4; } }\n" +
+            "    static class NotEnum { int ordinal() { return 0; } }\n" +
+            "    static int other(NotEnum x) { switch (x.ordinal()) { case 0: return 5; default: return 6; } }\n" +
+            "    public static String run() {\n" +
+            "        boolean rejectsNull = false; try { local(null); } catch (NullPointerException e) { rejectsNull = true; }\n" +
+            "        return local(E.A) + \":\" + local(E.B) + \":\" + local(E.C) + \":\" + outOfRange(E.A) + \":\" + external(java.time.DayOfWeek.MONDAY) + \":\" + other(new NotEnum()) + \":\" + rejectsNull;\n" +
+            "    }\n" +
+            "}\n";
+        final File original = compile(name, source);
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, name + ".class").getAbsolutePath(), output, defaultSettings());
+        final String decompiled = output.toString();
+        assertTrue(decompiled, decompiled.contains("case A:") && decompiled.contains("case C:"));
+        assertEquals(decompiled, 3, decompiled.split("\\.ordinal\\(\\)", -1).length - 1);
+        final File recompiled = compile(name, decompiled);
+        try (final URLClassLoader before = loader(original);
+             final URLClassLoader after = loader(recompiled)) {
+            final Object expected = before.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("10:20:30:2:3:5:true", expected);
+            assertEquals(decompiled, expected, after.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void recoversReturningDefaultOfEclipseStringSwitch() throws Exception {
+        final String name = "ReturningStringSwitch";
+        final File original = temporaryFolder.newFolder();
+        final File classFile = new File(original, name + ".class");
+        try (final InputStream input = getClass().getResourceAsStream("/fixtures/ecj/" + name + ".class.b64")) {
+            assertNotNull(input);
+            Files.copy(Base64.getMimeDecoder().wrap(input), classFile.toPath());
+        }
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(classFile.getAbsolutePath(), output, defaultSettings());
+        final String decompiled = output.toString();
+        assertTrue(decompiled, decompiled.contains("default: {") && decompiled.contains("return 3;"));
+        final File recompiled = compile(name, decompiled);
+        try (final URLClassLoader before = loader(original);
+             final URLClassLoader after = loader(recompiled)) {
+            final Object expected = before.loadClass(name).getMethod("run").invoke(null);
+            assertEquals(1233, expected);
+            assertEquals(decompiled, expected, after.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
     /** A default jump must skip the shared bodies of the other cases. */
     @Test
     public void keepsDefaultJumpOfEclipseStringSwitch() throws Exception {
