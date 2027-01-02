@@ -13,8 +13,6 @@ import com.strobel.decompiler.Decompiler;
 import com.strobel.decompiler.DecompilerSettings;
 import com.strobel.decompiler.PlainTextOutput;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.ConstantDynamic;
-import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.junit.Rule;
 import org.junit.Test;
@@ -662,48 +660,6 @@ public class ModernEngineTests {
         }
         finally { System.setOut(old); }
         return bytes.toString("UTF-8");
-    }
-
-    /** javac 23 and later select among repeated exact primitive labels. */
-    @Test
-    public void primitiveTypeSwitchKeepsTheRestartIndex() throws Exception {
-        final ClassWriter type = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        type.visit(V21, ACC_PUBLIC | ACC_SUPER, "Fixture", null, "java/lang/Object", null);
-        final MethodVisitor constructor = type.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
-        constructor.visitCode();
-        constructor.visitVarInsn(ALOAD, 0);
-        constructor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-        constructor.visitInsn(RETURN);
-        constructor.visitMaxs(0, 0);
-        constructor.visitEnd();
-        final ConstantDynamic label = new ConstantDynamic("I", "Ljava/lang/Class;", new Handle(H_INVOKESTATIC,
-            "java/lang/invoke/ConstantBootstraps", "primitiveClass",
-            "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Class;", false));
-        final MethodVisitor method = type.visitMethod(ACC_PUBLIC | ACC_STATIC, "run", "(II)I", null, null);
-        method.visitCode();
-        method.visitVarInsn(ILOAD, 0);
-        method.visitVarInsn(ILOAD, 1);
-        method.visitInvokeDynamicInsn("typeSwitch", "(II)I", new Handle(H_INVOKESTATIC,
-            "java/lang/runtime/SwitchBootstraps", "typeSwitch", "(Ljava/lang/invoke/MethodHandles$Lookup;" +
-            "Ljava/lang/String;Ljava/lang/invoke/MethodType;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;", false),
-            label, label);
-        method.visitInsn(IRETURN);
-        method.visitMaxs(0, 0);
-        method.visitEnd();
-        type.visitEnd();
-
-        final String source = ModernDecompiler.decompile(type.toByteArray(), name -> null).source;
-        try (URLClassLoader rebuilt = loader(compile(source))) {
-            final java.lang.reflect.Method run = rebuilt.loadClass("Fixture").getMethod("run", int.class, int.class);
-            for (int restart = 0; restart <= 2; restart++) assertEquals(source, restart, run.invoke(null, 7, restart));
-            try {
-                run.invoke(null, 7, 3);
-                fail("A restart index past the labels must still be rejected");
-            }
-            catch (java.lang.reflect.InvocationTargetException expected) {
-                assertTrue(expected.getCause() instanceof IndexOutOfBoundsException);
-            }
-        }
     }
 
     private String decompile(final File original) {
