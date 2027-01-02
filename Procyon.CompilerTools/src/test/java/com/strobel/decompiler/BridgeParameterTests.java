@@ -18,7 +18,8 @@ public class BridgeParameterTests {
 
         Decompiler.decompile(
             BridgeParameterTests.class.getResource("/bridge-parameters/Caller.class").getPath(),
-            output
+            output,
+            DecompilerSettings.legacyDefaults()
         );
 
         assertTrue(output.toString(), output.toString().contains(".setLength(5);"));
