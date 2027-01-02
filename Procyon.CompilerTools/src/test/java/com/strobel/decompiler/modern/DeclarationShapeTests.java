@@ -40,10 +40,13 @@ public class DeclarationShapeTests {
         "    public int compareTo(Annotated other) { return 0; }\n" +
         "    @Override public String describe(String value) { return value; }\n" +
         "    @Override public Annotated self() { return this; }\n" +
+        "    @Override protected void accept(String value) { }\n" +
+        "    @Override protected Annotated clone() { return this; }\n" +
         "}\n" +
         "class Annotated_Base<T> {\n" +
         "    public T describe(T value) { return null; }\n" +
         "    public Object self() { return null; }\n" +
+        "    protected void accept(T value) { }\n" +
         "}\n" +
         "@Retention(RetentionPolicy.RUNTIME) @interface Annotated_Marker { String value(); }\n";
 

@@ -120,7 +120,9 @@ final class JavaTypeNames {
      * this and return its result. Its erasure must come from an interface, so
      * that compiling the source emits it again. */
     boolean regeneratedBridge(final ClassNode type, final MethodNode method) {
-        if (method.access != (ACC_PUBLIC | ACC_BRIDGE | ACC_SYNTHETIC) || !method.tryCatchBlocks.isEmpty())
+        final int visibility = method.access & (ACC_PUBLIC | ACC_PROTECTED);
+        if (method.access != (visibility | ACC_BRIDGE | ACC_SYNTHETIC) || visibility == 0 ||
+            !method.tryCatchBlocks.isEmpty())
             return false;
         final java.util.List<AbstractInsnNode> code = new BlockBuilder(method).code;
         final Type[] erased = Type.getArgumentTypes(method.desc);
@@ -140,7 +142,8 @@ final class JavaTypeNames {
         final MethodInsnNode call = (MethodInsnNode) code.get(at);
         if (!type.name.equals(call.owner) || !method.name.equals(call.name) || method.desc.equals(call.desc) ||
             type.methods.stream().noneMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc) &&
-                (m.access & (ACC_BRIDGE | ACC_SYNTHETIC | ACC_STATIC | ACC_PRIVATE)) == 0)) return false;
+                (m.access & (ACC_BRIDGE | ACC_SYNTHETIC | ACC_STATIC | ACC_PRIVATE)) == 0 &&
+                (m.access & (ACC_PUBLIC | ACC_PROTECTED)) == visibility)) return false;
         final Type[] target = Type.getArgumentTypes(call.desc);
         if (target.length != erased.length) return false;
         for (int i = 0; i < erased.length; i++)
