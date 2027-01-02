@@ -192,7 +192,7 @@ final class GuardedTypeSwitchRewriter {
         _selectorCopies.add(selector);
         for (AstNode node = _outer.getPreviousSibling(); node != null; node = node.getPreviousSibling()) {
             if (!(node instanceof VariableDeclarationStatement) && assignmentIn(node) == null) {
-                break;
+                return;
             }
             final Set<String> copies = new HashSet<>();
             final Expression value = copySource(node, copies);
@@ -205,7 +205,7 @@ final class GuardedTypeSwitchRewriter {
                     _selectorCopies.addAll(copies);
                 }
             }
-            break;
+            return;
         }
     }
 
@@ -306,26 +306,30 @@ final class GuardedTypeSwitchRewriter {
 
     private void collectGuardCopies(final Expression condition, final Set<String> names) {
         for (final AstNode node : condition.getDescendantsAndSelf()) {
-            if (!isGuardCopy(node)) {
-                continue;
-            }
-            final IdentifierExpression identifier = (IdentifierExpression) node;
-            final String original = identifier.getIdentifier();
-            if (_guardCopies.containsKey(original)) {
-                continue;
-            }
-            final VariableDeclarationStatement declaration = hoistedDeclaration(_outer, original);
-            if (declaration == null) {
-                continue;
-            }
-            String name = "guardValue";
-            for (int i = 2; !names.add(name); ++i) {
-                name = "guardValue" + i;
-            }
-            final VariableDeclarationStatement copy = new VariableDeclarationStatement(declaration.getType().clone(), name, identifier.clone());
-            copy.addModifier(Flags.Flag.FINAL);
-            _guardCopies.put(original, copy);
+            collectGuardCopy(node, names);
         }
+    }
+
+    private void collectGuardCopy(final AstNode node, final Set<String> names) {
+        if (!isGuardCopy(node)) {
+            return;
+        }
+        final IdentifierExpression identifier = (IdentifierExpression) node;
+        final String original = identifier.getIdentifier();
+        if (_guardCopies.containsKey(original)) {
+            return;
+        }
+        final VariableDeclarationStatement declaration = hoistedDeclaration(_outer, original);
+        if (declaration == null) {
+            return;
+        }
+        String name = "guardValue";
+        for (int i = 2; !names.add(name); ++i) {
+            name = "guardValue" + i;
+        }
+        final VariableDeclarationStatement copy = new VariableDeclarationStatement(declaration.getType().clone(), name, identifier.clone());
+        copy.addModifier(Flags.Flag.FINAL);
+        _guardCopies.put(original, copy);
     }
 
     private boolean isGuardCopy(final AstNode node) {
