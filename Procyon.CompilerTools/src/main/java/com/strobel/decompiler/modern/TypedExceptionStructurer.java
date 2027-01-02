@@ -105,6 +105,19 @@ final class TypedExceptionStructurer {
         }
     }
 
+    /** The returns which follow a protected range, ahead of any jump over the catches. */
+    private int pastReturns(final int from, final int to) {
+        int end = from;
+        while (end < to) {
+            final Integer next = blocks.higherKey(end);
+            if (next == null || next > to || !nonthrowingReturnGap(end, next)) break;
+            final int last = graph.code.get(graph.end(end) - 1).getOpcode();
+            if (last < IRETURN || last > RETURN) break;
+            end = next;
+        }
+        return end;
+    }
+
     private boolean nonthrowingReturnGap(final int from, final int to) {
         for (int b = from; b < to; b++) {
             if (!blocks.containsKey(b) || erasedCleanup.contains(b)) continue;
@@ -145,7 +158,7 @@ final class TypedExceptionStructurer {
         // an effect-free goto corridor can be elided; arbitrary outside
         // evaluation must not be protected.
         final boolean returnGap = region.end < first && nonthrowingReturnGap(region.end, first);
-        final int bodyEnd = returnGap ? first : region.end;
+        final int bodyEnd = returnGap ? first : pastReturns(region.end, first);
         final NavigableMap<Integer, ILFunction.Block> corridor = blocks.subMap(bodyEnd, true, first, false);
         for (final ILFunction.Block b : corridor.values())
             if (!b.statements.isEmpty() || b.condition != null || b.switchValue != null || b.taken <= b.index)
@@ -160,6 +173,15 @@ final class TypedExceptionStructurer {
                 if (target <= last || join >= 0 && target != join) return false;
                 join = target;
             }
+        // A body which only returns or throws leaves the continuation to the
+        // catches: the earlier ones jump to it and the last one falls into it.
+        if (join < 0)
+            for (final ILFunction.Block b : blocks.subMap(first, true, last, false).values())
+                for (final int target : b.successors(exit)) {
+                    if (target == exit || target <= last) continue;
+                    if (join >= 0 && target != join) return false;
+                    join = target;
+                }
         if (join < 0) join = exit;
         for (final ILFunction.Block b : corridor.values())
             if (b.taken != join && !corridor.containsKey(b.taken)) return false;

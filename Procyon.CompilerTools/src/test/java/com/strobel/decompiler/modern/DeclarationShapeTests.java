@@ -202,6 +202,33 @@ public class DeclarationShapeTests implements Opcodes {
         assertEquals(decompiled, "<ab", call(compile("Joined", decompiled), "Joined"));
     }
 
+    /** A body which only returns leaves the continuation to its catches. */
+    @Test
+    public void keepsCatchesWhichContinueAfterAReturningBody() throws Exception {
+        final File original = compile("Caught",
+            "public class Caught {\n" +
+            "    static String parsed(String s) {\n" +
+            "        try { return \"n\" + Integer.parseInt(s); }\n" +
+            "        catch (NumberFormatException e) { }\n" +
+            "        catch (IllegalStateException e) { }\n" +
+            "        return \"none\";\n" +
+            "    }\n" +
+            "    static String guarded(String s) {\n" +
+            "        try { if (!s.isEmpty()) { return s; } }\n" +
+            "        catch (RuntimeException e) { s = \"null\"; }\n" +
+            "        try { return s + Integer.parseInt(s); }\n" +
+            "        catch (NumberFormatException e) { return \"bad\" + s; }\n" +
+            "    }\n" +
+            "    public String run() {\n" +
+            "        return parsed(\"1\") + parsed(\"x\") + guarded(\"a\") + guarded(\"\") + guarded(null);\n" +
+            "    }\n" +
+            "}\n");
+
+        final String decompiled = ModernDecompiler.decompile(read(original, "Caught"), name -> read(original, name)).source;
+
+        assertEquals(decompiled, call(original, "Caught"), call(compile("Caught", decompiled), "Caught"));
+    }
+
     private static void append(final MethodNode method, final String type) {
         method.visitMethodInsn(INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
             "(" + type + ")Ljava/lang/StringBuilder;", false);
