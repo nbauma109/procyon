@@ -110,6 +110,11 @@ final class JavaTypeNames {
     /** The supertype of an anonymous class, with its recovered type arguments. */
     String anonymousBase(final CapturedLocalType capture) {
         if (capture.type.signature == null) return javaType(Type.getObjectType(capture.sourceBase));
+        if (capture.type.interfaces.isEmpty() && !"java/lang/Object".equals(capture.type.superName)) {
+            final DeclaredTypes.ClassDeclaration declaration = DeclaredTypes.declaration(capture.type, this);
+            if (!declaration.formals.isEmpty()) throw unsupported("anonymous class signature", capture.type.name);
+            return declaration.superclass;
+        }
         final MethodSignature.ClassSignature signature = MethodSignature.parseClass(capture.type, this);
         if (!signature.formals.isEmpty() || signature.interfaces.size() != 1)
             throw unsupported("anonymous class signature", capture.type.name);
@@ -231,6 +236,11 @@ final class JavaTypeNames {
     }
 
     /** An anonymous class with no supertype but Object. */
+    boolean anonymous(final String name) {
+        final CapturedLocalType capture = captures.get(name);
+        return capture != null && capture.anonymous;
+    }
+
     boolean plainAnonymous(final Type type) {
         if (type.getSort() != Type.OBJECT) return false;
         final CapturedLocalType capture = captures.get(type.getInternalName());

@@ -61,7 +61,8 @@ final class CapturedLocalType {
         // if the body actually reads it, which sourceReference rejects.
         if (enclosing.name.startsWith("<") || instance && outerSimpleName == null && parentCapture == null ||
             !anonymous && (enclosing.signature != null || type.signature != null) ||
-            !"java/lang/Object".equals(type.superName) ||
+            // Only an anonymous class can stay a subclass without naming it.
+            !anonymous && !"java/lang/Object".equals(type.superName) ||
             (!anonymous && !type.interfaces.isEmpty()) || type.interfaces.size() > 1 ||
             (type.access & ~(ACC_SUPER | ACC_FINAL)) != 0 ||
             (entry.access & ~entryFlags) != 0 ||
@@ -69,7 +70,7 @@ final class CapturedLocalType {
                 (i.outerName == null && i.name.startsWith(type.name + "$") &&
                     (!anonymous || i.innerName != null))))
             throw unsupported("class shape");
-        sourceBase = type.interfaces.isEmpty() ? "java/lang/Object" : type.interfaces.get(0);
+        sourceBase = type.interfaces.isEmpty() ? type.superName : type.interfaces.get(0);
         for (final MethodNode method : type.methods) if ("<init>".equals(method.name)) constructors.add(method);
         if (constructors.isEmpty() || anonymous && constructors.size() != 1) throw unsupported("constructor count");
         int most = Integer.MAX_VALUE;
@@ -78,8 +79,8 @@ final class CapturedLocalType {
             most = Math.min(most, Type.getArgumentTypes(constructor.desc).length - lead());
         }
         while (most > 0 && !sharedSuffix(most)) most--;
-        // Anonymous constructors take nothing from the source. A named class
-        // may, so find the longest suffix proven to carry captures only.
+        // Anonymous constructors take nothing from the source unless they pass
+        // it on to a superclass. A named class may, so find the longest suffix proven to carry captures only.
         UnsupportedOperationException failure = null;
         for (int count = most; count >= 0; count--) {
             try {
@@ -89,7 +90,7 @@ final class CapturedLocalType {
             }
             catch (final UnsupportedOperationException e) {
                 if (failure == null) failure = e;
-                if (anonymous) break;
+                if (anonymous && "java/lang/Object".equals(type.superName)) break;
             }
         }
         if (failure != null) throw failure;
@@ -239,10 +240,16 @@ final class CapturedLocalType {
                 continue;
             }
             if (!load(code.get(i), ALOAD, 0)) break;
+            final int forwarded = !superCall && anonymous ? superCall(parameters, code, i + 1, end) : -1;
+            if (forwarded >= 0) {
+                superCall = true;
+                i = forwarded + 1;
+                continue;
+            }
             final AbstractInsnNode second = code.get(i + 1);
             if (!superCall && second instanceof MethodInsnNode) {
                 final MethodInsnNode call = (MethodInsnNode) second;
-                if (call.getOpcode() != INVOKESPECIAL || call.itf ||
+                if (anonymous || call.getOpcode() != INVOKESPECIAL || call.itf ||
                     !"java/lang/Object".equals(call.owner) || !"<init>".equals(call.name) || !"()V".equals(call.desc))
                     throw unsupported("constructor delegation");
                 superCall = true;
@@ -288,6 +295,24 @@ final class CapturedLocalType {
             if (code.subList(first, code.size()).stream().noneMatch(insn -> load(insn, opcode, local)))
                 throw unsupported("constructor capture store");
         }
+    }
+
+    /** The position of the superclass constructor call, if it receives exactly
+     * the source arguments in order; otherwise -1. */
+    private int superCall(final Type[] parameters, final List<AbstractInsnNode> code, int at, final int end) {
+        final StringBuilder descriptor = new StringBuilder("(");
+        int slot = 1;
+        for (int i = 0; i < parameters.length; i++) {
+            if (hidden(parameters, i) == null) {
+                if (at >= end || !load(code.get(at++), parameters[i].getOpcode(ILOAD), slot)) return -1;
+                descriptor.append(parameters[i].getDescriptor());
+            }
+            slot += parameters[i].getSize();
+        }
+        if (at >= end || !(code.get(at) instanceof MethodInsnNode)) return -1;
+        final MethodInsnNode call = (MethodInsnNode) code.get(at);
+        return call.getOpcode() == INVOKESPECIAL && !call.itf && type.superName.equals(call.owner) &&
+            "<init>".equals(call.name) && call.desc.equals(descriptor.append(")V").toString()) ? at : -1;
     }
 
     private Map<Integer, Integer> allocationParameters(final ClassNode parent, final MethodNode method) {

@@ -673,6 +673,7 @@ final class JavaSourceEmitter {
                 if (function.body.isEmpty() || !(function.body.get(function.body.size() - 1) instanceof ILFunction.Return) ||
                     function.blocks.stream().filter(b -> b.statements.stream().anyMatch(st -> st instanceof ILFunction.Return)).count() != 1)
                     throw unsupported("anonymous initializer exits", type.name);
+                if (function.locals.isEmpty() && function.body.size() == 1) continue;
                 out.append("    {\n");
                 ILFunction.emitAll(function.locals, out, "        ");
                 ILFunction.emitAll(function.body.subList(0, function.body.size() - 1), out, "        ");

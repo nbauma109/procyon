@@ -1353,7 +1353,10 @@ final class ILReader {
                         new ILFunction.Value(parameters[i], copy), convert(arguments[i], parameters[i])));
                 }
                 result = new ILFunction.Value(instance.type(),
-                    "new " + names.anonymousBase(capture) + "() " + names.anonymousBody(instruction.owner));
+                    "new " + names.anonymousBase(capture) + "(" + java.util.Arrays.stream(arguments,
+                        capture.leadingArguments(), arguments.length - capture.trailingArguments())
+                        .map(ILFunction.Expression::render).collect(java.util.stream.Collectors.joining(", ")) +
+                    ") " + names.anonymousBody(instruction.owner));
             }
             else result = new ILFunction.NewObject(names.javaType(instance.type()), instance.type(),
                 java.util.Arrays.asList(arguments).subList(capture.leadingArguments(),
@@ -1590,8 +1593,9 @@ final class ILReader {
         }
         else if (bridge) target = "(" + arguments[0].render() + ")";
         else if (instruction.getOpcode() == INVOKESTATIC)
-            target = owner.equals(instruction.owner) &&
-                names.unqualified(owner, instruction.name, instruction.desc) ? null :
+            // An anonymous class cannot qualify what it inherits by its own name.
+            target = owner.equals(instruction.owner) && (names.anonymous(owner) ||
+                names.unqualified(owner, instruction.name, instruction.desc)) ? null :
                 names.staticMethodOwner(instruction);
         else if (instruction.getOpcode() == INVOKESPECIAL) {
             if (owner.equals(instruction.owner) && names.privateMethod(owner, instruction.name, instruction.desc))
