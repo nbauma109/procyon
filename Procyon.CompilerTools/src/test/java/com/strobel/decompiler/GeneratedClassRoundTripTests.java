@@ -137,6 +137,33 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
     }
 
     @Test
+    public void preservesGenericLambdaReturnsAndNarrowedMarkerInterfaces() throws Exception {
+        final String name = "LambdaReturnAndMarker";
+        final String source =
+            "import java.util.*;\n" +
+            "public class LambdaReturnAndMarker {\n" +
+            "    interface Result<T> { List<T> apply(String s); }\n" +
+            "    interface Child extends Runnable {}\n" +
+            "    static Result<Integer> result() { return s -> Collections.singletonList(s.length()); }\n" +
+            "    static boolean narrowed() { return ((Child & Runnable) () -> {}) instanceof Runnable; }\n" +
+            "    public static String run() { return result().apply(\"abc\").get(0) + \":\" + narrowed(); }\n" +
+            "}\n";
+
+        final File original = compile(name, source);
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, name + ".class").getAbsolutePath(), output, defaultSettings());
+        final String decompiled = output.toString();
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("3:true", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
     public void decompilesInitializersWithoutLineNumberTables() throws Exception {
         final String name = "StrippedFixture";
         final String source =

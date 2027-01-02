@@ -1792,17 +1792,19 @@ public final class TypeAnalysis {
                         // The SAM may be inherited (e.g. BinaryOperator inherits BiFunction.apply).
                         // Express its type variables in terms of the interface actually instantiated.
                         final TypeReference declaringType = lambda.getFunctionType().resolve();
+                        final MethodReference resolvedMethod = r != null ? r : method;
                         final MethodReference genericMethod = declaringType != null
-                                                              ? MetadataHelper.asMemberOf(r != null ? r : method, declaringType)
+                                                              ? MetadataHelper.asMemberOf(resolvedMethod, declaringType)
                                                               : method;
-                        inferLambdaParameterMappings(lambda, genericMethod, newMappings);
+                        inferLambdaParameterMappings(lambda.getCallSite(), genericMethod, newMappings);
                         // Keep the existing return inference when the descriptor provides no parameter information.
                         final boolean inferredParameters = !newMappings.isEmpty();
-                        if (inferredParameters && declaringType != null && functionType instanceof IGenericInstance) {
+                        final boolean useFunctionalInterface = inferredParameters && declaringType != null;
+                        if (useFunctionalInterface && functionType instanceof IGenericInstance) {
                             oldMappings.putAll(MetadataHelper.getGenericSubTypeMappings(declaringType, functionType));
                         }
                         final TypeReference returnType = inferredParameters ? genericMethod.getReturnType()
-                                                                            : (r != null ? r : method).getReturnType();
+                                                                            : resolvedMethod.getReturnType();
 
                         if (inferredReturnType != null) {
                             if (returnType.isGenericParameter()) {
@@ -1838,9 +1840,8 @@ public final class TypeAnalysis {
                         }
 
                         if (!mappings.isEmpty()) {
-                            final TypeReference originalType = inferredParameters && declaringType != null
-                                                               ? declaringType
-                                                               : (r != null ? r : method).getDeclaringType();
+                            final TypeReference originalType = useFunctionalInterface ? declaringType
+                                                                                      : resolvedMethod.getDeclaringType();
 
                             TypeReference boundDeclaringType = TypeSubstitutionVisitor.instance().visit(originalType, mappings);
 
@@ -3008,12 +3009,11 @@ public final class TypeAnalysis {
     }
 
     /** The instantiated SAM descriptor excludes captured arguments, and survives stripping debug tables. */
-    private static void inferLambdaParameterMappings(
-        final Lambda lambda,
+    static void inferLambdaParameterMappings(
+        final DynamicCallSite callSite,
         final MethodReference genericMethod,
         final Map<TypeReference, TypeReference> mappings) {
 
-        final DynamicCallSite callSite = lambda.getCallSite();
         if (callSite == null || callSite.getBootstrapArguments().size() < 3 ||
             !(callSite.getBootstrapArguments().get(2) instanceof IMethodSignature)) {
             return;
