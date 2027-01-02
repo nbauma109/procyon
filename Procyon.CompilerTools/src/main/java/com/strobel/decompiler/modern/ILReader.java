@@ -1234,12 +1234,15 @@ final class ILReader {
     private void patternSwitch(final InvokeDynamicInsnNode instruction) {
         final Type selectorType = PatternSwitchLowering.selectorType(instruction, names);
         final ILFunction.Expression restart = convert(pop(), Type.INT_TYPE);
-        final ILFunction.Expression selector = convert(convert(pop(), selectorType), Type.getObjectType("java/lang/Object"));
+        final boolean primitive = StackType.of(selectorType) != StackType.OBJ;
+        final ILFunction.Expression typed = convert(pop(), selectorType);
+        final ILFunction.Expression selector = primitive ? typed : convert(typed, Type.getObjectType("java/lang/Object"));
         spillStack();
         final ILFunction.Expression value = temporary(selector);
         final ILFunction.Expression index = temporary(new ILFunction.Value(Type.INT_TYPE,
             "java.util.Objects.checkIndex(" + restart.render() + ", " + (instruction.bsmArgs.length + 1) + ")"));
-        stack.push(PatternSwitchLowering.lower(instruction, names, value.render(), index.render()));
+        stack.push(primitive ? PatternSwitchLowering.restartedAt(instruction, index.render()) :
+            PatternSwitchLowering.lower(instruction, names, value.render(), index.render()));
     }
 
     private void stringConcat(final InvokeDynamicInsnNode instruction) {

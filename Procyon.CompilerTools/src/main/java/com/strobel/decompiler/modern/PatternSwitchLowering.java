@@ -31,6 +31,9 @@ final class PatternSwitchLowering {
     private static final Handle CLASS_DESC = new Handle(H_INVOKESTATIC, "java/lang/constant/ClassDesc", "of",
         "(Ljava/lang/String;)Ljava/lang/constant/ClassDesc;", true);
 
+    private static final Handle PRIMITIVE_CLASS = new Handle(H_INVOKESTATIC, "java/lang/invoke/ConstantBootstraps",
+        "primitiveClass", "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Class;", false);
+
     static boolean isSwitch(final InvokeDynamicInsnNode instruction) {
         return OWNER.equals(instruction.bsm.getOwner());
     }
@@ -41,11 +44,34 @@ final class PatternSwitchLowering {
         if ((!enumSwitch && !"typeSwitch".equals(instruction.name)) ||
             !new Handle(H_INVOKESTATIC, OWNER, instruction.name, BOOTSTRAP_DESC, false).equals(instruction.bsm) ||
             parameters.length != 2 ||
-            StackType.of(parameters[0]) != StackType.OBJ || !Type.INT_TYPE.equals(parameters[1]) ||
+            StackType.of(parameters[0]) != StackType.OBJ && !unconditionalPrimitive(instruction, parameters[0]) ||
+            !Type.INT_TYPE.equals(parameters[1]) ||
             !Type.INT_TYPE.equals(Type.getReturnType(instruction.desc)) ||
             (enumSwitch && (parameters[0].getSort() != Type.OBJECT || !names.knownEnum(parameters[0].getInternalName()))))
             throw unsupported("bootstrap signature");
         return parameters[0];
+    }
+
+    /** javac 23 and later test a primitive record component with an exact
+     * primitive label, which every value of that type matches. */
+    private static boolean unconditionalPrimitive(final InvokeDynamicInsnNode instruction, final Type selector) {
+        if (!"typeSwitch".equals(instruction.name) || instruction.bsmArgs.length == 0) return false;
+        for (final Object label : instruction.bsmArgs) {
+            if (!(label instanceof ConstantDynamic)) return false;
+            final ConstantDynamic constant = (ConstantDynamic) label;
+            if (!PRIMITIVE_CLASS.equals(constant.getBootstrapMethod()) || constant.getBootstrapMethodArgumentCount() != 0 ||
+                !"Ljava/lang/Class;".equals(constant.getDescriptor()) ||
+                !selector.getDescriptor().equals(constant.getName())) return false;
+        }
+        return true;
+    }
+
+    /** The first label at or after the restart index, as every label matches. */
+    static ILFunction.Expression restartedAt(final InvokeDynamicInsnNode instruction, final String restart) {
+        final StringBuilder expression = new StringBuilder("(");
+        for (int i = 0; i < instruction.bsmArgs.length; i++)
+            expression.append(restart).append(" <= ").append(i).append(" ? ").append(i).append(" : ");
+        return new ILFunction.Value(Type.INT_TYPE, expression.append(instruction.bsmArgs.length).append(')').toString());
     }
 
     static ILFunction.Expression lower(final InvokeDynamicInsnNode instruction, final JavaTypeNames names,
