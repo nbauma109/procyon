@@ -1278,10 +1278,7 @@ public final class ClassFileReader extends MetadataReader {
                                 parameter.setName(parameterName);
                             }
 
-                            // Since JDK 21, javac flags every parameter of a bridge as synthetic. Callers
-                            // still pass them all: a visibility bridge is the only public form of its method.
-                            parameter.setFlags(Flags.testAny(methodDefinition.getFlags(), Flags.BRIDGE) ?
-                                               entry.getFlags() & ~Flags.SYNTHETIC : entry.getFlags());
+                            parameter.setFlags(entry.getFlags());
                         }
 
                         if (hasEnumPrefix && i < 2) {
