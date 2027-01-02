@@ -299,14 +299,13 @@ weakening assertions. In particular, the original regressions for closed
 issues #206, #207, #219, #220 and #221 remain mandatory for modern too.
 
 The legacy matrix parity report tracks progress toward eventual migration.
-For now engine development focuses on implementing coherent JVM/Java features;
-parity remains a diagnostic measurement rather than an immediate release gate. The same modern CI runner also runs the unfiltered
+The same modern CI runner also runs the unfiltered
 matrix using the master compiler configuration (JDK 25 runtime and javac
 --release 8..25, native javac 8/11/17/21, ECJ 8..25, both debug modes).
-The full scan is diagnostic: unsupported modern cases remain real test
-failures, but do not fail the CI job during migration. The existing promoted
-slice and shared regression gates remain strict. Missing outcomes, unavailable
-compilers, or an incompatible test execution do fail the measurement.
+The full scan is a strict gate, like the promoted slice and the shared
+regressions: a failing combination, a missing outcome, an unavailable compiler
+or an incompatible test execution fails the CI job. The parity comparison is
+published before the job fails.
 The report downloads the exact PR base-commit's successful legacy matrix
 artifact, never a different base, and compares each combination independently.
 It publishes Markdown (including failures per fixture and compiler), JSON, raw

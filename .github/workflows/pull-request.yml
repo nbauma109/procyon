@@ -124,9 +124,9 @@ jobs:
           '-PcompilerMatrixFilter= (javac-release-(8|17|21)|ecj-(8|17|21)) '
 
       # Same runner, same compiler families and runtime as the master matrix.
-      # Keep the promoted slice above as a strict regression gate. The full
-      # scan measures migration progress without treating expected gaps as CI
-      # failures, while rejecting missing or unavailable combinations.
+      # The promoted slice above fails fast. The full scan is a strict gate too:
+      # the comparison is reported first, then any failing, missing or
+      # unavailable combination fails the job.
       - name: Test compiler-matrix report
         run: python3 -m unittest discover -s roundtrip -p 'test*matrix_report.py'
       - name: Locate exact legacy baseline
@@ -170,6 +170,9 @@ jobs:
             --markdown modern-matrix-parity.md --json modern-matrix-parity.json || status=$?
           if [[ -f modern-matrix-parity.md ]]; then
             cat modern-matrix-parity.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "$status" -eq 0 ]]; then
+            status="$MATRIX_EXIT"
           fi
           exit "$status"
       - name: Upload full modern outcomes and parity
