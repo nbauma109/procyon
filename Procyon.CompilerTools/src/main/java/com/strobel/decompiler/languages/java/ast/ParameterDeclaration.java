@@ -61,6 +61,11 @@ public class ParameterDeclaration extends EntityDeclaration {
         return (Role<? extends ParameterDeclaration>) super.getRole();
     }
 
+    /** Component bindings of a record pattern used as a switch label. */
+    public final AstNodeCollection<ParameterDeclaration> getRecordComponents() {
+        return getChildrenByRole(Roles.PARAMETER);
+    }
+
     public final AstType getType() {
         return getChildByRole(Roles.TYPE);
     }
@@ -92,7 +97,8 @@ public class ParameterDeclaration extends EntityDeclaration {
             return !otherDeclaration.isNull() &&
                    matchAnnotationsAndModifiers(otherDeclaration, match) &&
                    matchString(getName(), otherDeclaration.getName()) &&
-                   getType().matches(otherDeclaration.getType(), match);
+                   getType().matches(otherDeclaration.getType(), match) &&
+                   getRecordComponents().matches(otherDeclaration.getRecordComponents(), match);
         }
 
         return false;

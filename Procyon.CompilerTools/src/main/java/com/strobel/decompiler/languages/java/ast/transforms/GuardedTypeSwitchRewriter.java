@@ -55,6 +55,7 @@ final class GuardedTypeSwitchRewriter {
     private String _label;
     private boolean _trailingBreak;
     private Section _fallback;
+    private EcjRecordSwitchTail _recordTail;
     private boolean _hasNull;
     /** Set when the restart index is declared apart from the statement which sets it to zero. */
     private Statement _restartAssignment;
@@ -114,8 +115,15 @@ final class GuardedTypeSwitchRewriter {
         _switch = (SwitchStatement) body.get(0);
         _labels = TypeSwitchLabels.of(_context, _switch.getExpression());
 
-        return _labels != null && _labels.restart() instanceof IdentifierExpression &&
-               _context.getUserData(Keys.AST_BUILDER) != null;
+        if (_labels == null || !(_labels.restart() instanceof IdentifierExpression) ||
+            _context.getUserData(Keys.AST_BUILDER) == null) {
+            return false;
+        }
+        _recordTail = EcjRecordSwitchTail.match(_context, _outer, _switch, _labels);
+        if (_recordTail != null) {
+            _outer = _recordTail.outer;
+        }
+        return true;
     }
 
     private String restartName() {
@@ -138,7 +146,16 @@ final class GuardedTypeSwitchRewriter {
     }
 
     private static boolean isZero(final Expression value) {
-        return value instanceof PrimitiveExpression && Integer.valueOf(0).equals(((PrimitiveExpression) value).getValue());
+        return isIndex(value, 0);
+    }
+
+    private static boolean isIndex(final Expression value, final int index) {
+        if (!(value instanceof PrimitiveExpression)) {
+            return false;
+        }
+        final Object literal = ((PrimitiveExpression) value).getValue();
+        return Integer.valueOf(index).equals(literal) || index == 0 && Boolean.FALSE.equals(literal) ||
+               index == 1 && Boolean.TRUE.equals(literal);
     }
 
     private static boolean declares(final VariableDeclarationStatement declaration, final String name) {
@@ -416,7 +433,7 @@ final class GuardedTypeSwitchRewriter {
     private boolean matchSections() {
         boolean guarded = false;
 
-        for (final SwitchSection node : _switch.getSwitchSections()) {
+        for (final SwitchSection node : _recordTail == null ? toList(_switch.getSwitchSections()) : _recordTail.sections(_switch)) {
             if (node.getCaseLabels().size() != 1) {
                 return false;
             }
@@ -425,6 +442,10 @@ final class GuardedTypeSwitchRewriter {
             section.node = node;
 
             if (!matchIndex(section) || !matchBody(section, unwrap(node.getStatements()))) {
+                return false;
+            }
+
+            if (_recordTail != null && node == _recordTail.record && (section.binding == null || section.guard != null)) {
                 return false;
             }
 
@@ -669,8 +690,7 @@ final class GuardedTypeSwitchRewriter {
         final String target = ((ContinueStatement) body.get(size - 1)).getLabel();
         final AssignmentExpression restart = assignmentTo(body.get(size - 2), restartName());
         if (!StringUtilities.isNullOrEmpty(target) && !target.equals(_label) || restart == null ||
-            !(restart.getRight() instanceof PrimitiveExpression) ||
-            !Integer.valueOf(section.index + 1).equals(((PrimitiveExpression) restart.getRight()).getValue())) {
+            !isIndex(restart.getRight(), section.index + 1)) {
             return false;
         }
         if (size == 3) {
@@ -703,6 +723,9 @@ final class GuardedTypeSwitchRewriter {
         final Expression selector = _labels.call().getArguments().firstOrNullObject();
         final boolean rejectsNull = RewriteTypeSwitchTransform.rejectsNull(_outer, selector);
         collectGuardCopies();
+        if (_recordTail != null) {
+            _recordTail.removeOldSections();
+        }
 
         for (final Section section : _sections) {
             if (section.index != null) {
@@ -784,8 +807,16 @@ final class GuardedTypeSwitchRewriter {
         }
 
         if (section.binding != null) {
-            label.setPattern(new ParameterDeclaration(section.declaration.getVariables().firstOrNullObject().getName(),
-                                                      section.declaration.getType().clone()));
+            final ParameterDeclaration pattern;
+            if (_recordTail != null && section.node == _recordTail.record) {
+                pattern = new ParameterDeclaration(null, section.declaration.getType().clone());
+                pattern.getRecordComponents().add(_recordTail.component);
+            }
+            else {
+                pattern = new ParameterDeclaration(section.declaration.getVariables().firstOrNullObject().getName(),
+                                                   section.declaration.getType().clone());
+            }
+            label.setPattern(pattern);
             section.binding.remove();
         }
         else {

@@ -5,7 +5,7 @@
 # A range such as ecj-8..25 stands for every release between its ends.
 
 PrettyClasses javac-release-9..25,javac-jdk-11,javac-jdk-17,javac-jdk-21,ecj-8..25 -g pretty # String.valueOf calls of the string concatenation are kept; ECJ also shows its accessor methods
-PrettyRecords ecj-21..25 -g,-g:none behaviour # a pattern switch of ECJ cannot be decompiled
+PrettyRecords ecj-21..25 -g pretty # Record pattern switch is recovered as a statement with explicit default and selector copy
 PrettyRecords javac-release-21..25 -g,-g:none compile # a switch with a guard and a record pattern is left as an invokedynamic helper
 PrettyRecords javac-jdk-21 -g pretty # a switch with a guard and a record pattern is not recovered as written
 PrettyResourcesAndLambdas ecj-8 -g pretty # String.valueOf calls of the string concatenation are kept
