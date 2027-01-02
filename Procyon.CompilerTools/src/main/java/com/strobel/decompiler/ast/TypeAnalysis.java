@@ -1795,20 +1795,21 @@ public final class TypeAnalysis {
                         final MethodReference genericMethod = declaringType != null
                                                               ? MetadataHelper.asMemberOf(r != null ? r : method, declaringType)
                                                               : method;
-                        final TypeReference returnType = genericMethod.getReturnType();
-                        if (declaringType != null && functionType instanceof IGenericInstance) {
+                        inferLambdaParameterMappings(lambda, genericMethod, newMappings);
+                        // Keep the existing return inference when the descriptor provides no parameter information.
+                        final boolean inferredParameters = !newMappings.isEmpty();
+                        if (inferredParameters && declaringType != null && functionType instanceof IGenericInstance) {
                             oldMappings.putAll(MetadataHelper.getGenericSubTypeMappings(declaringType, functionType));
                         }
-                        // Parameter types from the bootstrap descriptor take precedence over a
-                        // narrower body result when both refer to the same type variable.
-                        inferLambdaParameterMappings(lambda, genericMethod, newMappings);
+                        final TypeReference returnType = inferredParameters ? genericMethod.getReturnType()
+                                                                            : (r != null ? r : method).getReturnType();
 
                         if (inferredReturnType != null) {
                             if (returnType.isGenericParameter()) {
                                 final TypeReference boundReturnType = ensureReferenceType(inferredReturnType);
 
                                 if (!MetadataHelper.isSameType(boundReturnType, returnType)) {
-                                    newMappings.putIfAbsent(returnType, boundReturnType);
+                                    mergeLambdaReturnMapping(returnType, boundReturnType, oldMappings, newMappings);
                                 }
                             }
                             else if (returnType.containsGenericParameters()) {
@@ -1819,7 +1820,7 @@ public final class TypeAnalysis {
                                     returnMappings
                                 );
 
-                                returnMappings.forEach(newMappings::putIfAbsent);
+                                returnMappings.forEach((key, value) -> mergeLambdaReturnMapping(key, value, oldMappings, newMappings));
                             }
                         }
 
@@ -1837,7 +1838,9 @@ public final class TypeAnalysis {
                         }
 
                         if (!mappings.isEmpty()) {
-                            final TypeReference originalType = declaringType != null ? declaringType : functionType;
+                            final TypeReference originalType = inferredParameters && declaringType != null
+                                                               ? declaringType
+                                                               : (r != null ? r : method).getDeclaringType();
 
                             TypeReference boundDeclaringType = TypeSubstitutionVisitor.instance().visit(originalType, mappings);
 
@@ -2985,6 +2988,25 @@ public final class TypeAnalysis {
         return result;
     }
 
+    /** A contextual return type can be too narrow (e.g. inferred from another argument of a generic call). */
+    private static void mergeLambdaReturnMapping(
+        final TypeReference key,
+        final TypeReference value,
+        final Map<TypeReference, TypeReference> contextual,
+        final Map<TypeReference, TypeReference> inferred) {
+
+        // A SAM input constrains the variable even if it is also used as the result.
+        if (inferred.putIfAbsent(key, value) != null) {
+            return;
+        }
+        final TypeReference previous = contextual.get(key);
+        // Keep the contextual generic arguments when the body only supplies their erasure.
+        if (previous != null && !MetadataHelper.isSameType(MetadataHelper.erase(previous), MetadataHelper.erase(value)) &&
+            MetadataHelper.isSubType(previous, value)) {
+            contextual.remove(key);
+        }
+    }
+
     /** The instantiated SAM descriptor excludes captured arguments, and survives stripping debug tables. */
     private static void inferLambdaParameterMappings(
         final Lambda lambda,
@@ -3002,7 +3024,9 @@ public final class TypeAnalysis {
         if (instantiated.size() == parameters.size()) {
             for (int i = 0; i < parameters.size(); i++) {
                 final TypeReference type = instantiated.get(i).getParameterType();
-                if (!type.isGenericDefinition() && !MetadataHelper.isRawType(type)) {
+                // Object and raw generic types are only erasures; they supply no new type arguments.
+                if (!MetadataHelper.isSameType(type, BuiltinTypes.Object) &&
+                    !type.isGenericDefinition() && !MetadataHelper.isRawType(type)) {
                     new AddMappingsForArgumentVisitor(type).visit(parameters.get(i).getParameterType(), mappings);
                 }
             }
