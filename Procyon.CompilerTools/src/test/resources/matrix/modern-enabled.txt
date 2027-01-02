@@ -18,3 +18,7 @@ TryWithResources
 LocalTypes
 TypeAnnotations
 InnerClasses
+PrettyClasses
+PrettyRecords
+PrettyResourcesAndLambdas
+PrettySwitches
