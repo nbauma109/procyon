@@ -5,6 +5,7 @@ import com.strobel.assembler.ir.ConstantPool;
 import com.strobel.assembler.ir.OpCode;
 import com.strobel.assembler.metadata.ArrayTypeLoader;
 import com.strobel.assembler.metadata.Buffer;
+import com.strobel.assembler.metadata.CompilerTarget;
 import com.strobel.assembler.metadata.CompositeTypeLoader;
 import com.strobel.assembler.metadata.MetadataParser;
 import com.strobel.assembler.metadata.TypeReference;
@@ -58,6 +59,106 @@ public class GeneratedClassRoundTripTests extends DecompilerTest {
              final URLClassLoader second = loader(recompiled)) {
             final Object expected = first.loadClass(name).getMethod("run").invoke(null);
             assertEquals("3:4:y:7:7!", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void infersLambdaParametersWithoutDebugInformation() throws Exception {
+        final String name = "LambdaParameters";
+        final String source =
+            "import java.util.function.*;\n" +
+            "public class LambdaParameters {\n" +
+            "    static int nested(int a) {\n" +
+            "        Function<Integer, Function<Integer, Integer>> add = x -> y -> x + y + a;\n" +
+            "        return add.apply(1).apply(2);\n" +
+            "    }\n" +
+            "    static boolean intersection() {\n" +
+            "        Runnable r = (Runnable & java.io.Serializable) () -> {};\n" +
+            "        return r instanceof java.io.Serializable;\n" +
+            "    }\n" +
+            "    static Predicate<java.util.List<String>> contextual() {\n" +
+            "        return words -> words.get(0).length() > 2;\n" +
+            "    }\n" +
+            "    public static String run() {\n" +
+            "        BinaryOperator<String> longest = (a, b) -> a.length() >= b.length() ? a : b;\n" +
+            "        UnaryOperator<Number> narrower = n -> n.intValue() + 1;\n" +
+            "        return nested(10) + \":\" + longest.apply(\"alpha\", \"pi\") + \":\" + narrower.apply(2.0) +\n" +
+            "               \":\" + intersection() + \":\" + contextual().test(java.util.Arrays.asList(\"abc\"));\n" +
+            "    }\n" +
+            "}\n";
+
+        final File original = compile(name, source);
+        final String decompiled = decompile(name, Files.readAllBytes(new File(original, name + ".class").toPath()));
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("13:alpha:3:true:true", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void preservesLambdaResultWiderThanAnotherGenericArgument() throws Exception {
+        final String name = "ContextLambda";
+        final String source =
+            "import java.util.*;\n" +
+            "import java.util.function.*;\n" +
+            "public class ContextLambda {\n" +
+            "    interface Shape {}\n" +
+            "    static class Small implements Shape {}\n" +
+            "    static class Big implements Shape {}\n" +
+            "    static <T extends Shape> T create(T existing, BiFunction<? super String, ? super List<Integer>, T> factory) {\n" +
+            "        return factory.apply(\"x\", Arrays.asList(7));\n" +
+            "    }\n" +
+            "    static Shape make(String name, int size) { return new Big(); }\n" +
+            "    static Shape convert(Small input) { return create(input, (s, l) -> make(s, l.get(0))); }\n" +
+            "    public static String run() { return convert(new Small()).getClass().getSimpleName(); }\n" +
+            "}\n";
+
+        final File original = compile(name, source);
+        final DecompilerSettings settings = defaultSettings();
+        settings.setMergeVariables(true);
+        settings.setSimplifyMemberReferences(true);
+        settings.setForcedCompilerTarget(CompilerTarget.JDK1_7);
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, name + ".class").getAbsolutePath(), output, settings);
+        final String decompiled = output.toString();
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("Big", expected);
+            assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
+        }
+    }
+
+    @Test
+    public void preservesGenericLambdaReturnsAndNarrowedMarkerInterfaces() throws Exception {
+        final String name = "LambdaReturnAndMarker";
+        final String source =
+            "import java.util.*;\n" +
+            "public class LambdaReturnAndMarker {\n" +
+            "    interface Result<T> { List<T> apply(String s); }\n" +
+            "    interface Child extends Runnable {}\n" +
+            "    static Result<Integer> result() { return s -> Collections.singletonList(s.length()); }\n" +
+            "    static boolean narrowed() { return ((Child & Runnable) () -> {}) instanceof Runnable; }\n" +
+            "    public static String run() { return result().apply(\"abc\").get(0) + \":\" + narrowed(); }\n" +
+            "}\n";
+
+        final File original = compile(name, source);
+        final PlainTextOutput output = new PlainTextOutput();
+        Decompiler.decompile(new File(original, name + ".class").getAbsolutePath(), output, defaultSettings());
+        final String decompiled = output.toString();
+        final File recompiled = compile(name, decompiled);
+
+        try (final URLClassLoader first = loader(original);
+             final URLClassLoader second = loader(recompiled)) {
+            final Object expected = first.loadClass(name).getMethod("run").invoke(null);
+            assertEquals("3:true", expected);
             assertEquals(decompiled, expected, second.loadClass(name).getMethod("run").invoke(null));
         }
     }
