@@ -113,7 +113,7 @@ final class JavaSourceEmitter {
         for (final ClassNode type : types.values()) {
             if (type == root || type.version >= V16 || typeNames.enclosingInstance(type.name) == null) continue;
             for (final MethodNode method : type.methods) {
-                if (!syntheticAccessor(type, method)) continue;
+                if (!syntheticAccessor(type, method) || inlinedHelper(type, method)) continue;
                 if (!declared.add(method.name + method.desc.substring(0, method.desc.indexOf(')') + 1)))
                     throw unsupported("ambiguous inner class accessor", method.name);
                 typeNames.hoistAccessor(type.name, method.name, method.desc, root.name);
@@ -589,6 +589,8 @@ final class JavaSourceEmitter {
                 usedEnumSentinels.add(tagged[tagged.length - 1].getInternalName());
                 continue;
             }
+            // Every call of these is written as what they stand for.
+            if (inlinedHelper(type, method)) continue;
             final boolean hoistedAccessor = typeNames.hoistedAccessor(type.name, method.name, method.desc);
             if ((enclosing != null || capture != null) && type.version < V16 && (method.access & ACC_STATIC) != 0 &&
                 !hoistedAccessor)
@@ -911,6 +913,11 @@ final class JavaSourceEmitter {
 
     /** Preserve exact pre-nestmate javac/ECJ private-field accessors as ordinary
      * source methods. Do not silently drop synthetic methods or bridges. */
+    private static boolean inlinedHelper(final ClassNode owner, final MethodNode method) {
+        return FieldAccessor.of(owner, method) != null || CompilerHelper.forwarded(owner, method) != null ||
+            CompilerHelper.concatenation(owner, method) != null;
+    }
+
     /** The pre-nestmate bridge to a private member: straight-line code which
      * touches only private members of its own class. It is emitted in full, as
      * the inner classes keep calling it. */

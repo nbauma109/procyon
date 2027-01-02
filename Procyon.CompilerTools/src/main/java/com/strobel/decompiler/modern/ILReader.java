@@ -1442,6 +1442,20 @@ final class ILReader {
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
         for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
+        if ("makeConcat".equals(bootstrap.getName()) && instruction.bsmArgs.length == 0) {
+            final StringBuilder markers = new StringBuilder();
+            for (int i = 0; i < arguments.length; i++) markers.append((char) 1);
+            concatenate(parameters, arguments, markers.toString(), instruction.bsmArgs, 0);
+        }
+        else if ("makeConcatWithConstants".equals(bootstrap.getName()) && instruction.bsmArgs.length > 0 &&
+                 instruction.bsmArgs[0] instanceof String)
+            concatenate(parameters, arguments, (String) instruction.bsmArgs[0], instruction.bsmArgs, 1);
+        else throw unsupported("string concatenation bootstrap " + bootstrap.getName());
+    }
+
+    /** The recipe's {@code \1} takes the next argument and {@code \2} the next constant. */
+    private void concatenate(final Type[] parameters, final ILFunction.Expression[] arguments, final String recipe,
+                             final Object[] constants, final int firstConstant) {
         // JVM evaluates every argument before the bootstrap's string conversion. Snapshot
         // them in source order so an object's toString cannot move before another argument.
         // Inside an allocation expression a statement would move evaluation before NEW.
@@ -1462,20 +1476,7 @@ final class ILReader {
             spillStack();
             for (int i = 0; i < arguments.length; i++) arguments[i] = temporary(arguments[i]);
         }
-        final String recipe;
-        int constantIndex;
-        if ("makeConcat".equals(bootstrap.getName()) && instruction.bsmArgs.length == 0) {
-            final StringBuilder markers = new StringBuilder();
-            for (int i = 0; i < arguments.length; i++) markers.append((char) 1);
-            recipe = markers.toString();
-            constantIndex = 0;
-        }
-        else if ("makeConcatWithConstants".equals(bootstrap.getName()) && instruction.bsmArgs.length > 0 &&
-                 instruction.bsmArgs[0] instanceof String) {
-            recipe = (String) instruction.bsmArgs[0];
-            constantIndex = 1;
-        }
-        else throw unsupported("string concatenation bootstrap " + bootstrap.getName());
+        int constantIndex = firstConstant;
 
         final java.util.List<String> parts = new java.util.ArrayList<>();
         // Which of the parts are already strings.
@@ -1497,14 +1498,14 @@ final class ILReader {
                 strings.add(Type.getObjectType("java/lang/String").equals(operand.type()));
             }
             else {
-                if (constantIndex >= instruction.bsmArgs.length) throw unsupported("invalid concat constant");
-                final Object value = instruction.bsmArgs[constantIndex++];
+                if (constantIndex >= constants.length) throw unsupported("invalid concat constant");
+                final Object value = constants[constantIndex++];
                 if (!(value instanceof String || value instanceof Integer || value instanceof Long ||
                     value instanceof Float || value instanceof Double)) throw unsupported("concat constant " + value);
                 literal.append(value.toString());
             }
         }
-        if (argumentIndex != arguments.length || constantIndex != instruction.bsmArgs.length)
+        if (argumentIndex != arguments.length || constantIndex != constants.length)
             throw unsupported("concat recipe arity");
         appendConcatLiteral(parts, strings, literal);
         if (parts.size() < 2 || !strings.get(0) && !strings.get(1)) parts.add(0, "\"\"");
@@ -1541,7 +1542,17 @@ final class ILReader {
         stack.push(value);
     }
 
-    private void invoke(final MethodInsnNode instruction) {
+    private void invoke(final MethodInsnNode original) {
+        final CompilerHelper.Concatenation desugared = names.concatenationHelper(original);
+        if (desugared != null) {
+            final Type[] parameters = Type.getArgumentTypes(original.desc);
+            final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
+            for (int i = parameters.length - 1; i >= 0; i--) arguments[i] = convert(pop(), parameters[i]);
+            concatenate(parameters, arguments, desugared.recipe, desugared.constants, 0);
+            return;
+        }
+        final MethodInsnNode forwarded = names.forwarded(original);
+        final MethodInsnNode instruction = forwarded == null ? original : forwarded;
         final EnclosingInstance member = names.enclosingInstance(instruction.owner);
         if (member != null && member.accessor(instruction.name, instruction.desc)) {
             if (instruction.getOpcode() != INVOKESTATIC || instruction.itf) throw unsupported("enclosing accessor dispatch");
@@ -1571,7 +1582,7 @@ final class ILReader {
         final String methodName = names.methodName(instruction.owner, instruction.name, instruction.desc);
         final Type[] parameters = Type.getArgumentTypes(instruction.desc);
         final ILFunction.Expression[] arguments = new ILFunction.Expression[parameters.length];
-        final GenericLocals.Generic generic = generics.invocations.get(instruction);
+        final GenericLocals.Generic generic = generics.invocations.get(original);
         for (int i = parameters.length - 1; i >= 0; i--) {
             if (generic == null) arguments[i] = argument(pop(), instruction, parameters, i);
             else {

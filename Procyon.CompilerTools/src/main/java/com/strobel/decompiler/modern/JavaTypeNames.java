@@ -235,6 +235,24 @@ final class JavaTypeNames {
         return null;
     }
 
+    MethodInsnNode forwarded(final MethodInsnNode call) {
+        final ClassNode type = classes.get(call.owner);
+        if (type != null && call.getOpcode() == Opcodes.INVOKESTATIC)
+            for (final MethodNode method : type.methods)
+                if (method.name.equals(call.name) && method.desc.equals(call.desc))
+                    return CompilerHelper.forwarded(type, method);
+        return null;
+    }
+
+    CompilerHelper.Concatenation concatenationHelper(final MethodInsnNode call) {
+        final ClassNode type = classes.get(call.owner);
+        if (type != null && call.getOpcode() == Opcodes.INVOKESTATIC)
+            for (final MethodNode method : type.methods)
+                if (method.name.equals(call.name) && method.desc.equals(call.desc))
+                    return CompilerHelper.concatenation(type, method);
+        return null;
+    }
+
     /** An anonymous class with no supertype but Object. */
     boolean anonymous(final String name) {
         final CapturedLocalType capture = captures.get(name);

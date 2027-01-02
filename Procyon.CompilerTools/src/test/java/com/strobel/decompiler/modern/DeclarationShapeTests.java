@@ -11,8 +11,12 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InnerClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import javax.tools.ToolProvider;
 import java.io.File;
@@ -28,10 +32,11 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 /** Method and parameter annotations are written back, bridges which javac
  * generates again are left to it, and generic storage keeps compiling. */
-public class DeclarationShapeTests {
+public class DeclarationShapeTests implements Opcodes {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
     private static final String SOURCE =
@@ -135,6 +140,78 @@ public class DeclarationShapeTests {
         }).source;
 
         compile("Sentinel", decompiled);
+    }
+
+    /** The private calls and fields an inner class reaches through a bridge are written directly. */
+    @Test
+    public void writesWhatAnAccessBridgeForwardsTo() throws Exception {
+        final File original = folder.newFolder();
+        final File source = new File(folder.newFolder(), "Bridged.java");
+        Files.write(source.toPath(), ("public class Bridged {\n" +
+            "    private int count = 2;\n" +
+            "    private static String tag(int n, long m) { return \"t\" + n + m; }\n" +
+            "    private String named(String s) { return s + count; }\n" +
+            "    public String run() {\n" +
+            "        return new Object() { public String toString() { return tag(count, 3L) + named(\"x\"); } }.toString();\n" +
+            "    }\n" +
+            "}\n").getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "-g", "--release", "8", "-d", original.getPath(), source.getPath()));
+
+        final String decompiled = ModernDecompiler.decompile(read(original, "Bridged"), name -> read(original, name)).source;
+
+        assertFalse(decompiled, decompiled.contains("access$"));
+        assertEquals(decompiled, call(original, "Bridged"), call(compile("Bridged", decompiled), "Bridged"));
+    }
+
+    /** A concatenation which a build tool moved into a method is written as {@code +} again. */
+    @Test
+    public void writesADesugaredConcatenationAsPlus() throws Exception {
+        final File original = compile("Joined", "public class Joined {\n" +
+            "    public String run() { return join(\"a\", 'b'); }\n" +
+            "    static String join(String first, char second) { return first; }\n" +
+            "}\n");
+        final ClassNode node = new ClassNode();
+        new ClassReader(read(original, "Joined")).accept(node, ClassReader.SKIP_DEBUG);
+        final String descriptor = "(Ljava/lang/String;C)Ljava/lang/String;";
+        final MethodNode helper = new MethodNode(ACC_PRIVATE | ACC_STATIC | ACC_SYNTHETIC, "stringConcat$0",
+            descriptor, null, null);
+        helper.visitTypeInsn(NEW, "java/lang/StringBuilder");
+        helper.visitInsn(DUP);
+        helper.visitMethodInsn(INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
+        helper.visitLdcInsn("<");
+        append(helper, "Ljava/lang/String;");
+        helper.visitVarInsn(ALOAD, 0);
+        append(helper, "Ljava/lang/String;");
+        helper.visitVarInsn(ILOAD, 1);
+        append(helper, "C");
+        helper.visitMethodInsn(INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;", false);
+        helper.visitInsn(ARETURN);
+        helper.visitMaxs(3, 2);
+        for (final MethodNode method : node.methods)
+            for (final AbstractInsnNode instruction : method.instructions)
+                if (instruction instanceof MethodInsnNode && "join".equals(((MethodInsnNode) instruction).name))
+                    ((MethodInsnNode) instruction).name = "stringConcat$0";
+        node.methods.add(helper);
+        final ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+
+        final String decompiled = ModernDecompiler.decompile(writer.toByteArray(), name -> null).source;
+
+        assertFalse(decompiled, decompiled.contains("stringConcat"));
+        assertEquals(decompiled, "<ab", call(compile("Joined", decompiled), "Joined"));
+    }
+
+    private static void append(final MethodNode method, final String type) {
+        method.visitMethodInsn(INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+            "(" + type + ")Ljava/lang/StringBuilder;", false);
+    }
+
+    private static Object call(final File directory, final String name) throws Exception {
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { directory.toURI().toURL() }, null)) {
+            final Class<?> type = loader.loadClass(name);
+            return type.getMethod("run").invoke(type.getConstructor().newInstance());
+        }
     }
 
     private static byte[] recordAsMember(final File directory, final String name) {
